@@ -55,7 +55,7 @@ async function openFeed({
       } satisfies PostApiV1ConversationManagementModerationFeedResponse,
     }),
   );
-  await page.goto(`/manage/conversation/${conversationSlugId}/moderation`);
+  await page.goto(`/manage/activity/${conversationSlugId}/moderation`);
 }
 
 async function reviewContribution({
@@ -458,7 +458,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   await moderated.press("Enter");
   await expect(
     main.getByRole("link", { name: "Public transport" }),
-  ).toHaveAttribute("href", "/manage/conversation/budget01/moderation");
+  ).toHaveAttribute("href", "/manage/activity/budget01/moderation");
   await expect(
     main.getByText(messages.conversation_status_closed),
   ).toBeVisible();
@@ -519,13 +519,13 @@ test("a moderator can find closed activities but cannot open the project editor"
   await page
     .getByRole("link", { name: messages.draft_preview_analysis })
     .click();
-  await expect(page).toHaveURL("/conversation/budget01?tab=analysis");
+  await expect(page).toHaveURL("/activity/budget01?tab=analysis");
   await page
     .getByRole("banner")
     .getByRole("link", { name: messages.opinion_feed_title })
     .click();
-  await expect(page).toHaveURL("/manage/conversation/budget01/moderation");
-  await page.goto("/manage/conversation/budget01/settings?from=moderation");
+  await expect(page).toHaveURL("/manage/activity/budget01/moderation");
+  await page.goto("/manage/activity/budget01/settings?from=moderation");
   await expect(
     main.getByRole("heading", { name: messages.management_unavailable_title }),
   ).toBeVisible();

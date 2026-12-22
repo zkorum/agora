@@ -140,6 +140,8 @@ interface ProjectShellPayload {
 }
 
 interface ProjectBaseRow {
+    projectSlugId: string;
+    directoryVisibility: "listed" | "unlisted";
     projectId: number;
     projectContentId: number;
     projectContentPublicId: string;
@@ -200,6 +202,8 @@ export interface ResolvedProjectContent {
 }
 
 interface ProjectActivityRow {
+    shareWhenClosed: boolean;
+    discoveryEnabled: boolean;
     conversationId: number;
     conversationContentId: number;
     conversationContentPublicId: string;
@@ -345,6 +349,8 @@ async function fetchProjectBase({
     const rows = await db
         .select({
             projectId: projectTable.id,
+            projectSlugId: projectTable.slugId,
+            directoryVisibility: projectTable.directoryVisibility,
             projectContentId: projectContentTable.id,
             projectContentPublicId: projectContentTable.publicId,
             projectSlug: projectTable.slug,
@@ -1290,6 +1296,8 @@ function selectProjectActivityRows(db: PostgresJsDatabase) {
             conversationContentPublicId: conversationContentTable.publicId,
             slugId: conversationTable.slugId,
             isIndexed: effectiveConversationIndexing(),
+            discoveryEnabled: conversationTable.isIndexed,
+            shareWhenClosed: conversationTable.shareWhenClosed,
             isClosed: conversationTable.isClosed,
             createdAt: conversationTable.createdAt,
             isEdited: conversationTable.isEdited,
@@ -1618,6 +1626,8 @@ export async function readManagedProjectPresentation({
                     row.slugId,
                     {
                         conversationSlugId: row.slugId,
+                        isIndexed: row.discoveryEnabled,
+                        shareWhenClosed: row.shareWhenClosed,
                         title:
                             display.status === "available"
                                 ? display.content.title
@@ -2696,7 +2706,14 @@ async function readParticipantProjectConversations({
                           participantCount: count.participantCount,
                       },
                   }
-                : { ...card, isIndexed: false };
+                : {
+                      ...card,
+                      isIndexed: false,
+                      conversationSlugId:
+                          row.isClosed && row.shareWhenClosed
+                              ? row.slugId
+                              : undefined,
+                  };
         },
     );
     const lastMatch = page.at(-1);
@@ -2866,6 +2883,8 @@ export async function readParticipantProjectOverview({
         spokenLanguages,
         project: {
             sourceVersion: project.projectContentPublicId,
+            projectSlugId: project.projectSlugId,
+            directoryVisibility: project.directoryVisibility,
             translation: readingTranslationControl({
                 display,
                 alternate,

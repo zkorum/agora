@@ -28,7 +28,6 @@ import {
     emailTable,
     phoneTable,
     projectContentTable,
-    projectPublicSlugTable,
     projectTable,
     rankingItemContentTable,
     rankingItemTable,
@@ -45,7 +44,6 @@ import {
 } from "./currentPrioritizationItems.js";
 import type { RankingItemDisplayPreferences } from "./rankingItemDisplay.js";
 import {
-    currentProjectAddress,
     directoryProject,
     type ExploreReader,
 } from "./explore/directory.js";
@@ -282,7 +280,6 @@ export async function readComparisonBallot({
                     projectContentTable,
                     eq(projectContentTable.id, projectTable.currentContentId),
                 )
-                .innerJoin(projectPublicSlugTable, currentProjectAddress)
                 .where(directoryProject())
                 .as("public_projects");
             const conversations = await tx

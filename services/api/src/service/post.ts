@@ -476,7 +476,8 @@ export async function createNewPost({
             .values({
                 slugId: conversationSlugId,
                 projectId: target.projectId,
-                isIndexed: isIndexed,
+                isIndexed,
+                shareWhenClosed: request.shareWhenClosed,
                 participationMode: participationMode,
                 participationModeSettingsSource:
                     request.participationModeSettingsSource,

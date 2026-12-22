@@ -922,7 +922,7 @@ describe("conversation project editing", () => {
         expect(await db.select().from(realtimeEventOutboxTable)).toMatchObject([
             {
                 eventType: "conversation_settings_updated",
-                payload: { settings: { isIndexed: true } },
+                payload: { settings: { isIndexed: false } },
             },
         ]);
         const personal = await db

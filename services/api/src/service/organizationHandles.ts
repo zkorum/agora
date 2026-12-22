@@ -27,7 +27,6 @@ import {
     organizationMembershipTable as membership,
     projectTable as project,
     projectContentTable as content,
-    projectPublicSlugTable as address,
 } from "@/shared-backend/schema.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { toUnionUndefined } from "@/shared/shared.js";
@@ -38,7 +37,6 @@ import {
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { publicProjectParticipation } from "./conversationDisplayCounts.js";
 import {
-    currentProjectAddress,
     directoryProject,
     literalSearch,
     type ExploreReader,
@@ -75,7 +73,6 @@ function directoryCredits(db: ReplicaDatabase) {
         .from(credit)
         .innerJoin(project, eq(project.id, credit.projectId))
         .innerJoinLateral(revision, sql`true`)
-        .innerJoin(address, currentProjectAddress)
         .where(isNotNull(credit.organizationId))
         .as("directory_credits");
 }

@@ -32,6 +32,8 @@
     oncreate: (targetType: DraftType) => void;
     published?: {
       conversationSlugId: string;
+      publicSlug?: string;
+      expandsVisibility?: boolean;
       method: VisibilityMethod | undefined;
       isClosed: boolean;
       readFresh: () => Promise<
@@ -44,6 +46,7 @@
     published &&
       participantConversationHref({
         conversationSlugId: published.conversationSlugId,
+        publicSlug: published.publicSlug,
         locale: getDisplayLocale(),
       }),
   );
@@ -154,6 +157,7 @@
     method={published.method}
     conversationSlugId={published.conversationSlugId}
     isClosed={published.isClosed}
+    expandsVisibility={published.expandsVisibility}
     readFresh={published.readFresh}
     trigger={menu}
   />

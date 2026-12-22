@@ -25,6 +25,7 @@
     conversationSlugId,
     title,
     isClosed,
+    expandsVisibility,
     method,
     readFresh,
     trigger,
@@ -32,6 +33,7 @@
     conversationSlugId: string;
     title: string;
     isClosed: boolean;
+    expandsVisibility?: boolean;
     method: VisibilityMethod;
     trigger: Snippet<[ActivityLifecycleAction]>;
     readFresh: () => Promise<
@@ -165,6 +167,7 @@
     {title}
     {method}
     closing={currentConfirmation.closing}
+    {expandsVisibility}
     onconfirm={confirmChange}
     onclose={() => (confirmation = undefined)}
   />

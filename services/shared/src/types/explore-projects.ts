@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { readingTranslation } from "./reading-translation.js";
 import { organizationHandle } from "./organization-handles.js";
-import { publicProjectSlugSchema } from "./project-links.js";
+import { projectAddressSchema } from "./project-links.js";
 import { projectBannerGradientValues } from "./project.js";
 import { zodHttpsUrl } from "./zod-url.js";
 
@@ -35,7 +35,7 @@ export const exploreProjectPageRequest = z.union([
 
 const card = z.strictObject({
     translation: readingTranslation.optional(),
-    publicSlug: publicProjectSlugSchema,
+    publicSlug: projectAddressSchema,
     title: z.string(),
     description: z.string().optional(),
     sourceVersion: z.uuid(),

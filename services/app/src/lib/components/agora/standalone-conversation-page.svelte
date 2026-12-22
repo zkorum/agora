@@ -1,7 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { tick } from "svelte";
-  import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
@@ -24,7 +23,6 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
-  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
@@ -115,11 +113,9 @@
   const initialData = $derived<ConversationPageRead | undefined>(
     initial.kind === "loaded"
       ? { kind: "available", conversation: initial.conversation }
-      : initial.kind === "standalone"
-        ? { kind: "standalone" }
-        : initial.kind === "failed"
-          ? { kind: "initial-failure" }
-          : undefined,
+      : initial.kind === "failed"
+        ? { kind: "initial-failure" }
+        : undefined,
   );
   const options = $derived(
     userId
@@ -149,21 +145,6 @@
   const analysis = $derived(
     !embedded && page.url.searchParams.get("tab") === "analysis",
   );
-  const fallbackHref = $derived.by(() => {
-    const href = participantConversationHref({ conversationSlugId });
-    if (analysis) return href + page.url.search;
-    if (!opinionParams.length) return href;
-    const params = new SvelteURLSearchParams();
-    for (const value of opinionParams) params.append("opinion", value);
-    return `${href}?${params}`;
-  });
-  async function replaceFormerBrand() {
-    try {
-      await goto(fallbackHref, { replace: true, state: page.state });
-    } catch {
-      // The visible link remains usable when automatic navigation fails.
-    }
-  }
   // An in-app visit by a guest may have no anonymous query or SSR snapshot.
   // Keep the public activity mounted through sign-in without carrying over
   // the previous reader's restriction or translation controls.
@@ -189,8 +170,7 @@
     }
   });
   function rememberActivity() {
-    if (query.data?.kind === "unavailable" || query.data?.kind === "standalone")
-      lastActivity = undefined;
+    if (query.data?.kind === "unavailable") lastActivity = undefined;
     if (query.isPlaceholderData || query.data?.kind !== "available") return;
     const current = query.data.conversation;
     const { conversationSlugId: slug, isClosed: closed } = current;
@@ -212,6 +192,9 @@
       preModerationEnabled: current.preModerationEnabled,
       readStartedAt: current.readStartedAt,
       projectTitle: current.projectTitle,
+      projectSlugId: current.projectSlugId,
+      linkedConversation: current.linkedConversation,
+      followUpConversations: current.followUpConversations,
       publicProjectSlug: current.publicProjectSlug,
       bannerImageUrl: current.bannerImageUrl,
       bannerGradient: current.bannerGradient,
@@ -510,10 +493,15 @@
   "
 >
   {#if conversation}
+    {@const href = participantConversationHref({
+      conversationSlugId,
+      publicSlug: conversation.publicProjectSlug,
+      locale,
+    })}
     <div class="mb-5 grid min-w-0 grid-cols-1 gap-4">
       <StandaloneConversationHeader
         {client}
-        {embedded}
+        embeddedActivityHref={embedded ? href : undefined}
         {conversation}
         {publicSlug}
         {locale}
@@ -524,9 +512,7 @@
         <p role="status" class="text-ink-dark">{access.notice}</p>
       {/if}
       <LiveParticipationEntry
-        continuationHref={embedded
-          ? participantConversationHref({ conversationSlugId })
-          : undefined}
+        continuationHref={embedded ? href : undefined}
         bind:this={participationEntry}
         {conversationSlugId}
         {locale}
@@ -552,6 +538,8 @@
     </div>
     {#if conversation.presentation.conversationType === "gathering"}
       <StandaloneGatheringFormat
+        {href}
+        sharePublicSlug={conversation.publicProjectSlug}
         viewerId={userId}
         entry={participationEntry}
         approvalRequired={conversation.preModerationEnabled}
@@ -560,16 +548,12 @@
         {client}
         {conversationSlugId}
         {locale}
-        {publicSlug}
       />
     {:else if conversation.presentation.conversationType === "polis" || conversation.presentation.prioritizationType === "comparisons"}
-      {@const href = participantConversationHref({
-        conversationSlugId,
-        publicSlug,
-      })}
       {#if conversation.presentation.conversationType === "prioritizing"}
         {#key conversationSlugId}
           <LiveComparisonBallot
+            sharePublicSlug={conversation.publicProjectSlug}
             activityTitle={title}
             {conversationSlugId}
             viewerId={userId}
@@ -595,6 +579,7 @@
           />
         {/if}
         <RoutedActivityTabs
+          sharePublicSlug={conversation.publicProjectSlug}
           bind:pinnedHeight={tabBarHeight}
           {conversationSlugId}
           {href}
@@ -607,7 +592,7 @@
           <LiveMappingVote
             activityTitle={title}
             {opinionParams}
-            {publicSlug}
+            publicSlug={conversation.publicProjectSlug}
             {tabBarHeight}
             publicClient={client}
             viewerId={userId}
@@ -636,6 +621,7 @@
           <!-- Route updates can reevaluate this key without changing the reader. -->
           {#key JSON.stringify([conversationSlugId, userId, session.userId])}
             <PublishedMappingReport
+              publicSlug={conversation.publicProjectSlug}
               bind:this={mappingReport}
               scope={participantReportScope({
                 client,
@@ -659,12 +645,13 @@
     {:else}
       {#key conversationSlugId}
         <LiveQvBallot
+          sharePublicSlug={conversation.publicProjectSlug}
           {conversationSlugId}
           {client}
           {locale}
           {analysis}
           admitted={ballotReady}
-          href={participantConversationHref({ conversationSlugId, publicSlug })}
+          {href}
           viewerId={userId}
           entry={participationEntry}
           closed={conversation.isClosed}
@@ -697,16 +684,6 @@
         onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     </div>
-  {:else if query.data?.kind === "standalone"}
-    <Button
-      href={fallbackHref}
-      variant="neutral"
-      {@attach () => {
-        void replaceFormerBrand();
-      }}
-    >
-      {m.linked_conversation_project_view()}
-    </Button>
   {:else if !conversation && !unavailable}
     <ActivitySkeleton header view={analysis ? "analysis" : "statements"} />
   {/if}

@@ -84,10 +84,16 @@
   const dir = $derived(getTextDirection());
   const locked = $derived(additionalBusy || !isActive());
   const stale = $derived(pending || query.isFetching || query.isError);
-  // Preserve each edited field's original value for conflict review, but
-  // validate it against the latest value of the other field.
   const accessBaseline = $derived({
     ...baseline.settings,
+    isIndexed:
+      edit?.preferences.isIndexed === undefined
+        ? result.settings.isIndexed
+        : baseline.settings.isIndexed,
+    shareWhenClosed:
+      edit?.preferences.shareWhenClosed === undefined
+        ? result.settings.shareWhenClosed
+        : baseline.settings.shareWhenClosed,
     participation: edit?.participation
       ? baseline.settings.participation
       : result.settings.participation,

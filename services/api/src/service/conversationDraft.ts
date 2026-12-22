@@ -450,6 +450,7 @@ async function applyDraftSettings({
         language,
         surveyConfig,
         isIndexed,
+        shareWhenClosed,
         conversationEmailUpdateEnabledOverride: email,
         preModerationEnabledOverride: approval,
     } = settings;
@@ -467,6 +468,7 @@ async function applyDraftSettings({
     return {
         ...document,
         ...(isIndexed !== undefined && { isIndexed }),
+        ...(shareWhenClosed !== undefined && { shareWhenClosed }),
         ...(approval !== undefined && {
             preModerationEnabledOverride: approval,
         }),
@@ -998,6 +1000,7 @@ export function createConversationDraftService({
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 isIndexed: conversationTable.isIndexed,
+                shareWhenClosed: conversationTable.shareWhenClosed,
                 emailOverride:
                     conversationTable.conversationEmailUpdateEnabledOverride,
                 gatheringConfigId: conversationTable.gatheringConfigId,
@@ -1079,6 +1082,7 @@ export function createConversationDraftService({
                 conversationTitle: source.title,
                 conversationBody: source.body ?? undefined,
                 isIndexed: source.isIndexed,
+                shareWhenClosed: source.shareWhenClosed,
                 ...(bookmarkMethod && {
                     conversationEmailUpdateEnabledOverride:
                         source.emailOverride ?? undefined,
@@ -1479,21 +1483,49 @@ export function createConversationDraftService({
                           })
                         : undefined;
                 const { content } = draft;
-                const settings: z.infer<typeof Dto.conversationDraftSettings> = {
-                    preModerationEnabledOverride: content.conversationType === "prioritizing" && content.prioritizationType === "qv"
-                        ? undefined : content.preModerationEnabledOverride ?? null,
-                    participation:
-                        content.participationModeSettingsSource === "conversation_override" && content.participationMode !== undefined
-                            ? { participationModeSettingsSource: "conversation_override", participationMode: content.participationMode }
-                            : { participationModeSettingsSource: "project_inherited" },
-                    language:
-                        content.languageSettingsSource === "conversation_override" && content.multilingualSetting !== undefined
-                            ? { languageSettingsSource: "conversation_override", multilingualSetting: content.multilingualSetting }
-                            : { languageSettingsSource: "project_inherited" },
-                    surveyConfig: content.surveyConfig ?? null,
-                    isIndexed: content.isIndexed ?? true,
-                    conversationEmailUpdateEnabledOverride: content.conversationEmailUpdateEnabledOverride ?? null,
-                };
+                const settings: z.infer<typeof Dto.conversationDraftSettings> =
+                    {
+                        preModerationEnabledOverride:
+                            content.conversationType === "prioritizing" &&
+                            content.prioritizationType === "qv"
+                                ? undefined
+                                : (content.preModerationEnabledOverride ??
+                                  null),
+                        participation:
+                            content.participationModeSettingsSource ===
+                                "conversation_override" &&
+                            content.participationMode !== undefined
+                                ? {
+                                      participationModeSettingsSource:
+                                          "conversation_override",
+                                      participationMode:
+                                          content.participationMode,
+                                  }
+                                : {
+                                      participationModeSettingsSource:
+                                          "project_inherited",
+                                  },
+                        language:
+                            content.languageSettingsSource ===
+                                "conversation_override" &&
+                            content.multilingualSetting !== undefined
+                                ? {
+                                      languageSettingsSource:
+                                          "conversation_override",
+                                      multilingualSetting:
+                                          content.multilingualSetting,
+                                  }
+                                : {
+                                      languageSettingsSource:
+                                          "project_inherited",
+                                  },
+                        surveyConfig: content.surveyConfig ?? null,
+                        isIndexed: content.isIndexed ?? true,
+                        shareWhenClosed: content.shareWhenClosed ?? true,
+                        conversationEmailUpdateEnabledOverride:
+                            content.conversationEmailUpdateEnabledOverride ??
+                            null,
+                    };
                 return {
                     kind: "draft",
                     editorSettings: publication && row.canManageProject ? {

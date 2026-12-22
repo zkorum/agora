@@ -100,6 +100,7 @@ import {
     projectOrganizationAttributionTable,
     projectOrganizationOwnershipTable,
     projectTable,
+    projectPublicSlugTable,
     userDisplayLanguageTable,
     userTable,
 } from "@/shared-backend/schema.js";
@@ -1275,6 +1276,8 @@ async function listAuthorizedConversations({
             project_slug: projectTable.slug,
             project_title: projectTable.title,
             project_visibility: projectTable.directoryVisibility,
+            projectSlugId: projectTable.slugId,
+            publicSlug: projectPublicSlugTable.slug,
             auto_provisioned_for_organization_id:
                 projectTable.autoProvisionedForOrganizationId,
             project_default_enabled:
@@ -1353,6 +1356,13 @@ async function listAuthorizedConversations({
             projectTable,
             eq(projectTable.id, authorizedProject.projectId),
         )
+        .leftJoin(
+            projectPublicSlugTable,
+            and(
+                eq(projectPublicSlugTable.projectId, projectTable.id),
+                eq(projectPublicSlugTable.isCurrent, true),
+            ),
+        )
         .innerJoin(
             conversationTable,
             and(
@@ -1398,6 +1408,8 @@ async function listAuthorizedConversations({
             project_slug: row.project_slug,
             project_title: row.project_title,
             project_listed: row.project_visibility === "listed",
+            projectSlugId: row.projectSlugId,
+            publicSlug: row.publicSlug ?? undefined,
             scope_kind: getProjectScopeKind(
                 row.auto_provisioned_for_organization_id,
             ),
@@ -4719,28 +4731,41 @@ export function createConversationEmailUpdateService({
     const conversationUrl = ({
         row,
         useProjectLinks,
+        management = false,
         origin = siteBaseUrl,
     }: {
-        row: Pick<WorkspaceContextRow, "project_slug" | "conversation_slug_id">;
+        row: Pick<
+            WorkspaceContextRow,
+            "project_slug" | "conversation_slug_id"
+        > & { publicSlug?: string };
         useProjectLinks: boolean;
+        management?: boolean;
         origin?: string;
-    }): string =>
-        new URL(
-            useProjectLinks
-                ? `/project/${encodeURIComponent(row.project_slug)}/conversation/${encodeURIComponent(row.conversation_slug_id)}/`
-                : `/conversation/${encodeURIComponent(row.conversation_slug_id)}/`,
+    }): string => {
+        const address = management
+            ? row.publicSlug
+            : useProjectLinks
+              ? row.project_slug
+              : undefined;
+        const prefix = address ? `/project/${encodeURIComponent(address)}` : "";
+        const segment = management ? "activity" : "conversation";
+        return new URL(
+            `${prefix}/${segment}/${encodeURIComponent(row.conversation_slug_id)}/`,
             origin,
         ).href;
+    };
     const resolveBranding = async ({
         database,
         project,
         origin,
         useProjectLinks,
+        management,
     }: {
         database: PostgresJsDatabase;
         project: AuthorizedConversationDao;
         origin: string;
         useProjectLinks: boolean;
+        management: boolean;
     }): Promise<EmailBranding> => {
         const rows = await database
             .select({
@@ -4770,12 +4795,17 @@ export function createConversationEmailUpdateService({
         });
         return zodEmailBranding.parse({
             name: project.project_title,
-            projectUrl: useProjectLinks
+            projectUrl: management
                 ? new URL(
-                      `/project/${encodeURIComponent(project.project_slug)}/`,
+                      `/project/${project.publicSlug ?? `p_${project.projectSlugId}`}/`,
                       origin,
                   ).href
-                : undefined,
+                : useProjectLinks
+                  ? new URL(
+                        `/project/${encodeURIComponent(project.project_slug)}/`,
+                        origin,
+                    ).href
+                  : undefined,
             scopeKind: "project",
             palette: "blue",
             attributions:
@@ -4852,6 +4882,7 @@ export function createConversationEmailUpdateService({
         });
     };
     const resolveRenderContent = async ({
+        management = false,
         database,
         origin,
         selection,
@@ -4862,6 +4893,7 @@ export function createConversationEmailUpdateService({
     }: {
         database: PostgresJsDatabase;
         selection: ResolvedSelection;
+        management?: boolean;
         origin: string;
         subject: string;
         bodyHtml: string;
@@ -4893,13 +4925,12 @@ export function createConversationEmailUpdateService({
                 reason: "configuration_disabled",
             } as const;
         }
-        // A private Vue lookup key is not a public address. Never turn it
-        // into an invitation or freeze it into the header or activity links.
         const useProjectLinks =
             selection.project.project_listed &&
             publicProjectSlugSchema.safeParse(selection.project.project_slug)
                 .success;
         const branding = await resolveBranding({
+            management,
             database,
             project: selection.project,
             origin,
@@ -4924,6 +4955,7 @@ export function createConversationEmailUpdateService({
                         row,
                         origin,
                         useProjectLinks,
+                        management,
                     }),
                 })),
             },
@@ -5006,11 +5038,14 @@ export function createConversationEmailUpdateService({
             NEW_EMAIL_UPDATE_PREFERENCE_SCOPE
         )
             return undefined;
-        // Validate the frozen style even after unlisting. The worker removes
-        // project addresses that are no longer public at delivery time.
+        const management = snapshots.some(
+            (row) =>
+                row.conversationUrlSnapshot?.split("/").at(-3) === "activity",
+        );
         const useProjectLinks =
             update.brandingSnapshot.projectUrl !== undefined;
         if (
+            !management &&
             useProjectLinks &&
             !publicProjectSlugSchema.safeParse(project.project_slug).success
         )
@@ -5031,11 +5066,17 @@ export function createConversationEmailUpdateService({
                 ).success ||
                 snapshot.conversationTitleSnapshot !== row.conversation_title ||
                 snapshot.conversationUrlSnapshot !==
-                    conversationUrl({ row, useProjectLinks, origin })
+                    conversationUrl({
+                        row,
+                        useProjectLinks,
+                        origin,
+                        management,
+                    })
             )
                 return undefined;
         }
         const branding = await resolveBranding({
+            management,
             database,
             project,
             useProjectLinks,
@@ -5688,6 +5729,7 @@ export function createConversationEmailUpdateService({
                     }
                     const rendered = await resolveRenderContent({
                         database: tx,
+                        management: projectSlugId !== undefined,
                         origin:
                             projectSlugId === undefined
                                 ? siteBaseUrl

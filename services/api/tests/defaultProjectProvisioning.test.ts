@@ -67,17 +67,11 @@ describe("default project provisioning", () => {
 
         expect(new Set(results.map(({ projectId }) => projectId)).size).toBe(1);
         await expect(db.select().from(projectTable)).resolves.toMatchObject([
-            { directoryVisibility: "listed" },
+            { directoryVisibility: "unlisted" },
         ]);
         await expect(
             db.select().from(projectPublicSlugTable),
-        ).resolves.toMatchObject([
-            {
-                projectId: results[0].projectId,
-                slug: results[0].projectSlug,
-                isCurrent: true,
-            },
-        ]);
+        ).resolves.toEqual([]);
         await expect(
             db.select().from(projectContentTable),
         ).resolves.toHaveLength(1);

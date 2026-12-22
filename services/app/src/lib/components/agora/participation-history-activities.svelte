@@ -5,7 +5,6 @@
   import { getLocale } from "#lib/paraglide/runtime.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import { historyActivityGrid } from "$ui/agora/directory-grid.js";
-  import ProjectUnlistedLabel from "$ui/agora/project-unlisted-label.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import { collectionSecondaryAction } from "$ui/shared/collection-secondary-action.js";
@@ -55,8 +54,6 @@
           >{row.projectTitle}</bdi
         >
       </Button>{:else if row.projectTitle}<bdi>{row.projectTitle}</bdi>{/if}
-    {#if row.projectDirectoryVisibility === "unlisted"}<ProjectUnlistedLabel
-      />{/if}
   </div>
 {/snippet}
 
@@ -75,7 +72,10 @@
       [&>button]:min-w-11
     "
   >
-    <ParticipantShareControl conversationSlugId={row.conversationSlugId} />
+    <ParticipantShareControl
+      conversationSlugId={row.conversationSlugId}
+      publicSlug={row.publicSlug}
+    />
   </div>
 {/snippet}
 

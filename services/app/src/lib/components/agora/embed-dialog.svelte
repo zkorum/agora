@@ -26,8 +26,13 @@
 
   let {
     conversationSlugId,
+    publicSlug,
     open = $bindable(false),
-  }: { conversationSlugId: string; open: boolean } = $props();
+  }: {
+    conversationSlugId: string;
+    publicSlug?: string;
+    open: boolean;
+  } = $props();
   let locale = $state(getLocale());
   let height = $state("720");
   let preview = $state(false);
@@ -66,7 +71,14 @@
     frame.referrerPolicy = "no-referrer";
     const link = document.createElement("a");
     link.href = new URL(
-      participantConversationHref({ conversationSlugId, locale }),
+      participantConversationHref({
+        conversationSlugId,
+        locale,
+        publicSlug:
+          activity.data?.kind === "available"
+            ? activity.data.conversation.publicProjectSlug
+            : publicSlug,
+      }),
       page.url.origin,
     ).href;
     link.textContent = title;

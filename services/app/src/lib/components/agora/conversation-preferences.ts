@@ -5,6 +5,18 @@ import * as m from "#lib/paraglide/messages.js";
 import { emailUpdateSettingsIssue } from "$logic/agora/draft-settings-review.js";
 
 type Preferences = ParticipationSettings["preferences"];
+export function closingExpandsVisibility({
+  directoryVisibility,
+  isIndexed,
+  shareWhenClosed = true,
+}: Partial<
+  Pick<Preferences, "isIndexed" | "shareWhenClosed"> &
+    Pick<ParticipationSettings["defaults"], "directoryVisibility">
+>) {
+  if (directoryVisibility === undefined || isIndexed === undefined) return;
+  return shareWhenClosed && (directoryVisibility === "unlisted" || !isIndexed);
+}
+
 export function preferenceChanges({
   expected,
   changes,
@@ -15,6 +27,7 @@ export function preferenceChanges({
   const {
     language,
     isIndexed,
+    shareWhenClosed,
     conversationEmailUpdateEnabledOverride: email,
   } = changes;
   return {
@@ -24,6 +37,10 @@ export function preferenceChanges({
       }),
     ...(isIndexed !== undefined &&
       isIndexed !== expected.isIndexed && { isIndexed }),
+    ...(shareWhenClosed !== undefined &&
+      shareWhenClosed !== (expected.shareWhenClosed ?? true) && {
+        shareWhenClosed,
+      }),
     ...(email !== undefined &&
       email !== expected.conversationEmailUpdateEnabledOverride && {
         conversationEmailUpdateEnabledOverride: email,

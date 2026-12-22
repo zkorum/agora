@@ -29,9 +29,11 @@
 
   let {
     conversationSlugId,
+    publicSlug,
     isQv,
   }: {
     conversationSlugId: string;
+    publicSlug?: string;
     isQv: boolean;
   } = $props();
   const session = getProjectManagementSession();
@@ -249,7 +251,10 @@
           {#if review && !review.isSeed && !isQv}
             <ContributionReviewActions
               dir={getTextDirection()}
-              {...feed.contributionActions(item.itemSlugId)}
+              {...feed.contributionActions({
+                contributionSlugId: item.itemSlugId,
+                publicSlug,
+              })}
               actionDisabled={query.isError || query.isFetching}
               action={review.canModerate
                 ? {

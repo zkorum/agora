@@ -1133,7 +1133,7 @@
   }
   afterNavigate(({ from, to }) => {
     if (
-      to?.route.id === "/(agora)/conversation/[conversationSlugId]" &&
+      to?.route.id === "/(agora)/activity/[conversationSlugId]" &&
       from?.url.href !== to.url.href &&
       to.url.searchParams.get("login") === "1" &&
       window.self === window.top &&

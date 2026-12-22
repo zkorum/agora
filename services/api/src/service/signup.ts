@@ -38,7 +38,6 @@ export async function provisionSignup({
         tx,
         userId,
         displayLanguage: currentDisplayLanguage,
-        initialVisibility: "unlisted",
     });
     const owner = (
         await tx

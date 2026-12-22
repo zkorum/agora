@@ -630,6 +630,31 @@ const settings: Pick<
   },
 };
 
+test("legacy drafts share when closed without overriding concurrent listing changes", () => {
+  const current = {
+    ...settings,
+    settings: { ...settings.settings, isIndexed: true, shareWhenClosed: true },
+  };
+  expect(
+    reviewDraftSettings({
+      original: settings,
+      current,
+      mine: { shareWhenClosed: false },
+    }),
+  ).toEqual({
+    kind: "ready",
+    expectedRevision: current.draft.revision,
+    changes: { shareWhenClosed: false },
+  });
+  expect(
+    reviewDraftSettings({
+      original: settings,
+      current: settings,
+      mine: { shareWhenClosed: true },
+    }),
+  ).toEqual({ kind: "satisfied" });
+});
+
 test("legacy drafts retain partial email reach but recheck the combined participation and email choices", () => {
   const legacy: typeof settings = {
     ...settings,

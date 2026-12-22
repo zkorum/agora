@@ -3,6 +3,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import {
     confirmPublishedActivitySave,
@@ -25,6 +26,7 @@
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { publishedRepair } from "./published-contributions.js";
   import SurveyImpactDialog from "./survey-impact-dialog.svelte";
@@ -32,6 +34,7 @@
   let { conversationSlugId }: { conversationSlugId: string } = $props();
   const cache = useQueryClient();
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const visit = getActivityPreviewVisit();
   const opening = untrack(() => visit.publishedReview);
   const lifetime = new AbortController();
@@ -128,8 +131,26 @@
 
   async function finish() {
     if (!opening || !active()) return;
-    result = { kind: "satisfied" };
     pendingRefresh = opening.parts.filter((part) => part.dirty());
+    const preferences =
+      result?.kind === "ready"
+        ? result.change.participation?.preferences?.changes
+        : undefined;
+    if (
+      preferences?.isIndexed !== undefined ||
+      preferences?.shareWhenClosed !== undefined
+    ) {
+      const { projectSlugId } = toolbar;
+      const { userId } = session;
+      if (
+        projectSlugId &&
+        userId &&
+        !pendingRefresh.some((part) => part.section === "setup")
+      )
+        refreshDraftOverview({ cache, userId, projectSlugId });
+      void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
+    }
+    result = { kind: "satisfied" };
     for (const part of pendingRefresh) part.discard();
     await refresh();
   }

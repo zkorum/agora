@@ -98,7 +98,7 @@ describe("client error hook", () => {
   });
 
   it("does not reload an active ballot when a different route fails to preload", async () => {
-    page.route.id = "/(agora)/conversation/[conversationSlugId]";
+    page.route.id = "/(agora)/activity/[conversationSlugId]";
     const { handleError } = await import("./hooks.client.js");
     handleError({
       event,

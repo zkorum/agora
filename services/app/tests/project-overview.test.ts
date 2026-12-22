@@ -85,7 +85,17 @@ async function setup(page: Page) {
     expectBearerToken(route.request());
     if (failRead) return route.fulfill({ status: 503 });
     return route.fulfill({
-      json: { title, publishedCount: 2, draftCount: 1, conversations: cards() },
+      json: {
+        title,
+        directoryVisibility: "unlisted",
+        publishedCount: 2,
+        draftCount: 1,
+        conversations: cards().map((card) =>
+          card.status === "draft"
+            ? card
+            : { ...card, isIndexed: true, shareWhenClosed: false },
+        ),
+      },
     });
   });
   await page.route("**/api/v1/project/management/settings/get", (route) =>
@@ -668,17 +678,17 @@ test("the pending count opens Setup while the moderation action stays available"
     .filter({ hasText: messages.submission_pending });
   await expect(card.getByRole("link", { name: "Ideas" })).toHaveAttribute(
     "href",
-    "/manage/conversation/ideas01",
+    "/manage/activity/ideas01",
   );
   await card.getByRole("button", { name: /Actions/ }).click();
   await expect(
     page.getByText(messages.project_conversation_actions_moderate),
-  ).toHaveAttribute("href", "/manage/conversation/ideas01/moderation");
+  ).toHaveAttribute("href", "/manage/activity/ideas01/moderation");
   await page.keyboard.press("Escape");
   const count = card.getByText(messages.submission_pending);
   await expect(count).toBeVisible();
   await count.click({ force: true });
-  await expect(page).toHaveURL("/manage/conversation/ideas01");
+  await expect(page).toHaveURL("/manage/activity/ideas01");
 });
 
 test("Back from a loaded activity restores the project and its cards", async ({
@@ -707,7 +717,7 @@ test("Back from a loaded activity restores the project and its cards", async ({
   );
   await page.goto(projectPath);
   const main = page.getByRole("main");
-  const activity = main.locator('a[href="/manage/conversation/budget02"]');
+  const activity = main.locator('a[href="/manage/activity/budget02"]');
   await activity.first().click();
   await expect(page).toHaveTitle("Budget · Agora");
   await page.goBack();
@@ -779,7 +789,10 @@ test("Project details stays editable while the inline banner recovers", async ({
     dialog.getByText(messages.project_banner_read_failed),
   ).toBeVisible();
   unavailable = false;
-  await dialog.getByRole("button", { name: messages.auth_retry }).click();
+  await dialog
+    .getByRole("region", { name: messages.project_banner_title })
+    .getByRole("button", { name: messages.auth_retry })
+    .click();
   const preview = dialog.getByRole("img", {
     name: messages.project_header_background_preview,
   });
@@ -1009,10 +1022,16 @@ test("closing a Gathering explains participation and warns about newly visible r
   page,
 }) => {
   await setup(page);
+  let preferenceReads = 0;
+  await page.route("**/management/participation-mode/get", (route) => {
+    preferenceReads++;
+    return route.abort();
+  });
   await page.route("**/api/v1/project/management/overview", (route) =>
     route.fulfill({
       json: {
         title,
+        directoryVisibility: "unlisted",
         publishedCount: 1,
         draftCount: 0,
         conversations: [
@@ -1021,6 +1040,8 @@ test("closing a Gathering explains participation and warns about newly visible r
             conversationType: "gathering",
             status: "open",
             conversationSlugId: "ideas001",
+            isIndexed: true,
+            shareWhenClosed: true,
           },
         ],
       } satisfies PostApiV1ProjectManagementOverviewResponse,
@@ -1049,6 +1070,10 @@ test("closing a Gathering explains participation and warns about newly visible r
   await expect(
     dialog.getByText(messages.project_conversation_close_responses),
   ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.project_conversation_close_project_page),
+  ).toBeVisible();
+  expect(preferenceReads).toBe(0);
 });
 
 test("confirm the right activity, recover by read and share the closed standalone activity", async ({
@@ -1112,6 +1137,9 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(
     confirmation.getByText(fr.project_conversation_close_results),
   ).toBeVisible();
+  await expect(
+    confirmation.getByText(fr.project_conversation_close_project_page),
+  ).toHaveCount(0);
   await confirmation
     .getByRole("button", {
       name: fr.project_conversation_actions_close,
@@ -1135,7 +1163,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   const live = menu.getByRole("link", {
     name: fr.project_workspace_view_live_page,
   });
-  await expect(live).toHaveAttribute("href", "/fr/conversation/budget02");
+  await expect(live).toHaveAttribute("href", "/fr/activity/budget02");
   await expect(live).toHaveAttribute("target", "_blank");
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_copy })
@@ -1144,7 +1172,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(
     page.getByText(fr.project_conversation_actions_copied),
   ).toBeVisible();
-  const link = new URL("/fr/conversation/budget02", page.url()).href;
+  const link = new URL("/fr/activity/budget02", page.url()).href;
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });

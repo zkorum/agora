@@ -16,7 +16,11 @@
   import { browser } from "$app/env";
   import { goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
-  import { exploreHref, historyHref } from "$logic/agora/participant-paths.js";
+  import {
+    exploreHref,
+    historyHref,
+    participantConversationHref,
+  } from "$logic/agora/participant-paths.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
@@ -25,7 +29,6 @@
     nextHistoryExpiry,
     recentHistory,
   } from "$state/agora/local-participation-history.js";
-  import { createProjectInvitationMatches } from "$state/agora/project-invitation-matches.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
@@ -149,9 +152,6 @@
     const now = Math.max(time, Date.now());
     const visible: ParticipationHistoryEntry[] = [];
     for (const v of visits) {
-      const expired =
-        v.invitationExpiresAt !== undefined && v.invitationExpiresAt <= now;
-      if (v.kind === "project" && expired) continue;
       visible.push(
         v.kind === "activity"
           ? {
@@ -160,7 +160,7 @@
               method: v.method,
               status: v.closed ? "closed" : "open",
               projectTitle: v.projectTitle,
-              publicProjectSlug: expired ? undefined : v.projectAddress,
+              projectAddress: v.projectAddress,
               title: v.title,
               description: v.description,
               visitedAt: v.visitedAt,
@@ -168,6 +168,7 @@
             }
           : {
               projectInvitationAddress: v.projectAddress,
+              projectSlugId: v.projectSlugId,
               title: v.title,
               conversationCount: v.conversationCount,
               description: v.description,
@@ -180,12 +181,8 @@
     return recentHistory(visible, now);
   });
   function expire() {
-    let deadline = nextHistoryExpiry(entries) ?? Infinity;
-    for (const { invitationExpiresAt } of visits) {
-      if (invitationExpiresAt !== undefined && invitationExpiresAt > time)
-        deadline = Math.min(deadline, invitationExpiresAt);
-    }
-    if (!Number.isFinite(deadline)) return;
+    const deadline = nextHistoryExpiry(entries);
+    if (deadline === undefined) return;
     const timer = window.setTimeout(
       () => {
         time = Date.now();
@@ -240,25 +237,22 @@
   };
   const layout = $derived(layouts[tab]);
   const showRetry = $derived(showReadRetry(remote));
-  const invitationMatches = createProjectInvitationMatches({
-    history: () => history,
-    active: () => tab === "activities",
-  });
-  const rows = $derived(
-    participationHistoryRows({
-      entries,
-      invitationProjectHref: invitationMatches.projectHref,
-    }),
-  );
+  const rows = $derived(participationHistoryRows(entries));
   const target = $derived.by(() => {
     if (query !== undefined) return;
     const saved = history.destinations.get(page.state.historyTarget);
     if (!saved) return;
-    const exact = rows[tab].find((row) => row.href === saved.href);
+    if (tab === "activities")
+      return rows.activities.find(
+        ({ conversationSlugId }) =>
+          participantConversationHref({ conversationSlugId }) === saved.href,
+      );
+    const exact = rows.projects.find(
+      (row) => row.href === saved.href || row.permanentHref === saved.href,
+    );
     if (exact) return exact;
-    // History may show a public project URL instead of the invitation URL.
     if (
-      tab === "projects" &&
+      !remote.hasNextPage &&
       saved.title &&
       rows.projects.some((row) => row.title === saved.title)
     )
@@ -478,14 +472,6 @@
             </p>
           {/if}
           {#if selected === "activities" && activities.length}
-            {#if invitationMatches.failed}
-              <Button
-                variant="quiet"
-                size="control"
-                loading={invitationMatches.fetching}
-                onclick={invitationMatches.retry}>{m.auth_retry()}</Button
-              >
-            {/if}
             <ParticipationHistoryActivities
               rows={activities}
               layout={layout.value}

@@ -11,19 +11,18 @@
 
   import EmbedDialog from "./embed-dialog.svelte";
   import ParticipantShareActions from "./participant-share-actions.svelte";
-  import {
-    dismissProjectShareChanged,
-    projectShareInvitation,
-  } from "./project-share-notice.js";
+  import { dismissProjectShareChanged } from "./project-share-notice.js";
 
   let props: { compact?: boolean; title?: string } & (
     | {
         conversationSlugId: string;
+        publicSlug?: string;
         projectAddress?: never;
       }
     | {
         projectAddress: string;
         conversationSlugId?: never;
+        publicSlug?: never;
       }
   ) = $props();
   let triggerRef = $state.raw<HTMLButtonElement | null>(null);
@@ -38,7 +37,7 @@
   function showProjectQrFor(link: string) {
     return () => {
       if (dialog === "qr-pending")
-        dialog = link === standaloneUrl ? "qr" : undefined;
+        dialog = link === shareUrl ? "qr" : undefined;
     };
   }
   export function isOpen() {
@@ -54,7 +53,7 @@
   const projectOverview = $derived(
     props.projectAddress !== undefined && !props.compact,
   );
-  const standaloneUrl = $derived(
+  const shareUrl = $derived(
     browser && props.projectAddress !== undefined
       ? new URL(participantProjectHref(props.projectAddress), location.origin)
           .href
@@ -62,6 +61,7 @@
         ? new URL(
             participantConversationHref({
               conversationSlugId: props.conversationSlugId,
+              publicSlug: props.publicSlug,
             }),
             location.origin,
           ).href
@@ -74,8 +74,7 @@
   onOpenChange={setMenuOpen}
   label={m.project_detail_share()}
   outlined={projectOverview}
-  introduction={projectShareInvitation(props.projectAddress)}
-  disabled={!standaloneUrl}
+  disabled={!shareUrl}
 >
   {#snippet trigger()}
     {#if projectOverview}
@@ -103,11 +102,11 @@
     {/if}
   {/snippet}
   {#snippet children(open: boolean, close: CloseActionMenu)}
-    {#if standaloneUrl}
+    {#if shareUrl}
       <div class="grid gap-0.5">
-        {#key standaloneUrl}
+        {#key shareUrl}
           <ParticipantShareActions
-            url={standaloneUrl}
+            url={shareUrl}
             title={props.title}
             {open}
             variant="participant"
@@ -116,7 +115,7 @@
               ? () => (dialog = "qr-pending")
               : undefined}
             onqr={props.projectAddress !== undefined
-              ? showProjectQrFor(standaloneUrl)
+              ? showProjectQrFor(shareUrl)
               : () => (dialog = "qr")}
             onembed={props.conversationSlugId
               ? () => (dialog = "embed")
@@ -131,14 +130,15 @@
 {#if dialog === "embed" && props.conversationSlugId}
   <EmbedDialog
     conversationSlugId={props.conversationSlugId}
+    publicSlug={props.publicSlug}
     bind:open={
       () => dialog === "embed", (next) => (dialog = next ? "embed" : undefined)
     }
   />
-{:else if dialog === "qr" && standaloneUrl}
+{:else if dialog === "qr" && shareUrl}
   <ParticipantShareActions
     variant="qr"
-    url={standaloneUrl}
+    url={shareUrl}
     open
     onclose={() => (dialog = undefined)}
   />

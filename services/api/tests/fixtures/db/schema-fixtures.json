@@ -1,5 +1,6 @@
 {
     "project-survey": [
+        "project_public_slug",
         "geographic_dataset",
         "geographic_area",
         "survey_geographic_choice",
@@ -448,6 +449,7 @@
         "comparison_answer"
     ],
     "conversation-email-update-review": [
+        "project_public_slug",
         "media_asset",
         "email_preference_receipt",
         "project_content_translation",
@@ -684,6 +686,7 @@
         "project_organization_ownership"
     ],
     "conversation-email-update-preference-pagination": [
+        "project_public_slug",
         "gathering_response",
         "gathering_response_content",
         "user",

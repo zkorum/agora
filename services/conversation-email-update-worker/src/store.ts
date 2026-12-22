@@ -115,6 +115,7 @@ const conversationLinkFields = {
         conversationEmailUpdateConversationTable.conversationUrlSnapshot,
     slugId: conversationTable.slugId,
     publicSlug: projectPublicSlugTable.slug,
+    projectSlugId: projectTable.slugId,
     listed: projectTable.directoryVisibility,
     autoProvisionedForOrganizationId:
         projectTable.autoProvisionedForOrganizationId,
@@ -712,10 +713,12 @@ export async function authorizeTestAttempt({
     db,
     work,
     linkedProjectSlug,
+    requiresListing = true,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
     linkedProjectSlug?: string;
+    requiresListing?: boolean;
 }): Promise<boolean> {
     const membershipCapability = db
         .select({ id: organizationMembershipTable.id })
@@ -879,20 +882,24 @@ export async function authorizeTestAttempt({
                 ),
                 exists(membershipCapability),
                 notExists(activeSafetyBlock),
-                // Rendering happens before final authorization. A project
-                // link used in the rendered test must still belong to it.
+                linkedProjectSlug && requiresListing
+                    ? eq(projectTable.directoryVisibility, "listed")
+                    : undefined,
                 linkedProjectSlug === undefined
                     ? undefined
-                    : and(
-                          eq(projectTable.directoryVisibility, "listed"),
-                          eq(projectTable.slug, linkedProjectSlug),
-                          exists(
-                              db
-                                  .select({ slug: projectPublicSlugTable.slug })
-                                  .from(projectPublicSlugTable)
-                                  .where(currentProjectAddress),
-                          ),
-                      ),
+                    : linkedProjectSlug.startsWith("p_")
+                      ? eq(projectTable.slugId, linkedProjectSlug.slice(2))
+                      : and(
+                            eq(projectTable.slug, linkedProjectSlug),
+                            exists(
+                                db
+                                    .select({
+                                        slug: projectPublicSlugTable.slug,
+                                    })
+                                    .from(projectPublicSlugTable)
+                                    .where(currentProjectAddress),
+                            ),
+                        ),
                 testAttemptHasNoActiveSuppressions({ db }),
                 testReviewIsCurrent({ db }),
             ),
@@ -950,11 +957,13 @@ export async function markTestAttempting({
     work,
     leaseSeconds,
     linkedProjectSlug,
+    requiresListing,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
     leaseSeconds: number;
     linkedProjectSlug?: string;
+    requiresListing?: boolean;
 }): Promise<boolean> {
     return await db.transaction(async (tx) => {
         // Cancellation takes this same lock. Once attempting commits, a send cannot be recalled.
@@ -966,7 +975,12 @@ export async function markTestAttempting({
             .for("update");
         if (
             update.length === 0 ||
-            !(await authorizeTestAttempt({ db: tx, work, linkedProjectSlug }))
+            !(await authorizeTestAttempt({
+                db: tx,
+                work,
+                linkedProjectSlug,
+                requiresListing,
+            }))
         )
             return false;
         const started = await tx

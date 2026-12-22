@@ -3,15 +3,19 @@
   generics="Setup extends { projectSlugId: string; conversationTitle: string; isClosed: boolean }"
 >
   import {
+    createQuery,
     type CreateQueryResult,
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet } from "svelte";
 
   import { ApiRequestError } from "#lib/api/api-request-error.js";
+  import { projectManagementNavigationOptions } from "#lib/api/project-management-navigation.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import type { PublishedMethod } from "$logic/agora/published-activity-review.js";
 
+  import { closingExpandsVisibility } from "./conversation-preferences.js";
   import {
     type ActivityLifecycleAction,
     getManagementToolbar,
@@ -71,6 +75,38 @@
       : undefined,
   );
   const available = $derived(getSetup(result));
+  const navigation = createQuery(() => ({
+    ...projectManagementNavigationOptions({
+      client: session.client,
+      getUserId: () => session.userId,
+      onSessionError: session.reportSessionError,
+      projectSlugId: available?.projectSlugId,
+      locale: getDisplayLocale(),
+    }),
+    enabled: false,
+  }));
+  const project = $derived(
+    navigation.data?.access === "managing" &&
+      (!navigation.isError || isTransientReadFailure(navigation.error))
+      ? navigation.data
+      : undefined,
+  );
+  const card = $derived(
+    project?.conversations.find(
+      (item) =>
+        item.status !== "draft" &&
+        item.conversationSlugId === conversationSlugId,
+    ),
+  );
+  const expandsVisibility = $derived(
+    card && card.status !== "draft"
+      ? closingExpandsVisibility({
+          directoryVisibility: project?.directoryVisibility,
+          isIndexed: card.isIndexed,
+          shareWhenClosed: card.shareWhenClosed,
+        })
+      : undefined,
+  );
   // Reviews and lifecycle checks must not join a pre-write refresh.
   async function readFresh() {
     const key = queryKey;
@@ -109,8 +145,7 @@
   />
   {#each editors as editor (`${editor.userId}:${editor.setup.projectSlugId}`)}
     {@const { setup, userId } = editor}
-    <!-- Keep edits across tabs and unreadable refreshes. A denied Setup
-         read retires Settings and its review even if section access is cached. -->
+    {@const publicSlug = project?.publicSlug}
     <PublishedActivityEditor
       {conversationSlugId}
       {userId}
@@ -120,12 +155,11 @@
       <div class={background ? "hidden" : "contents"}>
         {@render children(editor)}
       </div>
-      <!-- Keep an unconfirmed close/reopen across tabs, even when Settings or
-           staged changes temporarily replace Share in the header. -->
       <PublishedActivityLifecycle
         {conversationSlugId}
         title={setup.conversationTitle}
         isClosed={setup.isClosed}
+        {expandsVisibility}
         method={visibilityMethod}
         {readFresh}
       >
@@ -135,6 +169,7 @@
             {@attach toolbar.register({
               activityShare: () => ({
                 conversationSlugId,
+                publicSlug,
                 title: setup.conversationTitle,
                 ...lifecycle,
               }),
@@ -148,6 +183,7 @@
           gathering={method === "gathering"}
           {conversationSlugId}
           projectSlugId={setup.projectSlugId}
+          {publicSlug}
           {userId}
           showMappingResultPreference={method === "polis"}
         >

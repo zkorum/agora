@@ -54,8 +54,13 @@
 
   let {
     scope,
+    publicSlug,
     exportAction,
-  }: { scope: ActivityReportScope; exportAction?: Snippet } = $props();
+  }: {
+    scope: ActivityReportScope;
+    publicSlug?: string;
+    exportAction?: Snippet;
+  } = $props();
   const uid = $props.id();
   const selectedText = provideReportTranslations(() => scope.locale);
   const navigationId = `${uid}-navigation`;
@@ -335,7 +340,7 @@
       (report?.hasUnansweredOpinions ?? statements.length > 0)
       ? participantConversationHref({
           conversationSlugId: scope.conversationSlugId,
-          publicSlug: page.params.projectAddress,
+          publicSlug,
           locale: scope.locale,
         })
       : undefined,
@@ -501,7 +506,7 @@
       <AbuseMenu
         viewOriginal
         target={subject}
-        publicSlug={page.params.projectAddress}
+        {publicSlug}
         displayedText={opinion.text}
         {onreport}
       />

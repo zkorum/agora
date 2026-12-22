@@ -4,10 +4,7 @@ import { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { readKnownActivities } from "@/shared-backend/activityParticipation.js";
-import {
-    visitKey,
-    visitRetentionSeconds,
-} from "@/shared-backend/participantVisits.js";
+import { visitRetentionSeconds } from "@/shared-backend/participantVisits.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import {
     conversationTable as activity,
@@ -38,29 +35,11 @@ export type HistoryDestination = GuestRequest["visits"][number] & {
 };
 type Visits = z.infer<typeof Dto.participantHistoryResponse>["visits"];
 
-const invitationProof = z.object({
-    projectAddress: z.string(),
-    projectId: z.number().int(),
-    visitedAt: z.number().int(),
-});
-
-function readInvitationProof(value: string | undefined) {
-    if (!value) return undefined;
-    try {
-        return invitationProof.parse(JSON.parse(value));
-    } catch {
-        return undefined;
-    }
-}
-
-// An activity is a destination in its own right. Its parent may supply a
-// public link, but never supplies proof that the viewer opened an invitation.
 export async function resolveHistory({
     db,
     userId,
     language,
     destinations,
-    valkey,
 }: {
     db: PostgresJsDatabase;
     userId: string | undefined;
@@ -189,11 +168,7 @@ export async function resolveHistory({
         .innerJoin(overview, activeProjectContent)
         .leftJoin(
             address,
-            and(
-                eq(address.projectId, project.id),
-                eq(address.isCurrent, true),
-                eq(project.directoryVisibility, "listed"),
-            ),
+            and(eq(address.projectId, project.id), eq(address.isCurrent, true)),
         )
         .leftJoin(pt, localizedProject.translationMatch)
         .where(
@@ -212,43 +187,15 @@ export async function resolveHistory({
                 ),
             ),
         );
-    const proofs =
-        userId && valkey && parents.length
-            ? await valkey.mget(
-                  parents.map((p) =>
-                      visitKey({
-                          userId,
-                          destination: `invitation:${String(p.id)}`,
-                      }),
-                  ),
-              )
-            : [];
-    const links = new Map<
-        number,
-        { projectAddress: string; invitationExpiresAt?: number }
-    >();
-    for (const [index, parent] of parents.entries()) {
-        // History's link is also its Share target. Prefer a current public
-        // address; keep the independent invitation proof for later unlisting.
-        if (parent.publicSlug) {
-            links.set(parent.id, { projectAddress: parent.publicSlug });
-            continue;
-        }
-        const invitation = `p_${parent.slugId}`;
-        const proof = readInvitationProof(proofs[index]?.toString());
-        const openedAt =
-            proof?.projectId === parent.id &&
-            proof.projectAddress === invitation
-                ? proof.visitedAt
-                : projects.find((v) => v.projectAddress === invitation)
-                      ?.visitedAt;
-        if (openedAt !== undefined && openedAt > cutoff) {
-            links.set(parent.id, {
-                projectAddress: invitation,
-                invitationExpiresAt: openedAt + visitRetentionSeconds * 1000,
-            });
-        }
-    }
+    const links = new Map(
+        parents.map((parent) => [
+            parent.id,
+            {
+                projectSlugId: parent.slugId,
+                projectAddress: parent.publicSlug ?? `p_${parent.slugId}`,
+            },
+        ]),
+    );
     const opened = projects.flatMap((v) => {
         const id =
             v.projectId ??
@@ -370,9 +317,7 @@ export async function resolveHistory({
                 title: row.translatedTitle ?? row.title,
                 description: row.translatedBody ?? row.description ?? undefined,
                 projectTitle: parent?.title,
-                projectAddress: links.get(row.projectId)?.projectAddress,
-                invitationExpiresAt: links.get(row.projectId)
-                    ?.invitationExpiresAt,
+                ...links.get(row.projectId),
                 conversationType: row.conversationType,
                 method:
                     row.prioritization === "qv"

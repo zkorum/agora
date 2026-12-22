@@ -353,6 +353,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    share_when_closed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(

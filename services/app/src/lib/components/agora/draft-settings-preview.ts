@@ -13,7 +13,7 @@ export function draftSettingsPreview({
   kept: DraftSettingsEdit | undefined;
 }) {
   const choice = kept?.participation ?? result.settings.participation;
-  const { conversationEmailUpdateEnabledOverride } = {
+  const { conversationEmailUpdateEnabledOverride, shareWhenClosed } = {
     ...result.settings,
     ...kept?.preferences,
   };
@@ -23,6 +23,7 @@ export function draftSettingsPreview({
   return {
     projectParticipationMode: result.projectParticipationMode,
     settings: {
+      shareWhenClosed: shareWhenClosed ?? true,
       authentication:
         choice.participationModeSettingsSource === "conversation_override"
           ? choice.participationMode

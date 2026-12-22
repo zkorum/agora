@@ -5,8 +5,8 @@ export interface StandaloneConversationVisit {
   conversationSlugId: string;
   title: string;
   projectTitle?: string;
+  projectAddress?: string;
   description?: string;
-  publicProjectSlug?: string;
   kind: ConversationPage["presentation"]["conversationType"];
   method?: PrioritizationMethod;
   status: "open" | "closed";
@@ -17,6 +17,7 @@ type StandaloneConversationVisitEntry = StandaloneConversationVisit & {
 };
 export interface ProjectInvitationVisit {
   projectInvitationAddress: string;
+  projectSlugId?: string;
   projectIdentity?: string;
   title: string;
   conversationCount: number;

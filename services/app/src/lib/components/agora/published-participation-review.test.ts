@@ -3,6 +3,10 @@ import { expect, test } from "vitest";
 import type { ParticipationSettings } from "#lib/api/published-mapping-setup.js";
 import * as m from "#lib/paraglide/messages.js";
 
+import {
+  closingExpandsVisibility,
+  preferenceChanges,
+} from "./conversation-preferences.js";
 import { reviewParticipation } from "./published-participation-review.js";
 
 const current: ParticipationSettings = {
@@ -28,6 +32,68 @@ const current: ParticipationSettings = {
   },
 };
 const update = () => undefined;
+
+test("closed sharing defaults on and can be undone separately from public listing", () => {
+  const expected = current.preferences;
+  expect(
+    preferenceChanges({ expected, changes: { shareWhenClosed: true } }),
+  ).toEqual({});
+  const changes = preferenceChanges({
+    expected,
+    changes: { isIndexed: false, shareWhenClosed: false },
+  });
+  const review = reviewParticipation({
+    draft: {
+      expected: current.choice,
+      choice: current.choice,
+      preferences: { expected, changes },
+    },
+    current: {
+      ...current,
+      preferences: { ...expected, shareWhenClosed: true },
+    },
+    update(next) {
+      expect(next?.preferences?.changes).toEqual({ isIndexed: false });
+    },
+  });
+  if (review.kind !== "ready") throw new Error("Missing visibility review");
+  expect(review.change.participation?.preferences?.changes).toEqual({
+    isIndexed: false,
+    shareWhenClosed: false,
+  });
+  const sharing = review.summary.find(({ key }) => key === "shareWhenClosed");
+  if (!sharing) throw new Error("Missing sharing change");
+  sharing.undo();
+});
+
+test("closing expands visibility only for an unlisted project or activity that shares when closed", () => {
+  expect(
+    closingExpandsVisibility({
+      directoryVisibility: "listed",
+      isIndexed: true,
+    }),
+  ).toBe(false);
+  expect(
+    closingExpandsVisibility({
+      directoryVisibility: "listed",
+      isIndexed: false,
+    }),
+  ).toBe(true);
+  expect(
+    closingExpandsVisibility({
+      directoryVisibility: "unlisted",
+      isIndexed: true,
+    }),
+  ).toBe(true);
+  expect(
+    closingExpandsVisibility({
+      directoryVisibility: "unlisted",
+      isIndexed: false,
+      shareWhenClosed: false,
+    }),
+  ).toBe(false);
+});
+
 const legacy: ParticipationSettings = {
   ...current,
   projectParticipationMode: "guest",

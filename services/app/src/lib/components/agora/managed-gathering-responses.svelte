@@ -47,9 +47,11 @@
 
   let {
     conversationSlugId,
+    publicSlug,
     section,
   }: {
     conversationSlugId: string;
+    publicSlug?: string;
     section: "analysis" | "moderation";
   } = $props();
   const session = getProjectManagementSession();
@@ -423,7 +425,10 @@
                 actionDisabled={feed.query.isError || feed.query.isFetching}
                 {...response.moderation === "hide"
                   ? {}
-                  : feed.contributionActions(response.responseSlugId)}
+                  : feed.contributionActions({
+                      contributionSlugId: response.responseSlugId,
+                      publicSlug,
+                    })}
                 action={review.canModerate
                   ? {
                       kind: response.moderation ? "undo" : "moderate",

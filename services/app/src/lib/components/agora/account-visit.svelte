@@ -14,21 +14,26 @@
   const cache = useQueryClient();
   async function record() {
     const { userId, client } = session;
+    const visit = target;
     if (
       !client ||
       !userId ||
       !workspace.participationHistory.claimAccountVisit(
-        target.kind === "project" ? target.projectIdentity : undefined,
+        visit.kind === "project" ? visit.projectIdentity : undefined,
       )
     )
       return;
     try {
       const { data } = await postApiV1ParticipantHistoryRecord({
         client,
-        body: target,
+        body: visit,
         throwOnError: true,
       });
       if (!data.confirmed || session.userId !== userId) return;
+      if (visit.kind === "activity")
+        void cache.invalidateQueries({
+          queryKey: ["participant-project-navigation", userId],
+        });
       await cache.invalidateQueries({
         queryKey: ["participant-history", userId],
       });

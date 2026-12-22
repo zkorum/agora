@@ -27,6 +27,7 @@ import {
     organizationMembershipTable,
     premiumFeatureEntitlementTable,
     projectTable,
+    projectPublicSlugTable,
     projectContentTable,
     projectContactTable,
     projectOrganizationOwnershipTable,
@@ -327,6 +328,7 @@ describe("locked Conversation Email Update reviews", () => {
     });
 
     it("freezes listed project links for management reviews even for Vue standalone activities", async () => {
+        await db.insert(projectPublicSlugTable).values({projectId:1,slug:"river",isCurrent:true});
         const [project] = await db
             .update(projectTable)
             .set({ autoProvisionedForOrganizationId: 1 })
@@ -342,7 +344,7 @@ describe("locked Conversation Email Update reviews", () => {
             .select()
             .from(conversationEmailUpdateConversationTable);
         expect(snapshot.conversationUrlSnapshot).toBe(
-            "https://management.example.com/project/river/conversation/convo001/",
+            "https://management.example.com/project/river/activity/convo001/",
         );
         const [review] = await db.select().from(conversationEmailUpdateTable);
         expect(review.brandingSnapshot).toMatchObject({

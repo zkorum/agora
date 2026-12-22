@@ -5,6 +5,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { QvDraftResolution } from "#lib/api/qv-draft.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
 import { reviewDraftSettings } from "$logic/agora/draft-edit-review.js";
+import { withSharingDefault } from "$logic/agora/draft-settings-review.js";
 
 type Resolution = Extract<QvDraftResolution, { kind: "draft" }>;
 export type DraftSettingsSnapshot = Pick<
@@ -23,7 +24,10 @@ export interface DraftSettingsEdit {
   preferences: Partial<
     Pick<
       Settings,
-      "language" | "isIndexed" | "conversationEmailUpdateEnabledOverride"
+      | "language"
+      | "isIndexed"
+      | "shareWhenClosed"
+      | "conversationEmailUpdateEnabledOverride"
     >
   >;
   approval?: boolean | null;
@@ -88,9 +92,11 @@ export function draftSettingsConflict({
   baseline: DraftSettingsSnapshot;
   current: DraftSettingsSnapshot;
 }) {
+  if (baseline.draft.revision === current.draft.revision) return false;
+  const expected = withSharingDefault(baseline.settings);
   return (
-    baseline.draft.revision !== current.draft.revision &&
-    replaceEqualDeep(baseline.settings, current.settings) !== baseline.settings
+    replaceEqualDeep(expected, withSharingDefault(current.settings)) !==
+    expected
   );
 }
 export const [getDraftSettingsEdits, setDraftSettingsEdits] =

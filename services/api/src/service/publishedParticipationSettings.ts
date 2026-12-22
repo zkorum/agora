@@ -83,6 +83,7 @@ async function loadParticipationSettings(scope: Scope) {
             moderationAction: conversationModerationTable.moderationAction,
             isClosed: conversationTable.isClosed,
             isIndexed: conversationTable.isIndexed,
+            shareWhenClosed: conversationTable.shareWhenClosed,
             conversationType: conversationTable.conversationType,
             languageSettingsSource: conversationTable.languageSettingsSource,
         })
@@ -127,6 +128,7 @@ async function loadParticipationSettings(scope: Scope) {
         }),
         preferences: {
             isIndexed: row.isIndexed,
+            shareWhenClosed: row.shareWhenClosed,
             conversationEmailUpdateEnabledOverride:
                 row.conversationOverrideEnabled,
             language:
@@ -358,6 +360,7 @@ export async function applyPublishedParticipationSettings({
                 enabledOverride: email, userId, now,
             })),
             isIndexed: preferences?.changes.isIndexed,
+            shareWhenClosed: preferences?.changes.shareWhenClosed,
             languageSettingsSource: language?.languageSettingsSource,
             preModerationEnabledOverride: approval?.override,
             participationMode: override,

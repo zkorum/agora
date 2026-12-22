@@ -205,7 +205,7 @@ for (const outcome of ["published", "unavailable"] as const) {
     await expect(check).toBeFocused();
     await expect(page).toHaveURL(draftUrl);
     await check.click();
-    await expect(page).toHaveURL(`/manage/conversation/${conversationSlugId}`);
+    await expect(page).toHaveURL(`/manage/activity/${conversationSlugId}`);
     await expect(main.getByText("More shade", { exact: true })).toBeVisible();
     expect(submissions).toBe(1);
     expect(checks).toBe(2);

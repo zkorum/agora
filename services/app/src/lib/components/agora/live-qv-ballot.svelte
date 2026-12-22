@@ -47,6 +47,7 @@
 
   let {
     conversationSlugId,
+    sharePublicSlug,
     viewerId,
     client,
     locale,
@@ -58,6 +59,7 @@
     refresh,
   }: {
     conversationSlugId: string;
+    sharePublicSlug: string | undefined;
     viewerId: string | undefined;
     client: Client | undefined;
     locale: Locale;
@@ -527,6 +529,7 @@
 <svelte:window ononline={resume} />
 <div {@attach observe} style:--analysis-sticky-top={`${pinnedHeight}px`}>
   <RoutedActivityTabs
+    {sharePublicSlug}
     bind:pinnedHeight
     {conversationSlugId}
     {href}

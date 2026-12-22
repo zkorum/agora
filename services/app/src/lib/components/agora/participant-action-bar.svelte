@@ -30,12 +30,14 @@
     list,
     counts,
     conversationSlugId,
+    sharePublicSlug,
     sticky = true,
     pinnedHeight = $bindable(0),
   }: {
     list: Snippet;
     counts?: ParticipantCounts;
     conversationSlugId?: string;
+    sharePublicSlug?: string;
     sticky?: boolean;
     pinnedHeight?: number;
   } = $props();
@@ -44,6 +46,7 @@
     isEmbedRoute(page.route.id) && page.params.conversationSlugId
       ? participantConversationHref({
           conversationSlugId: page.params.conversationSlugId,
+          publicSlug: sharePublicSlug,
         })
       : undefined,
   );
@@ -104,7 +107,10 @@
       </ConversationAction>
     {/each}
     {#if conversationSlugId && !externalActivity}
-      <ParticipantShareControl {conversationSlugId} />
+      <ParticipantShareControl
+        {conversationSlugId}
+        publicSlug={sharePublicSlug}
+      />
     {/if}
   </div>
 </div>

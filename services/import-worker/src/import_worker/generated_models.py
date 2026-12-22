@@ -281,6 +281,7 @@ class NotificationTypeEnum(StrEnum):
     security_add_email = "security_add_email"
     contribution_decision = "contribution_decision"
     participant_moderation = "participant_moderation"
+    follow_up_published = "follow_up_published"
 
 
 class OpinionGroupReducerEnum(StrEnum):
@@ -563,6 +564,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    share_when_closed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(
@@ -687,6 +689,7 @@ class Notification(Base):
             native_enum=True,
         ),
     )
+    follow_up_conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     security_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)
 

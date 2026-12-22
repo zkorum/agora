@@ -51,6 +51,7 @@
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
+  import { closingExpandsVisibility } from "./conversation-preferences.js";
   import CreateActivityDraft from "./create-activity-draft.svelte";
   import EmailUpdateLink from "./email-update-link.svelte";
   import { createLinkedConversationCatalog } from "./linked-conversation-catalog.svelte.js";
@@ -550,7 +551,7 @@
   {#if !unavailable && session.userId}
     {@const userId = session.userId}
     <LiveProjectShare {projectSlugId} {userId} projectTitle={title}>
-      {#snippet children(share: Snippet, linkSettings: Snippet)}
+      {#snippet children(share: Snippet, linkSettings: Snippet | undefined)}
         <LiveProjectSettings
           {projectSlugId}
           {userId}
@@ -776,6 +777,12 @@
                         ? undefined
                         : {
                             conversationSlugId: conversation.conversationSlugId,
+                            publicSlug: overview.publicSlug,
+                            expandsVisibility: closingExpandsVisibility({
+                              directoryVisibility: overview.directoryVisibility,
+                              isIndexed: conversation.isIndexed,
+                              shareWhenClosed: conversation.shareWhenClosed,
+                            }),
                             isClosed: conversation.status === "closed",
                             method: method === "polis" ? "mapping" : method,
                             readFresh: () =>

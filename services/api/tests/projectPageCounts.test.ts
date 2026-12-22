@@ -603,20 +603,26 @@ describe("project published participation counts", () => {
         expect(await searchProjects("garden")).toEqual([]);
     });
 
-    it("only discovers projects with a current public address while they are listed", async () => {
+    it("discovers listed projects at their current custom or permanent address", async () => {
         await db.insert(projectPublicSlugTable).values([
             { projectId: 1, slug: "old-public-address", isCurrent: false },
             { projectId: 1, slug: "actual-public-address", isCurrent: true },
             { projectId: 2, slug: "only-a-former-address", isCurrent: false },
         ]);
+        const [second] = await db
+            .select({ slugId: projectTable.slugId })
+            .from(projectTable)
+            .where(eq(projectTable.id, 2));
+        const permanent = { publicSlug: `p_${second.slugId}` };
         expect(await searchProjects("Test project")).toMatchObject([
+            permanent,
             { publicSlug: "actual-public-address" },
         ]);
         await db
             .update(projectTable)
             .set({ directoryVisibility: "unlisted" })
             .where(eq(projectTable.id, 1));
-        expect(await searchProjects("Test project")).toEqual([]);
+        expect(await searchProjects("Test project")).toMatchObject([permanent]);
     });
 
     it("breaks participation ties by handle even when localized names sort differently", async () => {

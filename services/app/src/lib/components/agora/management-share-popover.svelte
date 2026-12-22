@@ -10,7 +10,6 @@
     participantConversationHref,
     participantProjectHref,
   } from "$logic/agora/participant-paths.js";
-  import ActionMenuIntroduction from "$ui/agora/action-menu-introduction.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import Icon from "$ui/shared/icon.svelte";
   import Popover from "$ui/shared/popover.svelte";
@@ -21,7 +20,6 @@
   import {
     dismissProjectShareChanged,
     notifyProjectShareChanged,
-    projectShareInvitation,
   } from "./project-share-notice.js";
 
   let {
@@ -32,10 +30,11 @@
     children,
   }: {
     destination:
-      | { kind: "project"; address?: string; publishing: boolean }
+      | { kind: "project"; address?: string }
       | {
           kind: "activity";
           conversationSlugId: string;
+          publicSlug?: string;
           status: "open" | "closed" | "unknown";
         };
     title: string;
@@ -56,15 +55,11 @@
           ? m.project_create_check_again()
           : undefined,
   );
-  const invitation = $derived(
-    destination.kind === "project" && !destination.publishing
-      ? projectShareInvitation(destination.address)
-      : undefined,
-  );
   const href = $derived(
     destination.kind === "activity"
       ? participantConversationHref({
           conversationSlugId: destination.conversationSlugId,
+          publicSlug: destination.publicSlug,
         })
       : destination.address && participantProjectHref(destination.address),
   );
@@ -85,19 +80,18 @@
     afterClose = next;
     open = false;
   }
-  function retireStaleProjectShare() {
-    if (destination.kind !== "project") return;
-    const sharing = open && !destination.publishing;
-    const staleMenu =
-      sharing && sharedProjectUrl !== undefined && sharedProjectUrl !== url;
+  function retireStaleShare() {
     const staleQr = qr !== undefined && qr.url !== url;
-    sharedProjectUrl = sharing ? url : undefined;
-    if (staleMenu) close();
     if (staleQr) qr = undefined;
-    if ((staleMenu || staleQr) && !destination.publishing && !navigating.to)
+    if (destination.kind !== "project") return;
+    const staleMenu =
+      open && sharedProjectUrl !== undefined && sharedProjectUrl !== url;
+    sharedProjectUrl = open ? url : undefined;
+    if (staleMenu) close();
+    if ((staleMenu || staleQr) && !navigating.to)
       untrack(notifyProjectShareChanged);
   }
-  $effect.pre(retireStaleProjectShare);
+  $effect.pre(retireStaleShare);
 
   function prepareQr() {
     if (url) qr = { url, pending: true };
@@ -123,9 +117,6 @@
 
 {#snippet links()}
   {#if href && url}
-    {#if invitation}
-      <ActionMenuIntroduction {id} {...invitation} />
-    {/if}
     {#key url}
       <ParticipantShareActions
         variant={destination.kind === "project" ? "participant" : "workspace"}
@@ -172,13 +163,7 @@
   }}
   contentProps={{
     dir: getTextDirection(),
-    "aria-describedby": invitation ? `${id}-description` : undefined,
-    class:
-      destination.kind === "project" && destination.publishing
-        ? "w-84"
-        : invitation
-          ? "w-78"
-          : "w-66",
+    class: "w-66",
     onCloseAutoFocus,
   }}
 >

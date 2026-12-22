@@ -26,6 +26,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   await mockSession({ page, session: signedInSession });
   const rows = Array.from({ length: 15 }, (_, index) => ({
     type: "export_started" as const,
+    publicSlug: "district",
     slugId: `n${String(index)}`,
     isRead: true,
     createdAt: "2026-10-01T00:00:00Z",
@@ -112,23 +113,30 @@ test("an older export notice opens the exact current receipt and checks Analysis
     "**/api/v1/conversation/management/mapping/report",
     (route) => route.fulfill({ status: 403 }),
   );
-  await page.route("**/api/v1/conversation/page/fetch", (route) =>
+  await page.route("**/api/v1/conversation/page/branded", (route) =>
     route.fulfill({
       json: {
-        preModerationEnabled: false,
-        participantStatements: { supported: true, enabled: true },
-        conversationSlugId: "activity",
-        presentation: { conversationType: "polis", votingPresentation: "list" },
-        isClosed: false,
-        projectTitle: "District",
-        displayContent: {
-          sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
-          status: "available",
-          mode: "original",
-          content: { title: "Neighbourhood" },
-          translationControl: null,
-        },
-      } satisfies PostApiV1ConversationPageFetchResponse,
+        kind: "branded",
+        conversation: {
+          publicProjectSlug: "district",
+          preModerationEnabled: false,
+          participantStatements: { supported: true, enabled: true },
+          conversationSlugId: "activity",
+          presentation: {
+            conversationType: "polis",
+            votingPresentation: "list",
+          },
+          isClosed: false,
+          projectTitle: "District",
+          displayContent: {
+            sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
+            status: "available",
+            mode: "original",
+            content: { title: "Neighbourhood" },
+            translationControl: null,
+          },
+        } satisfies PostApiV1ConversationPageFetchResponse,
+      },
     }),
   );
 
@@ -163,7 +171,9 @@ test("an older export notice opens the exact current receipt and checks Analysis
   restricted = false;
   await trigger.press("Space");
   await analysis.click();
-  await expect(page).toHaveURL("/fr/conversation/activity?tab=analysis");
+  await expect(page).toHaveURL(
+    "/fr/project/district/activity/activity?tab=analysis",
+  );
   await expect(dialog.getByText("report.xlsx", { exact: true })).toBeVisible();
   await expect(analysis).toHaveCount(0);
   canDownload = false;
@@ -463,7 +473,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       .getByRole("listitem")
       .filter({ hasText: "Statement 0" })
       .getByRole("link"),
-  ).toHaveAttribute("href", "/conversation/activity?opinion=s0");
+  ).toHaveAttribute("href", "/activity/activity?opinion=s0");
   await expect.poll(() => marks).toBe(1);
   await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
   await checkScrollTitle(page);

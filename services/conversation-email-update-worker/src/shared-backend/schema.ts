@@ -3593,7 +3593,8 @@ export const conversationTable = pgTable(
         )
             .notNull()
             .default("conversation_override"),
-        isIndexed: boolean("is_indexed").notNull().default(true), // if true, the conversation can be fetched in the feed and search engine, else it is hidden, unless users have the link
+        isIndexed: boolean("is_indexed").notNull().default(true),
+        shareWhenClosed: boolean("share_when_closed").notNull().default(true),
         // Null preserves the activity's legacy publication and collection rules.
         communityResultsVisibility: text("community_results_visibility", {
             enum: communityResultsVisibilityValues,

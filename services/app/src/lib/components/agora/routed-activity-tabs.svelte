@@ -19,6 +19,7 @@
 
   let {
     conversationSlugId,
+    sharePublicSlug,
     href,
     analysis,
     method,
@@ -27,6 +28,7 @@
     pinnedHeight = $bindable(0),
   }: {
     conversationSlugId: string;
+    sharePublicSlug: string | undefined;
     href: string;
     analysis: boolean;
     method: "polis" | "comparisons" | "qv" | "gathering";
@@ -57,7 +59,12 @@
 
 <!-- The bar's own bounding box stops moving once it sticks to the pane. -->
 <div data-conversation-tabs-start aria-hidden="true" class="h-0"></div>
-<ParticipantActionBar {conversationSlugId} {counts} bind:pinnedHeight>
+<ParticipantActionBar
+  {conversationSlugId}
+  {sharePublicSlug}
+  {counts}
+  bind:pinnedHeight
+>
   {#snippet list()}
     <nav
       data-conversation-tabs

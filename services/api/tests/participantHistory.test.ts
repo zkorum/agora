@@ -5,6 +5,7 @@ import {
 import { GlideClient } from "@valkey/valkey-glide";
 import { randomUUID } from "node:crypto";
 import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
+import { fetchProjectNavigation } from "../src/service/projectNavigation.js";
 import { pushTestSchema } from "./pushTestSchema.js";
 import { eq } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
@@ -219,6 +220,35 @@ async function createMappingVisit({
     };
 }
 
+it("opens a card for its visitor until expiry and independently for an active contributor", async ({ valkey }) => {
+    const slugId = "visited";
+    const { userId, parent, sourceVersion, conversationId, polisConfigId } =
+        await createMappingVisit({ valkey, slugId });
+    const navigate = async (readerId: string) =>
+        (await fetchProjectNavigation({
+            db,
+            readerId,
+            valkey,
+            request: {
+                projectAddress: `p_${parent.slugId}`,
+                expectedIdentity: sourceVersion,
+                conversationSlugIds: [],
+            },
+        })).matches.map((row) => row.conversationSlugId);
+    expect(await navigate(randomUUID())).toEqual([]);
+    expect(await navigate(userId)).toEqual([slugId]);
+    await valkey.expire(visitKey({ userId, destination: `activity:${slugId}` }), 0);
+    expect(await navigate(userId)).toEqual([]);
+    await db.insert(schema.opinionSubmissionTable).values({
+        authorId: userId,
+        conversationId,
+        polisConfigId,
+        slugId: "abcdefghijklmnopqrstu2",
+        content: "Extend the walking trail",
+    });
+    expect(await navigate(userId)).toEqual([slugId]);
+});
+
 it("distinguishes a pending statement from rejection, seeds and moderation of published content", async ({
     valkey,
 }) => {
@@ -324,7 +354,7 @@ it("does not record a cached public overview against a new address holder", asyn
     ]);
 }, 60_000);
 
-it("keeps project survey answers and invitation links scoped to a real overview visit", async ({
+it("keeps survey history scoped to project visits while activity links always include the parent", async ({
     valkey,
 }) => {
     const { read, owner, userId, projectId, parent } = await createMappingVisit(
@@ -348,28 +378,21 @@ it("keeps project survey answers and invitation links scoped to a real overview 
             kind: "activity",
             participated: false,
             projectAddress: invitation,
-            invitationExpiresAt: opened[0].visitedAt + 30 * 86_400_000,
         },
     ]);
     await valkey.expire(
         visitKey({ userId, destination: `project:${String(projectId)}` }),
         0,
     );
-    await valkey.expire(
-        visitKey({ userId, destination: `invitation:${String(projectId)}` }),
-        0,
-    );
     await respond({userId,questionId,choice,previous});
     expect(await read()).toMatchObject([
-        { kind: "activity", participated: false, projectAddress: undefined },
+        { kind: "activity", participated: false, projectAddress: invitation },
     ]);
     await openOverview();
     expect(await read()).toMatchObject([
         { kind: "project", participated: true },
         { kind: "activity", participated: false, projectAddress: invitation },
     ]);
-    // A public revisit outlives the older invitation. Share the public
-    // address while listed and retain the independent proof for unlisting.
     await db.insert(schema.projectPublicSlugTable).values({
         projectId,
         slug: "park-public",
@@ -392,8 +415,8 @@ it("keeps project survey answers and invitation links scoped to a real overview 
         .set({ directoryVisibility: "unlisted" })
         .where(eq(schema.projectTable.id, projectId));
     expect(await read()).toMatchObject([
-        { kind: "project", projectAddress: invitation },
-        { kind: "activity", projectAddress: invitation },
+        { kind: "project", projectAddress: "park-public" },
+        { kind: "activity", projectAddress: "park-public" },
     ]);
 }, 60_000);
 

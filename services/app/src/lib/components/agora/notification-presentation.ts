@@ -108,7 +108,7 @@ export function presentNotification(
         leading: { username: item.username },
         title: m.notification_new_opinion({ username: item.username }),
         conversation: mappingConversation(item.conversationTitle),
-        href: participantOpinionHref(item.routeTarget),
+        href: participantOpinionHref({ ...item.routeTarget, publicSlug: item.publicSlug }),
       };
     case "opinion_vote": {
       const { numVotes, isSeed } = item;
@@ -125,7 +125,7 @@ export function presentNotification(
           numVotes === 1
             ? singular()
             : plural({ count: formatExactAmount(numVotes) }),
-        href: participantOpinionHref(item.routeTarget),
+        href: participantOpinionHref({ ...item.routeTarget, publicSlug: item.publicSlug }),
       };
     }
     case "opinion_unavailable":

@@ -17,6 +17,7 @@ import {
     projectContentTable,
     projectOrganizationOwnershipTable,
     projectTable,
+    projectPublicSlugTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -404,6 +405,68 @@ export async function getInbox({
                     },
                 ];
             });
+            const destinations: {
+                conversationSlugId: string;
+                target: { publicSlug?: string };
+            }[] = [];
+            for (const item of notificationList) {
+                if ("target" in item && item.target) {
+                    destinations.push({
+                        conversationSlugId: item.target.conversationSlugId,
+                        target: item.target,
+                    });
+                } else if (
+                    item.type === "opinion_vote" ||
+                    item.type === "new_opinion" ||
+                    item.type === "export_started" ||
+                    item.type === "export_completed" ||
+                    item.type === "export_failed" ||
+                    item.type === "export_cancelled"
+                ) {
+                    destinations.push({
+                        conversationSlugId: item.routeTarget.conversationSlugId,
+                        target: item,
+                    });
+                }
+            }
+            const addresses = destinations.length
+                ? await tx
+                      .select({
+                          id: conversationTable.slugId,
+                          slug: projectPublicSlugTable.slug,
+                      })
+                      .from(conversationTable)
+                      .innerJoin(
+                          projectPublicSlugTable,
+                          and(
+                              eq(
+                                  projectPublicSlugTable.projectId,
+                                  conversationTable.projectId,
+                              ),
+                              eq(projectPublicSlugTable.isCurrent, true),
+                          ),
+                      )
+                      .innerJoin(
+                          projectTable,
+                          eq(projectTable.id, conversationTable.projectId),
+                      )
+                      .where(
+                          and(
+                              publishedConversation,
+                              inArray(
+                                  conversationTable.slugId,
+                                  destinations.map(
+                                      (row) => row.conversationSlugId,
+                                  ),
+                              ),
+                          ),
+                      )
+                : [];
+            const byConversation = new Map(
+                addresses.map((row) => [row.id, row.slug]),
+            );
+            for (const { target, conversationSlugId } of destinations)
+                target.publicSlug = byConversation.get(conversationSlugId);
             return {
                 notificationList,
                 stickyNotificationList: notifications.stickyNotificationList,

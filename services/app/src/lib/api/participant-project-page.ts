@@ -87,7 +87,8 @@ export function refreshProjectInvitation({
               conversations,
               project: {
                 ...project,
-                publicSlug: listed ? publicSlug : undefined,
+                publicSlug,
+                directoryVisibility,
                 documentCount: listed ? project.documentCount : undefined,
               },
             },

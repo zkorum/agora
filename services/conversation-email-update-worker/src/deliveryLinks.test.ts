@@ -29,6 +29,45 @@ const review = {
 } satisfies Parameters<typeof resolveDeliveryLinks>[0];
 
 describe("delivery link safety", () => {
+    it("keeps unlisted activity branding only while the project owns the address", () => {
+        const snapshot = `${projectUrl}activity/plan_01/`;
+        const resolve = (publicSlug: string | null) =>
+            resolveDeliveryLinks({
+                ...review,
+                rows: [
+                    {
+                        ...row,
+                        listed: "unlisted",
+                        publicSlug,
+                        conversationUrlSnapshot: snapshot,
+                    },
+                ],
+            });
+        expect(resolve("river")?.conversations[0].url).toBe(snapshot);
+        expect(resolve("renamed")?.conversations[0].url).toBe(
+            `${origin}/activity/plan_01/`,
+        );
+        expect(resolve(null)?.branding?.projectUrl).toBeUndefined();
+    });
+
+    it("checks permanent project links against the stable project ID", () => {
+        const permanent = `${origin}/project/p_abcdefg/`;
+        const resolve = (projectSlugId: string) =>
+            resolveDeliveryLinks({
+                ...review,
+                branding: { ...review.branding, projectUrl: permanent },
+                rows: [
+                    {
+                        ...row,
+                        projectSlugId,
+                        publicSlug: null,
+                        conversationUrlSnapshot: `${origin}/activity/plan_01/`,
+                    },
+                ],
+            });
+        expect(resolve("abcdefg")?.branding?.projectUrl).toBe(permanent);
+        expect(resolve("another")).toBeUndefined();
+    });
     it("retains a current listed address on the reviewed origin", () => {
         expect(resolveDeliveryLinks(review)).toMatchObject({
             origin,

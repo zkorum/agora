@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
+  import {
+    createInfiniteQuery,
+    createQuery,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { type Snippet, tick, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
+  import { participantProjectNavigationOptions } from "#lib/api/participant-project-navigation.js";
   import {
     type InitialParticipantProject,
     participantProjectPageOptions,
@@ -20,6 +25,7 @@
   import { snapshot } from "$app/navigation";
   import { navigating } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
+  import { projectInvitationAddress } from "$logic/agora/project-publication.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
@@ -31,6 +37,7 @@
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
 
@@ -151,7 +158,13 @@
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
   );
-  const shareAddress = $derived(project?.publicSlug ?? projectAddress);
+  const publicSlug = $derived(project?.publicSlug);
+  const shareAddress = $derived(
+    publicSlug ??
+      (project?.projectSlugId
+        ? projectInvitationAddress(project.projectSlugId)
+        : projectAddress),
+  );
   const shareKey = $derived(
     project && `${project.sourceVersion}:${shareAddress}`,
   );
@@ -225,11 +238,10 @@
     page?.kind === "initial-failure" ||
       ((!project || !!search) && showReadRetry(overview)),
   );
-  const publicSlug = $derived(
-    publicProjectSlugSchema.safeParse(projectAddress).data,
-  );
   const projectIdentity = $derived(
-    publicSlug ? project?.sourceVersion : undefined,
+    publicProjectSlugSchema.safeParse(projectAddress).success
+      ? project?.sourceVersion
+      : undefined,
   );
   const recordGuestVisit = createGuestVisitRecorder(
     () => context.participationHistory,
@@ -261,6 +273,30 @@
       ) ?? [];
     return [...new Map(rows.map((row) => [row.contentVersion, row])).values()];
   });
+  const history = $derived(context.participationHistory);
+  const knownActivities = $derived(
+    history.matchScope === undefined
+      ? []
+      : history.entries
+          .flatMap((entry) =>
+            "conversationSlugId" in entry ? [entry.conversationSlugId] : [],
+          )
+          .sort(),
+  );
+  const navigation = createQuery(() =>
+    participantProjectNavigationOptions({
+      client: userId ? session.client : client,
+      userId,
+      guestScope: history.matchScope,
+      projectAddress,
+      expectedIdentity:
+        !overview.isPlaceholderData &&
+        cards.some((card) => !card.conversationSlugId)
+          ? project?.sourceVersion
+          : undefined,
+      conversationSlugIds: knownActivities,
+    }),
+  );
   const dateFormat = $derived(
     new Intl.DateTimeFormat(locale, { dateStyle: "medium" }),
   );
@@ -340,6 +376,8 @@
                   onrefresh={() =>
                     Promise.all([
                       overview.refetch({ cancelRefetch: false }),
+                      navigation.isEnabled &&
+                        navigation.refetch({ cancelRefetch: false }),
                       searchResults.isEnabled &&
                         searchResults.refetch({ cancelRefetch: false }),
                     ])}
@@ -499,18 +537,27 @@
           />
         {/if}
       </div>
+      {#if navigation.isEnabled && showReadRetry(navigation)}
+        <ReadRetry
+          message={m.project_load_error()}
+          loading={navigation.isFetching}
+          retry={() => void navigation.refetch()}
+        />
+      {/if}
       {#each cards as card (card.contentVersion)}
         {@const method = card.method}
+        {@const conversationSlugId =
+          card.conversationSlugId ?? navigation.data?.get(card.contentVersion)}
         {@const directMethod = method === "polis" || method === "gathering"}
         <ParticipantTranslation
           text={card}
           translation={selected.isPlaceholderData
             ? undefined
             : card.translation}
-          subject={card.isIndexed
+          subject={conversationSlugId
             ? {
                 kind: "conversation",
-                conversationSlugId: card.conversationSlugId,
+                conversationSlugId,
                 publicSlug,
               }
             : undefined}
@@ -533,17 +580,17 @@
               status={card.isClosed ? "closed" : "open"}
               createdAt={card.createdAt}
               {dateFormat}
-              href={card.isIndexed
+              href={conversationSlugId
                 ? participantConversationHref({
-                    conversationSlugId: card.conversationSlugId,
+                    conversationSlugId,
                     publicSlug,
                   })
                 : undefined}
               stats={card.isIndexed ? card.stats : undefined}
-              shareConversationSlugId={card.isIndexed &&
-              !overview.isPlaceholderData &&
+              {publicSlug}
+              shareConversationSlugId={!overview.isPlaceholderData &&
               !selected.isPlaceholderData
-                ? card.conversationSlugId
+                ? conversationSlugId
                 : undefined}
             >
               {#snippet actions()}

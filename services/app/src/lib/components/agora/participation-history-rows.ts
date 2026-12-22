@@ -3,39 +3,42 @@ import {
   participantProjectHref,
 } from "$logic/agora/participant-paths.js";
 import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
+import {
+  projectInvitationAddress,
+  projectInvitationId,
+} from "$logic/agora/project-publication.js";
 import type { ParticipationHistoryEntry } from "$state/agora/local-participation-history.js";
 import type {
   ConversationViewKind,
   ProjectView,
 } from "$ui/agora/view-types.js";
 
-export function participationHistoryRows({
-  entries,
-  invitationProjectHref,
-}: {
-  entries: readonly ParticipationHistoryEntry[];
-  invitationProjectHref: (slug: string) => string | undefined;
-}) {
+export function participationHistoryRows(
+  entries: readonly ParticipationHistoryEntry[],
+) {
   const activities = entries.flatMap((entry): HistoryActivityRow[] => {
     if ("conversationSlugId" in entry) {
-      const { conversationSlugId } = entry;
+      const { conversationSlugId, projectAddress } = entry;
+      const publicSlug =
+        projectAddress && !projectInvitationId(projectAddress)
+          ? projectAddress
+          : undefined;
       return [
         {
           ...entry,
           key: `conversation/${conversationSlugId}`,
-          href: participantConversationHref({ conversationSlugId }),
-          projectHref: entry.publicProjectSlug
-            ? participantProjectHref(entry.publicProjectSlug)
-            : invitationProjectHref(conversationSlugId),
+          publicSlug,
+          href: participantConversationHref({ conversationSlugId, publicSlug }),
+          projectHref: projectAddress && participantProjectHref(projectAddress),
         },
       ];
     }
     return [];
   });
-  const invitationProjects = entries.flatMap((entry) => {
+  const projects = entries.flatMap((entry) => {
     if (!("projectInvitationAddress" in entry)) return [];
     const {
-      projectInvitationAddress,
+      projectInvitationAddress: projectAddress,
       title,
       conversationCount,
       visitedAt,
@@ -44,21 +47,24 @@ export function participationHistoryRows({
     return [
       {
         title,
-        projectAddress: projectInvitationAddress,
+        projectAddress,
         visitedAt,
         participated,
         project: {
-          id: projectInvitationAddress,
+          id: projectAddress,
           title,
           description: entry.description ?? "",
           organization: entry.organization ?? "",
           conversationCount,
         } satisfies ProjectView,
-        href: participantProjectHref(projectInvitationAddress),
+        href: participantProjectHref(projectAddress),
+        permanentHref:
+          entry.projectSlugId &&
+          participantProjectHref(projectInvitationAddress(entry.projectSlugId)),
       },
     ];
   });
-  return { activities, projects: invitationProjects };
+  return { activities, projects };
 }
 export interface HistoryActivityRow {
   conversationSlugId: string;
@@ -66,7 +72,7 @@ export interface HistoryActivityRow {
   title: string;
   description?: string;
   projectTitle?: string;
-  projectDirectoryVisibility?: "listed" | "unlisted";
+  publicSlug?: string;
   projectHref?: string;
   href: string;
   kind: ConversationViewKind;

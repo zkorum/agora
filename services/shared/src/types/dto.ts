@@ -13,7 +13,6 @@ import { projectBannerGradientValues } from "./project.js";
 import {
     conversationLinkSlugIdSchema,
     projectAddressSchema,
-    projectInvitationAddressSchema,
     projectSlugIdSchema,
     publicProjectSlugSchema,
 } from "./project-links.js";
@@ -912,7 +911,10 @@ const participantConversationCard = z.discriminatedUnion("isIndexed", [
         })
         .strict(),
     participantConversationCardBase
-        .extend({ isIndexed: z.literal(false) })
+        .extend({
+            isIndexed: z.literal(false),
+            conversationSlugId: conversationLinkSlugIdSchema.optional(),
+        })
         .strict(),
 ]);
 const participantProjectCursor = z
@@ -2042,6 +2044,7 @@ export class Dto {
                 zodOrganizationSlug.optional(),
             ),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: zodParticipationMode,
             participationModeSettingsSource:
                 zodParticipationModeSettingsSource.optional(),
@@ -2978,29 +2981,17 @@ export class Dto {
                 conversationSlugId: conversationLinkSlugIdSchema.optional(),
             })
             .optional(),
+        followUpConversations: z.array(z.strictObject({
+            conversationType: z.enum(["gathering", "polis", "prioritizing"]),
+            conversationSlugId: conversationLinkSlugIdSchema,
+            title: z.string(),
+        })).optional(),
+        projectSlugId: projectSlugIdSchema.optional(),
         projectTitle: z.string().optional(),
         publicProjectSlug: publicProjectSlugSchema.optional(),
         bannerImageUrl: zodProjectPageProject.shape.bannerImageUrl,
         bannerGradient: zodProjectPageProject.shape.bannerGradient,
         displayContent: zodConversationDisplayedContent,
-    });
-    static matchConversationProjectsRequest = z.strictObject({
-        conversationSlugIds: z
-            .array(conversationLinkSlugIdSchema)
-            .min(1)
-            .max(50),
-        projectInvitationAddresses: z
-            .array(projectInvitationAddressSchema)
-            .min(1)
-            .max(50),
-    });
-    static matchConversationProjectsResponse = z.strictObject({
-        matches: z.array(
-            z.strictObject({
-                conversationSlugId: conversationLinkSlugIdSchema,
-                projectInvitationAddress: projectInvitationAddressSchema,
-            }),
-        ),
     });
     static getConversationResponse = z.discriminatedUnion("status", [
         z
@@ -4454,6 +4445,7 @@ export class Dto {
                         createdAt: z.iso.datetime(),
                         isRead: z.boolean(),
                         target: z.strictObject({
+                            publicSlug: publicProjectSlugSchema.optional(),
                             conversationSlugId: zodSlugId,
                             conversationTitle: z.string(),
                         }).optional(),
@@ -4466,6 +4458,7 @@ export class Dto {
                         target: z
                             .strictObject({
                                 decision: Dto.contributionDecision,
+                                publicSlug: publicProjectSlugSchema.optional(),
                                 conversationSlugId: zodSlugId,
                                 conversationTitle: z.string(),
                             })
@@ -5229,6 +5222,7 @@ export class Dto {
     static conversationDraftSettings = z.strictObject({
         preModerationEnabledOverride: z.boolean().nullable().optional(),
         isIndexed: z.boolean(),
+        shareWhenClosed: z.boolean().optional(),
         conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
         participation: z.discriminatedUnion("participationModeSettingsSource", [
             z.strictObject({
@@ -5964,6 +5958,7 @@ export class Dto {
         ],
     );
     static conversationPreferences = Dto.conversationDraftSettings.pick({
+        shareWhenClosed: true,
         language: true,
         conversationEmailUpdateEnabledOverride: true,
         isIndexed: true,
@@ -6159,6 +6154,8 @@ export class Dto {
         });
     private static publishedManagementCard =
         Dto.projectManagementConversation.extend({
+            isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             status: z.enum(["open", "closed"]),
             conversationSlugId: conversationLinkSlugIdSchema,
         });
@@ -6170,6 +6167,8 @@ export class Dto {
         [
             z.strictObject({
                 access: z.literal("managing"),
+                publicSlug: publicProjectSlugSchema.optional(),
+                directoryVisibility: zodProjectDirectoryVisibility.optional(),
                 title: z.string(),
                 conversations: z.array(
                     z.discriminatedUnion("status", [
@@ -6180,6 +6179,8 @@ export class Dto {
             }),
             z.strictObject({
                 access: z.literal("moderating"),
+                publicSlug: publicProjectSlugSchema.optional(),
+                directoryVisibility: zodProjectDirectoryVisibility.optional(),
                 title: z.string(),
                 conversations: z.array(Dto.publishedManagementCard),
             }),
@@ -6206,13 +6207,16 @@ export class Dto {
         change: z.discriminatedUnion("kind", [
             z.strictObject({
                 kind: z.literal("publish"),
-                publicSlug: publicProjectSlugSchema,
             }),
             z.strictObject({ kind: z.literal("unpublish") }),
             z.strictObject({
                 kind: z.literal("rename"),
-                expectedPublicSlug: publicProjectSlugSchema,
+                expectedPublicSlug: publicProjectSlugSchema.optional(),
                 publicSlug: publicProjectSlugSchema,
+            }),
+            z.strictObject({
+                kind: z.literal("remove"),
+                expectedPublicSlug: publicProjectSlugSchema,
             }),
         ]),
     });
@@ -6225,17 +6229,13 @@ export class Dto {
             publicSlug: publicProjectSlugSchema,
         },
     );
-    static brandedConversationResponse = z.discriminatedUnion("kind", [
-        z.strictObject({
-            kind: z.literal("branded"),
-            conversation: Dto.fetchConversationPageResponse,
-        }),
-        z.strictObject({
-            kind: z.literal("standalone"),
-            conversationSlugId: conversationLinkSlugIdSchema,
-        }),
-    ]);
+    static brandedConversationResponse = z.strictObject({
+        kind: z.literal("branded"),
+        conversation: Dto.fetchConversationPageResponse,
+    });
     static getProjectManagementOverviewResponse = z.strictObject({
+        publicSlug: publicProjectSlugSchema.optional(),
+        directoryVisibility: zodProjectDirectoryVisibility.optional(),
         title: z.string(),
         translation: readingTranslation.optional(),
         draftCount: z.int().nonnegative(),
@@ -6409,6 +6409,16 @@ export class Dto {
         })
         .strict();
     static fetchParticipantProjectRequest = participantProjectRead;
+    static projectNavigationRequest = participantProjectRead.extend({
+        expectedIdentity: z.uuid(),
+        conversationSlugIds: z.array(conversationLinkSlugIdSchema).max(1000),
+    });
+    static projectNavigationResponse = z.strictObject({
+        matches: z.array(z.strictObject({
+            sourceVersion: z.uuid(),
+            conversationSlugId: conversationLinkSlugIdSchema,
+        })),
+    });
     static participantTranslationRequest = z.strictObject({
         sourceVersion: readingTranslation.shape.sourceVersion,
         subject: z.discriminatedUnion("kind", [
@@ -6432,6 +6442,8 @@ export class Dto {
                 .object({
                     sourceVersion: z.uuid(),
                     publicSlug: publicProjectSlugSchema.optional(),
+                    projectSlugId: projectSlugIdSchema.optional(),
+                    directoryVisibility: zodProjectDirectoryVisibility.optional(),
                     title: z.string(),
                     subtitle: z.string().optional(),
                     bodyHtml: z.string().optional(),
@@ -8407,8 +8419,8 @@ export class Dto {
             z.discriminatedUnion("kind", [
                 z.strictObject({
                     kind: z.literal("project"),
+                    projectSlugId: projectSlugIdSchema.optional(),
                     projectAddress: projectAddressSchema,
-                    invitationExpiresAt: z.number().int().positive().optional(),
                     title: z.string(),
                     conversationCount: z.number(),
                     participated: z.boolean(),
@@ -8418,6 +8430,7 @@ export class Dto {
                 }),
                 z.strictObject({
                     kind: z.literal("activity"),
+                    projectSlugId: projectSlugIdSchema.optional(),
                     conversationSlugId: zodSlugId,
                     title: z.string(),
                     conversationType: z.enum([
@@ -8429,7 +8442,6 @@ export class Dto {
                     participated: z.boolean(),
                     method: z.enum(["pairwise", "bws", "qv"]).optional(),
                     projectAddress: projectAddressSchema.optional(),
-                    invitationExpiresAt: z.number().int().positive().optional(),
                     projectTitle: z.string().optional(),
                     description: z.string().optional(),
                     visitedAt: z.number(),

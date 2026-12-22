@@ -4,7 +4,13 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { Dto } from "@/shared/types/dto.js";
-import { managedMediaUrl } from "@/utils/organizationLogic.js";
+import { and, eq } from "drizzle-orm";
+import {
+    conversationLinkTable,
+    conversationTable,
+    conversationContentTable,
+} from "@/shared-backend/schema.js";
+import { publishedSource } from "./draftManagementAccess.js";
 import type { z } from "zod";
 import { readSpokenLanguages } from "./language.js";
 import { readExistingConversationContent } from "./contentTranslation.js";
@@ -47,8 +53,6 @@ export async function fetchBrandedConversationPage({
                 publicSlug,
             });
             if (!link) throw httpErrors.notFound("Conversation not found");
-            if (link.kind === "fallback")
-                return { kind: "standalone", conversationSlugId };
             return {
                 kind: "branded",
                 conversation: await readConversationPage({
@@ -108,6 +112,7 @@ async function readConversationPage({
         spokenLanguages,
         policy,
         bannerImageUrl,
+        followUpConversations,
     ] = await Promise.all([
         fetchCurrentConversationTypeSettings({
             db: tx,
@@ -133,22 +138,45 @@ async function readConversationPage({
             conversationId: conversation.conversationId,
             readerId,
         }),
-        // Unlisted projects can share opaque uploads, but a legacy path
-        // or localized filename could reveal the private project address.
-        conversation.publicSlug
-            ? fetchResolvedBannerImageUrl({
-                  db: tx,
-                  project: conversation,
-                  languageCodes: [displayLanguage],
-                  baseImageServiceUrl,
-                  mediaOrigin,
-              })
-            : conversation.bannerAssetSlugId
-              ? managedMediaUrl({
-                    origin: mediaOrigin,
-                    assetSlugId: conversation.bannerAssetSlugId,
-                })
-              : undefined,
+        fetchResolvedBannerImageUrl({
+            db: tx,
+            project: conversation,
+            languageCodes: [displayLanguage],
+            baseImageServiceUrl,
+            mediaOrigin,
+        }),
+        tx
+            .select({
+                conversationSlugId: conversationTable.slugId,
+                conversationType: conversationTable.conversationType,
+                title: conversationContentTable.title,
+            })
+            .from(conversationLinkTable)
+            .innerJoin(
+                conversationTable,
+                eq(
+                    conversationTable.id,
+                    conversationLinkTable.targetConversationId,
+                ),
+            )
+            .innerJoin(
+                conversationContentTable,
+                eq(
+                    conversationContentTable.id,
+                    conversationTable.currentContentId,
+                ),
+            )
+            .where(
+                and(
+                    eq(
+                        conversationLinkTable.sourceConversationId,
+                        conversation.conversationId,
+                    ),
+                    eq(conversationTable.projectId, conversation.projectId),
+                    publishedSource,
+                ),
+            )
+            .orderBy(conversationTable.createdAt, conversationTable.id),
     ]);
     if (localizedContent === undefined)
         throw httpErrors.notFound("Conversation not found");
@@ -178,13 +206,15 @@ async function readConversationPage({
                 : policy.approvalRequired,
         isClosed: conversation.isClosed,
         linkedConversation: conversation.linkedConversation,
+        followUpConversations,
+        projectSlugId: conversation.projectSlugId,
         projectTitle:
-            project?.translatedProjectTitle ?? project?.originalProjectTitle,
+            project?.translatedProjectTitle ??
+            project?.originalProjectTitle ??
+            conversation.projectTitle,
         publicProjectSlug: conversation.publicSlug ?? undefined,
-        bannerImageUrl: project ? bannerImageUrl : undefined,
-        bannerGradient: project
-            ? resolveProjectBannerGradient(conversation)
-            : undefined,
+        bannerImageUrl,
+        bannerGradient: resolveProjectBannerGradient(conversation),
         displayContent,
         translation: readingTranslationControl({
             display: displayContent,

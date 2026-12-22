@@ -20,7 +20,7 @@
     provideAnalysisNavigation,
   } from "./analysis-navigation.js";
   import type { WorkspaceSessionControls } from "./view-types.js";
-  import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
+  import { provideEmbeddedActivityHref } from "./workspace-page-header.js";
 
   let {
     auth,
@@ -43,11 +43,11 @@
   provideAnalysisNavigation(
     createAnalysisNavigation(() => participantOwner?.userId),
   );
-  provideWorkspaceTitleObserver({
-    getPane: () => null,
-    onChange: () => undefined,
-  });
-  const href = $derived(participantConversationHref({ conversationSlugId }));
+  let activityHref = $state<string>();
+  provideEmbeddedActivityHref((next) => (activityHref = next));
+  const href = $derived(
+    activityHref ?? participantConversationHref({ conversationSlugId }),
+  );
   const scroll = createWorkspaceScroll();
   const loginLabel = $derived(signInEntry(auth.guest !== undefined).label);
   const identity = $derived(

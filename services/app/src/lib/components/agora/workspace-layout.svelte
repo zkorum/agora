@@ -725,6 +725,11 @@
       return workspaceBack({ href: exploreHref(), label: m.app_nav_explore() });
     }
     if (participant) {
+      if (participantConversation && heading?.parentHref)
+        return workspaceBack({
+          href: heading.parentHref,
+          label: heading.parentTitle ?? m.collection_project(),
+        });
       const target = participantHistoryTarget(page.params);
       return workspaceBack({
         href: historyHref(target?.tab),
@@ -802,7 +807,7 @@
           page.state.previousInvitation)) ||
       (page.params.organizationSlug &&
         pathname === membershipHref(page.params.organizationSlug)) ||
-      (isEmailUpdates && pathname.includes("/manage/conversation/"))
+      (isEmailUpdates && pathname.includes("/manage/activity/"))
         ? heading?.parentTitle
         : undefined;
     const label = workspaceDestinationTitle({

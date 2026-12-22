@@ -298,6 +298,7 @@ server.register(exploreProjectRoutes, {
     ...images,
 });
 server.register(participantProjectPageRoutes, {
+    queueValkeyRef,
     prefix: `${apiPrefix}/project/participant/page`,
     db,
     auth,

@@ -4,6 +4,7 @@ import { draftFields } from "$logic/agora/draft-edit-comparison.js";
 import {
   languageKey,
   participationKey,
+  withSharingDefault,
 } from "$logic/agora/draft-settings-review.js";
 import type { PublishedReview } from "$logic/agora/published-activity-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
@@ -76,6 +77,7 @@ export function reviewParticipation({
         draft.preferences &&
         (field === "language" ||
           field === "isIndexed" ||
+          field === "shareWhenClosed" ||
           field === "conversationEmailUpdateEnabledOverride")
       ) {
         const { [field]: _removed, ...changes } = draft.preferences.changes;
@@ -88,12 +90,12 @@ export function reviewParticipation({
   });
   const field = draftFields({
     original: {
-      ...(draft.preferences?.expected ?? current.preferences),
+      ...withSharingDefault(draft.preferences?.expected ?? current.preferences),
       participation: draft.expected,
       preModerationEnabledOverride: draft.preModeration?.expected,
     },
     current: {
-      ...current.preferences,
+      ...withSharingDefault(current.preferences),
       participation: current.choice,
       preModerationEnabledOverride: current.preModeration?.override,
     },
@@ -122,6 +124,8 @@ export function reviewParticipation({
   if (keepMine(field({ field: "language", normalize: languageKey })))
     changes.language = proposed?.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = proposed?.isIndexed;
+  if (keepMine(field("shareWhenClosed")))
+    changes.shareWhenClosed = proposed?.shareWhenClosed;
   if (keepMine(field("conversationEmailUpdateEnabledOverride"))) {
     if (!current.defaults.canConfigureEmailUpdates)
       return { kind: "blocked", message: m.email_unavailable() };

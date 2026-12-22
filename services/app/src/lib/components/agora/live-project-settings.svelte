@@ -128,7 +128,7 @@
     openingSettings: boolean;
     openSettings: (event: MouseEvent) => Promise<void>;
     actions: Snippet;
-    linkSettings: Snippet;
+    linkSettings: Snippet | undefined;
     settingsTrigger: Snippet;
     editField: ProjectSettingsLink;
   } = $props();
@@ -190,6 +190,7 @@
   const settingsBusy = $derived(busy || !!banner?.isBusy());
   type NavigationSection =
     | "details"
+    | "links"
     | "organizations"
     | "access"
     | "moderation"
@@ -200,6 +201,12 @@
   let activeSection = $state<NavigationSection>("details");
   const navigation: { id: NavigationSection; label: string }[] = $derived([
     { id: "details", label: m.project_create_details() },
+    ...(!saveBlockedByRead && linkSettings
+      ? ([{ id: "links", label: m.project_address_links() }] satisfies {
+          id: NavigationSection;
+          label: string;
+        }[])
+      : []),
     { id: "organizations", label: m.app_account_organizations() },
     { id: "access", label: m.project_detail_participation() },
     { id: "moderation", label: m.moderation_section() },
@@ -1275,10 +1282,17 @@
               {projectSlugId}
               disabled={fieldsDisabled || saveBlockedByRead}
             />
-            {#if !saveBlockedByRead}
-              {@render linkSettings()}
-            {/if}
           </section>
+          {#if !saveBlockedByRead && linkSettings}
+            <section
+              id={`${id}-links`}
+              tabindex="-1"
+              class="grid shrink-0 gap-4"
+            >
+              <h2 class="text-lg font-semibold">{m.project_address_links()}</h2>
+              {@render linkSettings()}
+            </section>
+          {/if}
           <div
             id={`${id}-organizations`}
             tabindex="-1"

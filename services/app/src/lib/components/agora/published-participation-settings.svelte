@@ -17,9 +17,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
-  import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import Button from "$ui/shared/button.svelte";
-  import Disclosure from "$ui/shared/disclosure.svelte";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
@@ -37,6 +35,7 @@
   } from "./management-navigation.js";
   import { getManagementToolbar } from "./management-toolbar.js";
   import { organizationBackLink } from "./organization-navigation.js";
+  import ParticipantLinks from "./participant-links.svelte";
   import ParticipationModeField from "./participation-mode-field.svelte";
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -52,7 +51,6 @@
     getPublishedPreviewSettings,
     providePublishedSettingsOpening,
   } from "./published-preview-settings.svelte.js";
-  import SettingsLink from "./settings-link.svelte";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
 
   let {
@@ -61,6 +59,7 @@
     userId,
     conversationSlugId,
     projectSlugId,
+    publicSlug,
     showMappingResultPreference = false,
     resultsSettings,
   }: {
@@ -68,7 +67,8 @@
     gathering: boolean;
     userId: string;
     conversationSlugId: string;
-    projectSlugId?: string;
+    projectSlugId: string;
+    publicSlug?: string;
     showMappingResultPreference?: boolean;
     resultsSettings?: Snippet;
   } = $props();
@@ -102,18 +102,15 @@
     ...(toolbar.details
       ? [{ id: "details", label: m.conversation_settings_details() }]
       : []),
+    { id: "links", label: m.project_address_links() },
     { id: "access", label: m.project_detail_participation() },
     ...(hasPreModeration
       ? [{ id: "moderation", label: m.moderation_section() }]
       : []),
     { id: "survey", label: m.activity_survey_title() },
     { id: "analysis", label: m.draft_preview_analysis() },
-    ...(projectSlugId
-      ? [
-          { id: "email-updates", label: m.email_update_section() },
-          { id: "danger-zone", label: m.account_deletion_danger_zone() },
-        ]
-      : []),
+    { id: "email-updates", label: m.email_update_section() },
+    { id: "danger-zone", label: m.account_deletion_danger_zone() },
   ]);
   let selectedSection = $state<string>();
   const activeSection = $derived(
@@ -127,14 +124,12 @@
       selectedSection = section;
     },
   });
-  let discovery = $state.raw<HTMLElement | null>(null);
-  // The participation read can finish after the dialog's initial focus, or
-  // after a retry. Reveal the actual discovery switch once it is mounted.
+  const discoveryId = `${id}-discovery`;
   function focusVisibility(section: HTMLElement) {
     if (page.url.hash !== "#visibility") return;
     const frame = requestAnimationFrame(() => {
-      if (!open || !discovery?.isConnected) return;
-      if (!scroller.reveal({ section: "access", targetId: discovery.id }))
+      if (!open || !section.isConnected) return;
+      if (!scroller.reveal({ section: "access", targetId: discoveryId }))
         section.focus({ preventScroll: true });
     });
     return () => {
@@ -176,14 +171,14 @@
 
   function changePreferences(change: Partial<Settings["preferences"]>) {
     if (!saved) return;
-    // Each preference starts its own comparison when first edited. A live
-    // refresh may have changed another, previously untouched preference.
     const previous = edit?.preferences;
     const expected = { ...saved.preferences };
     if (previous?.changes.language)
       expected.language = previous.expected.language;
     if (previous?.changes.isIndexed !== undefined)
       expected.isIndexed = previous.expected.isIndexed;
+    if (previous?.changes.shareWhenClosed !== undefined)
+      expected.shareWhenClosed = previous.expected.shareWhenClosed;
     if (previous?.changes.conversationEmailUpdateEnabledOverride !== undefined)
       expected.conversationEmailUpdateEnabledOverride =
         previous.expected.conversationEmailUpdateEnabledOverride;
@@ -311,15 +306,12 @@
               message={m.conversation_settings_load_error()}
             />
             {@render toolbar.details()}
-            <Disclosure label={m.management_link_and_slug()}>
-              <SettingsLink
-                label={m.management_activity_link()}
-                href={participantConversationHref({ conversationSlugId })}
-                slug={conversationSlugId}
-              />
-            </Disclosure>
           </section>
         {/if}
+        <section id={`${id}-links`} tabindex="-1">
+          <h2 class="text-lg font-semibold">{m.project_address_links()}</h2>
+          <ParticipantLinks {projectSlugId} {publicSlug} {conversationSlugId} />
+        </section>
         <section id={`${id}-access`} tabindex="-1" {@attach focusVisibility}>
           <h2 class="text-lg font-semibold"
             >{m.project_detail_participation()}</h2
@@ -332,7 +324,7 @@
             onchange={select}
           />
           <ConversationPreferences
-            bind:discoveryRef={discovery}
+            {discoveryId}
             defaults={saved.defaults}
             {emailIssue}
             value={{ ...saved.preferences, ...edit?.preferences?.changes }}
@@ -371,26 +363,24 @@
           {/if}
           {@render resultsSettings?.()}
         </section>
-        {#if projectSlugId}
-          <section id={`${id}-email-updates`} tabindex="-1">
-            <EmailUpdateSettingsSection
-              id={`${id}-email`}
-              disabled={busy}
-              scope={{ projectSlugId, conversationSlugId }}
-            />
-          </section>
-          <section id={`${id}-danger-zone`} tabindex="-1">
-            <LiveDeletionSection
-              {userId}
-              target={{
-                kind: "conversation",
-                projectSlugId,
-                conversationSlugId,
-              }}
-              disabled={busy || dirty || visit.dirty}
-            />
-          </section>
-        {/if}
+        <section id={`${id}-email-updates`} tabindex="-1">
+          <EmailUpdateSettingsSection
+            id={`${id}-email`}
+            disabled={busy}
+            scope={{ projectSlugId, conversationSlugId }}
+          />
+        </section>
+        <section id={`${id}-danger-zone`} tabindex="-1">
+          <LiveDeletionSection
+            {userId}
+            target={{
+              kind: "conversation",
+              projectSlugId,
+              conversationSlugId,
+            }}
+            disabled={busy || dirty || visit.dirty}
+          />
+        </section>
       </div>
     </div>
     {#if saved.isLocked}<p role="status">{m.participation_settings_locked()}</p

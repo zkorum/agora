@@ -83,6 +83,7 @@ export function activityPreviewInput({
     preModerationEnabled,
     dir,
     closed,
+    shareWhenClosed: settings.settings?.shareWhenClosed ?? true,
     title: settings.title,
     description: settings.description,
     participationMode:

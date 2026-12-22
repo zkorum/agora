@@ -11,12 +11,14 @@ export function mappingDraftPreviewInput({
   preferences,
   setup,
   savedPreModerationOverride,
+  savedShareWhenClosed,
   dir,
 }: {
   draft: MappingDraftPreview;
   preferences?: ReturnType<typeof draftSettingsPreview>;
   setup: MappingDraft;
   savedPreModerationOverride: boolean | null | undefined;
+  savedShareWhenClosed?: boolean;
   dir: "ltr" | "rtl";
 }) {
   const linked = draft.linkedSeedOpinions
@@ -42,6 +44,7 @@ export function mappingDraftPreviewInput({
         allowNewOpinions: setup.allowParticipantStatements,
       },
       settings: preferences?.settings ?? {
+        shareWhenClosed: savedShareWhenClosed,
         emailUpdates: draft.emailUpdatesEnabled ? "ask" : "off",
         activitySurvey: practiceSurvey(draft.activitySurvey),
       },

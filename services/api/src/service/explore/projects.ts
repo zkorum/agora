@@ -147,6 +147,7 @@ export async function readExploreProjects({
     const rows = await db
         .select({
             projectId: project.id,
+            projectSlugId: project.slugId,
             publicSlug: address.slug,
             sourceVersion: content.publicId,
             title,
@@ -160,7 +161,7 @@ export async function readExploreProjects({
         })
         .from(project)
         .innerJoin(content, eq(content.id, project.currentContentId))
-        .innerJoin(address, currentProjectAddress)
+        .leftJoin(address, currentProjectAddress)
         .leftJoin(mediaAsset, eq(mediaAsset.id, content.bannerMediaAssetId))
         .leftJoin(translation, translationMatch)
         .where(and(directoryProject(), scope, matches, after))
@@ -181,7 +182,8 @@ export async function readExploreProjects({
         }),
     ]);
     const projects = page.map((row) => ({
-        publicSlug: row.publicSlug,
+        projectSlugId: row.projectSlugId,
+        publicSlug: row.publicSlug ?? `p_${row.projectSlugId}`,
         sourceVersion: row.sourceVersion,
         title: summaries.get(row.projectId)?.title ?? row.title,
         description: summaries.get(row.projectId)?.description,

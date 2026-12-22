@@ -45,6 +45,8 @@ function createUnlistedActivityRow(): TestProjectActivityRow {
         conversationContentPublicId: "00000000-0000-4000-8000-000000000002",
         slugId: "unlisted-activity",
         isIndexed: false,
+        discoveryEnabled: false,
+        shareWhenClosed: true,
         isClosed: false,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         isEdited: false,

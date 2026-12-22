@@ -51,7 +51,6 @@ visit.visitedAt = math.floor(now/1000)
 redis.call('SET',KEYS[2],cjson.encode(visit),'EX',ttl)
 redis.call('ZADD',KEYS[1],order,KEYS[2])
 redis.call('EXPIRE',KEYS[1],ttl)
-if KEYS[3] then redis.call('SET',KEYS[3],cjson.encode(visit),'EX',ttl) end
 return visit.visitedAt
 `);
 const removeUnchangedVisits = new Script(`
@@ -83,13 +82,6 @@ export async function recordParticipantVisit({
                 : `project:${String(visit.projectId)}`,
     });
     const keys = [visitIndex(userId), key];
-    if (visit.kind === "project" && visit.projectAddress.startsWith("p_"))
-        keys.push(
-            visitKey({
-                userId,
-                destination: `invitation:${String(visit.projectId)}`,
-            }),
-        );
     const visitedAt = await valkey.invokeScript(recordVisit, {
         keys,
         args: [JSON.stringify(visit), String(retentionSeconds)],

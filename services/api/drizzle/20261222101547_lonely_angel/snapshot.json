@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "b43dda03-c2e2-42bd-8cea-e69165c8b861",
+  "prevIds": [
+    "4264c212-cab3-4d6f-904e-baf6b6a5dd2a"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation",
+        "share_when_closed"
+      ],
+      "writes": [
+        "s|col|public.conversation.share_when_closed",
+        "n|col|public.conversation.share_when_closed",
+        "e|col|public.conversation.share_when_closed"
+      ],
+      "reads": [
+        "n|tbl|public.conversation",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation",
+        "name": "share_when_closed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@ export interface ActivityLifecycleAction {
 
 export interface ActivityShare extends ActivityLifecycleAction {
   conversationSlugId: string;
+  publicSlug?: string;
   title: string;
 }
 

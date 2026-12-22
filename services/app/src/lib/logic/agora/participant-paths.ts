@@ -4,11 +4,11 @@ import type { PageRouteId, RouteId } from "$app/types";
 
 const projectRoute = "/(agora)/project/[projectAddress]" satisfies PageRouteId;
 const conversationRoute =
-  "/(agora)/conversation/[conversationSlugId]" satisfies PageRouteId;
+  "/(agora)/activity/[conversationSlugId]" satisfies PageRouteId;
 const brandedConversationRoute =
-  "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]" satisfies PageRouteId;
+  "/(agora)/project/[projectAddress]/activity/[conversationSlugId]" satisfies PageRouteId;
 const embedRoute =
-  "/(agora)/conversation/[conversationSlugId]/embed" satisfies PageRouteId;
+  "/(agora)/activity/[conversationSlugId]/embed" satisfies PageRouteId;
 
 export function isEmbedRoute(id: RouteId | null) {
   return id === embedRoute;

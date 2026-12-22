@@ -433,7 +433,7 @@ test("draft Settings keeps local input and keyboard Retry through a failed refre
   await opener.click();
   const retry = settings.getByRole("button", { name: messages.auth_retry });
   await expect(retry).toBeVisible();
-  const discovery = settings.getByRole("switch", {
+  const discovery = settings.getByRole("checkbox", {
     name: messages.conversation_settings_discovery,
   });
   await discovery.click();
@@ -534,7 +534,7 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
     writes.push(route.request().postDataJSON());
     saved = {
       ...saved,
-      settings: { ...saved.settings, participation },
+      settings: { ...saved.settings, participation, shareWhenClosed: false },
       draft: {
         ...saved.draft,
         ...options,
@@ -590,6 +590,11 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
   await page
     .getByRole("option", { name: messages.project_create_email, exact: true })
     .click();
+  await page
+    .getByRole("checkbox", {
+      name: messages.conversation_settings_share_when_closed,
+    })
+    .uncheck();
   await page
     .getByRole("switch", { name: messages.conversation_settings_ai_labels })
     .click();
@@ -656,7 +661,7 @@ test("Mapping stages a description clear, a seed edit and Settings, then checks 
         conversationBody: null,
         seeds: [{ kind: "seedOpinion", ...seed }],
       },
-      settings: { participation },
+      settings: { participation, shareWhenClosed: false },
     },
   ]);
 });

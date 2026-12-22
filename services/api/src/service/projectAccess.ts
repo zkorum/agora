@@ -14,7 +14,6 @@ import {
     projectContactTable,
     projectContentTable,
     projectOrganizationOwnershipTable,
-    projectPublicSlugTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     userTable,
@@ -236,12 +235,10 @@ async function stillOwnsLockedProject({
 export async function getOrCreateDefaultProjectForOrganization({
     db,
     organizationId,
-    initialVisibility = "listed",
     initialLanguage,
 }: {
     db: PostgresDatabase;
     organizationId: number;
-    initialVisibility?: "listed" | "unlisted";
     initialLanguage?: SupportedDisplayLanguageCodes;
 }): Promise<{ projectId: number; projectSlug: string; projectTitle: string }> {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
@@ -301,18 +298,11 @@ export async function getOrCreateDefaultProjectForOrganization({
                 project: {
                     slug: projectSlug,
                     title: projectTitle,
-                    directoryVisibility: initialVisibility,
+                    directoryVisibility: "unlisted",
                     autoProvisionedForOrganizationId: organizationId,
                 },
                 content: { bodyPlainText: "", sourceLanguageCode },
             });
-            if (initialVisibility === "listed") {
-                await tx.insert(projectPublicSlugTable).values({
-                    projectId: insertedProject.projectId,
-                    slug: projectSlug,
-                    isCurrent: true,
-                });
-            }
             return {
                 projectId: insertedProject.projectId,
                 projectSlug,
@@ -364,17 +354,14 @@ export async function getOrCreateDefaultProjectForOrganization({
     });
 }
 
-// Only the first creator chooses visibility. Vue must respect later unlisting.
 export async function getOrCreateInitialWorkspace({
     tx,
     userId,
     displayLanguage,
-    initialVisibility,
 }: {
     tx: PostgresTransaction;
     userId: string;
     displayLanguage: SupportedDisplayLanguageCodes;
-    initialVisibility: "listed" | "unlisted";
 }) {
     const { organizationId } = await getOrCreatePersonalOrganization({
         db: tx,
@@ -384,7 +371,6 @@ export async function getOrCreateInitialWorkspace({
     const { projectId } = await getOrCreateDefaultProjectForOrganization({
         db: tx,
         organizationId,
-        initialVisibility,
         initialLanguage: displayLanguage,
     });
     return { organizationId, projectId };
@@ -501,7 +487,6 @@ export async function resolveConversationCreateTarget({
                 tx,
                 userId,
                 displayLanguage: autoProvisionedDefaultLanguage,
-                initialVisibility: "listed",
             });
             const canCreate = await hasProjectCapability({
                 db: tx,

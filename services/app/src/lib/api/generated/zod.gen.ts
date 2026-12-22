@@ -5160,7 +5160,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                 numVotes: z.int().gte(1).lte(9007199254740991),
                 message: z.string(),
                 isSeed: z.boolean(),
-                conversationTitle: z.string().optional()
+                conversationTitle: z.string().optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5174,7 +5175,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                 }),
                 username: z.string(),
                 message: z.string(),
-                conversationTitle: z.string().optional()
+                conversationTitle: z.string().optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5186,7 +5188,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     conversationSlugId: z.string().max(10),
                     exportSlugId: z.string().max(10)
                 }),
-                conversationTitle: z.string()
+                conversationTitle: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5198,7 +5201,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     conversationSlugId: z.string().max(10),
                     exportSlugId: z.string().max(10)
                 }),
-                conversationTitle: z.string()
+                conversationTitle: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5217,7 +5221,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     'server_restart',
                     'snapshot_deleted',
                     'snapshot_incomplete'
-                ]).optional()
+                ]).optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5230,7 +5235,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     exportSlugId: z.string().max(10)
                 }),
                 conversationTitle: z.string(),
-                cancellationReason: z.string()
+                cancellationReason: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5303,6 +5309,7 @@ export const zPostApiV1NotificationInboxResponse = z.object({
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
             isRead: z.boolean(),
             target: z.object({
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
                 conversationSlugId: z.string().max(10),
                 conversationTitle: z.string()
             }).optional()
@@ -5319,6 +5326,7 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     'moved',
                     'restored'
                 ]),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
                 conversationSlugId: z.string().max(10),
                 conversationTitle: z.string()
             }).optional()
@@ -5357,11 +5365,11 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
     next: z.int().lte(9007199254740991).optional(),
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             projectAddress: z.union([
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             title: z.string(),
             conversationCount: z.number(),
             participated: z.boolean(),
@@ -5370,6 +5378,7 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
             visitedAt: z.number()
         }), z.object({
             kind: z.enum(['activity']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             conversationType: z.enum([
@@ -5388,7 +5397,6 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             projectTitle: z.string().optional(),
             description: z.string().optional(),
             visitedAt: z.number()
@@ -5402,11 +5410,11 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
     next: z.int().lte(9007199254740991).optional(),
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             projectAddress: z.union([
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             title: z.string(),
             conversationCount: z.number(),
             participated: z.boolean(),
@@ -5415,6 +5423,7 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
             visitedAt: z.number()
         }), z.object({
             kind: z.enum(['activity']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             conversationType: z.enum([
@@ -5433,7 +5442,6 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             projectTitle: z.string().optional(),
             description: z.string().optional(),
             visitedAt: z.number()
@@ -10477,7 +10485,10 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10531,7 +10542,10 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10590,7 +10604,10 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
                 bodyPlainText: z.string().optional()
             }).optional()
         }).optional(),
-        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+        publicSlug: z.union([
+            z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+            z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+        ]),
         title: z.string(),
         description: z.string().optional(),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10620,6 +10637,16 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
         }))
     })),
     next: z.string().max(4096).regex(/^[A-Za-z0-9_-]+$/).optional()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ProjectParticipantPageNavigationResponse = z.object({
+    matches: z.array(z.object({
+        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+    }))
 });
 
 /**
@@ -10698,7 +10725,8 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
                 'pairwise',
                 'qv'
             ]),
-            isIndexed: z.literal(false)
+            isIndexed: z.literal(false),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
         })])),
     nextCursor: z.object({
         position: z.int().gte(0).lte(9007199254740991),
@@ -10707,6 +10735,8 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
     project: z.object({
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         subtitle: z.string().optional(),
         bodyHtml: z.string().optional(),
@@ -10927,7 +10957,8 @@ export const zPostApiV1ProjectParticipantPageConversationsFetchResponse = z.obje
                 'pairwise',
                 'qv'
             ]),
-            isIndexed: z.literal(false)
+            isIndexed: z.literal(false),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
         })])),
     nextCursor: z.object({
         position: z.int().gte(0).lte(9007199254740991),
@@ -10938,151 +10969,155 @@ export const zPostApiV1ProjectParticipantPageConversationsFetchResponse = z.obje
 /**
  * Default Response
  */
-export const zPostApiV1ConversationPageBrandedResponse = z.union([
-    z.object({
-        kind: z.enum(['branded']),
-        conversation: z.object({
-            participationRestriction: z.enum(['contributions', 'all']).optional(),
-            preModerationEnabled: z.boolean(),
-            participantStatements: z.union([
-                z.object({
-                    supported: z.literal(true),
-                    enabled: z.boolean()
-                }),
-                z.object({
-                    supported: z.literal(false)
-                })
+export const zPostApiV1ConversationPageBrandedResponse = z.object({
+    kind: z.enum(['branded']),
+    conversation: z.object({
+        participationRestriction: z.enum(['contributions', 'all']).optional(),
+        preModerationEnabled: z.boolean(),
+        participantStatements: z.union([
+            z.object({
+                supported: z.literal(true),
+                enabled: z.boolean()
+            }),
+            z.object({
+                supported: z.literal(false)
+            })
+        ]),
+        translation: z.object({
+            sourceVersion: z.union([
+                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                z.string().regex(/^[a-f0-9]{64}$/)
             ]),
-            translation: z.object({
-                sourceVersion: z.union([
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    z.string().regex(/^[a-f0-9]{64}$/)
-                ]),
-                mode: z.enum(['original', 'translated']),
-                status: z.enum([
-                    'not_requested',
-                    'pending',
-                    'running',
-                    'failed',
-                    'completed'
-                ]),
-                alternate: z.object({
-                    title: z.string(),
-                    subtitle: z.string().optional(),
-                    bodyHtml: z.string().optional(),
-                    bodyPlainText: z.string().optional()
-                }).optional()
-            }).optional(),
+            mode: z.enum(['original', 'translated']),
+            status: z.enum([
+                'not_requested',
+                'pending',
+                'running',
+                'failed',
+                'completed'
+            ]),
+            alternate: z.object({
+                title: z.string(),
+                subtitle: z.string().optional(),
+                bodyHtml: z.string().optional(),
+                bodyPlainText: z.string().optional()
+            }).optional()
+        }).optional(),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
+        presentation: z.union([
+            z.object({
+                conversationType: z.enum(['polis']),
+                votingPresentation: z.enum(['list', 'one_at_a_time'])
+            }),
+            z.object({
+                conversationType: z.enum(['prioritizing']),
+                prioritizationType: z.enum(['comparisons']),
+                comparisonMethod: z.enum(['bws', 'pairwise'])
+            }),
+            z.object({
+                conversationType: z.enum(['prioritizing']),
+                prioritizationType: z.enum(['qv']),
+                creditPricing: z.enum(['quadratic']),
+                allowOpposition: z.boolean()
+            }),
+            z.object({
+                conversationType: z.enum(['gathering'])
+            })
+        ]),
+        isClosed: z.boolean(),
+        linkedConversation: z.object({
+            conversationType: z.enum(['gathering', 'polis']),
+            title: z.string().optional(),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
+        }).optional(),
+        followUpConversations: z.array(z.object({
+            conversationType: z.enum([
+                'gathering',
+                'polis',
+                'prioritizing'
+            ]),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            presentation: z.union([
-                z.object({
-                    conversationType: z.enum(['polis']),
-                    votingPresentation: z.enum(['list', 'one_at_a_time'])
+            title: z.string()
+        })).optional(),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
+        projectTitle: z.string().optional(),
+        publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        bannerImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
+        displayContent: z.union([
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum(['available']),
+                mode: z.enum(['original']),
+                content: z.object({
+                    title: z.string().min(1).max(150),
+                    body: z.string().max(60000).optional()
                 }),
-                z.object({
-                    conversationType: z.enum(['prioritizing']),
-                    prioritizationType: z.enum(['comparisons']),
-                    comparisonMethod: z.enum(['bws', 'pairwise'])
-                }),
-                z.object({
-                    conversationType: z.enum(['prioritizing']),
-                    prioritizationType: z.enum(['qv']),
-                    creditPricing: z.enum(['quadratic']),
-                    allowOpposition: z.boolean()
-                }),
-                z.object({
-                    conversationType: z.enum(['gathering'])
-                })
-            ]),
-            isClosed: z.boolean(),
-            linkedConversation: z.object({
-                conversationType: z.enum(['gathering', 'polis']),
-                title: z.string().optional(),
-                conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
-            }).optional(),
-            projectTitle: z.string().optional(),
-            publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
-            bannerImageUrl: z.url().optional(),
-            bannerGradient: z.enum([
-                'sky',
-                'mint',
-                'lilac',
-                'peach',
-                'rose',
-                'sunshine'
-            ]).optional(),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        title: z.string().min(1).max(150),
-                        body: z.string().max(60000).optional()
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        title: z.string(),
-                        body: z.string().optional()
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                translationControl: z.object({
                     status: z.enum([
                         'not_requested',
                         'pending',
                         'running',
-                        'failed'
+                        'failed',
+                        'completed'
                     ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ])
-        })
-    }),
-    z.object({
-        kind: z.enum(['standalone']),
-        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            }),
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum(['available']),
+                mode: z.enum(['translated']),
+                content: z.object({
+                    title: z.string(),
+                    body: z.string().optional()
+                }),
+                translationControl: z.object({
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed',
+                        'completed'
+                    ]),
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            }),
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum([
+                    'not_requested',
+                    'pending',
+                    'running',
+                    'failed'
+                ]),
+                translationControl: z.object({
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed',
+                        'completed'
+                    ]),
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            })
+        ])
     })
-]);
+});
 
 /**
  * Default Response
@@ -11146,6 +11181,16 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
         title: z.string().optional(),
         conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
     }).optional(),
+    followUpConversations: z.array(z.object({
+        conversationType: z.enum([
+            'gathering',
+            'polis',
+            'prioritizing'
+        ]),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
+        title: z.string()
+    })).optional(),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
     projectTitle: z.string().optional(),
     publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
     bannerImageUrl: z.url().optional(),
@@ -11222,16 +11267,6 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
             }).nullable()
         })
     ])
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationProjectMatchResponse = z.object({
-    matches: z.array(z.object({
-        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-        projectInvitationAddress: z.string().regex(/^p_[A-Za-z0-9_-]{7}$/)
-    }))
 });
 
 /**
@@ -28055,6 +28090,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -28449,6 +28485,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -28867,6 +28904,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -29321,6 +29359,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -29756,6 +29795,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29875,6 +29915,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29976,6 +30017,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30073,6 +30115,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30178,6 +30221,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30351,6 +30395,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30470,6 +30515,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30571,6 +30617,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30668,6 +30715,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30773,6 +30821,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31157,6 +31206,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31276,6 +31326,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31377,6 +31428,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31474,6 +31526,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31579,6 +31632,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31752,6 +31806,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31871,6 +31926,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -31972,6 +32028,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32069,6 +32126,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32174,6 +32232,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32347,6 +32406,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32466,6 +32526,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32567,6 +32628,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32664,6 +32726,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -32769,6 +32832,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             conversationBody: z.string().max(16384).optional(),
             languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -33214,6 +33278,7 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
             canConfigureEmailUpdates: z.boolean()
         }),
         preferences: z.object({
+            shareWhenClosed: z.boolean().optional(),
             language: z.union([
                 z.object({
                     languageSettingsSource: z.enum(['project_inherited'])
@@ -35136,6 +35201,7 @@ export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.ob
         canConfigureEmailUpdates: z.boolean()
     }),
     preferences: z.object({
+        shareWhenClosed: z.boolean().optional(),
         language: z.union([
             z.object({
                 languageSettingsSource: z.enum(['project_inherited'])
@@ -35228,6 +35294,7 @@ export const zPostApiV1ConversationManagementParticipationModeSaveResponse = z.o
         canConfigureEmailUpdates: z.boolean()
     }),
     preferences: z.object({
+        shareWhenClosed: z.boolean().optional(),
         language: z.union([
             z.object({
                 languageSettingsSource: z.enum(['project_inherited'])
@@ -36199,6 +36266,8 @@ export const zPostApiV1ConversationManagementMappingSetupResponse = z.object({
 export const zPostApiV1ProjectManagementNavigationResponse = z.union([
     z.object({
         access: z.enum(['managing']),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         conversations: z.array(z.union([z.object({
                 title: z.string(),
@@ -36226,12 +36295,16 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
                     'bws',
                     'qv'
                 ]).optional(),
+                isIndexed: z.boolean().optional(),
+                shareWhenClosed: z.boolean().optional(),
                 status: z.enum(['open', 'closed']),
                 conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
             })]))
     }),
     z.object({
         access: z.enum(['moderating']),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         conversations: z.array(z.object({
             title: z.string(),
@@ -36245,6 +36318,8 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
                 'bws',
                 'qv'
             ]).optional(),
+            isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             status: z.enum(['open', 'closed']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
         }))
@@ -36255,6 +36330,8 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ProjectManagementOverviewResponse = z.object({
+    publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+    directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
     title: z.string(),
     translation: z.object({
         sourceVersion: z.union([
@@ -36304,6 +36381,8 @@ export const zPostApiV1ProjectManagementOverviewResponse = z.object({
                 'bws',
                 'qv'
             ]).optional(),
+            isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             status: z.enum(['open', 'closed']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
             pendingSubmissionCount: z.int().gte(0).lte(9007199254740991).optional()
@@ -36748,7 +36827,10 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),

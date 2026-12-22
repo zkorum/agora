@@ -19,20 +19,19 @@
 </script>
 
 <Field
-  label={m.project_workspace_public_address()}
+  label={m.project_address_field()}
   bind:value
   {readonly}
-  hint={m.project_workspace_public_address_hint()}
+  hint={m.project_address_hint()}
   inputProps={{
     dir: "ltr",
     maxlength: MAX_LENGTH_NAME_CREATOR,
     spellcheck: false,
     autocapitalize: "none",
     onkeydown: (event: KeyboardEvent) => {
-      // Changing an address is separate from submitting Project settings.
       if (event.key === "Enter" && !event.isComposing) event.preventDefault();
     },
-    "aria-invalid": !valid,
+    "aria-invalid": !!value && !valid,
     "aria-describedby": preview ? previewId : undefined,
   }}
 >

@@ -32,12 +32,14 @@ const invitation = "p_abcdefg";
 const conversationSlugId = "crossing";
 const organizationHandle = "river-trust";
 const projectUrl = `/project/${publicSlug}`;
-const activityUrl = `/conversation/${conversationSlugId}`;
+const activityUrl = `/activity/${conversationSlugId}`;
 const profileUrl = `/explore/organizations/${organizationHandle}`;
 
 const project = {
   project: {
     sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
+    publicSlug,
+    projectSlugId: "abcdefg",
     title: projectTitle,
     attributions: [],
     conversationCount: 1,
@@ -126,12 +128,13 @@ const test = base.extend<{ historyApi: undefined }>({
             .parse(await json(req));
           res.end(
             JSON.stringify({
-              visits: visits.map(({ kind, visitedAt, projectAddress }) =>
+              visits: visits.map(({ kind, visitedAt }) =>
                 kind === "project"
                   ? {
                       kind,
                       visitedAt,
-                      projectAddress: projectAddress ?? publicSlug,
+                      projectAddress: publicSlug,
+                      projectSlugId: "abcdefg",
                       title: projectTitle,
                       conversationCount: 1,
                       participated: true,
@@ -270,14 +273,14 @@ test("mobile Back retraces project and activity links before filtering History f
   const activityLink = main.getByRole("link", { name: activityTitle });
   const projectLink = main.getByRole("link", { name: projectTitle });
   await activityLink.click();
-  await expect(page).toHaveURL(activityUrl);
+  await expect(page).toHaveURL(projectUrl + activityUrl);
   expect(
     await page.evaluate(() => JSON.stringify(history.state)),
   ).not.toContain(invitation);
   await projectLink.click();
   await expect(page).toHaveURL(projectUrl);
   await banner.getByRole("link", { name: activityTitle }).click();
-  await expect(page).toHaveURL(activityUrl);
+  await expect(page).toHaveURL(projectUrl + activityUrl);
   await expect(projectLink).toBeFocused();
   await page.goForward();
   await expect(page).toHaveURL(projectUrl);
@@ -289,18 +292,17 @@ test("mobile Back retraces project and activity links before filtering History f
   await expect(page).toHaveURL("/history?tab=projects");
   const search = main.getByRole("searchbox", { name: messages.history_search });
   await expect(search).toHaveValue(projectTitle);
-  // Two visits share this title. Only the opening invitation should match.
-  await expect(projectLink).toHaveAttribute("href", `/project/${invitation}`);
+  await expect(projectLink).toHaveAttribute("href", projectUrl);
   expect(
     await page.evaluate(() => JSON.stringify(history.state)),
   ).not.toContain(invitation);
   await projectLink.click();
-  await expect(page).toHaveURL(`/project/${invitation}`);
+  await expect(page).toHaveURL(projectUrl);
   await page.goBack();
   await expect(projectLink).toBeFocused();
   await expect(search).toHaveValue(projectTitle);
   await search.clear();
-  await expect(projectLink).toHaveCount(2);
+  await expect(projectLink).toHaveCount(1);
 });
 
 test("History keeps a project selected when an invitation resolves to its public link", async ({
@@ -313,7 +315,8 @@ test("History keeps a project selected when an invitation resolves to its public
         visits: [publicSlug, "another-project"].map((projectAddress) => ({
           kind: "project",
           projectAddress,
-          title: projectAddress === publicSlug ? projectTitle : "Other project",
+          projectSlugId: projectAddress === publicSlug ? "abcdefg" : "another",
+          title: projectTitle,
           visitedAt: Date.now(),
           conversationCount: 1,
           participated: false,
@@ -332,15 +335,12 @@ test("History keeps a project selected when an invitation resolves to its public
     "href",
     projectUrl,
   );
-  await expect(main.getByRole("link", { name: "Other project" })).toHaveCount(
-    0,
-  );
   expect(
     await page.evaluate(() => JSON.stringify(history.state)),
   ).not.toContain(projectTitle);
 });
 
-test("a branded visit selects its History activity with separate activity and project links", async ({
+test("a branded visit returns through its parent and keeps separate History links", async ({
   page,
 }) => {
   await openInteractivePage({ page, path: projectUrl + activityUrl });
@@ -353,15 +353,19 @@ test("a branded visit selects its History activity with separate activity and pr
       exact: true,
     }),
   ).toBeEnabled();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: projectTitle })
+    .click();
+  await expect(page).toHaveURL(projectUrl);
   const backToHistory = page.getByRole("banner").getByRole("link", {
     name: messages.app_nav_history,
     exact: true,
   });
   await backToHistory.click();
-  await expect(page).toHaveURL("/history");
-  await expect(
-    main.getByRole("searchbox", { name: messages.history_search }),
-  ).toHaveValue(activityTitle);
+  await expect(page).toHaveURL("/history?tab=projects");
+  await main.getByRole("tab").first().click();
+  await main.getByRole("searchbox", { name: messages.history_search }).clear();
   await expect(
     main.getByRole("link", { name: activityTitle, exact: true }),
   ).toBeVisible();
@@ -394,13 +398,13 @@ test("a branded visit selects its History activity with separate activity and pr
   await expect(projectLink).toBeFocused();
 
   await row.click({ position: { x: 4, y: 4 } });
-  await expect(page).toHaveURL(activityUrl);
+  await expect(page).toHaveURL(projectUrl + activityUrl);
   await expect(activityHeading).toBeVisible();
   await backToHistory.click();
   await expect(page).toHaveURL("/history");
   await expect(row).toBeVisible();
   await page.goForward();
-  await expect(page).toHaveURL(activityUrl);
+  await expect(page).toHaveURL(projectUrl + activityUrl);
   await expect(activityHeading).toBeVisible();
 });
 
@@ -629,7 +633,7 @@ test("signed-in History refreshes across tabs, expires in place, and follows the
                   title: activityTitle,
                   projectTitle,
                   projectAddress: invitation,
-                  invitationExpiresAt: now + 30_000,
+                  projectSlugId: "abcdefg",
                   conversationType: "gathering",
                   closed: false,
                   participated: true,
@@ -648,8 +652,9 @@ test("signed-in History refreshes across tabs, expires in place, and follows the
   ).toBeVisible();
   const parent = main.getByRole("link", { name: projectTitle });
   await expect(parent).toHaveAttribute("href", `/project/${invitation}`);
+  await expect(activity).toHaveAttribute("href", activityUrl);
   await page.clock.fastForward(31_000);
-  await expect(parent).toHaveCount(0);
+  await expect(parent).toBeVisible();
   await expect(activity).toBeVisible();
   await page.clock.fastForward(30_000);
   await expect(main.getByText(messages.history_no_activities)).toBeVisible();
@@ -662,7 +667,7 @@ test("signed-in History refreshes across tabs, expires in place, and follows the
     channel.close();
   });
   await expect(activity).toBeVisible();
-  await expect(parent).toHaveCount(0);
+  await expect(parent).toBeVisible();
   await page.reload();
   await expect(activity).toBeVisible();
   userId = "858c19ba-e150-48cc-8f07-55a4f23d4a0a";

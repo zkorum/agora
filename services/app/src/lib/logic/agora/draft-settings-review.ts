@@ -225,6 +225,12 @@ export function surveyChanges({
   return surveyKey(selected) === surveyKey(current) ? undefined : selected;
 }
 
+export function withSharingDefault<T extends { shareWhenClosed?: boolean }>(
+  settings: T,
+) {
+  return { ...settings, shareWhenClosed: settings.shareWhenClosed ?? true };
+}
+
 export function settingsChanges({
   original: { settings: original },
   current: { settings: current, defaults },
@@ -234,12 +240,18 @@ export function settingsChanges({
 }: SettingsEdits & { decisions: Decisions }): Partial<Settings> {
   const changes: Partial<Settings> = {};
   const { keepMine, block } = decisions;
-  const field = draftFields({ original, current, mine });
+  const field = draftFields({
+    original: withSharingDefault(original),
+    current: withSharingDefault(current),
+    mine,
+  });
   if (keepMine(field({ field: "participation", normalize: participationKey })))
     changes.participation = mine.participation;
   if (keepMine(field({ field: "language", normalize: languageKey })))
     changes.language = mine.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = mine.isIndexed;
+  if (keepMine(field("shareWhenClosed")))
+    changes.shareWhenClosed = mine.shareWhenClosed;
   const approval = field("preModerationEnabledOverride");
   if (
     approval &&

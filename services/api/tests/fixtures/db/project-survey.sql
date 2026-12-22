@@ -103,6 +103,7 @@ CREATE TABLE "conversation" (
 	"conversation_email_update_override_updated_by_user_id" uuid,
 	"language_settings_source" "conversation_language_settings_source" DEFAULT 'conversation_override'::"conversation_language_settings_source" NOT NULL,
 	"is_indexed" boolean DEFAULT true NOT NULL,
+	"share_when_closed" boolean DEFAULT true NOT NULL,
 	"community_results_visibility" text,
 	"participation_mode" "participation_mode" DEFAULT 'account_required'::"participation_mode" NOT NULL,
 	"participation_mode_settings_source" text DEFAULT 'conversation_override' NOT NULL,
@@ -235,6 +236,13 @@ CREATE TABLE "project_organization_ownership" (
 	"organization_id" integer NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0)
+);
+
+CREATE TABLE "project_public_slug" (
+	"slug" varchar(65) PRIMARY KEY,
+	"project_id" integer NOT NULL,
+	"is_current" boolean NOT NULL,
+	CONSTRAINT "project_public_slug_format" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
 );
 
 CREATE TABLE "project" (
@@ -506,6 +514,8 @@ CREATE INDEX "project_content_banner_media_asset_idx" ON "project_content" ("ban
 CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_organization_ownership" ("project_id","organization_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
+
+CREATE UNIQUE INDEX "project_public_slug_one_current_per_project" ON "project_public_slug" ("project_id") WHERE "is_current" = true;
 
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("deleted_at" is null);
 

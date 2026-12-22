@@ -260,6 +260,7 @@ export function presentDraftConflict({
     case "allowNewResponses":
     case "closeSourceOnPublish":
     case "isIndexed":
+    case "shareWhenClosed":
       return present({
         label: {
           aiLabelingEnabled: m.conversation_settings_ai_labels,
@@ -268,6 +269,7 @@ export function presentDraftConflict({
           allowNewResponses: m.gathering_additional_participants,
           closeSourceOnPublish: m.project_conversation_actions_close,
           isIndexed: m.conversation_settings_discovery,
+          shareWhenClosed: m.conversation_settings_share_when_closed,
         }[conflict.field](),
         values: conflict,
         format: toggle,

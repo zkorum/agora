@@ -4153,6 +4153,7 @@ export interface ApiV1ConversationCreatePostRequestOneOf {
     'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4196,6 +4197,7 @@ export interface ApiV1ConversationCreatePostRequestOneOf1 {
     'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4253,6 +4255,7 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf {
     'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4310,6 +4313,7 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf1 {
     'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4550,6 +4554,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4591,6 +4596,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1 {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4647,6 +4653,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4692,6 +4699,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1 
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -4748,6 +4756,7 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2 
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6300,6 +6309,7 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurve
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettings {
     'preModerationEnabledOverride'?: boolean | null;
     'isIndexed': boolean;
+    'shareWhenClosed'?: boolean;
     'conversationEmailUpdateEnabledOverride': boolean | null;
     'participation': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
     'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
@@ -6463,6 +6473,7 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6504,6 +6515,7 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf1 {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6560,6 +6572,7 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6605,6 +6618,7 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1 {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6673,6 +6687,7 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2 {
     'conversationBody'?: string;
     'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ParticipationModeSettingsSourceEnum;
     'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
@@ -6742,6 +6757,7 @@ export interface ApiV1ConversationDraftSettingsSavePostRequest {
 export interface ApiV1ConversationDraftSettingsSavePostRequestSettings {
     'preModerationEnabledOverride'?: boolean | null;
     'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'conversationEmailUpdateEnabledOverride'?: boolean | null;
     'participation'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
     'language'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
@@ -8795,9 +8811,9 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'conversationSlugId': string;
     'conversationTitle': string;
     'conversationBody'?: string;
-    'conversationTypeConfig': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
+    'conversationTypeConfig': ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
     'contentLanguageMetadata': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfContentLanguageMetadata;
-    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
+    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'languageSetting': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfLanguageSetting;
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'languageSettingsSource': ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum;
@@ -9484,6 +9500,7 @@ export interface ApiV1ConversationManagementActivitySavePostRequestOneOfParticip
     'changes': ApiV1ConversationManagementActivitySavePostRequestOneOfParticipationPreferencesChanges;
 }
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOfParticipationPreferencesChanges {
+    'shareWhenClosed'?: boolean;
     'language'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean | null;
     'isIndexed'?: boolean;
@@ -9650,7 +9667,7 @@ export interface ApiV1ConversationManagementComparisonsSetupPost200ResponseOneOf
     'sourceVersion': string;
     'titleEditing': ApiV1ConversationManagementComparisonsSetupPost200ResponseOneOfTitleEditingEnum;
     'comparisonMethod': ApiV1ConversationManagementComparisonsSetupPost200ResponseOneOfComparisonMethodEnum;
-    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
+    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'canChangeParticipantStatements': boolean;
     'canManageSeedItems': boolean;
     'removedItemSlugId'?: string;
@@ -10067,7 +10084,7 @@ export interface ApiV1ConversationManagementMappingSetupPost200Response {
     'isClosed': boolean;
     'sourceVersion': string;
     'votingPresentation': ApiV1ConversationManagementMappingSetupPost200ResponseVotingPresentationEnum;
-    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
+    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'aiLabelingEnabled': boolean;
     'preferredOpinionGroupCount': number | null;
     'canRequestSeedSuggestions': boolean;
@@ -10625,6 +10642,7 @@ export interface ApiV1ConversationManagementPreviewContextPost200ResponsePartici
     'override': boolean | null;
 }
 export interface ApiV1ConversationManagementPreviewContextPost200ResponseParticipationPreferences {
+    'shareWhenClosed'?: boolean;
     'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'conversationEmailUpdateEnabledOverride': boolean | null;
     'isIndexed': boolean;
@@ -11155,56 +11173,42 @@ export const ApiV1ConversationOpenPost200ResponseOneOfReasonEnum = {
 
 export type ApiV1ConversationOpenPost200ResponseOneOfReasonEnum = typeof ApiV1ConversationOpenPost200ResponseOneOfReasonEnum[keyof typeof ApiV1ConversationOpenPost200ResponseOneOfReasonEnum];
 
-/**
- * @type ApiV1ConversationPageBrandedPost200Response
- */
-export type ApiV1ConversationPageBrandedPost200Response = ApiV1ConversationPageBrandedPost200ResponseOneOf | ApiV1ConversationPageBrandedPost200ResponseOneOf1;
-
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOf {
-    'kind': ApiV1ConversationPageBrandedPost200ResponseOneOfKindEnum;
-    'conversation': ApiV1ConversationPageBrandedPost200ResponseOneOfConversation;
+export interface ApiV1ConversationPageBrandedPost200Response {
+    'kind': ApiV1ConversationPageBrandedPost200ResponseKindEnum;
+    'conversation': ApiV1ConversationPageBrandedPost200ResponseConversation;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfKindEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseKindEnum = {
     Branded: 'branded',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfKindEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfKindEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfKindEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseKindEnum = typeof ApiV1ConversationPageBrandedPost200ResponseKindEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseKindEnum];
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOf1 {
-    'kind': ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum;
-    'conversationSlugId': string;
-}
-
-export const ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = {
-    Standalone: 'standalone',
-} as const;
-
-export type ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOf1KindEnum];
-
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversation {
-    'participationRestriction'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversation {
+    'participationRestriction'?: ApiV1ConversationPageBrandedPost200ResponseConversationParticipationRestrictionEnum;
     'preModerationEnabled': boolean;
-    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
+    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'conversationSlugId': string;
-    'presentation': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
+    'presentation': ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
     'isClosed': boolean;
-    'linkedConversation'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversation;
+    'linkedConversation'?: ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversation;
+    'followUpConversations'?: Array<ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInner>;
+    'projectSlugId'?: string;
     'projectTitle'?: string;
     'publicProjectSlug'?: string;
     'bannerImageUrl'?: string;
-    'bannerGradient'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum;
+    'bannerGradient'?: ApiV1ConversationPageBrandedPost200ResponseConversationBannerGradientEnum;
     'displayContent': ApiV1ConversationContentFetchPost200Response;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationParticipationRestrictionEnum = {
     Contributions: 'contributions',
     All: 'all',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipationRestrictionEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationParticipationRestrictionEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationParticipationRestrictionEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationParticipationRestrictionEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationBannerGradientEnum = {
     Sky: 'sky',
     Mint: 'mint',
     Lilac: 'lilac',
@@ -11213,108 +11217,122 @@ export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerG
     Sunshine: 'sunshine',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationBannerGradientEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationBannerGradientEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationBannerGradientEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationBannerGradientEnum];
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversation {
-    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInner {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInnerConversationTypeEnum;
+    'conversationSlugId': string;
+    'title': string;
+}
+
+export const ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInnerConversationTypeEnum = {
+    Gathering: 'gathering',
+    Polis: 'polis',
+    Prioritizing: 'prioritizing',
+} as const;
+
+export type ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInnerConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInnerConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationFollowUpConversationsInnerConversationTypeEnum];
+
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversation {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversationConversationTypeEnum;
     'title'?: string;
     'conversationSlugId'?: string;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversationConversationTypeEnum = {
     Gathering: 'gathering',
     Polis: 'polis',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationLinkedConversationConversationTypeEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversationConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversationConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationLinkedConversationConversationTypeEnum];
 
 /**
- * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements
+ * @type ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements
  */
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements = ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOf1ParticipantStatements | ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfParticipantStatements;
+export type ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements = ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOf1ParticipantStatements | ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfParticipantStatements;
 
 /**
- * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation
+ * @type ApiV1ConversationPageBrandedPost200ResponseConversationPresentation
  */
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation = ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf | ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1 | ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2;
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentation = ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf | ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1 | ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2;
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf {
-    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfConversationTypeEnum;
-    'votingPresentation': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfVotingPresentationEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfConversationTypeEnum;
+    'votingPresentation': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfVotingPresentationEnum;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfConversationTypeEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfConversationTypeEnum = {
     Polis: 'polis',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfConversationTypeEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfVotingPresentationEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfConversationTypeEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfVotingPresentationEnum = {
     List: 'list',
     OneAtATime: 'one_at_a_time',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfVotingPresentationEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfVotingPresentationEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOfVotingPresentationEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfVotingPresentationEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfVotingPresentationEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOfVotingPresentationEnum];
 
 /**
- * @type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1
+ * @type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1
  */
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1 = ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf | ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1;
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1 = ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf | ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1;
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf {
-    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfConversationTypeEnum;
-    'prioritizationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfPrioritizationTypeEnum;
-    'comparisonMethod': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfComparisonMethodEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfConversationTypeEnum;
+    'prioritizationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfPrioritizationTypeEnum;
+    'comparisonMethod': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfComparisonMethodEnum;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfConversationTypeEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfConversationTypeEnum = {
     Prioritizing: 'prioritizing',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfConversationTypeEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfPrioritizationTypeEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfConversationTypeEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfPrioritizationTypeEnum = {
     Comparisons: 'comparisons',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfPrioritizationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfPrioritizationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfPrioritizationTypeEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfComparisonMethodEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfPrioritizationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfPrioritizationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfPrioritizationTypeEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfComparisonMethodEnum = {
     Bws: 'bws',
     Pairwise: 'pairwise',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfComparisonMethodEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfComparisonMethodEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOfComparisonMethodEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfComparisonMethodEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfComparisonMethodEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOfComparisonMethodEnum];
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1 {
-    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1ConversationTypeEnum;
-    'prioritizationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1PrioritizationTypeEnum;
-    'creditPricing': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1CreditPricingEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1 {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1ConversationTypeEnum;
+    'prioritizationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1PrioritizationTypeEnum;
+    'creditPricing': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1CreditPricingEnum;
     'allowOpposition': boolean;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1ConversationTypeEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1ConversationTypeEnum = {
     Prioritizing: 'prioritizing',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1ConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1ConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1ConversationTypeEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1PrioritizationTypeEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1ConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1ConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1ConversationTypeEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1PrioritizationTypeEnum = {
     Qv: 'qv',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1PrioritizationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1PrioritizationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1PrioritizationTypeEnum];
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1CreditPricingEnum = {
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1PrioritizationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1PrioritizationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1PrioritizationTypeEnum];
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1CreditPricingEnum = {
     Quadratic: 'quadratic',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1CreditPricingEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1CreditPricingEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1OneOf1CreditPricingEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1CreditPricingEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1CreditPricingEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1OneOf1CreditPricingEnum];
 
-export interface ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2 {
-    'conversationType': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2ConversationTypeEnum;
+export interface ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2 {
+    'conversationType': ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2ConversationTypeEnum;
 }
 
-export const ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2ConversationTypeEnum = {
+export const ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2ConversationTypeEnum = {
     Gathering: 'gathering',
 } as const;
 
-export type ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2ConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2ConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2ConversationTypeEnum];
+export type ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2ConversationTypeEnum = typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2ConversationTypeEnum[keyof typeof ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2ConversationTypeEnum];
 
 export interface ApiV1ConversationPageBrandedPostRequest {
     'conversationSlugId': string;
@@ -12995,17 +13013,6 @@ export interface ApiV1ConversationParticipationStatusPostRequest {
     'conversationSlugId': string;
     'skipEmailUpdateConsent'?: boolean;
 }
-export interface ApiV1ConversationProjectMatchPost200Response {
-    'matches': Array<ApiV1ConversationProjectMatchPost200ResponseMatchesInner>;
-}
-export interface ApiV1ConversationProjectMatchPost200ResponseMatchesInner {
-    'conversationSlugId': string;
-    'projectInvitationAddress': string;
-}
-export interface ApiV1ConversationProjectMatchPostRequest {
-    'conversationSlugIds': Array<string>;
-    'projectInvitationAddresses': Array<string>;
-}
 export interface ApiV1ConversationSeedGeneratePostRequest {
     'draftId': string;
     'conversationTitle': string;
@@ -13123,8 +13130,8 @@ export interface ApiV1ConversationUpdatePost200ResponseOneOf {
     'addedOpinions'?: Array<ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion>;
     'updatedOpinions'?: Array<ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion>;
     'qvStatements'?: ApiV1ConversationGetForEditPost200ResponseOneOfQvStatements;
-    'conversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
-    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseOneOfConversationParticipantStatements;
+    'conversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
+    'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
 }
 /**
  * @type ApiV1ConversationUpdatePost200ResponseOneOf1
@@ -13278,7 +13285,7 @@ export interface ApiV1ConversationUpdatePostRequest {
     'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'languageSettingsSource'?: ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum;
     'conversationTypeConfig': ApiV1ConversationUpdatePostRequestConversationTypeConfig;
-    'expectedConversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentation;
+    'expectedConversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
     'participantStatementsChange'?: ApiV1ConversationUpdatePostRequestParticipantStatementsChange;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
     'expectedSurveyVersion'?: string;
@@ -13312,7 +13319,7 @@ export type ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum = typeo
 /**
  * @type ApiV1ConversationUpdatePostRequestConversationTypeConfig
  */
-export type ApiV1ConversationUpdatePostRequestConversationTypeConfig = ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf1 | ApiV1ConversationPageBrandedPost200ResponseOneOfConversationPresentationOneOf2 | ApiV1ConversationUpdatePostRequestConversationTypeConfigOneOf;
+export type ApiV1ConversationUpdatePostRequestConversationTypeConfig = ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf1 | ApiV1ConversationPageBrandedPost200ResponseConversationPresentationOneOf2 | ApiV1ConversationUpdatePostRequestConversationTypeConfigOneOf;
 
 export interface ApiV1ConversationUpdatePostRequestConversationTypeConfigOneOf {
     'conversationType': ApiV1ConversationUpdatePostRequestConversationTypeConfigOneOfConversationTypeEnum;
@@ -13684,7 +13691,7 @@ export interface ApiV1ExploreProjectsShelvesPost200ResponseActive {
 }
 export interface ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInner {
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
-    'publicSlug': string;
+    'publicSlug': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
     'title': string;
     'description'?: string;
     'sourceVersion': string;
@@ -14342,6 +14349,7 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInner {
     'message': string;
     'isSeed': boolean;
     'conversationTitle': string;
+    'publicSlug'?: string;
     'username': string;
     'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum;
     'cancellationReason': string;
@@ -14399,7 +14407,7 @@ export type ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum
 /**
  * @type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf
  */
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf = ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf3 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf4 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf5 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf6 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf7 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf8 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1;
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf = ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf6 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf7 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf8 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5;
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1 {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum;
@@ -14459,6 +14467,7 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Typ
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Target {
+    'publicSlug'?: string;
     'conversationSlugId': string;
     'conversationTitle': string;
 }
@@ -14478,6 +14487,7 @@ export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Type
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target {
     'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum;
+    'publicSlug'?: string;
     'conversationSlugId': string;
     'conversationTitle': string;
 }
@@ -14514,6 +14524,7 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf
     'message': string;
     'isSeed': boolean;
     'conversationTitle'?: string;
+    'publicSlug'?: string;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum = {
@@ -14531,6 +14542,7 @@ export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf
     'username': string;
     'message': string;
     'conversationTitle'?: string;
+    'publicSlug'?: string;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum = {
@@ -14538,6 +14550,81 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneO
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum = {
+    ExportStarted: 'export_started',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum = {
+    ExportCompleted: 'export_completed',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum = {
+    ExportFailed: 'export_failed',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum = {
+    ProcessingError: 'processing_error',
+    Timeout: 'timeout',
+    ServerRestart: 'server_restart',
+    SnapshotDeleted: 'snapshot_deleted',
+    SnapshotIncomplete: 'snapshot_incomplete',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'cancellationReason': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum = {
+    ExportCancelled: 'export_cancelled',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum];
 
 /**
  * @type ApiV1OpinionCreatePost200Response
@@ -16155,8 +16242,8 @@ export type ApiV1ParticipantHistoryListPost200ResponseVisitsInner = ApiV1Partici
 
 export interface ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf {
     'kind': ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOfKindEnum;
+    'projectSlugId'?: string;
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
-    'invitationExpiresAt'?: number;
     'title': string;
     'conversationCount': number;
     'participated': boolean;
@@ -16173,6 +16260,7 @@ export type ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOfKindEnum =
 
 export interface ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf1 {
     'kind': ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf1KindEnum;
+    'projectSlugId'?: string;
     'conversationSlugId': string;
     'title': string;
     'conversationType': ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf1ConversationTypeEnum;
@@ -16180,7 +16268,6 @@ export interface ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf1 {
     'participated': boolean;
     'method'?: ApiV1ParticipantHistoryListPost200ResponseVisitsInnerOneOf1MethodEnum;
     'projectAddress'?: ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
-    'invitationExpiresAt'?: number;
     'projectTitle'?: string;
     'description'?: string;
     'visitedAt': number;
@@ -17667,6 +17754,8 @@ export type ApiV1ProjectManagementNavigationPost200Response = ApiV1ProjectManage
 
 export interface ApiV1ProjectManagementNavigationPost200ResponseOneOf {
     'access': ApiV1ProjectManagementNavigationPost200ResponseOneOfAccessEnum;
+    'publicSlug'?: string;
+    'directoryVisibility'?: ApiV1ProjectManagementNavigationPost200ResponseOneOfDirectoryVisibilityEnum;
     'title': string;
     'conversations': Array<ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInner>;
 }
@@ -17676,9 +17765,17 @@ export const ApiV1ProjectManagementNavigationPost200ResponseOneOfAccessEnum = {
 } as const;
 
 export type ApiV1ProjectManagementNavigationPost200ResponseOneOfAccessEnum = typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfAccessEnum[keyof typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfAccessEnum];
+export const ApiV1ProjectManagementNavigationPost200ResponseOneOfDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectManagementNavigationPost200ResponseOneOfDirectoryVisibilityEnum = typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfDirectoryVisibilityEnum[keyof typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfDirectoryVisibilityEnum];
 
 export interface ApiV1ProjectManagementNavigationPost200ResponseOneOf1 {
     'access': ApiV1ProjectManagementNavigationPost200ResponseOneOf1AccessEnum;
+    'publicSlug'?: string;
+    'directoryVisibility'?: ApiV1ProjectManagementNavigationPost200ResponseOneOf1DirectoryVisibilityEnum;
     'title': string;
     'conversations': Array<ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1>;
 }
@@ -17688,6 +17785,12 @@ export const ApiV1ProjectManagementNavigationPost200ResponseOneOf1AccessEnum = {
 } as const;
 
 export type ApiV1ProjectManagementNavigationPost200ResponseOneOf1AccessEnum = typeof ApiV1ProjectManagementNavigationPost200ResponseOneOf1AccessEnum[keyof typeof ApiV1ProjectManagementNavigationPost200ResponseOneOf1AccessEnum];
+export const ApiV1ProjectManagementNavigationPost200ResponseOneOf1DirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectManagementNavigationPost200ResponseOneOf1DirectoryVisibilityEnum = typeof ApiV1ProjectManagementNavigationPost200ResponseOneOf1DirectoryVisibilityEnum[keyof typeof ApiV1ProjectManagementNavigationPost200ResponseOneOf1DirectoryVisibilityEnum];
 
 /**
  * @type ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInner
@@ -17726,6 +17829,8 @@ export interface ApiV1ProjectManagementNavigationPost200ResponseOneOfConversatio
     'title': string;
     'conversationType': ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1ConversationTypeEnum;
     'prioritizationMethod'?: ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1PrioritizationMethodEnum;
+    'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'status': ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1StatusEnum;
     'conversationSlugId': string;
 }
@@ -17752,6 +17857,8 @@ export const ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsIn
 export type ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1StatusEnum = typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1StatusEnum[keyof typeof ApiV1ProjectManagementNavigationPost200ResponseOneOfConversationsInnerOneOf1StatusEnum];
 
 export interface ApiV1ProjectManagementOverviewPost200Response {
+    'publicSlug'?: string;
+    'directoryVisibility'?: ApiV1ProjectManagementOverviewPost200ResponseDirectoryVisibilityEnum;
     'title': string;
     'translation'?: ApiV1ExploreProjectsShelvesPost200ResponseActiveProjectsInnerTranslation;
     'draftCount': number;
@@ -17759,6 +17866,14 @@ export interface ApiV1ProjectManagementOverviewPost200Response {
     'conversations': Array<ApiV1ProjectManagementOverviewPost200ResponseConversationsInner>;
     'nextCursor'?: ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor;
 }
+
+export const ApiV1ProjectManagementOverviewPost200ResponseDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectManagementOverviewPost200ResponseDirectoryVisibilityEnum = typeof ApiV1ProjectManagementOverviewPost200ResponseDirectoryVisibilityEnum[keyof typeof ApiV1ProjectManagementOverviewPost200ResponseDirectoryVisibilityEnum];
+
 /**
  * @type ApiV1ProjectManagementOverviewPost200ResponseConversationsInner
  */
@@ -17768,6 +17883,8 @@ export interface ApiV1ProjectManagementOverviewPost200ResponseConversationsInner
     'title': string;
     'conversationType': ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfConversationTypeEnum;
     'prioritizationMethod'?: ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfPrioritizationMethodEnum;
+    'isIndexed'?: boolean;
+    'shareWhenClosed'?: boolean;
     'status': ApiV1ProjectManagementOverviewPost200ResponseConversationsInnerOneOfStatusEnum;
     'conversationSlugId': string;
     'pendingSubmissionCount'?: number;
@@ -18174,11 +18291,10 @@ export interface ApiV1ProjectManagementShareListingPostRequest {
 /**
  * @type ApiV1ProjectManagementShareListingPostRequestChange
  */
-export type ApiV1ProjectManagementShareListingPostRequestChange = ApiV1ProjectManagementShareListingPostRequestChangeOneOf | ApiV1ProjectManagementShareListingPostRequestChangeOneOf1 | ApiV1ProjectManagementShareListingPostRequestChangeOneOf2;
+export type ApiV1ProjectManagementShareListingPostRequestChange = ApiV1ProjectManagementShareListingPostRequestChangeOneOf | ApiV1ProjectManagementShareListingPostRequestChangeOneOf1 | ApiV1ProjectManagementShareListingPostRequestChangeOneOf2 | ApiV1ProjectManagementShareListingPostRequestChangeOneOf3;
 
 export interface ApiV1ProjectManagementShareListingPostRequestChangeOneOf {
     'kind': ApiV1ProjectManagementShareListingPostRequestChangeOneOfKindEnum;
-    'publicSlug': string;
 }
 
 export const ApiV1ProjectManagementShareListingPostRequestChangeOneOfKindEnum = {
@@ -18199,7 +18315,7 @@ export type ApiV1ProjectManagementShareListingPostRequestChangeOneOf1KindEnum = 
 
 export interface ApiV1ProjectManagementShareListingPostRequestChangeOneOf2 {
     'kind': ApiV1ProjectManagementShareListingPostRequestChangeOneOf2KindEnum;
-    'expectedPublicSlug': string;
+    'expectedPublicSlug'?: string;
     'publicSlug': string;
 }
 
@@ -18208,6 +18324,17 @@ export const ApiV1ProjectManagementShareListingPostRequestChangeOneOf2KindEnum =
 } as const;
 
 export type ApiV1ProjectManagementShareListingPostRequestChangeOneOf2KindEnum = typeof ApiV1ProjectManagementShareListingPostRequestChangeOneOf2KindEnum[keyof typeof ApiV1ProjectManagementShareListingPostRequestChangeOneOf2KindEnum];
+
+export interface ApiV1ProjectManagementShareListingPostRequestChangeOneOf3 {
+    'kind': ApiV1ProjectManagementShareListingPostRequestChangeOneOf3KindEnum;
+    'expectedPublicSlug': string;
+}
+
+export const ApiV1ProjectManagementShareListingPostRequestChangeOneOf3KindEnum = {
+    Remove: 'remove',
+} as const;
+
+export type ApiV1ProjectManagementShareListingPostRequestChangeOneOf3KindEnum = typeof ApiV1ProjectManagementShareListingPostRequestChangeOneOf3KindEnum[keyof typeof ApiV1ProjectManagementShareListingPostRequestChangeOneOf3KindEnum];
 
 /**
  * @type ApiV1ProjectManagementShareReadPost200Response
@@ -18683,6 +18810,7 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseConversationsInn
     'createdAt': string;
     'method': ApiV1ProjectParticipantPageFetchPost200ResponseConversationsInnerOneOf1MethodEnum;
     'isIndexed': boolean;
+    'conversationSlugId'?: string;
 }
 
 export const ApiV1ProjectParticipantPageFetchPost200ResponseConversationsInnerOneOf1MethodEnum = {
@@ -18706,6 +18834,8 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseNextCursor {
 export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'sourceVersion': string;
     'publicSlug'?: string;
+    'projectSlugId'?: string;
+    'directoryVisibility'?: ApiV1ProjectParticipantPageFetchPost200ResponseProjectDirectoryVisibilityEnum;
     'title': string;
     'subtitle'?: string;
     'bodyHtml'?: string;
@@ -18720,6 +18850,12 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProject {
     'documentCount'?: number;
 }
 
+export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectParticipantPageFetchPost200ResponseProjectDirectoryVisibilityEnum = typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectDirectoryVisibilityEnum[keyof typeof ApiV1ProjectParticipantPageFetchPost200ResponseProjectDirectoryVisibilityEnum];
 export const ApiV1ProjectParticipantPageFetchPost200ResponseProjectBannerGradientEnum = {
     Sky: 'sky',
     Mint: 'mint',
@@ -18797,6 +18933,18 @@ export interface ApiV1ProjectParticipantPageFetchPost200ResponseProjectContactAn
 }
 export interface ApiV1ProjectParticipantPageFetchPostRequest {
     'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+}
+export interface ApiV1ProjectParticipantPageNavigationPost200Response {
+    'matches': Array<ApiV1ProjectParticipantPageNavigationPost200ResponseMatchesInner>;
+}
+export interface ApiV1ProjectParticipantPageNavigationPost200ResponseMatchesInner {
+    'sourceVersion': string;
+    'conversationSlugId': string;
+}
+export interface ApiV1ProjectParticipantPageNavigationPostRequest {
+    'projectAddress': ApiV1ParticipantHistoryRecordPostRequestOneOfProjectAddress;
+    'expectedIdentity': string;
+    'conversationSlugIds': Array<string>;
 }
 export interface ApiV1ProjectSurveyFetchPost200Response {
     'projectId': number;
@@ -31024,41 +31172,6 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @summary Match known project invitations to published activities
-         * @param {ApiV1ConversationProjectMatchPostRequest} apiV1ConversationProjectMatchPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationProjectMatchPost: async (apiV1ConversationProjectMatchPostRequest: ApiV1ConversationProjectMatchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1ConversationProjectMatchPostRequest' is not null or undefined
-            assertParamExists('apiV1ConversationProjectMatchPost', 'apiV1ConversationProjectMatchPostRequest', apiV1ConversationProjectMatchPostRequest)
-            const localVarPath = `/api/v1/conversation/project/match`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationProjectMatchPostRequest, localVarRequestOptions, configuration)
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
          * @param {ApiV1ConversationSeedGeneratePostRequest} apiV1ConversationSeedGeneratePostRequest 
          * @param {string} [xTurnstileToken] 
          * @param {*} [options] Override http request option.
@@ -34194,6 +34307,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectParticipantPageFetchPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectParticipantPageNavigationPostRequest} apiV1ProjectParticipantPageNavigationPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageNavigationPost: async (apiV1ProjectParticipantPageNavigationPostRequest: ApiV1ProjectParticipantPageNavigationPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ProjectParticipantPageNavigationPostRequest' is not null or undefined
+            assertParamExists('apiV1ProjectParticipantPageNavigationPost', 'apiV1ProjectParticipantPageNavigationPostRequest', apiV1ProjectParticipantPageNavigationPostRequest)
+            const localVarPath = `/api/v1/project/participant/page/navigation`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ProjectParticipantPageNavigationPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -37980,7 +38131,7 @@ export const DefaultApiFp = function(configuration?: Configuration) {
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest: ApiV1ConversationPageFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationPageBrandedPost200ResponseOneOfConversation>> {
+        async apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest: ApiV1ConversationPageFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationPageBrandedPost200ResponseConversation>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationPageFetchPost']?.[localVarOperationServerIndex]?.url;
@@ -38301,19 +38452,6 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipationStatusPost(apiV1ConversationParticipationStatusPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipationStatusPost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
-         * @summary Match known project invitations to published activities
-         * @param {ApiV1ConversationProjectMatchPostRequest} apiV1ConversationProjectMatchPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest: ApiV1ConversationProjectMatchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationProjectMatchPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationProjectMatchPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -39315,6 +39453,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectParticipantPageFetchPost(apiV1ProjectParticipantPageFetchPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ProjectParticipantPageFetchPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectParticipantPageNavigationPostRequest} apiV1ProjectParticipantPageNavigationPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest: ApiV1ProjectParticipantPageNavigationPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectParticipantPageNavigationPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ProjectParticipantPageNavigationPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
@@ -41602,7 +41752,7 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest: ApiV1ConversationPageFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationPageBrandedPost200ResponseOneOfConversation> {
+        apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest: ApiV1ConversationPageFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationPageBrandedPost200ResponseConversation> {
             return localVarFp.apiV1ConversationPageFetchPost(apiV1ConversationPageFetchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -41843,16 +41993,6 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ConversationParticipationStatusPost(apiV1ConversationParticipationStatusPostRequest: ApiV1ConversationParticipationStatusPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipationStatusPost200Response> {
             return localVarFp.apiV1ConversationParticipationStatusPost(apiV1ConversationParticipationStatusPostRequest, options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @summary Match known project invitations to published activities
-         * @param {ApiV1ConversationProjectMatchPostRequest} apiV1ConversationProjectMatchPostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest: ApiV1ConversationProjectMatchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationProjectMatchPost200Response> {
-            return localVarFp.apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -42605,6 +42745,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ProjectParticipantPageFetchPost(apiV1ProjectParticipantPageFetchPostRequest: ApiV1ProjectParticipantPageFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageFetchPost200Response> {
             return localVarFp.apiV1ProjectParticipantPageFetchPost(apiV1ProjectParticipantPageFetchPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ProjectParticipantPageNavigationPostRequest} apiV1ProjectParticipantPageNavigationPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest: ApiV1ProjectParticipantPageNavigationPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectParticipantPageNavigationPost200Response> {
+            return localVarFp.apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -45259,17 +45408,6 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @summary Match known project invitations to published activities
-     * @param {ApiV1ConversationProjectMatchPostRequest} apiV1ConversationProjectMatchPostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest: ApiV1ConversationProjectMatchPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1ConversationProjectMatchPost(apiV1ConversationProjectMatchPostRequest, options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
      * @param {ApiV1ConversationSeedGeneratePostRequest} apiV1ConversationSeedGeneratePostRequest 
      * @param {string} [xTurnstileToken] 
      * @param {*} [options] Override http request option.
@@ -46101,6 +46239,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ProjectParticipantPageFetchPost(apiV1ProjectParticipantPageFetchPostRequest: ApiV1ProjectParticipantPageFetchPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageFetchPost(apiV1ProjectParticipantPageFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ProjectParticipantPageNavigationPostRequest} apiV1ProjectParticipantPageNavigationPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest: ApiV1ProjectParticipantPageNavigationPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ProjectParticipantPageNavigationPost(apiV1ProjectParticipantPageNavigationPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

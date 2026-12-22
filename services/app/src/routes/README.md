@@ -14,13 +14,13 @@ routes/
     organizations/   # Organization management
     invitations/     # Membership and ownership invitations
     history/, notifications/
-    project/[projectAddress]/ # Participant project (listed slug or invitation)
-      conversation/[conversationSlugId]/ # Activity under a public project slug
-    conversation/[conversationSlugId]/ # Standalone participant activity
+    project/[projectAddress]/ # Participant project (custom or permanent address)
+      activity/[conversationSlugId]/ # Activity under a public project slug
+    activity/[conversationSlugId]/ # Standalone participant activity
     manage/          # Project list
       project/[projectSlugId]/ # Facilitator project and email updates
       draft/[draftSlugId]/ # Draft editor
-      conversation/[conversationSlugId]/ # Published activity management
+      activity/[conversationSlugId]/ # Published activity management
   resources/          # Resources (/resources)
   blog/               # Legacy redirects to resources
 ```

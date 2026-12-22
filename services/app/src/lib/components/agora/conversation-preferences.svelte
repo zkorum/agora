@@ -2,8 +2,8 @@
   import type { ParticipationSettings } from "#lib/api/published-mapping-setup.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import CheckboxField from "$ui/shared/checkbox-field.svelte";
   import Select from "$ui/shared/select.svelte";
-  import SettingRow from "$ui/shared/setting-row.svelte";
 
   import TranslationLanguageFields from "./translation-language-fields.svelte";
 
@@ -13,16 +13,17 @@
     emailIssue,
     value,
     disabled,
-    discoveryRef = $bindable(null),
+    discoveryId,
     onchange,
   }: {
     defaults: ParticipationSettings["defaults"];
     emailIssue: string | undefined;
     value: Preferences;
     disabled: boolean;
-    discoveryRef?: HTMLElement | null;
+    discoveryId?: string;
     onchange: (change: Partial<Preferences>) => void;
   } = $props();
+  const id = $props.id();
   const dir = $derived(getTextDirection());
   const custom = $derived(
     value.language.languageSettingsSource === "conversation_override"
@@ -108,18 +109,36 @@
       });
   }}
 />
-<SettingRow
-  icon="globe"
-  bind:ref={discoveryRef}
-  title={m.conversation_settings_discovery()}
-  description={defaults.directoryVisibility === "unlisted"
-    ? m.conversation_settings_unlisted()
-    : undefined}
-  {disabled}
-  bind:checked={
-    () => value.isIndexed,
-    (isIndexed: boolean) => {
-      onchange({ isIndexed });
+<div>
+  <CheckboxField
+    id={discoveryId}
+    label={m.conversation_settings_discovery()}
+    aria-describedby="{id}-discovery"
+    {disabled}
+    bind:checked={
+      () => value.isIndexed,
+      (isIndexed: boolean) => {
+        onchange({ isIndexed });
+      }
     }
-  }
-/>
+  />
+  <p id="{id}-discovery" class="ps-7 text-sm text-ink-light">
+    {m.conversation_settings_discovery_description()}
+  </p>
+</div>
+<div>
+  <CheckboxField
+    label={m.conversation_settings_share_when_closed()}
+    aria-describedby="{id}-closed"
+    {disabled}
+    bind:checked={
+      () => value.shareWhenClosed ?? true,
+      (shareWhenClosed: boolean) => {
+        onchange({ shareWhenClosed });
+      }
+    }
+  />
+  <p id="{id}-closed" class="ps-7 text-sm text-ink-light">
+    {m.conversation_settings_share_when_closed_description()}
+  </p>
+</div>

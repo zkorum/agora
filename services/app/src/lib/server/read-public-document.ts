@@ -26,7 +26,6 @@ import {
   newShelfPreviewSize,
 } from "$logic/agora/participant-paths.js";
 
-import { publicProjectSlugSchema } from "../../../../shared/src/types/project-links.js";
 import { loadExploreProjects } from "./read-explore-projects.js";
 import { loadOrganizationPage } from "./read-organization-page.js";
 import { readParticipantPage } from "./read-participant-page.js";
@@ -107,8 +106,6 @@ async function participantDocument({
     if (!page) return failed;
     if (page.kind === "unavailable") return { status: 404 };
     const updatedAt = Date.now();
-    if (page.kind === "standalone")
-      return { conversation: { kind: "standalone", updatedAt } };
     const { conversation } = page;
     return {
       conversation: { kind: "loaded", conversation, updatedAt },
@@ -117,7 +114,7 @@ async function participantDocument({
         : conversation.bannerImageUrl,
       seo: policy?.isIndexed
         ? metadata({
-            path: `/conversation/${conversation.conversationSlugId}`,
+            path: `${conversation.publicProjectSlug ? `/project/${conversation.publicProjectSlug}` : ""}/activity/${conversation.conversationSlugId}`,
             title: conversation.displayContent.content.title,
             description: conversation.projectTitle,
           })
@@ -146,19 +143,17 @@ async function participantDocument({
     updatedAt: Date.now(),
   };
   if (page.kind === "unavailable") return { project, status: 404 };
-  // Fastify resolves a public slug only for a currently listed project.
-  // The legacy project/indexing endpoint checks a different (Vue) slug.
-  const slug = publicProjectSlugSchema.safeParse(projectAddress);
   return {
     project,
     shareImage: page.data.project.bannerImageUrl,
-    seo: slug.success
-      ? metadata({
-          path: `/project/${slug.data}`,
-          title: page.data.project.title,
-          description: page.data.project.subtitle,
-        })
-      : undefined,
+    seo:
+      page.data.project.directoryVisibility === "listed"
+        ? metadata({
+            path: `/project/${page.data.project.publicSlug ?? projectAddress}`,
+            title: page.data.project.title,
+            description: page.data.project.subtitle,
+          })
+        : undefined,
   };
 }
 

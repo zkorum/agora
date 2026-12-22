@@ -21,14 +21,13 @@ import type {
   PostApiV1ConversationParticipantQvReadResponse,
   PostApiV1ConversationParticipantQvResultsResponse,
   PostApiV1ConversationParticipantSurveyReportResponse,
-  PostApiV1ConversationProjectMatchResponse,
+  PostApiV1ProjectParticipantPageNavigationResponse,
   PostApiV1ConversationSubmissionReadResponse,
   PostApiV1GatheringResponsesListResponse,
   PostApiV1OpinionFetchCommentStatsByConversationResponse,
   PostApiV1OpinionFetchPageResponse,
   PostApiV1OpinionNextUnansweredResponse,
   PostApiV1ParticipantHistoryRecordResponse,
-  PostApiV1ParticipantHistoryResolveResponse,
   PostApiV1ParticipantTranslationRequestResponse,
   PostApiV1PrioritizationQvSaveResponse,
   PostApiV1ProjectDocumentAccessResponse,
@@ -70,7 +69,7 @@ const mappingReportPath = "/api/v1/conversation/participant/mapping/report";
 const firstVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0001";
 const nextPath = "/api/v1/project/participant/page/conversations/fetch";
 const brandedPath = "/api/v1/conversation/page/branded";
-const brandedActivity = `/project/${listedAddress}/conversation/activity`;
+const brandedActivity = `/project/${listedAddress}/activity/activity`;
 const formerAddress = "former-neighbourhood";
 const requestBody = z.object({
   projectAddress: z.string(),
@@ -315,7 +314,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         req.url !== nextPath &&
         req.url !== brandedPath &&
         req.url !== "/api/v1/conversation/page/fetch" &&
-        req.url !== "/api/v1/conversation/project/match"
+        req.url !== "/api/v1/project/participant/page/navigation"
       ) {
         res.writeHead(404).end();
         return;
@@ -336,9 +335,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           .parse(await json(req));
         if (
           request.conversationSlugId !== "activity" ||
-          (req.url === brandedPath &&
-            request.publicSlug !== listedAddress &&
-            request.publicSlug !== formerAddress)
+          (req.url === brandedPath && request.publicSlug !== listedAddress)
         ) {
           res.writeHead(404).end();
           return;
@@ -375,6 +372,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                   : { conversationType: "gathering" },
           isClosed: api.conversationClosed,
           linkedConversation: api.linkedConversation,
+          projectSlugId: "abcdefg",
           projectTitle: "The neighbourhood",
           bannerImageUrl: api.bannerImageUrl,
           bannerGradient: "mint",
@@ -390,35 +388,32 @@ const test = base.extend<{ projectApi: ProjectApi }>({
             translationControl: null,
           },
         };
-        const branded: PostApiV1ConversationPageBrandedResponse =
-          request.publicSlug === formerAddress
-            ? { kind: "standalone", conversationSlugId: "activity" }
-            : {
-                kind: "branded",
-                conversation: {
-                  ...conversation,
-                  publicProjectSlug: listedAddress,
-                },
-              };
+        const branded: PostApiV1ConversationPageBrandedResponse = {
+          kind: "branded",
+          conversation: {
+            ...conversation,
+            publicProjectSlug: listedAddress,
+          },
+        };
         res.end(
           JSON.stringify(req.url === brandedPath ? branded : conversation),
         );
         return;
       }
-      if (req.url === "/api/v1/conversation/project/match") {
+      if (req.url === "/api/v1/project/participant/page/navigation") {
         const body = z
           .object({
             conversationSlugIds: z.array(z.string()),
-            projectInvitationAddresses: z.array(z.string()),
+            projectAddress: z.string(),
           })
           .parse(await json(req));
         const matches =
           body.conversationSlugIds.includes("activity") &&
-          body.projectInvitationAddresses.includes(invitation)
+          body.projectAddress === invitation
             ? [
                 {
                   conversationSlugId: "activity",
-                  projectInvitationAddress: invitation,
+                  sourceVersion: firstVersion,
                 },
               ]
             : [];
@@ -426,7 +421,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
         res.end(
           JSON.stringify({
             matches,
-          } satisfies PostApiV1ConversationProjectMatchResponse),
+          } satisfies PostApiV1ProjectParticipantPageNavigationResponse),
         );
         return;
       }
@@ -504,6 +499,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
       const data: PostApiV1ProjectParticipantPageFetchResponse = {
         project: {
           sourceVersion: "0581fb22-f0a0-4790-9722-28a77c118851",
+          directoryVisibility: isInvitation ? "unlisted" : "listed",
           publicSlug: isInvitation ? api.invitationPublicSlug : listedAddress,
           title: french ? "Le quartier" : "The neighbourhood",
           bannerImageUrl: api.bannerImageUrl,
@@ -978,7 +974,7 @@ for (const delivery of ["event", "reconnect"] as const) {
         } satisfies PostApiV1ParticipantTranslationRequestResponse,
       });
     });
-    await page.goto("/fr/conversation/activity?tab=analysis");
+    await page.goto("/fr/activity/activity?tab=analysis");
     await page
       .getByRole("button", { name: fr.polis_controls_pause, exact: true })
       .click();
@@ -1071,7 +1067,7 @@ test("a terminal stream failure recovers and rechecks activity settings", async 
     },
     { times: 1 },
   );
-  await page.goto("/conversation/activity");
+  await page.goto("/activity/activity");
   await expect.poll(() => projectApi.streams.size).toBe(1);
   await expect(page.getByRole("main").locator("header").first()).toContainText(
     en.conversation_status_closed,
@@ -1185,7 +1181,7 @@ test("Mapping Analysis shares a requested translation with the guest's cards and
       json: mappingTranslation(complete ? translated : undefined),
     });
   });
-  await page.goto("/fr/conversation/activity?tab=analysis&view=approved");
+  await page.goto("/fr/activity/activity?tab=analysis&view=approved");
   const main = page.getByRole("main");
   await main.getByRole("button", { name: /More parks/ }).click();
   const dialog = page.getByRole("dialog", {
@@ -1269,7 +1265,7 @@ test("redaction retires inactive Mapping Analysis even if the next report read f
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
   projectApi.mappingStatement = "Removed before returning";
-  await page.goto("/conversation/activity?tab=analysis&view=statements");
+  await page.goto("/activity/activity?tab=analysis&view=statements");
   const main = page.getByRole("main");
   const text = main.getByText(projectApi.mappingStatement, { exact: true });
   await expect(text).toBeVisible();
@@ -1512,7 +1508,7 @@ test("a live edit can remove a Mapping result from search without discarding the
   );
   await openInteractivePage({
     page,
-    path: "/fr/conversation/activity?tab=analysis&view=approved",
+    path: "/fr/activity/activity?tab=analysis&view=approved",
   });
   await page.getByRole("button", { name: /More parks/ }).click();
   const dialog = page.getByRole("dialog");
@@ -1571,7 +1567,7 @@ test("a mobile guest leaves the Mapping reader before report sign-in", async ({
   });
   await openInteractivePage({
     page,
-    path: "/ar/conversation/activity?tab=analysis&view=approved",
+    path: "/ar/activity/activity?tab=analysis&view=approved",
   });
   const row = page.getByRole("button", { name: /More parks/ });
   await row.click();
@@ -1581,7 +1577,7 @@ test("a mobile guest leaves the Mapping reader before report sign-in", async ({
     dialog.getByRole("menuitem", {
       name: ar.polis_analysis_view_original_opinion,
     }),
-  ).toHaveAttribute("href", "/ar/conversation/activity?opinion=statement");
+  ).toHaveAttribute("href", "/ar/activity/activity?opinion=statement");
   await dialog
     .getByRole("menuitem", { name: ar.participant_statement_report })
     .click();
@@ -1708,7 +1704,7 @@ test("Mapping keeps keyboard focus on the statement through dialogs and live rem
   await page.route("**/participant/mapping/votes", (route) =>
     route.fulfill({ json: [] }),
   );
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const statements = page.getByRole("region", {
     name: en.participant_mapping_opinions_heading,
   });
@@ -1818,7 +1814,7 @@ test("a moved Mapping link opens Moderation history without vote controls", asyn
   );
   await openInteractivePage({
     page,
-    path: "/conversation/activity?opinion=trees",
+    path: "/activity/activity?opinion=trees",
   });
   await expect(
     page.getByRole("combobox", { name: en.polis_filter_title }),
@@ -1874,7 +1870,7 @@ for (const closed of [false, true]) {
       writes.push(route.request().postDataJSON());
       return route.fulfill({ json: { success: true } });
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     const agree = page
       .getByRole("radio", { name: en.authoring_agree, exact: true })
       .first();
@@ -1988,7 +1984,7 @@ if (process.env.PROFILE_READS === "1") {
       votes.push({ opinionSlugId, sourceVersion, votingAction: chosenOption });
       return route.fulfill({ json: { success: true } });
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await expect(page.getByText("Plant more trees")).toBeVisible();
     await observeApi({
       page,
@@ -2053,7 +2049,7 @@ test("saving spoken languages updates the current and previous Mapping turns in 
       json: [{ opinion, conversationSlugId: "activity", isOwn: false }],
     });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByText("Plant more trees")).toBeVisible();
   await page
     .getByRole("button", { name: en.authoring_next, exact: true })
@@ -2098,7 +2094,7 @@ test("live edits and deletion keep the same Mapping turn until Next", async ({
   edited.isEdited = true;
   edited.displayContent.sourceVersion = "1b907977-39d3-4dcc-a528-7dfb0e1e0003";
   await mockOpinionTarget({ page, opinion: edited });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByText("Plant more trees")).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
   for (const stream of projectApi.streams.keys())
@@ -2177,7 +2173,7 @@ test("an edit retry never restores retired wording or an unlinked author", async
       ],
     });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByText(original.opinion)).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
   for (const stream of projectApi.streams.keys())
@@ -2243,7 +2239,7 @@ test("older vote deliveries cannot roll back a selected statement's tally", asyn
       ],
     }),
   );
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByRole("img", { name: /Agree: 70%/ })).toBeVisible();
   const activityStreams = () =>
     [...projectApi.streams].filter(([, topics]) =>
@@ -2301,7 +2297,7 @@ test("a burst of new statements waits for the reader and an account removal leav
       return route.fulfill({ status: 503, json: {} });
     return route.fulfill({ json: { items, nextCursor: null } });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const second = page.getByText(buses.opinion, { exact: true });
   await expect(second).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
@@ -2383,7 +2379,7 @@ test.describe("touch refresh", () => {
       if (reads === 2) await reply.promise;
       return route.fulfill({ json: { items, nextCursor: null } });
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
     const refresh = page.getByRole("button", { name: en.refresh, exact: true });
     await expect(refresh).not.toBeInViewport();
@@ -2464,7 +2460,7 @@ test("a one-at-a-time Mapping link leads the queue once and supports Previous", 
   await mockOpinionTarget({ page, opinion });
   await openInteractivePage({
     page,
-    path: "/conversation/activity?opinion=buses",
+    path: "/activity/activity?opinion=buses",
   });
   const target = page.locator("[data-linked-opinion]");
   await expect(target).toContainText(opinion.opinion);
@@ -2563,7 +2559,7 @@ test("Mapping allows quick corrections after a slow guest handoff, then asks on 
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const agree = page.getByRole("radio", {
     name: en.authoring_agree,
     exact: true,
@@ -2643,7 +2639,7 @@ test("a lost vote reply can be checked after auto-advance without voting twice",
     await reply.promise;
     await route.abort("connectionreset");
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const review = page.getByRole("button", { name: en.mapping_review_vote });
   const agree = page.getByRole("radio", {
     name: en.authoring_agree,
@@ -2710,7 +2706,7 @@ async function openFirstVote({
     accepted = true;
     await route.fulfill({ json: { success: true } });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const agree = page.getByRole("radio", {
     name: en.authoring_agree,
     exact: true,
@@ -2829,7 +2825,7 @@ async function openMappingOnboarding({
     route.fulfill({ json: [] }),
   );
   if (embedded) {
-    await openInteractivePage({ page, path: "/conversation/activity/embed" });
+    await openInteractivePage({ page, path: "/activity/activity/embed" });
   } else {
     await openInteractivePage({ page, path: `/project/${listedAddress}` });
     await openLink({ page, href: brandedActivity });
@@ -2863,12 +2859,12 @@ test("embedded onboarding leaves the host's history untouched", async ({
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("link")).toHaveAttribute(
     "href",
-    "/conversation/activity?login=1",
+    "/activity/activity?login=1",
   );
   expect(await page.evaluate(() => history.length)).toBe(historyLength);
   await page.keyboard.press("Escape");
   await expect(add).toBeFocused();
-  await expect(page).toHaveURL("/conversation/activity/embed");
+  await expect(page).toHaveURL("/activity/activity/embed");
 });
 
 test("participant onboarding Back edits the recipient, then returns to the activity", async ({
@@ -3602,7 +3598,7 @@ test("a queued vote correction rechecks participation after the first vote is re
     await pending.promise;
     await route.fulfill({ status: 403 });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   try {
     const cast = page.waitForRequest("**/vote/cast");
     await page
@@ -3669,7 +3665,7 @@ test("a Mapping vote lets the same reader start writing, but submission checks a
     voted = true;
     return route.fulfill({ json: { success: true } });
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await page
     .getByRole("radio", { name: en.authoring_agree, exact: true })
     .click();
@@ -4361,7 +4357,7 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
       } satisfies PostApiV1ConversationParticipantQvResultsResponse,
     }),
   );
-  await page.goto("/conversation/activity");
+  await page.goto("/activity/activity");
   const rows = page
     .getByRole("region", { name: en.draft_preview_qv })
     .getByRole("listitem");
@@ -4395,7 +4391,7 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
       request.headers()["accept-language"] === "fr" &&
       !!request.headers().authorization,
   );
-  await page.goto("/fr/conversation/activity?tab=analysis&view=ranking");
+  await page.goto("/fr/activity/activity?tab=analysis&view=ranking");
   await localizedResults;
   const deleted = page
     .getByRole("listitem")
@@ -4433,7 +4429,7 @@ test("the open activity rereads its current settings after close and after a mis
   projectApi,
 }) => {
   projectApi.conversationType = "polis";
-  await page.goto("/fr/conversation/activity");
+  await page.goto("/fr/activity/activity");
   const header = page.getByRole("main").locator("header").first();
   await expect(
     header.getByText(fr.conversation_status_open, { exact: true }),
@@ -4558,7 +4554,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       await submission.promise;
       await route.fallback();
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await page
       .getByRole("radio", {
         name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
@@ -4602,7 +4598,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
           } satisfies PostApiV1ConversationParticipantComparisonsReportResponse,
         }),
       );
-      await openInteractivePage({ page, path: "/conversation/activity" });
+      await openInteractivePage({ page, path: "/activity/activity" });
       const first = page.getByRole("radio", {
         name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
       });
@@ -4627,7 +4623,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
   }) => {
     const initial = { ...comparisonBallot([]), next: earlier.set };
     await prepareOpenComparisons({ page, projectApi, initial });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     const first = page.getByRole("radio", {
       name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
     });
@@ -4681,7 +4677,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
   }) => {
     const initial = { ...comparisonBallot([]), next: earlier.set };
     const writes = await prepareOpenComparisons({ page, projectApi, initial });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await expect(page.getByText("Trees", { exact: true })).toBeVisible();
     await page.route("**/participant/comparisons/read", (route) =>
       route.fulfill({
@@ -4748,7 +4744,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       await read;
       await route.fulfill({ json: { deleted: true } });
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await expect.poll(() => projectApi.streams.size).toBe(1);
     const details = page.getByRole("button", { name: en.common_view_details });
     await details.first().click();
@@ -4787,7 +4783,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       initial: { ...comparisonBallot([]), next: earlier.set },
     });
     await page.clock.install();
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     const first = page.getByRole("radio", {
       name: comparisonMethod === "bws" ? /Most: Trees/ : /Trees/,
     });
@@ -4842,7 +4838,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     await page.route("**/participant/onboarding/status", (route) =>
       route.fulfill({ status: 403 }),
     );
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     await expect(
       page.getByText(en.participant_moderation_notice_all),
     ).toBeVisible();
@@ -4872,7 +4868,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       projectApi,
       initial: comparisonBallot([earlier, later]),
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     const previous = page.getByRole("button", {
       name: en.authoring_previous,
       exact: true,
@@ -4955,7 +4951,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       checks.push(route.request().postDataJSON());
       return route.fulfill({ json: { withdrawn: checks.length > 1 } });
     });
-    await openInteractivePage({ page, path: "/conversation/activity" });
+    await openInteractivePage({ page, path: "/activity/activity" });
     const previous = page.getByRole("button", {
       name: en.authoring_previous,
       exact: true,
@@ -5073,7 +5069,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       }),
     );
     const firstRead = page.waitForRequest("**/participant/comparisons/read");
-    await page.goto("/conversation/activity");
+    await page.goto("/activity/activity");
     expect((await firstRead).headers().authorization).toBeDefined();
     const cards = page.getByRole("group", {
       name:
@@ -5247,7 +5243,7 @@ test("comparison search preserves ranks and deep reading positions across Analys
       } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
     }),
   );
-  await page.goto("/conversation/activity");
+  await page.goto("/activity/activity");
   const main = page.getByRole("main");
   await expect.poll(() => projectApi.streams.size).toBe(1);
   await main.getByRole("link", { name: en.draft_preview_analysis }).click();
@@ -5313,7 +5309,7 @@ test("comparison search preserves ranks and deep reading positions across Analys
   await expect(rows.nth(35)).toBeInViewport();
   await expect(main).toHaveJSProperty("scrollTop", top);
   await page.goBack();
-  await expect(page).toHaveURL("/conversation/activity");
+  await expect(page).toHaveURL("/activity/activity");
   await expect(community).toHaveCount(0);
   await page.goForward();
   await expect(rows.nth(35)).toBeInViewport();
@@ -5353,7 +5349,7 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
 }) => {
   projectApi.conversationType = "prioritizing";
   const checkpointSlugId = "aBc12_-3";
-  const path = `/conversation/activity?tab=analysis&checkpoint=${checkpointSlugId}`;
+  const path = `/activity/activity?tab=analysis&checkpoint=${checkpointSlugId}`;
   let unavailable: "current" | "checkpoint" | undefined = "current";
   await page.route(
     "**/conversation/participant/comparisons/report",
@@ -5443,7 +5439,7 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
     .getByRole("main")
     .getByRole("link", { name: en.app_nav_participate, exact: true })
     .click();
-  await expect(page).toHaveURL("/conversation/activity");
+  await expect(page).toHaveURL("/activity/activity");
   unavailable = "checkpoint";
   await page
     .getByRole("main")
@@ -5486,7 +5482,7 @@ test("Mapping compares scored group counts before changing the view", async ({
     },
   ];
   await page.setViewportSize({ width: 320, height: 568 });
-  await page.goto("/conversation/activity?tab=analysis&view=groups");
+  await page.goto("/activity/activity?tab=analysis&view=groups");
   const trigger = page.getByRole("button", { name: /^Group count:/ });
   await page
     .getByRole("button", { name: en.polis_controls_pause, exact: true })
@@ -5551,9 +5547,7 @@ test("Mapping recovers from an unavailable fixed count without losing picker foc
     },
     { view: "4", status: "unavailable" },
   ];
-  await page.goto(
-    "/conversation/activity?tab=analysis&view=groups&groupCount=4",
-  );
+  await page.goto("/activity/activity?tab=analysis&view=groups&groupCount=4");
   const warning = page.getByText(en.mapping_report_group_count_unavailable);
   await expect(warning).toBeVisible();
   const trigger = page.getByRole("button", { name: /^Group count:/ });
@@ -5638,7 +5632,7 @@ test("Mapping preserves votes for hidden checkpoint statements and deleted Closi
     });
   });
   await page.goto(
-    `/conversation/activity?tab=analysis&view=statements&checkpoint=${checkpointSlugId}`,
+    `/activity/activity?tab=analysis&view=statements&checkpoint=${checkpointSlugId}`,
   );
   const hidden = page.getByRole("button", { name: en.statement_moderated });
   await expect(hidden).toContainText(`${en.authoring_agree}: 2 (100%)`);
@@ -5711,7 +5705,7 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
       } satisfies PostApiV1ConversationParticipantMappingReportResponse,
     }),
   );
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await expect(page.getByText(en.mapping_report_groups_pending)).toBeVisible();
   await expect(
     page.getByRole("link", { name: en.mapping_report_vote_more }),
@@ -5907,7 +5901,7 @@ async function openSavedSurvey({
       } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
     }),
   );
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await expect(
     page.getByRole("button", { name: en.app_account_menu }),
   ).toBeVisible();
@@ -6284,7 +6278,7 @@ test("Mapping Survey follows the selected checkpoint and returns to current answ
       } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
     });
   });
-  await page.goto("/conversation/activity?tab=analysis&checkpoint=checkpt1");
+  await page.goto("/activity/activity?tab=analysis&checkpoint=checkpt1");
   await page
     .getByRole("button", { name: en.polis_analysis_survey, exact: true })
     .click();
@@ -6340,7 +6334,7 @@ for (const signal of ["visibility change", "reconnect"] as const) {
             } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
           }),
     );
-    await page.goto("/conversation/activity?tab=analysis&view=survey");
+    await page.goto("/activity/activity?tab=analysis&view=survey");
     const answer = page.getByText("North bank", { exact: true });
     await expect(answer).toBeVisible();
     await page
@@ -6404,7 +6398,7 @@ test("a Survey restriction retires a paused report when its own read fails", asy
 }) => {
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 3;
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await page
     .getByRole("button", { name: en.polis_controls_pause, exact: true })
     .click();
@@ -6491,7 +6485,7 @@ if (process.env.PROFILE_READS === "1") {
           } satisfies PostApiV1ConversationParticipantSurveyReportResponse,
         }),
       );
-      const path = `/conversation/activity?tab=analysis${checkpoint ? "&checkpoint=checkpt1" : ""}`;
+      const path = `/activity/activity?tab=analysis${checkpoint ? "&checkpoint=checkpt1" : ""}`;
       const participants = page.getByRole("button", {
         name: checkpoint ? "Participants: 2" : "Participants: 3",
       });
@@ -6548,7 +6542,7 @@ test("Mapping Analysis keeps a paused frame while a live reader advances", async
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
   const livePage = await context.newPage();
-  const path = "/conversation/activity?tab=analysis";
+  const path = "/activity/activity?tab=analysis";
   await Promise.all([page.goto(path), livePage.goto(path)]);
   const participants = (reader: Page, count: number) =>
     reader.getByRole("button", {
@@ -6618,7 +6612,7 @@ for (const { selection, count } of [
       if (request.url().endsWith(`${mappingReportPath}/labels`))
         labelReads.push(request.postDataJSON());
     });
-    await page.goto(`/conversation/activity?tab=analysis${selection}`);
+    await page.goto(`/activity/activity?tab=analysis${selection}`);
     await expect(
       page.getByRole("button", { name: `Participants: ${String(count)}` }),
     ).toBeVisible();
@@ -6681,7 +6675,7 @@ test("late Mapping descriptions enrich the held result after Live advances", asy
 }) => {
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
-  const path = "/conversation/activity?tab=analysis";
+  const path = "/activity/activity?tab=analysis";
   await page.goto(path);
   await page
     .getByRole("button", { name: en.polis_controls_pause, exact: true })
@@ -6763,7 +6757,7 @@ test("Mapping drops a frozen frame after disconnection before the first replay c
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
   projectApi.holdStreamReady = true;
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await expect.poll(() => projectApi.streams.size).toBe(1);
   const pause = page.getByRole("button", {
     name: en.polis_controls_pause,
@@ -6856,7 +6850,7 @@ test("opening Analysis deep in Statements reveals the first load and preserves b
     await report.promise;
     await route.continue();
   });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const main = page.getByRole("main");
   const analysis = main.getByRole("link", {
     name: en.draft_preview_analysis,
@@ -6935,7 +6929,7 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 3;
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const main = page.getByRole("main");
   const analysis = main.getByRole("link", {
     name: en.draft_preview_analysis,
@@ -6966,7 +6960,7 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
   ).toBeVisible();
   await expect.poll(distance).toBeLessThan(1);
   await page.goBack();
-  await expect(page).toHaveURL("/conversation/activity");
+  await expect(page).toHaveURL("/activity/activity");
   await expect(analysis).not.toHaveAttribute("aria-current", "page");
   await expect.poll(overflow).toBe(0);
 });
@@ -6977,7 +6971,7 @@ test("localized Analysis replaces subtabs and restores its own history entry", a
 }) => {
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
-  const activity = "/fr/conversation/activity";
+  const activity = "/fr/activity/activity";
   const analysis = `${activity}?tab=analysis`;
   await page.goto(activity);
   const main = page.getByRole("main");
@@ -7305,7 +7299,7 @@ if (process.env.PROFILE_READS === "1") {
     });
     await openInteractivePage({
       page,
-      path: "/conversation/activity?tab=analysis",
+      path: "/activity/activity?tab=analysis",
     });
     await expect(page.getByText(`Idea ${String(size)} v1`)).toBeVisible();
     const search = page.getByRole("searchbox", {
@@ -7342,7 +7336,7 @@ test("Gathering refreshes only the requested window and searches all translated 
       size: 101,
       delayTail: true,
     });
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await expect.poll(isSigned).toBe(true);
   await expect(page.getByText("Idea 101 v1")).toBeVisible();
   await expect.poll(activityStreams).toHaveLength(1);
@@ -7429,7 +7423,7 @@ test("Gathering retires a searched collection when the window check loses access
     size: 101,
     delayTail: false,
   });
-  await page.goto("/conversation/activity?tab=analysis");
+  await page.goto("/activity/activity?tab=analysis");
   await expect.poll(activityStreams).toHaveLength(1);
   await page
     .getByRole("searchbox", { name: en.authoring_search_responses })
@@ -7554,7 +7548,7 @@ test("Gathering waits for a confirmed signed-out session before showing no perso
   await mockGatheringForm(page);
   const empty = page.getByText(en.participant_gather_no_response);
   try {
-    await page.goto("/conversation/activity?tab=analysis&view=own");
+    await page.goto("/activity/activity?tab=analysis&view=own");
     await expect(
       page.getByRole("button", {
         name: en.authoring_response_preview,
@@ -7729,10 +7723,6 @@ projectTest(
       .filter({ hasText: "Square choices" });
     await expect(closing).toBeVisible();
     await expect(closing.getByRole("link")).toHaveCount(0);
-    await expect(
-      closing.getByText(en.participant_project_invitation),
-    ).toBeVisible();
-
     const activity = page.getByRole("link", { name: "Neighbourhood notebook" });
     const activityPageHeading = page.getByRole("heading", {
       name: "Neighbourhood notebook",
@@ -8045,7 +8035,7 @@ projectTest(
   },
 );
 
-test("project Share uses the public address when available and explains permanent invitations", async ({
+test("project Share uses a custom address when available and otherwise the permanent address", async ({
   page,
   context,
   projectApi,
@@ -8056,7 +8046,6 @@ test("project Share uses the public address when available and explains permanen
     exact: true,
   });
   const menu = page.getByRole("dialog");
-  const notice = menu.getByText(en.participant_share_project_invitation_notice);
   const copy = menu.getByRole("button", {
     name: en.project_workspace_copy_link,
   });
@@ -8065,7 +8054,6 @@ test("project Share uses the public address when available and explains permanen
 
   await openInteractivePage({ page, path: `/project/${invitation}` });
   await share.press("Enter");
-  await expect(notice).toBeVisible();
   await copy.click();
   await expect(share).toBeFocused();
   expect(await clipboard()).toBe(
@@ -8078,7 +8066,6 @@ test("project Share uses the public address when available and explains permanen
   await openInteractivePage({ page, path: `/project/${invitation}` });
   await share.click();
   await expect(copy).toBeVisible();
-  await expect(notice).toHaveCount(0);
   await copy.click();
   await expect(share).toBeFocused();
   expect(await clipboard()).toBe(
@@ -8133,7 +8120,7 @@ test("the Share sheet keeps focus across rotation and closes only after a delibe
   projectApi.conversationType = "polis";
   const phone = { width: 375, height: 720 };
   await page.setViewportSize(phone);
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   const share = page.getByRole("main").getByRole("button", {
     name: en.project_detail_share,
     exact: true,
@@ -8172,119 +8159,19 @@ test("the Share sheet keeps focus across rotation and closes only after a delibe
   await expect(share).toBeFocused();
 });
 
-test("only a confirmed, visited invitation links an activity to an unlisted project", async ({
+test("a direct visit opens the parent and makes the visited activity clickable there", async ({
   page,
-  context,
   projectApi,
 }) => {
-  const standalone = await page.goto("/conversation/activity");
-  expect(await standalone?.text()).not.toContain(invitation);
-  const main = page.getByRole("main");
-  const parentName = "The neighbourhood";
+  await openInteractivePage({ page, path: "/activity/activity" });
+  const parent = page
+    .getByRole("main")
+    .getByRole("link", { name: "The neighbourhood", exact: true });
+  await expect(parent).toHaveAttribute("href", `/project/${invitation}`);
+  await parent.click();
   await expect(
-    main.getByRole("button", { name: "Share", exact: true }),
-  ).toBeEnabled();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
-
-  async function openInvitation(address: string) {
-    await openLink({ page, href: `/project/${address}` });
-    await expect(main.getByRole("heading", { name: parentName })).toBeVisible();
-    await page.goBack();
-    await expect(page).toHaveURL("/conversation/activity");
-  }
-  const checkedWrongInvitation = page.waitForResponse(
-    (response) =>
-      response.url().endsWith("/api/v1/conversation/project/match") &&
-      response.request().method() === "POST",
-    { timeout: 10_000 },
-  );
-  await main
-    .getByRole("button", { name: en.common_see_more, exact: true })
-    .click();
-  const readingPosition = 320;
-  await main.evaluate((pane, top) => {
-    pane.scrollTop = top;
-  }, readingPosition);
-  await openInvitation(sameNameInvitation);
-  expect(await (await checkedWrongInvitation).json()).toEqual({ matches: [] });
-  await expect(main).toHaveJSProperty("scrollTop", readingPosition);
-  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
-  await openInvitation(invitation);
-  await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
-    "href",
-    new URL(`/project/${invitation}`, page.url()).href,
-  );
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await main.getByRole("button", { name: "Share", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Share" })
-    .getByRole("button", { name: "Copy link", exact: true })
-    .click();
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(new URL("/conversation/activity", page.url()).href);
-
-  await page.route("**/participant/history/resolve", async (route) => {
-    const { visits } = z
-      .object({
-        visits: z.array(
-          z.discriminatedUnion("kind", [
-            z.object({
-              kind: z.literal("project"),
-              projectAddress: z.enum([invitation, sameNameInvitation]),
-              visitedAt: z.number(),
-            }),
-            z.object({
-              kind: z.literal("activity"),
-              conversationSlugId: z.literal("activity"),
-              visitedAt: z.number(),
-            }),
-          ]),
-        ),
-      })
-      .parse(route.request().postDataJSON());
-    await route.fulfill({
-      json: {
-        visits: visits.map((visit) =>
-          visit.kind === "project"
-            ? {
-                ...visit,
-                title: parentName,
-                conversationCount: 1,
-                participated: false,
-              }
-            : {
-                ...visit,
-                title: "Neighbourhood notebook",
-                projectTitle: parentName,
-                conversationType: "gathering",
-                closed: false,
-                participated: false,
-              },
-        ),
-      } satisfies PostApiV1ParticipantHistoryResolveResponse,
-    });
-  });
-  // The scrolled activity uses the compact Back label for this same link.
-  await page.getByRole("banner").locator('a[href="/history"]').click();
-  await expect(main.getByRole("article")).toHaveCount(1);
-  await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
-    "href",
-    new URL(`/project/${invitation}`, page.url()).href,
-  );
-  await main.getByRole("tab", { name: /Projects/ }).click();
-  await expect(main.getByRole("link", { name: parentName })).toHaveCount(2);
-
-  await page.goto("/conversation/activity");
-  await expect(main.getByText(parentName, { exact: true })).toBeVisible();
-  await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
-  expect(
-    await page.evaluate(() => JSON.stringify([localStorage, sessionStorage])),
-  ).not.toContain(invitation);
-
+    page.getByRole("link", { name: "Neighbourhood notebook" }),
+  ).toHaveAttribute("href", "/activity/activity");
   expect(projectApi.requests.every(({ auth }) => auth === undefined)).toBe(
     true,
   );
@@ -8335,7 +8222,7 @@ test("project and activity previews follow banner replacements without publishin
     for (const path of [
       `/project/${invitation}`,
       `/project/${listedAddress}`,
-      "/conversation/activity",
+      "/activity/activity",
       brandedActivity,
     ]) {
       const response = await request.get(path);
@@ -8353,7 +8240,7 @@ test("project and activity previews follow banner replacements without publishin
   }
 });
 
-test("a readable activity needs affirmative indexing policy to advertise its standalone URL", async ({
+test("a readable activity needs affirmative indexing policy to advertise its preferred URL", async ({
   request,
   projectApi,
 }) => {
@@ -8368,7 +8255,7 @@ test("a readable activity needs affirmative indexing policy to advertise its sta
     if (indexed === true) {
       expect(response.headers()["x-robots-tag"]).toBeUndefined();
       expect(head).toContain(
-        'rel="canonical" href="https://www.agoracitizen.network/conversation/activity"',
+        `rel="canonical" href="https://www.agoracitizen.network${brandedActivity}"`,
       );
       expect(head).not.toContain("noindex");
     } else {
@@ -8384,7 +8271,7 @@ test("legacy onboarding links return to the localized activity without resuming 
   projectApi,
 }) => {
   for (const [legacy, target] of [
-    ["/conversation/activity/onboarding", "/conversation/activity"],
+    ["/activity/activity/onboarding", "/activity/activity"],
     [
       `/fr${brandedActivity}/onboarding/verify/email-code`,
       `/fr${brandedActivity}`,
@@ -8397,7 +8284,7 @@ test("legacy onboarding links return to the localized activity without resuming 
     );
   }
   const malformed = await page.request.get(
-    "/conversation/activity%3Flogin%3D1/onboarding",
+    "/activity/activity%3Flogin%3D1/onboarding",
     { maxRedirects: 0 },
   );
   expect(malformed.status()).toBe(404);
@@ -8419,7 +8306,7 @@ test("linked activities keep their full accessible title and only link outside e
   const card = page.getByRole("link", { name: title });
   await expect(card).toHaveAttribute(
     "href",
-    `/ar/project/${listedAddress}/conversation/ideas`,
+    `/ar/project/${listedAddress}/activity/ideas`,
   );
   await expect(
     card.getByRole("img", { name: ar.project_detail_gathering }),
@@ -8437,17 +8324,17 @@ test("linked activities keep their full accessible title and only link outside e
   ).toBe(true);
   await expect(card).toBeInViewport({ ratio: 1 });
 
-  await page.goto("/conversation/activity/embed");
+  await page.goto("/activity/activity/embed");
   await expect(page.getByText(title)).toBeVisible();
   await expect(card).toHaveCount(0);
 
   projectApi.linkedConversation = { conversationType: "polis", title };
-  await openInteractivePage({ page, path: "/conversation/activity" });
+  await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByText(title)).toBeVisible();
   await expect(card).toHaveCount(0);
 });
 
-test("a listed activity links back to its project, shares standalone, and rejects unrelated nested addresses", async ({
+test("a listed activity links back to its project, shares its branded URL, and rejects unrelated nested addresses", async ({
   page,
   context,
   projectApi,
@@ -8474,12 +8361,10 @@ test("a listed activity links back to its project, shares standalone, and reject
     .click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toBe(new URL("/conversation/activity", page.url()).href);
+    .toBe(new URL(brandedActivity, page.url()).href);
 
   for (const address of ["unrelated-project", invitation]) {
-    const response = await page.goto(
-      `/project/${address}/conversation/activity`,
-    );
+    const response = await page.goto(`/project/${address}/activity/activity`);
     expect(response?.status()).toBe(404);
     await expect(heading).toHaveCount(0);
   }
@@ -8488,19 +8373,13 @@ test("a listed activity links back to its project, shares standalone, and reject
   );
 });
 
-test("a former branded bookmark opens standalone without leaking an invitation", async ({
+test("retired branded URLs return 404 and unlisted projects stay out of search", async ({
   page,
   projectApi,
 }) => {
-  const suffix = "?tab=analysis&opinion=123";
-  await page.goto(
-    `/fr/project/${formerAddress}/conversation/activity${suffix}`,
-  );
-  await expect(page).toHaveURL(`/fr/conversation/activity${suffix}`);
-  await expect(page.locator("a[href*='/project/p_']")).toHaveCount(0);
-  await page.getByRole("banner").locator("a[href='/fr/history']").click();
-  await expect(page.locator("a[href*='/project/p_']")).toHaveCount(0);
-
+  const retired = `/fr/project/${formerAddress}/activity/activity?tab=analysis`;
+  expect((await page.goto(retired))?.status()).toBe(404);
+  await expect(page).toHaveURL(retired);
   const response = await page.goto(`/fr/project/${invitation}`);
   const token = invitation.slice(2);
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
@@ -8544,11 +8423,13 @@ projectTest(
       await expect(
         main.getByRole("button", { name: "Load more" }),
       ).toBeEnabled();
-      await openLink({ page, href: "/conversation/activity" });
+      await openLink({ page, href: "/activity/activity" });
       await expect(
         main.getByRole("heading", { name: "Neighbourhood notebook" }),
       ).toBeVisible();
-      await expect(main.getByRole("link", { name: parentName })).toHaveCount(0);
+      await expect(
+        main.getByRole("link", { name: parentName }),
+      ).toHaveAttribute("href", `/project/${invitation}`);
     } finally {
       release.resolve(undefined);
     }
@@ -8576,7 +8457,7 @@ projectTest(
 
     await openLink({ page, href: `/project/${invitation}` });
     await expect(main.getByRole("heading", { name: parentName })).toBeVisible();
-    await openLink({ page, href: "/conversation/activity" });
+    await openLink({ page, href: "/activity/activity" });
     await expect(main.getByRole("link", { name: parentName })).toHaveJSProperty(
       "href",
       new URL(`/project/${invitation}`, page.url()).href,
@@ -8640,7 +8521,7 @@ projectTest(
 projectTest(
   "a cold client navigation keeps the shell usable while the overview is pending",
   async ({ page, projectApi }) => {
-    await page.goto("/conversation/activity");
+    await page.goto("/activity/activity");
     await expect(
       page
         .getByRole("main")

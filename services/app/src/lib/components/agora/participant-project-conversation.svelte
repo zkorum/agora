@@ -23,6 +23,7 @@
     href,
     stats,
     shareConversationSlugId,
+    publicSlug,
     translationControl,
     actions,
   }: {
@@ -36,6 +37,7 @@
     href?: string;
     stats?: { opinionCount: number; participantCount: number };
     shareConversationSlugId: string | undefined;
+    publicSlug?: string;
     translationControl?: Snippet;
     actions: Snippet;
   } = $props();
@@ -79,17 +81,6 @@
       <div class="relative z-1 -my-2 flex shrink-0">{@render actions()}</div>
     </div>
   </header>
-  {#if !href}
-    <p
-      class="
-        flex items-center gap-2 text-sm font-medium wrap-anywhere text-ink-dark
-      "
-    >
-      <span class="icon-[lucide--link-2-off] size-4 shrink-0" aria-hidden="true"
-      ></span>
-      {m.participant_project_invitation()}
-    </p>
-  {/if}
   {#if description}
     <div dir="auto" class="text-ink-dark">
       <ExpandableText text={description} lines={3} />
@@ -137,6 +128,7 @@
         >
           <ParticipantShareControl
             conversationSlugId={shareConversationSlugId}
+            {publicSlug}
             {title}
           />
         </div>

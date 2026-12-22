@@ -12015,6 +12015,11 @@
                                                                     },
                                                                     "conversationTitle": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12082,6 +12087,11 @@
                                                                     },
                                                                     "conversationTitle": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12142,6 +12152,11 @@
                                                                     },
                                                                     "conversationTitle": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12201,6 +12216,11 @@
                                                                     },
                                                                     "conversationTitle": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12270,6 +12290,11 @@
                                                                             "snapshot_deleted",
                                                                             "snapshot_incomplete"
                                                                         ]
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12332,6 +12357,11 @@
                                                                     },
                                                                     "cancellationReason": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -12614,6 +12644,11 @@
                                                             "target": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                    },
                                                                     "conversationSlugId": {
                                                                         "type": "string",
                                                                         "maxLength": 10
@@ -12669,6 +12704,11 @@
                                                                             "moved",
                                                                             "restored"
                                                                         ]
+                                                                    },
+                                                                    "publicSlug": {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     },
                                                                     "conversationSlugId": {
                                                                         "type": "string",
@@ -12966,6 +13006,10 @@
                                                                     "project"
                                                                 ]
                                                             },
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
                                                             "projectAddress": {
                                                                 "anyOf": [
                                                                     {
@@ -12978,11 +13022,6 @@
                                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 ]
-                                                            },
-                                                            "invitationExpiresAt": {
-                                                                "type": "integer",
-                                                                "exclusiveMinimum": true,
-                                                                "maximum": 9007199254740991
                                                             },
                                                             "title": {
                                                                 "type": "string"
@@ -13021,6 +13060,10 @@
                                                                 "enum": [
                                                                     "activity"
                                                                 ]
+                                                            },
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "conversationSlugId": {
                                                                 "type": "string",
@@ -13063,11 +13106,6 @@
                                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 ]
-                                                            },
-                                                            "invitationExpiresAt": {
-                                                                "type": "integer",
-                                                                "exclusiveMinimum": true,
-                                                                "maximum": 9007199254740991
                                                             },
                                                             "projectTitle": {
                                                                 "type": "string"
@@ -13243,6 +13281,10 @@
                                                                     "project"
                                                                 ]
                                                             },
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
                                                             "projectAddress": {
                                                                 "anyOf": [
                                                                     {
@@ -13255,11 +13297,6 @@
                                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 ]
-                                                            },
-                                                            "invitationExpiresAt": {
-                                                                "type": "integer",
-                                                                "exclusiveMinimum": true,
-                                                                "maximum": 9007199254740991
                                                             },
                                                             "title": {
                                                                 "type": "string"
@@ -13298,6 +13335,10 @@
                                                                 "enum": [
                                                                     "activity"
                                                                 ]
+                                                            },
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "conversationSlugId": {
                                                                 "type": "string",
@@ -13340,11 +13381,6 @@
                                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                                     }
                                                                 ]
-                                                            },
-                                                            "invitationExpiresAt": {
-                                                                "type": "integer",
-                                                                "exclusiveMinimum": true,
-                                                                "maximum": 9007199254740991
                                                             },
                                                             "projectTitle": {
                                                                 "type": "string"
@@ -22647,9 +22683,17 @@
                                                                 "additionalProperties": false
                                                             },
                                                             "publicSlug": {
-                                                                "type": "string",
-                                                                "maxLength": 65,
-                                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "string",
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                                                    },
+                                                                    {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                    }
+                                                                ]
                                                             },
                                                             "title": {
                                                                 "type": "string"
@@ -22838,9 +22882,17 @@
                                                                 "additionalProperties": false
                                                             },
                                                             "publicSlug": {
-                                                                "type": "string",
-                                                                "maxLength": 65,
-                                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "string",
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                                                    },
+                                                                    {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                    }
+                                                                ]
                                                             },
                                                             "title": {
                                                                 "type": "string"
@@ -23159,9 +23211,17 @@
                                                         "additionalProperties": false
                                                     },
                                                     "publicSlug": {
-                                                        "type": "string",
-                                                        "maxLength": 65,
-                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            {
+                                                                "type": "string",
+                                                                "maxLength": 65,
+                                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                            }
+                                                        ]
                                                     },
                                                     "title": {
                                                         "type": "string"
@@ -23271,6 +23331,100 @@
                                     },
                                     "required": [
                                         "projects"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/project/participant/page/navigation": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "projectAddress": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                            },
+                                            {
+                                                "type": "string",
+                                                "maxLength": 65,
+                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                            }
+                                        ]
+                                    },
+                                    "expectedIdentity": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                    },
+                                    "conversationSlugIds": {
+                                        "maxItems": 1000,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "projectAddress",
+                                    "expectedIdentity",
+                                    "conversationSlugIds"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "matches": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "sourceVersion": {
+                                                        "type": "string",
+                                                        "format": "uuid",
+                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                    },
+                                                    "conversationSlugId": {
+                                                        "type": "string",
+                                                        "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "sourceVersion",
+                                                    "conversationSlugId"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "matches"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -23565,6 +23719,10 @@
                                                                 "enum": [
                                                                     false
                                                                 ]
+                                                            },
+                                                            "conversationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
                                                             }
                                                         },
                                                         "required": [
@@ -23613,6 +23771,17 @@
                                                     "type": "string",
                                                     "maxLength": 65,
                                                     "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                },
+                                                "projectSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                },
+                                                "directoryVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "listed",
+                                                        "unlisted"
+                                                    ]
                                                 },
                                                 "title": {
                                                     "type": "string"
@@ -24484,6 +24653,10 @@
                                                                 "enum": [
                                                                     false
                                                                 ]
+                                                            },
+                                                            "conversationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
                                                             }
                                                         },
                                                         "required": [
@@ -24572,113 +24745,435 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "oneOf": [
-                                        {
+                                    "type": "object",
+                                    "properties": {
+                                        "kind": {
+                                            "type": "string",
+                                            "enum": [
+                                                "branded"
+                                            ]
+                                        },
+                                        "conversation": {
                                             "type": "object",
                                             "properties": {
-                                                "kind": {
+                                                "participationRestriction": {
                                                     "type": "string",
                                                     "enum": [
-                                                        "branded"
+                                                        "contributions",
+                                                        "all"
                                                     ]
                                                 },
-                                                "conversation": {
+                                                "preModerationEnabled": {
+                                                    "type": "boolean"
+                                                },
+                                                "participantStatements": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "supported": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        true
+                                                                    ]
+                                                                },
+                                                                "enabled": {
+                                                                    "type": "boolean"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "supported",
+                                                                "enabled"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "supported": {
+                                                                    "type": "boolean",
+                                                                    "enum": [
+                                                                        false
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "supported"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
+                                                    ]
+                                                },
+                                                "translation": {
                                                     "type": "object",
                                                     "properties": {
-                                                        "participationRestriction": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "contributions",
-                                                                "all"
+                                                        "sourceVersion": {
+                                                            "anyOf": [
+                                                                {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                },
+                                                                {
+                                                                    "type": "string",
+                                                                    "pattern": "^[a-f0-9]{64}$"
+                                                                }
                                                             ]
                                                         },
-                                                        "preModerationEnabled": {
-                                                            "type": "boolean"
+                                                        "mode": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "original",
+                                                                "translated"
+                                                            ]
                                                         },
-                                                        "participantStatements": {
+                                                        "status": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "not_requested",
+                                                                "pending",
+                                                                "running",
+                                                                "failed",
+                                                                "completed"
+                                                            ]
+                                                        },
+                                                        "alternate": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "title": {
+                                                                    "type": "string"
+                                                                },
+                                                                "subtitle": {
+                                                                    "type": "string"
+                                                                },
+                                                                "bodyHtml": {
+                                                                    "type": "string"
+                                                                },
+                                                                "bodyPlainText": {
+                                                                    "type": "string"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "title"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "sourceVersion",
+                                                        "mode",
+                                                        "status"
+                                                    ],
+                                                    "additionalProperties": false
+                                                },
+                                                "conversationSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                },
+                                                "presentation": {
+                                                    "oneOf": [
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "conversationType": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "polis"
+                                                                    ]
+                                                                },
+                                                                "votingPresentation": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "list",
+                                                                        "one_at_a_time"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "conversationType",
+                                                                "votingPresentation"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
                                                             "oneOf": [
                                                                 {
                                                                     "type": "object",
                                                                     "properties": {
-                                                                        "supported": {
-                                                                            "type": "boolean",
+                                                                        "conversationType": {
+                                                                            "type": "string",
                                                                             "enum": [
-                                                                                true
+                                                                                "prioritizing"
                                                                             ]
                                                                         },
-                                                                        "enabled": {
-                                                                            "type": "boolean"
+                                                                        "prioritizationType": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "comparisons"
+                                                                            ]
+                                                                        },
+                                                                        "comparisonMethod": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "bws",
+                                                                                "pairwise"
+                                                                            ]
                                                                         }
                                                                     },
                                                                     "required": [
-                                                                        "supported",
-                                                                        "enabled"
+                                                                        "conversationType",
+                                                                        "prioritizationType",
+                                                                        "comparisonMethod"
                                                                     ],
                                                                     "additionalProperties": false
                                                                 },
                                                                 {
                                                                     "type": "object",
                                                                     "properties": {
-                                                                        "supported": {
-                                                                            "type": "boolean",
+                                                                        "conversationType": {
+                                                                            "type": "string",
                                                                             "enum": [
-                                                                                false
+                                                                                "prioritizing"
                                                                             ]
+                                                                        },
+                                                                        "prioritizationType": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "qv"
+                                                                            ]
+                                                                        },
+                                                                        "creditPricing": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "quadratic"
+                                                                            ]
+                                                                        },
+                                                                        "allowOpposition": {
+                                                                            "type": "boolean"
                                                                         }
                                                                     },
                                                                     "required": [
-                                                                        "supported"
+                                                                        "conversationType",
+                                                                        "prioritizationType",
+                                                                        "creditPricing",
+                                                                        "allowOpposition"
                                                                     ],
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
                                                         },
-                                                        "translation": {
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "conversationType": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "gathering"
+                                                                    ]
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "conversationType"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
+                                                    ]
+                                                },
+                                                "isClosed": {
+                                                    "type": "boolean"
+                                                },
+                                                "linkedConversation": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "conversationType": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "gathering",
+                                                                "polis"
+                                                            ]
+                                                        },
+                                                        "title": {
+                                                            "type": "string"
+                                                        },
+                                                        "conversationSlugId": {
+                                                            "type": "string",
+                                                            "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "conversationType"
+                                                    ],
+                                                    "additionalProperties": false
+                                                },
+                                                "followUpConversations": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "conversationType": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "gathering",
+                                                                    "polis",
+                                                                    "prioritizing"
+                                                                ]
+                                                            },
+                                                            "conversationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "conversationType",
+                                                            "conversationSlugId",
+                                                            "title"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                },
+                                                "projectSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                },
+                                                "projectTitle": {
+                                                    "type": "string"
+                                                },
+                                                "publicProjectSlug": {
+                                                    "type": "string",
+                                                    "maxLength": 65,
+                                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                },
+                                                "bannerImageUrl": {
+                                                    "type": "string",
+                                                    "format": "uri"
+                                                },
+                                                "bannerGradient": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "sky",
+                                                        "mint",
+                                                        "lilac",
+                                                        "peach",
+                                                        "rose",
+                                                        "sunshine"
+                                                    ]
+                                                },
+                                                "displayContent": {
+                                                    "anyOf": [
+                                                        {
                                                             "type": "object",
                                                             "properties": {
                                                                 "sourceVersion": {
-                                                                    "anyOf": [
-                                                                        {
-                                                                            "type": "string",
-                                                                            "format": "uuid",
-                                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                                        },
-                                                                        {
-                                                                            "type": "string",
-                                                                            "pattern": "^[a-f0-9]{64}$"
-                                                                        }
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                },
+                                                                "status": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "available"
                                                                     ]
                                                                 },
                                                                 "mode": {
                                                                     "type": "string",
                                                                     "enum": [
-                                                                        "original",
-                                                                        "translated"
+                                                                        "original"
                                                                     ]
+                                                                },
+                                                                "content": {
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "title": {
+                                                                            "type": "string",
+                                                                            "minLength": 1,
+                                                                            "maxLength": 150
+                                                                        },
+                                                                        "body": {
+                                                                            "type": "string",
+                                                                            "maxLength": 60000
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "title"
+                                                                    ],
+                                                                    "additionalProperties": false
+                                                                },
+                                                                "translationControl": {
+                                                                    "nullable": true,
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "status": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "not_requested",
+                                                                                "pending",
+                                                                                "running",
+                                                                                "failed",
+                                                                                "completed"
+                                                                            ]
+                                                                        },
+                                                                        "sourceLanguageLabel": {
+                                                                            "type": "string",
+                                                                            "minLength": 1
+                                                                        },
+                                                                        "alternateMode": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "original",
+                                                                                "translated"
+                                                                            ]
+                                                                        },
+                                                                        "canRequestAlternate": {
+                                                                            "type": "boolean"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "status",
+                                                                        "alternateMode",
+                                                                        "canRequestAlternate"
+                                                                    ],
+                                                                    "additionalProperties": false
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "sourceVersion",
+                                                                "status",
+                                                                "mode",
+                                                                "content",
+                                                                "translationControl"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "sourceVersion": {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                                                 },
                                                                 "status": {
                                                                     "type": "string",
                                                                     "enum": [
-                                                                        "not_requested",
-                                                                        "pending",
-                                                                        "running",
-                                                                        "failed",
-                                                                        "completed"
+                                                                        "available"
                                                                     ]
                                                                 },
-                                                                "alternate": {
+                                                                "mode": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "translated"
+                                                                    ]
+                                                                },
+                                                                "content": {
                                                                     "type": "object",
                                                                     "properties": {
                                                                         "title": {
                                                                             "type": "string"
                                                                         },
-                                                                        "subtitle": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "bodyHtml": {
-                                                                            "type": "string"
-                                                                        },
-                                                                        "bodyPlainText": {
+                                                                        "body": {
                                                                             "type": "string"
                                                                         }
                                                                     },
@@ -24686,446 +25181,133 @@
                                                                         "title"
                                                                     ],
                                                                     "additionalProperties": false
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "sourceVersion",
-                                                                "mode",
-                                                                "status"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        },
-                                                        "conversationSlugId": {
-                                                            "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{1,8}$"
-                                                        },
-                                                        "presentation": {
-                                                            "oneOf": [
-                                                                {
+                                                                },
+                                                                "translationControl": {
+                                                                    "nullable": true,
                                                                     "type": "object",
                                                                     "properties": {
-                                                                        "conversationType": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "polis"
-                                                                            ]
-                                                                        },
-                                                                        "votingPresentation": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "list",
-                                                                                "one_at_a_time"
-                                                                            ]
-                                                                        }
-                                                                    },
-                                                                    "required": [
-                                                                        "conversationType",
-                                                                        "votingPresentation"
-                                                                    ],
-                                                                    "additionalProperties": false
-                                                                },
-                                                                {
-                                                                    "oneOf": [
-                                                                        {
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "conversationType": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "prioritizing"
-                                                                                    ]
-                                                                                },
-                                                                                "prioritizationType": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "comparisons"
-                                                                                    ]
-                                                                                },
-                                                                                "comparisonMethod": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "bws",
-                                                                                        "pairwise"
-                                                                                    ]
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "conversationType",
-                                                                                "prioritizationType",
-                                                                                "comparisonMethod"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        },
-                                                                        {
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "conversationType": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "prioritizing"
-                                                                                    ]
-                                                                                },
-                                                                                "prioritizationType": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "qv"
-                                                                                    ]
-                                                                                },
-                                                                                "creditPricing": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "quadratic"
-                                                                                    ]
-                                                                                },
-                                                                                "allowOpposition": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "conversationType",
-                                                                                "prioritizationType",
-                                                                                "creditPricing",
-                                                                                "allowOpposition"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        }
-                                                                    ]
-                                                                },
-                                                                {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "conversationType": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "gathering"
-                                                                            ]
-                                                                        }
-                                                                    },
-                                                                    "required": [
-                                                                        "conversationType"
-                                                                    ],
-                                                                    "additionalProperties": false
-                                                                }
-                                                            ]
-                                                        },
-                                                        "isClosed": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "linkedConversation": {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "conversationType": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "gathering",
-                                                                        "polis"
-                                                                    ]
-                                                                },
-                                                                "title": {
-                                                                    "type": "string"
-                                                                },
-                                                                "conversationSlugId": {
-                                                                    "type": "string",
-                                                                    "pattern": "^[A-Za-z0-9_-]{1,8}$"
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "conversationType"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        },
-                                                        "projectTitle": {
-                                                            "type": "string"
-                                                        },
-                                                        "publicProjectSlug": {
-                                                            "type": "string",
-                                                            "maxLength": 65,
-                                                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
-                                                        },
-                                                        "bannerImageUrl": {
-                                                            "type": "string",
-                                                            "format": "uri"
-                                                        },
-                                                        "bannerGradient": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "sky",
-                                                                "mint",
-                                                                "lilac",
-                                                                "peach",
-                                                                "rose",
-                                                                "sunshine"
-                                                            ]
-                                                        },
-                                                        "displayContent": {
-                                                            "anyOf": [
-                                                                {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "sourceVersion": {
-                                                                            "type": "string",
-                                                                            "format": "uuid",
-                                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                                        },
-                                                                        "status": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "available"
-                                                                            ]
-                                                                        },
-                                                                        "mode": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "original"
-                                                                            ]
-                                                                        },
-                                                                        "content": {
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "title": {
-                                                                                    "type": "string",
-                                                                                    "minLength": 1,
-                                                                                    "maxLength": 150
-                                                                                },
-                                                                                "body": {
-                                                                                    "type": "string",
-                                                                                    "maxLength": 60000
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "title"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        },
-                                                                        "translationControl": {
-                                                                            "nullable": true,
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "status": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "not_requested",
-                                                                                        "pending",
-                                                                                        "running",
-                                                                                        "failed",
-                                                                                        "completed"
-                                                                                    ]
-                                                                                },
-                                                                                "sourceLanguageLabel": {
-                                                                                    "type": "string",
-                                                                                    "minLength": 1
-                                                                                },
-                                                                                "alternateMode": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "original",
-                                                                                        "translated"
-                                                                                    ]
-                                                                                },
-                                                                                "canRequestAlternate": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "status",
-                                                                                "alternateMode",
-                                                                                "canRequestAlternate"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        }
-                                                                    },
-                                                                    "required": [
-                                                                        "sourceVersion",
-                                                                        "status",
-                                                                        "mode",
-                                                                        "content",
-                                                                        "translationControl"
-                                                                    ],
-                                                                    "additionalProperties": false
-                                                                },
-                                                                {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "sourceVersion": {
-                                                                            "type": "string",
-                                                                            "format": "uuid",
-                                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                                        },
-                                                                        "status": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "available"
-                                                                            ]
-                                                                        },
-                                                                        "mode": {
-                                                                            "type": "string",
-                                                                            "enum": [
-                                                                                "translated"
-                                                                            ]
-                                                                        },
-                                                                        "content": {
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "title": {
-                                                                                    "type": "string"
-                                                                                },
-                                                                                "body": {
-                                                                                    "type": "string"
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "title"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        },
-                                                                        "translationControl": {
-                                                                            "nullable": true,
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "status": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "not_requested",
-                                                                                        "pending",
-                                                                                        "running",
-                                                                                        "failed",
-                                                                                        "completed"
-                                                                                    ]
-                                                                                },
-                                                                                "sourceLanguageLabel": {
-                                                                                    "type": "string",
-                                                                                    "minLength": 1
-                                                                                },
-                                                                                "alternateMode": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "original",
-                                                                                        "translated"
-                                                                                    ]
-                                                                                },
-                                                                                "canRequestAlternate": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "status",
-                                                                                "alternateMode",
-                                                                                "canRequestAlternate"
-                                                                            ],
-                                                                            "additionalProperties": false
-                                                                        }
-                                                                    },
-                                                                    "required": [
-                                                                        "sourceVersion",
-                                                                        "status",
-                                                                        "mode",
-                                                                        "content",
-                                                                        "translationControl"
-                                                                    ],
-                                                                    "additionalProperties": false
-                                                                },
-                                                                {
-                                                                    "type": "object",
-                                                                    "properties": {
-                                                                        "sourceVersion": {
-                                                                            "type": "string",
-                                                                            "format": "uuid",
-                                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                                        },
                                                                         "status": {
                                                                             "type": "string",
                                                                             "enum": [
                                                                                 "not_requested",
                                                                                 "pending",
                                                                                 "running",
-                                                                                "failed"
+                                                                                "failed",
+                                                                                "completed"
                                                                             ]
                                                                         },
-                                                                        "translationControl": {
-                                                                            "nullable": true,
-                                                                            "type": "object",
-                                                                            "properties": {
-                                                                                "status": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "not_requested",
-                                                                                        "pending",
-                                                                                        "running",
-                                                                                        "failed",
-                                                                                        "completed"
-                                                                                    ]
-                                                                                },
-                                                                                "sourceLanguageLabel": {
-                                                                                    "type": "string",
-                                                                                    "minLength": 1
-                                                                                },
-                                                                                "alternateMode": {
-                                                                                    "type": "string",
-                                                                                    "enum": [
-                                                                                        "original",
-                                                                                        "translated"
-                                                                                    ]
-                                                                                },
-                                                                                "canRequestAlternate": {
-                                                                                    "type": "boolean"
-                                                                                }
-                                                                            },
-                                                                            "required": [
-                                                                                "status",
-                                                                                "alternateMode",
-                                                                                "canRequestAlternate"
-                                                                            ],
-                                                                            "additionalProperties": false
+                                                                        "sourceLanguageLabel": {
+                                                                            "type": "string",
+                                                                            "minLength": 1
+                                                                        },
+                                                                        "alternateMode": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "original",
+                                                                                "translated"
+                                                                            ]
+                                                                        },
+                                                                        "canRequestAlternate": {
+                                                                            "type": "boolean"
                                                                         }
                                                                     },
                                                                     "required": [
-                                                                        "sourceVersion",
                                                                         "status",
-                                                                        "translationControl"
+                                                                        "alternateMode",
+                                                                        "canRequestAlternate"
                                                                     ],
                                                                     "additionalProperties": false
                                                                 }
-                                                            ]
+                                                            },
+                                                            "required": [
+                                                                "sourceVersion",
+                                                                "status",
+                                                                "mode",
+                                                                "content",
+                                                                "translationControl"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        },
+                                                        {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "sourceVersion": {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                },
+                                                                "status": {
+                                                                    "type": "string",
+                                                                    "enum": [
+                                                                        "not_requested",
+                                                                        "pending",
+                                                                        "running",
+                                                                        "failed"
+                                                                    ]
+                                                                },
+                                                                "translationControl": {
+                                                                    "nullable": true,
+                                                                    "type": "object",
+                                                                    "properties": {
+                                                                        "status": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "not_requested",
+                                                                                "pending",
+                                                                                "running",
+                                                                                "failed",
+                                                                                "completed"
+                                                                            ]
+                                                                        },
+                                                                        "sourceLanguageLabel": {
+                                                                            "type": "string",
+                                                                            "minLength": 1
+                                                                        },
+                                                                        "alternateMode": {
+                                                                            "type": "string",
+                                                                            "enum": [
+                                                                                "original",
+                                                                                "translated"
+                                                                            ]
+                                                                        },
+                                                                        "canRequestAlternate": {
+                                                                            "type": "boolean"
+                                                                        }
+                                                                    },
+                                                                    "required": [
+                                                                        "status",
+                                                                        "alternateMode",
+                                                                        "canRequestAlternate"
+                                                                    ],
+                                                                    "additionalProperties": false
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "sourceVersion",
+                                                                "status",
+                                                                "translationControl"
+                                                            ],
+                                                            "additionalProperties": false
                                                         }
-                                                    },
-                                                    "required": [
-                                                        "preModerationEnabled",
-                                                        "participantStatements",
-                                                        "conversationSlugId",
-                                                        "presentation",
-                                                        "isClosed",
-                                                        "displayContent"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
-                                            },
-                                            "required": [
-                                                "kind",
-                                                "conversation"
-                                            ],
-                                            "additionalProperties": false
-                                        },
-                                        {
-                                            "type": "object",
-                                            "properties": {
-                                                "kind": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "standalone"
                                                     ]
-                                                },
-                                                "conversationSlugId": {
-                                                    "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{1,8}$"
                                                 }
                                             },
                                             "required": [
-                                                "kind",
-                                                "conversationSlugId"
+                                                "preModerationEnabled",
+                                                "participantStatements",
+                                                "conversationSlugId",
+                                                "presentation",
+                                                "isClosed",
+                                                "displayContent"
                                             ],
                                             "additionalProperties": false
                                         }
-                                    ]
+                                    },
+                                    "required": [
+                                        "kind",
+                                        "conversation"
+                                    ],
+                                    "additionalProperties": false
                                 }
                             }
                         }
@@ -25419,6 +25601,39 @@
                                             ],
                                             "additionalProperties": false
                                         },
+                                        "followUpConversations": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "conversationType": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "gathering",
+                                                            "polis",
+                                                            "prioritizing"
+                                                        ]
+                                                    },
+                                                    "conversationSlugId": {
+                                                        "type": "string",
+                                                        "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                    },
+                                                    "title": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "conversationType",
+                                                    "conversationSlugId",
+                                                    "title"
+                                                ],
+                                                "additionalProperties": false
+                                            }
+                                        },
+                                        "projectSlugId": {
+                                            "type": "string",
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
+                                        },
                                         "projectTitle": {
                                             "type": "string"
                                         },
@@ -25680,86 +25895,6 @@
                                         "presentation",
                                         "isClosed",
                                         "displayContent"
-                                    ],
-                                    "additionalProperties": false
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/conversation/project/match": {
-            "post": {
-                "summary": "Match known project invitations to published activities",
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "conversationSlugIds": {
-                                        "minItems": 1,
-                                        "maxItems": 50,
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{1,8}$"
-                                        }
-                                    },
-                                    "projectInvitationAddresses": {
-                                        "minItems": 1,
-                                        "maxItems": 50,
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string",
-                                            "pattern": "^p_[A-Za-z0-9_-]{7}$"
-                                        }
-                                    }
-                                },
-                                "required": [
-                                    "conversationSlugIds",
-                                    "projectInvitationAddresses"
-                                ],
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
-                "security": [],
-                "responses": {
-                    "200": {
-                        "description": "Default Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "matches": {
-                                            "type": "array",
-                                            "items": {
-                                                "type": "object",
-                                                "properties": {
-                                                    "conversationSlugId": {
-                                                        "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{1,8}$"
-                                                    },
-                                                    "projectInvitationAddress": {
-                                                        "type": "string",
-                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
-                                                    }
-                                                },
-                                                "required": [
-                                                    "conversationSlugId",
-                                                    "projectInvitationAddress"
-                                                ],
-                                                "additionalProperties": false
-                                            }
-                                        }
-                                    },
-                                    "required": [
-                                        "matches"
                                     ],
                                     "additionalProperties": false
                                 }
@@ -89173,6 +89308,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "conversationEmailUpdateEnabledOverride": {
                                                             "nullable": true,
                                                             "type": "boolean"
@@ -90471,6 +90609,9 @@
                                             "isIndexed": {
                                                 "type": "boolean"
                                             },
+                                            "shareWhenClosed": {
+                                                "type": "boolean"
+                                            },
                                             "conversationEmailUpdateEnabledOverride": {
                                                 "nullable": true,
                                                 "type": "boolean"
@@ -90888,6 +91029,9 @@
                                                 "type": "boolean"
                                             },
                                             "isIndexed": {
+                                                "type": "boolean"
+                                            },
+                                            "shareWhenClosed": {
                                                 "type": "boolean"
                                             },
                                             "conversationEmailUpdateEnabledOverride": {
@@ -91308,6 +91452,9 @@
                                                 "type": "boolean"
                                             },
                                             "isIndexed": {
+                                                "type": "boolean"
+                                            },
+                                            "shareWhenClosed": {
                                                 "type": "boolean"
                                             },
                                             "conversationEmailUpdateEnabledOverride": {
@@ -92138,6 +92285,9 @@
                                                             "type": "boolean"
                                                         },
                                                         "isIndexed": {
+                                                            "type": "boolean"
+                                                        },
+                                                        "shareWhenClosed": {
                                                             "type": "boolean"
                                                         },
                                                         "conversationEmailUpdateEnabledOverride": {
@@ -93368,6 +93518,9 @@
                                             "isIndexed": {
                                                 "type": "boolean"
                                             },
+                                            "shareWhenClosed": {
+                                                "type": "boolean"
+                                            },
                                             "conversationEmailUpdateEnabledOverride": {
                                                 "nullable": true,
                                                 "type": "boolean"
@@ -94388,6 +94541,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "conversationEmailUpdateEnabledOverride": {
                                                             "nullable": true,
                                                             "type": "boolean"
@@ -95279,6 +95435,9 @@
                                                 "type": "boolean"
                                             },
                                             "isIndexed": {
+                                                "type": "boolean"
+                                            },
+                                            "shareWhenClosed": {
                                                 "type": "boolean"
                                             },
                                             "conversationEmailUpdateEnabledOverride": {
@@ -96883,6 +97042,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "conversationEmailUpdateEnabledOverride": {
                                                             "nullable": true,
                                                             "type": "boolean"
@@ -98393,6 +98555,9 @@
                                             "isIndexed": {
                                                 "type": "boolean"
                                             },
+                                            "shareWhenClosed": {
+                                                "type": "boolean"
+                                            },
                                             "conversationEmailUpdateEnabledOverride": {
                                                 "nullable": true,
                                                 "type": "boolean"
@@ -99159,6 +99324,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -99596,6 +99764,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -99950,6 +100121,9 @@
                                                                 "isIndexed": {
                                                                     "type": "boolean"
                                                                 },
+                                                                "shareWhenClosed": {
+                                                                    "type": "boolean"
+                                                                },
                                                                 "participationMode": {
                                                                     "type": "string",
                                                                     "enum": [
@@ -100276,6 +100450,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -100650,6 +100827,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -101330,6 +101510,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -101767,6 +101950,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -102121,6 +102307,9 @@
                                                                 "isIndexed": {
                                                                     "type": "boolean"
                                                                 },
+                                                                "shareWhenClosed": {
+                                                                    "type": "boolean"
+                                                                },
                                                                 "participationMode": {
                                                                     "type": "string",
                                                                     "enum": [
@@ -102447,6 +102636,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -102821,6 +103013,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -104248,6 +104443,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -104685,6 +104883,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -105039,6 +105240,9 @@
                                                                 "isIndexed": {
                                                                     "type": "boolean"
                                                                 },
+                                                                "shareWhenClosed": {
+                                                                    "type": "boolean"
+                                                                },
                                                                 "participationMode": {
                                                                     "type": "string",
                                                                     "enum": [
@@ -105365,6 +105569,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -105739,6 +105946,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -106389,6 +106599,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -106826,6 +107039,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -107180,6 +107396,9 @@
                                                                 "isIndexed": {
                                                                     "type": "boolean"
                                                                 },
+                                                                "shareWhenClosed": {
+                                                                    "type": "boolean"
+                                                                },
                                                                 "participationMode": {
                                                                     "type": "string",
                                                                     "enum": [
@@ -107506,6 +107725,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -107880,6 +108102,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -108482,6 +108707,9 @@
                                                     "isIndexed": {
                                                         "type": "boolean"
                                                     },
+                                                    "shareWhenClosed": {
+                                                        "type": "boolean"
+                                                    },
                                                     "participationMode": {
                                                         "type": "string",
                                                         "enum": [
@@ -108917,6 +109145,9 @@
                                                     "isIndexed": {
                                                         "type": "boolean"
                                                     },
+                                                    "shareWhenClosed": {
+                                                        "type": "boolean"
+                                                    },
                                                     "participationMode": {
                                                         "type": "string",
                                                         "enum": [
@@ -109269,6 +109500,9 @@
                                                             "isIndexed": {
                                                                 "type": "boolean"
                                                             },
+                                                            "shareWhenClosed": {
+                                                                "type": "boolean"
+                                                            },
                                                             "participationMode": {
                                                                 "type": "string",
                                                                 "enum": [
@@ -109593,6 +109827,9 @@
                                                                 ]
                                                             },
                                                             "isIndexed": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "shareWhenClosed": {
                                                                 "type": "boolean"
                                                             },
                                                             "participationMode": {
@@ -109964,6 +110201,9 @@
                                                                 ]
                                                             },
                                                             "isIndexed": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "shareWhenClosed": {
                                                                 "type": "boolean"
                                                             },
                                                             "participationMode": {
@@ -110537,6 +110777,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -110974,6 +111217,9 @@
                                                         "isIndexed": {
                                                             "type": "boolean"
                                                         },
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "participationMode": {
                                                             "type": "string",
                                                             "enum": [
@@ -111328,6 +111574,9 @@
                                                                 "isIndexed": {
                                                                     "type": "boolean"
                                                                 },
+                                                                "shareWhenClosed": {
+                                                                    "type": "boolean"
+                                                                },
                                                                 "participationMode": {
                                                                     "type": "string",
                                                                     "enum": [
@@ -111654,6 +111903,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -112028,6 +112280,9 @@
                                                                     ]
                                                                 },
                                                                 "isIndexed": {
+                                                                    "type": "boolean"
+                                                                },
+                                                                "shareWhenClosed": {
                                                                     "type": "boolean"
                                                                 },
                                                                 "participationMode": {
@@ -113028,6 +113283,9 @@
                                             "isIndexed": {
                                                 "type": "boolean"
                                             },
+                                            "shareWhenClosed": {
+                                                "type": "boolean"
+                                            },
                                             "participationMode": {
                                                 "type": "string",
                                                 "enum": [
@@ -113494,6 +113752,9 @@
                                             "isIndexed": {
                                                 "type": "boolean"
                                             },
+                                            "shareWhenClosed": {
+                                                "type": "boolean"
+                                            },
                                             "participationMode": {
                                                 "type": "string",
                                                 "enum": [
@@ -113856,6 +114117,9 @@
                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                     },
                                                     "isIndexed": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "shareWhenClosed": {
                                                         "type": "boolean"
                                                     },
                                                     "participationMode": {
@@ -114240,6 +114504,9 @@
                                                         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                     },
                                                     "isIndexed": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "shareWhenClosed": {
                                                         "type": "boolean"
                                                     },
                                                     "participationMode": {
@@ -119380,6 +119647,9 @@
                                                 "preferences": {
                                                     "type": "object",
                                                     "properties": {
+                                                        "shareWhenClosed": {
+                                                            "type": "boolean"
+                                                        },
                                                         "language": {
                                                             "oneOf": [
                                                                 {
@@ -119605,6 +119875,9 @@
                                                             "expected": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -119693,6 +119966,9 @@
                                                             "changes": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -120432,6 +120708,9 @@
                                                             "expected": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -120520,6 +120799,9 @@
                                                             "changes": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -121167,6 +121449,9 @@
                                                             "expected": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -121255,6 +121540,9 @@
                                                             "changes": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -121806,6 +122094,9 @@
                                                             "expected": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -121894,6 +122185,9 @@
                                                             "changes": {
                                                                 "type": "object",
                                                                 "properties": {
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "language": {
                                                                         "oneOf": [
                                                                             {
@@ -132030,16 +132324,10 @@
                                                         "enum": [
                                                             "publish"
                                                         ]
-                                                    },
-                                                    "publicSlug": {
-                                                        "type": "string",
-                                                        "maxLength": 65,
-                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
                                                     }
                                                 },
                                                 "required": [
-                                                    "kind",
-                                                    "publicSlug"
+                                                    "kind"
                                                 ],
                                                 "additionalProperties": false
                                             },
@@ -132080,8 +132368,28 @@
                                                 },
                                                 "required": [
                                                     "kind",
-                                                    "expectedPublicSlug",
                                                     "publicSlug"
+                                                ],
+                                                "additionalProperties": false
+                                            },
+                                            {
+                                                "type": "object",
+                                                "properties": {
+                                                    "kind": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "remove"
+                                                        ]
+                                                    },
+                                                    "expectedPublicSlug": {
+                                                        "type": "string",
+                                                        "maxLength": 65,
+                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "kind",
+                                                    "expectedPublicSlug"
                                                 ],
                                                 "additionalProperties": false
                                             }
@@ -132517,6 +132825,9 @@
                                         "preferences": {
                                             "type": "object",
                                             "properties": {
+                                                "shareWhenClosed": {
+                                                    "type": "boolean"
+                                                },
                                                 "language": {
                                                     "oneOf": [
                                                         {
@@ -132723,6 +133034,9 @@
                                             "expected": {
                                                 "type": "object",
                                                 "properties": {
+                                                    "shareWhenClosed": {
+                                                        "type": "boolean"
+                                                    },
                                                     "language": {
                                                         "oneOf": [
                                                             {
@@ -132811,6 +133125,9 @@
                                             "changes": {
                                                 "type": "object",
                                                 "properties": {
+                                                    "shareWhenClosed": {
+                                                        "type": "boolean"
+                                                    },
                                                     "language": {
                                                         "oneOf": [
                                                             {
@@ -133094,6 +133411,9 @@
                                         "preferences": {
                                             "type": "object",
                                             "properties": {
+                                                "shareWhenClosed": {
+                                                    "type": "boolean"
+                                                },
                                                 "language": {
                                                     "oneOf": [
                                                         {
@@ -137377,6 +137697,18 @@
                                                         "managing"
                                                     ]
                                                 },
+                                                "publicSlug": {
+                                                    "type": "string",
+                                                    "maxLength": 65,
+                                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                },
+                                                "directoryVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "listed",
+                                                        "unlisted"
+                                                    ]
+                                                },
                                                 "title": {
                                                     "type": "string"
                                                 },
@@ -137447,6 +137779,12 @@
                                                                             "qv"
                                                                         ]
                                                                     },
+                                                                    "isIndexed": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "shareWhenClosed": {
+                                                                        "type": "boolean"
+                                                                    },
                                                                     "status": {
                                                                         "type": "string",
                                                                         "enum": [
@@ -137487,6 +137825,18 @@
                                                         "moderating"
                                                     ]
                                                 },
+                                                "publicSlug": {
+                                                    "type": "string",
+                                                    "maxLength": 65,
+                                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                },
+                                                "directoryVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "listed",
+                                                        "unlisted"
+                                                    ]
+                                                },
                                                 "title": {
                                                     "type": "string"
                                                 },
@@ -137513,6 +137863,12 @@
                                                                     "bws",
                                                                     "qv"
                                                                 ]
+                                                            },
+                                                            "isIndexed": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "shareWhenClosed": {
+                                                                "type": "boolean"
                                                             },
                                                             "status": {
                                                                 "type": "string",
@@ -137610,6 +137966,18 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
+                                        "publicSlug": {
+                                            "type": "string",
+                                            "maxLength": 65,
+                                            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                        },
+                                        "directoryVisibility": {
+                                            "type": "string",
+                                            "enum": [
+                                                "listed",
+                                                "unlisted"
+                                            ]
+                                        },
                                         "title": {
                                             "type": "string"
                                         },
@@ -137751,6 +138119,12 @@
                                                                     "bws",
                                                                     "qv"
                                                                 ]
+                                                            },
+                                                            "isIndexed": {
+                                                                "type": "boolean"
+                                                            },
+                                                            "shareWhenClosed": {
+                                                                "type": "boolean"
                                                             },
                                                             "status": {
                                                                 "type": "string",
@@ -140202,9 +140576,17 @@
                                                                 "additionalProperties": false
                                                             },
                                                             "publicSlug": {
-                                                                "type": "string",
-                                                                "maxLength": 65,
-                                                                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                "anyOf": [
+                                                                    {
+                                                                        "type": "string",
+                                                                        "pattern": "^p_[A-Za-z0-9_-]{7}$"
+                                                                    },
+                                                                    {
+                                                                        "type": "string",
+                                                                        "maxLength": 65,
+                                                                        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                                    }
+                                                                ]
                                                             },
                                                             "title": {
                                                                 "type": "string"

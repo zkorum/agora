@@ -25,6 +25,7 @@
   destination={{
     kind: "activity",
     conversationSlugId: activity.conversationSlugId,
+    publicSlug: activity.publicSlug,
     status: activity.status,
   }}
   bind:triggerRef

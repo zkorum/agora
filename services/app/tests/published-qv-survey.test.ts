@@ -20,7 +20,8 @@ import {
 
 const conversationSlugId = "qvParks";
 const projectSlugId = "mEiwYH9";
-const setupPath = `/manage/conversation/${conversationSlugId}`;
+const publicSlug = "town-planning";
+const setupPath = `/manage/activity/${conversationSlugId}`;
 const resolvePath = "**/conversation/management/resolve";
 const setupReadPath = "**/conversation/management/qv/setup";
 const sectionRequest = z.object({ section: z.string() });
@@ -43,10 +44,14 @@ const publishedSetup = {
 
 const projectNavigation = {
   access: "managing",
+  publicSlug,
+  directoryVisibility: "listed",
   title: "Town planning",
   conversations: [
     {
       conversationSlugId,
+      isIndexed: false,
+      shareWhenClosed: true,
       conversationType: "prioritizing",
       prioritizationMethod: "qv",
       status: "open",
@@ -55,7 +60,13 @@ const projectNavigation = {
   ],
 } satisfies PostApiV1ProjectManagementNavigationResponse;
 
-function participation(isIndexed: boolean) {
+function participation({
+  isIndexed,
+  shareWhenClosed,
+}: {
+  isIndexed: boolean;
+  shareWhenClosed?: boolean;
+}) {
   return {
     defaults: {
       preModerationEnabled: false,
@@ -72,6 +83,7 @@ function participation(isIndexed: boolean) {
       language: { languageSettingsSource: "project_inherited" },
       conversationEmailUpdateEnabledOverride: null,
       isIndexed,
+      shareWhenClosed,
     },
     choice: { participationModeSettingsSource: "project_inherited" },
     effectiveParticipationMode: "guest",
@@ -102,6 +114,9 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/v1/**", (route) => route.abort());
   await provisionSignedInDevice(page);
   await mockManagedProject({ page, projectSlugId });
+  await page.route("**/api/v1/project/management/navigation", (route) =>
+    route.fulfill({ json: projectNavigation }),
+  );
   await page.route(resolvePath, (route) =>
     route.fulfill({ json: { method: "qv", projectSlugId } }),
   );
@@ -258,7 +273,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
           attributions: [],
         },
         emailUpdatesEnabled: false,
-        participation: participation(true),
+        participation: participation({ isIndexed: true }),
       },
     });
   });
@@ -366,7 +381,7 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   expect(reports).toEqual([resultsPath, resultsPath]);
 });
 
-test("activity Share confirms the live status by read and links only to the standalone activity", async ({
+test("activity Share confirms the live status by read and prefers the custom activity link", async ({
   page,
   context,
 }) => {
@@ -375,6 +390,9 @@ test("activity Share confirms the live status by read and links only to the stan
   let isClosed = false;
   let offline = false;
   let visibilityUnavailable = true;
+  await page.route("**/management/participation-mode/get", (route) =>
+    route.fulfill({ json: participation({ isIndexed: false }) }),
+  );
   await page.route("**/management/qv/results-visibility/get", (route) =>
     visibilityUnavailable
       ? route.fulfill({ status: 503 })
@@ -439,6 +457,9 @@ test("activity Share confirms the live status by read and links only to the stan
   await confirmation.getByRole("button", { name: messages.auth_retry }).click();
   await expect(confirm).toBeEnabled();
   await expect(
+    confirmation.getByText(messages.project_conversation_close_project_page),
+  ).toBeVisible();
+  await expect(
     confirmation.getByText(messages.project_conversation_close_results),
   ).toHaveCount(0);
   await confirm.click();
@@ -461,16 +482,16 @@ test("activity Share confirms the live status by read and links only to the stan
   expect(writes).toEqual(["close"]);
   await share.click();
   await expect(accepting).not.toBeChecked();
-  const standalone = `/conversation/${conversationSlugId}`;
+  const branded = `/project/${publicSlug}/activity/${conversationSlugId}`;
   await expect(
     menu.getByRole("link", { name: messages.project_workspace_view_live_page }),
-  ).toHaveAttribute("href", standalone);
+  ).toHaveAttribute("href", branded);
   await menu
     .getByRole("button", { name: messages.project_workspace_copy_link })
     .click();
   await expect(share).toBeFocused();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-    new URL(standalone, page.url()).href,
+    new URL(branded, page.url()).href,
   );
   await share.click();
   await accepting.click();
@@ -480,6 +501,9 @@ test("activity Share confirms the live status by read and links only to the stan
   await expect(
     reopen.getByText(messages.project_conversation_reopen_description),
   ).toBeVisible();
+  await expect(
+    reopen.getByText(messages.project_conversation_close_project_page),
+  ).toHaveCount(0);
   await reopen
     .getByRole("button", { name: messages.project_create_cancel })
     .click();
@@ -512,7 +536,7 @@ test("mobile Share opens discovery, shows the standalone activity link in Settin
   const delay = Promise.withResolvers<undefined>();
   await page.route("**/management/participation-mode/get", async (route) => {
     await delay.promise;
-    return route.fulfill({ json: participation(true) });
+    return route.fulfill({ json: participation({ isIndexed: true }) });
   });
   await page.goto(`${setupPath}/moderation`);
   const share = page
@@ -527,25 +551,28 @@ test("mobile Share opens discovery, shows the standalone activity link in Settin
   });
   await expect(settings).toBeVisible();
   delay.resolve(undefined);
-  const discovery = settings.getByRole("switch", {
+  const discovery = settings.getByRole("checkbox", {
     name: messages.conversation_settings_discovery,
   });
   await expect(discovery).toBeFocused();
   await expect(discovery).toBeInViewport();
-  await settings
-    .getByRole("button", { name: messages.management_link_and_slug })
-    .click();
-  const standalone = `/conversation/${conversationSlugId}`;
+  await expect(
+    settings.getByRole("heading", { name: messages.project_address_links }),
+  ).toBeVisible();
+  const standalone = `/activity/${conversationSlugId}`;
   const url = new URL(standalone, page.url()).href;
   await expect(settings.getByRole("link", { name: url })).toHaveAttribute(
     "href",
     standalone,
   );
+  const branded = `/project/${publicSlug}/activity/${conversationSlugId}`;
   await expect(
-    settings.getByText(conversationSlugId, { exact: true }),
-  ).toBeVisible();
+    settings.getByRole("link", { name: new URL(branded, page.url()).href }),
+  ).toHaveAttribute("href", branded);
   await settings
-    .getByRole("button", { name: messages.project_workspace_copy_link })
+    .getByRole("button", {
+      name: `${messages.project_workspace_copy_link} · ${messages.project_address_permanent}`,
+    })
     .click();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
@@ -560,7 +587,7 @@ test("a mobile activity link keeps Settings open until staged edits are discarde
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/management/participation-mode/get", (route) =>
-    route.fulfill({ json: participation(true) }),
+    route.fulfill({ json: participation({ isIndexed: true }) }),
   );
   await page.goto(setupPath);
   await page
@@ -577,10 +604,7 @@ test("a mobile activity link keeps Settings open until staged edits are discarde
     .getByRole("banner")
     .getByRole("link", { name: messages.conversation_settings_title })
     .click();
-  await page
-    .getByRole("button", { name: messages.management_link_and_slug })
-    .click();
-  const standalone = `/conversation/${conversationSlugId}`;
+  const standalone = `/activity/${conversationSlugId}`;
   const link = page.getByRole("link", {
     name: new URL(standalone, page.url()).href,
   });
@@ -737,7 +761,7 @@ for (const denied of ["section", "setup"]) {
     page,
   }) => {
     await page.route("**/management/participation-mode/get", (route) =>
-      route.fulfill({ json: participation(true) }),
+      route.fulfill({ json: participation({ isIndexed: true }) }),
     );
     await page.route("**/management/qv/plural/get", (route) =>
       route.fulfill({
@@ -759,7 +783,7 @@ for (const denied of ["section", "setup"]) {
     const settings = page.getByRole("dialog", {
       name: messages.conversation_settings_title,
     });
-    const discovery = settings.getByRole("switch", {
+    const discovery = settings.getByRole("checkbox", {
       name: messages.conversation_settings_discovery,
     });
     const plural = settings.getByRole("switch", {
@@ -847,10 +871,13 @@ test("published QV reviews Settings together and confirms a lost save only by re
     },
   );
   let isIndexed = true;
+  let shareWhenClosed = true;
   let participationReads = 0;
   await page.route("**/management/participation-mode/get", (route) => {
     participationReads++;
-    return route.fulfill({ json: participation(isIndexed) });
+    return route.fulfill({
+      json: participation({ isIndexed, shareWhenClosed }),
+    });
   });
 
   const writes: string[] = [];
@@ -861,57 +888,65 @@ test("published QV reviews Settings together and confirms a lost save only by re
   let receiptAvailable = false;
   let surveyRefresh: "available" | "offline" | "retrying" = "available";
   const release = Promise.withResolvers<undefined>();
-  await page.route("**/management/activity/save", async (route) => {
-    const request = route.request();
-    expectBearerToken(request);
-    const body: unknown = request.postDataJSON();
-    if (!conflicts) {
+  await page.route(
+    "**/api/v1/conversation/management/activity/save",
+    async (route) => {
+      const request = route.request();
+      expectBearerToken(request);
+      const body: unknown = request.postDataJSON();
+      if (!conflicts) {
+        expect(body).toMatchObject({
+          survey: {
+            expectedSurveyConfig: { questions: [{ questionText: concurrent }] },
+            surveyConfig: { questions: [{ questionText: correction }] },
+          },
+        });
+        expect(current.questionText).toBe(secondEdit);
+        conflicts++;
+        return route.fulfill({ status: 409, json: {} });
+      }
       expect(body).toMatchObject({
+        conversationSlugId,
+        method: "qv",
+        participation: {
+          choice: { participationModeSettingsSource: "project_inherited" },
+          preferences: {
+            changes: { isIndexed: false, shareWhenClosed: false },
+          },
+        },
         survey: {
-          expectedSurveyConfig: { questions: [{ questionText: concurrent }] },
-          surveyConfig: { questions: [{ questionText: correction }] },
+          expectedSurveyConfig: {
+            questions: [{ questionSlugId: "area", questionText: secondEdit }],
+          },
+          surveyConfig: {
+            questions: [{ questionSlugId: "area", questionText: correction }],
+          },
         },
       });
-      expect(current.questionText).toBe(secondEdit);
-      conflicts++;
-      return route.fulfill({ status: 409, json: {} });
-    }
-    expect(body).toMatchObject({
-      conversationSlugId,
-      method: "qv",
-      participation: {
-        choice: { participationModeSettingsSource: "project_inherited" },
-        preferences: { changes: { isIndexed: false } },
-      },
-      survey: {
-        expectedSurveyConfig: {
-          questions: [{ questionSlugId: "area", questionText: secondEdit }],
-        },
-        surveyConfig: {
-          questions: [{ questionSlugId: "area", questionText: correction }],
-        },
-      },
-    });
-    writes.push(z.object({ saveId: z.uuid() }).parse(body).saveId);
-    // The latest definition matches, but the writer's receipt isn't visible yet.
-    current = { questionText: correction, version: "b".repeat(64) };
-    isIndexed = false;
-    await route.abort("connectionreset");
-  });
-  await page.route("**/management/activity/outcome", async (route) => {
-    const request = route.request();
-    expectBearerToken(request);
-    const { saveId } = z
-      .strictObject({
-        conversationSlugId: z.literal(conversationSlugId),
-        saveId: z.uuid(),
-      })
-      .parse(request.postDataJSON());
-    checks.push(saveId);
-    await route.fulfill({
-      json: { saved: receiptAvailable && saveId === writes[0] },
-    });
-  });
+      writes.push(z.object({ saveId: z.uuid() }).parse(body).saveId);
+      current = { questionText: correction, version: "b".repeat(64) };
+      isIndexed = false;
+      shareWhenClosed = false;
+      await route.abort("connectionreset");
+    },
+  );
+  await page.route(
+    "**/api/v1/conversation/management/activity/outcome",
+    async (route) => {
+      const request = route.request();
+      expectBearerToken(request);
+      const { saveId } = z
+        .strictObject({
+          conversationSlugId: z.literal(conversationSlugId),
+          saveId: z.uuid(),
+        })
+        .parse(request.postDataJSON());
+      checks.push(saveId);
+      await route.fulfill({
+        json: { saved: receiptAvailable && saveId === writes[0] },
+      });
+    },
+  );
   await page.route("**/management/survey/get", async (route) => {
     const request = route.request();
     expectBearerToken(request);
@@ -969,8 +1004,11 @@ test("published QV reviews Settings together and confirms a lost save only by re
   const openSettings = page.getByRole("link", {
     name: messages.conversation_settings_title,
   });
-  const discovery = settings.getByRole("switch", {
+  const discovery = settings.getByRole("checkbox", {
     name: messages.conversation_settings_discovery,
+  });
+  const sharing = settings.getByRole("checkbox", {
+    name: messages.conversation_settings_share_when_closed,
   });
   // A manager landing directly on Moderation has no cached Setup admission.
   await page.goto(`${setupPath}/moderation`);
@@ -993,6 +1031,8 @@ test("published QV reviews Settings together and confirms a lost save only by re
     .getByRole("button", { name: messages.authoring_done, exact: true })
     .click();
   await discovery.click();
+  await expect(sharing).toBeChecked();
+  await sharing.uncheck();
   await settings
     .getByRole("combobox", { name: messages.project_create_authentication })
     .click();
@@ -1048,6 +1088,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
   await expect(page).toHaveURL(setupPath);
   await openSettings.click();
   await expect(discovery).not.toBeChecked();
+  await expect(sharing).not.toBeChecked();
   await edit.click();
   await expect(prompt).toHaveValue(correction);
   await page.keyboard.press("Escape");
@@ -1086,6 +1127,9 @@ test("published QV reviews Settings together and confirms a lost save only by re
   await apply.click();
   await expect(review).toContainText(correction);
   await expect(review).toContainText(messages.conversation_settings_discovery);
+  await expect(review).toContainText(
+    messages.conversation_settings_share_when_closed,
+  );
   await expect(review).not.toContainText(
     messages.project_create_authentication,
   );

@@ -55,7 +55,7 @@ device session at `/dev/session`.
 | Location                                                                      | Runtime behavior                                                      |
 | ----------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `/`, `/resources`                                                             | Prerendered during the build. Old `/blog` URLs redirect to resources. |
-| `/explore`, `/project/[projectAddress]`, `/conversation/[conversationSlugId]` | Public reads can run on the server for the first document request.    |
+| `/explore`, `/project/[projectAddress]`, `/activity/[conversationSlugId]` | Public reads can run on the server for the first document request.    |
 | `/manage`, `/organizations`, `/notifications`, `/history`                     | Workspace layout with browser-side session and account-scoped data.   |
 | `/home`, `/projects`                                                          | Locale-preserving redirects to `/manage`.                             |
 
@@ -324,9 +324,10 @@ The prerendered sitemap lists localized marketing, resources and Explore
 entry points. The live directories and public project cards link to individual
 profiles, projects and activities. Only confirmed public documents advertise
 canonical and language URLs. Active organizations use the current handle.
-Project addresses must resolve as listed public slugs; invitation addresses
-stay `noindex`. Activity pages additionally require Fastify's affirmative
-indexing decision and use the standalone URL even under project branding.
+Listed projects use their custom address when configured and their permanent
+address otherwise. Activity pages require Fastify's affirmative indexing
+decision and prefer the branded canonical URL. Opening a permanent link
+does not redirect the visitor.
 Search, workspace, preview and embed pages stay out of the index. Missing
 profiles/projects return 404; transient document failures preserve the
 interactive retry UI with HTTP 503.

@@ -574,6 +574,7 @@ describe("project and conversation links", () => {
         expect((await overview(shared)).json()).toEqual(first);
         const next = await overview({ ...shared, before: first.nextCursor });
         expect(next.json()).toEqual({
+            directoryVisibility: "unlisted",
             title: "Shared project",
             draftCount: 1,
             publishedCount: 1,
@@ -596,7 +597,8 @@ describe("project and conversation links", () => {
         const empty = await overview({
             projectSlugId: internal.projectSlugId,
         });
-        expect(empty.json()).toEqual({
+        expect(empty.json()).toMatchObject({
+            directoryVisibility: "listed",
             title: "Untitled project",
             draftCount: 0,
             publishedCount: 0,
@@ -710,34 +712,55 @@ describe("project and conversation links", () => {
     });
 
     it("keeps existing partial reach editable while protecting activities newly inheriting updates", async () => {
-        const { projectSlugId, projectId } = await addProject({ slug: "partial-reach" });
+        const { projectSlugId, projectId } = await addProject({
+            slug: "partial-reach",
+        });
         await addConversation({ projectId, slugId: "partial1" });
         await db.insert(schema.projectContactTable).values({
-            projectId, email: "public@example.org",
+            projectId,
+            email: "public@example.org",
         });
         const scope = { db, userId, projectSlugId };
-        const save = async (participationMode: "guest" | "email_verification") => {
-            const { editToken, languageSettings } = await getProjectManagementSettings(scope);
+        const save = async (
+            participationMode: "guest" | "email_verification",
+        ) => {
+            const { editToken, languageSettings } =
+                await getProjectManagementSettings(scope);
             return await saveProjectManagementSettings({
-                db, userId, googleCloudCredentials: undefined, enqueueTranslationWork: async () => {},
+                db,
+                userId,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
                 request: {
-                    projectSlugId, editToken,
+                    projectSlugId,
+                    editToken,
                     defaults: {
-                        participationMode, languageSettings, emailUpdatesEnabled: true,
+                        participationMode,
+                        languageSettings,
+                        emailUpdatesEnabled: true,
                         preModerationEnabled: true,
                     },
                 },
             });
         };
-        await expect(save("email_verification")).rejects.toMatchObject({ statusCode: 409 });
-        await db.update(schema.projectTable).set({
-            conversationEmailUpdateDefaultEnabled: true, participationMode: "guest",
-        }).where(eq(schema.projectTable.id, projectId));
+        await expect(save("email_verification")).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        await db
+            .update(schema.projectTable)
+            .set({
+                conversationEmailUpdateDefaultEnabled: true,
+                participationMode: "guest",
+            })
+            .where(eq(schema.projectTable.id, projectId));
         expect(await save("guest")).toMatchObject({
-            emailUpdatesEnabled: true, participationMode: "guest", preModerationEnabled: true,
+            emailUpdatesEnabled: true,
+            participationMode: "guest",
+            preModerationEnabled: true,
         });
         expect(await save("email_verification")).toMatchObject({
-            emailUpdatesEnabled: true, participationMode: "email_verification",
+            emailUpdatesEnabled: true,
+            participationMode: "email_verification",
         });
     });
 
@@ -745,25 +768,47 @@ describe("project and conversation links", () => {
         const { projectSlugId } = await addProject({ slug: "email-defaults" });
         const scope = { db, userId, projectSlugId };
         const before = await getProjectManagementSettings(scope);
-        const save = (request: Parameters<typeof saveProjectManagementSettings>[0]["request"]) =>
+        const save = (
+            request: Parameters<
+                typeof saveProjectManagementSettings
+            >[0]["request"],
+        ) =>
             saveProjectManagementSettings({
-                db, userId, googleCloudCredentials: undefined, enqueueTranslationWork: async () => {}, request,
+                db,
+                userId,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
+                request,
             });
         const defaults = {
             emailUpdatesEnabled: true,
             languageSettings: before.languageSettings,
         };
         const enable = {
-            projectSlugId, editToken: before.editToken,
-            contact: {email: "public@example.org"},
+            projectSlugId,
+            editToken: before.editToken,
+            contact: { email: "public@example.org" },
         };
-        await expect(save({...enable, defaults: {...defaults, participationMode: "guest"}}))
-            .rejects.toMatchObject({statusCode: 409});
-        const enabled = await save({...enable, defaults: {...defaults, participationMode: "email_verification"}});
+        await expect(
+            save({
+                ...enable,
+                defaults: { ...defaults, participationMode: "guest" },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        const enabled = await save({
+            ...enable,
+            defaults: { ...defaults, participationMode: "email_verification" },
+        });
         expect(enabled.emailUpdatesEnabled).toBe(true);
         const disabled = await save({
-            projectSlugId, editToken: enabled.editToken, contact: null,
-            defaults: {...defaults, emailUpdatesEnabled: false, participationMode: "guest"},
+            projectSlugId,
+            editToken: enabled.editToken,
+            contact: null,
+            defaults: {
+                ...defaults,
+                emailUpdatesEnabled: false,
+                participationMode: "guest",
+            },
         });
         expect(disabled.emailUpdatesEnabled).toBe(false);
         expect(disabled.contact).toBeUndefined();
@@ -1281,7 +1326,7 @@ describe("project and conversation links", () => {
         expect(stale.statusCode).toBe(409);
     });
 
-    it("shares the current banner and name without disclosing an unlisted project address", async () => {
+    it("links the current parent without disclosing unrelated activity addresses", async () => {
         const { projectId, projectSlugId, projectContentId } = await addProject(
             {
                 slug: "unlisted-legacy-handle",
@@ -1312,21 +1357,15 @@ describe("project and conversation links", () => {
                 url: "/api/v1/conversation/page/fetch",
                 payload: { conversationSlugId },
             });
-        const match = (projectInvitationAddresses: string[]) =>
-            server.inject({
-                method: "POST",
-                url: "/api/v1/conversation/project/match",
-                payload: {
-                    conversationSlugIds: [conversationSlugId],
-                    projectInvitationAddresses,
-                },
-            });
         const response = await read();
         expect(response.statusCode).toBe(200);
         expect(response.headers["cache-control"]).toBe("no-store");
         const page = Dto.fetchConversationPageResponse.parse(response.json());
         const { displayContent, ...metadata } = page;
         expect(metadata).toEqual({
+            projectSlugId,
+            followUpConversations: [],
+            bannerImageUrl: `https://images.example.test/p_${projectSlugId}/private.png`,
             conversationSlugId,
             participantStatements: { supported: true, enabled: true },
             preModerationEnabled: false,
@@ -1342,11 +1381,7 @@ describe("project and conversation links", () => {
             status: "available",
             content: { title: "Activity" },
         });
-        for (const locator of [
-            "unlisted-legacy-handle",
-            projectSlugId,
-            sibling.slugId,
-        ]) {
+        for (const locator of ["unlisted-legacy-handle", sibling.slugId]) {
             expect(response.body).not.toContain(locator);
         }
         await db.insert(schema.projectTranslationTargetLanguageTable).values({
@@ -1363,7 +1398,6 @@ describe("project and conversation links", () => {
             ...page,
             projectTitle: "Neighbourhood project",
         });
-        const wrongInvitation = `p_${sameNameProject.projectSlugId}`;
         const invitation = `p_${projectSlugId}`;
         for (const slugId of ["a".repeat(22), "b".repeat(22)]) {
             const [image] = await db
@@ -1385,7 +1419,7 @@ describe("project and conversation links", () => {
             expect(activity.json()).toMatchObject({
                 bannerImageUrl: `https://api.example.test/api/v1/media/images/${slugId}`,
             });
-            expect(activity.body).not.toContain(projectSlugId);
+            expect(activity.json()).toMatchObject({ projectSlugId });
         }
         const projectTitle = "Translated neighbourhood project "
             .repeat(6)
@@ -1442,32 +1476,10 @@ describe("project and conversation links", () => {
                     .conversations,
             ).toContainEqual(expect.objectContaining({ title: activityTitle }));
         }
-        const oversized = await match(Array<string>(51).fill(invitation));
-        expect(oversized.statusCode).toBe(400);
-        const unmatched = await match([wrongInvitation]);
-        expect(unmatched.statusCode).toBe(200);
-        expect(unmatched.json()).toEqual({ matches: [] });
-        const matched = await match([wrongInvitation, invitation]);
-        expect(matched.headers["cache-control"]).toBe("private, no-store");
-        expect(matched.json()).toEqual({
-            matches: [
-                { conversationSlugId, projectInvitationAddress: invitation },
-            ],
-        });
-
         await db
             .update(schema.conversationTable)
             .set({ projectId: sameNameProject.projectId })
             .where(eq(schema.conversationTable.id, id));
-        const moved = await match([wrongInvitation, invitation]);
-        expect(moved.json()).toEqual({
-            matches: [
-                {
-                    conversationSlugId,
-                    projectInvitationAddress: wrongInvitation,
-                },
-            ],
-        });
         await expect(
             changeProjectPublication({
                 db,
@@ -1487,7 +1499,9 @@ describe("project and conversation links", () => {
                 change: { kind: "unpublish" },
             }),
         ).resolves.toMatchObject({ success: true });
-        expect((await read()).json()).not.toHaveProperty("publicProjectSlug");
+        expect((await read()).json()).toMatchObject({
+            publicProjectSlug: "listed-neighbourhood",
+        });
 
         await db
             .update(schema.conversationTable)
@@ -1503,11 +1517,167 @@ describe("project and conversation links", () => {
             .where(eq(schema.conversationTable.id, id));
         const deleted = await read();
         expect(deleted.statusCode).toBe(404);
-        const retired = await match([wrongInvitation, invitation]);
-        expect(retired.json()).toEqual({ matches: [] });
     });
 
-    it("credits linked activities without disclosing an invitation or a retired title", async () => {
+    it("opens a visited branch in both directions while keeping unrelated summaries separate", async () => {
+        const { projectId, projectSlugId } = await addProject({
+            slug: "branches",
+        });
+        const projectAddress = `p_${projectSlugId}`;
+        const root = await addConversation({
+            projectId,
+            slugId: "root",
+            method: "gathering",
+        });
+        const middle = await addConversation({ projectId, slugId: "middle" });
+        const left = await addConversation({
+            projectId,
+            slugId: "left",
+            method: "qv",
+        });
+        const right = await addConversation({
+            projectId,
+            slugId: "right",
+            method: "pairwise",
+        });
+        const separate = await addConversation({
+            projectId,
+            slugId: "separate",
+        });
+        await db.insert(schema.conversationLinkTable).values([
+            {
+                sourceConversationId: root.id,
+                targetConversationId: middle.id,
+                sourceTypeAtPublish: "gathering",
+                sourceTitleAtPublish: "Root",
+            },
+            ...[left, right].map(({ id }) => ({
+                sourceConversationId: middle.id,
+                targetConversationId: id,
+                sourceTypeAtPublish: "polis" as const,
+                sourceTitleAtPublish: "Middle",
+            })),
+        ]);
+        const server = participantApi();
+        const page = async () =>
+            Dto.fetchParticipantProjectResponse.parse(
+                (
+                    await server.inject({
+                        method: "POST",
+                        url: "/api/v1/project/participant/page/fetch",
+                        payload: { projectAddress },
+                    })
+                ).json(),
+            );
+        const { project, conversations } = await page();
+        expect(conversations.every((row) => !row.conversationSlugId)).toBe(
+            true,
+        );
+        const response = await server.inject({
+            method: "POST",
+            url: "/api/v1/project/participant/page/navigation",
+            payload: {
+                projectAddress,
+                expectedIdentity: project.sourceVersion,
+                conversationSlugIds: [left.slugId],
+            },
+        });
+        expect(response.headers["cache-control"]).toBe("private, no-store");
+        const { matches } = Dto.projectNavigationResponse.parse(
+            response.json(),
+        );
+        expect(matches.map((row) => row.conversationSlugId).sort()).toEqual([
+            "left",
+            "middle",
+            "right",
+            "root",
+        ]);
+        const neighbors = Dto.fetchConversationPageResponse.parse(
+            (
+                await server.inject({
+                    method: "POST",
+                    url: "/api/v1/conversation/page/fetch",
+                    payload: { conversationSlugId: middle.slugId },
+                })
+            ).json(),
+        );
+        expect(neighbors.linkedConversation?.conversationSlugId).toBe(
+            root.slugId,
+        );
+        expect(
+            neighbors.followUpConversations
+                ?.map((row) => row.conversationSlugId)
+                .sort(),
+        ).toEqual(["left", "right"]);
+        const activity = schema.conversationTable;
+        const available = async () =>
+            (await page()).conversations.flatMap(
+                (row) => row.conversationSlugId ?? [],
+            );
+        await db
+            .update(activity)
+            .set({ isClosed: true })
+            .where(eq(activity.id, separate.id));
+        expect(await available()).toEqual(["separate"]);
+        await db
+            .update(activity)
+            .set({ shareWhenClosed: false })
+            .where(eq(activity.id, separate.id));
+        expect(await available()).toEqual([]);
+        await db
+            .update(activity)
+            .set({ shareWhenClosed: true, isClosed: false })
+            .where(eq(activity.id, separate.id));
+        expect(await available()).toEqual([]);
+    });
+
+    it("lists without a custom slug and releases a removed slug for reuse", async () => {
+        const first = await addProject({ slug: "internal-first" });
+        const second = await addProject({ slug: "internal-second" });
+        const scope = { db, userId, projectId: first.projectId };
+        const publicSlug = "optional-address";
+        await expect(
+            changeProjectPublication({ ...scope, change: { kind: "publish" } }),
+        ).resolves.toEqual({
+            success: true,
+            directoryVisibility: "listed",
+            publicSlug: undefined,
+        });
+        await expect(
+            changeProjectPublication({
+                ...scope,
+                change: { kind: "rename", publicSlug },
+            }),
+        ).resolves.toMatchObject({ success: true, publicSlug });
+        await expect(
+            changeProjectPublication({
+                ...scope,
+                change: { kind: "remove", expectedPublicSlug: publicSlug },
+            }),
+        ).resolves.toEqual({
+            success: true,
+            directoryVisibility: "listed",
+            publicSlug: undefined,
+        });
+        await expect(
+            resolveProjectLink({ db, reference: publicSlug }),
+        ).resolves.toBeUndefined();
+        await expect(
+            changeProjectPublication({
+                ...scope,
+                projectId: second.projectId,
+                change: { kind: "rename", publicSlug },
+            }),
+        ).resolves.toMatchObject({
+            success: true,
+            directoryVisibility: "unlisted",
+        });
+        await expect(
+            resolveProjectLink({ db, reference: `p_${first.projectSlugId}` }),
+        ).resolves.toMatchObject({ projectId: first.projectId });
+    });
+
+    it("links published neighbors in both directions and omits retired sources", async () => {
         const { projectId } = await addProject({ slug: "linked-cards" });
         const source = await addConversation({
             projectId,
@@ -1533,7 +1703,11 @@ describe("project and conversation links", () => {
             return Dto.fetchConversationPageResponse.parse(response.json())
                 .linkedConversation;
         };
-        const privateCredit = { conversationType: "gathering" };
+        const privateCredit = {
+            conversationType: "gathering",
+            conversationSlugId: "ideas",
+            title: "Current ideas",
+        };
         expect(await credit()).toEqual(privateCredit);
         const publicSlug = "linked-ideas";
         await changeProjectPublication({
@@ -1564,10 +1738,10 @@ describe("project and conversation links", () => {
             .update(activity)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(activity.id, source.id));
-        expect(await credit()).toEqual(privateCredit);
+        expect(await credit()).toBeUndefined();
     });
 
-    it("keeps activity-only and project invitation links separate through publication", async () => {
+    it("keeps permanent and custom addresses independent of listing", async () => {
         const { projectId, projectSlugId } = await addProject({
             slug: "legacy-riverside",
         });
@@ -1646,13 +1820,16 @@ describe("project and conversation links", () => {
             ...scope,
             change: { kind: "unpublish" },
         });
-        expect(await invitationPage()).not.toHaveProperty("publicSlug");
+        expect((await invitationPage()).publicSlug).toBe(publicSlug);
         await expect(
             resolveProjectLink({ db, reference: publicSlug }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId });
         await expect(
             resolveConversationLink({ db, conversationSlugId, publicSlug }),
-        ).resolves.toEqual({ kind: "fallback", conversationSlugId });
+        ).resolves.toMatchObject({
+            kind: "branded",
+            conversation: { conversationSlugId },
+        });
         await expect(
             resolveConversationLink({
                 db,
@@ -1664,11 +1841,11 @@ describe("project and conversation links", () => {
             resolveConversationLink({ db, conversationSlugId }),
         ).resolves.toMatchObject({
             kind: "standalone",
-            conversation: { conversationSlugId, publicSlug: null },
+            conversation: { conversationSlugId, publicSlug },
         });
         await expect(
             resolveProjectLink({ db, reference: invitation }),
-        ).resolves.toEqual({ kind: "invitation", projectId });
+        ).resolves.toEqual({ kind: "invitation", projectId, publicSlug });
 
         await expect(
             changeProjectPublication({
@@ -1763,7 +1940,8 @@ describe("project and conversation links", () => {
         });
         const restricted = await navigate(moderator);
         expect(restricted.headers["cache-control"]).toBe("private, no-store");
-        expect(restricted.json()).toEqual({
+        expect(restricted.json()).toMatchObject({
+            directoryVisibility: "unlisted",
             access: "moderating",
             title: "moderation-project",
             conversations: [
@@ -1918,7 +2096,7 @@ describe("project and conversation links", () => {
         expect((await managed()).projects).toEqual([]);
         await vueStandaloneTarget(authorId);
         expect((await managed()).projects).toMatchObject([
-            { title: "Untitled project", directoryVisibility: "listed" },
+            { title: "Untitled project", directoryVisibility: "unlisted" },
         ]);
     });
 
@@ -1940,7 +2118,7 @@ describe("project and conversation links", () => {
         ]);
         await expect(
             resolveProjectLink({ db, reference: "other-standalone" }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId: privateOnly.projectId });
     });
 
     it("keeps private summaries off both listed pages and preserves the direct link and contact", async () => {
@@ -2016,7 +2194,7 @@ describe("project and conversation links", () => {
         expect(unlisted.directoryVisibility).toBe("unlisted");
         await expect(
             resolveProjectLink({ db, reference: unlisted.publicSlug }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId: activity.projectId });
         const invited = await participantApi().inject({
             method: "POST",
             url: "/api/v1/project/participant/page/fetch",
@@ -2067,7 +2245,7 @@ describe("project and conversation links", () => {
         });
         await expect(
             resolveProjectLink({ db, reference: unlistedSlug }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId: unlistedLegacy.projectId });
         const { slugId: conversationSlugId } = await addConversation({
             projectId: internal.projectId,
             slugId: "stand_01",
@@ -2108,12 +2286,12 @@ describe("project and conversation links", () => {
         });
         await expect(
             resolveProjectLink({ db, reference: publicSlug }),
-        ).resolves.toBeUndefined();
+        ).resolves.toMatchObject({ projectId: internal.projectId });
         await expect(
             resolveConversationLink({ db, conversationSlugId }),
         ).resolves.toMatchObject({
             kind: "standalone",
-            conversation: { conversationSlugId, publicSlug: null },
+            conversation: { conversationSlugId, publicSlug },
         });
         await expect(
             resolveConversationLink({
@@ -2235,10 +2413,7 @@ describe("project and conversation links", () => {
         expect(replacement.projectId).not.toBe(target.projectId);
         await expect(
             resolveProjectLink({ db, reference: replacement.projectSlug }),
-        ).resolves.toMatchObject({
-            kind: "public",
-            projectId: replacement.projectId,
-        });
+        ).resolves.toBeUndefined();
         await changeProjectPublication({
             db,
             projectId: replacement.projectId,
@@ -2478,7 +2653,9 @@ describe("project and conversation links", () => {
             projectId: original.projectId,
             change: { kind: "unpublish" },
         });
-        await expect(read()).resolves.toEqual([]);
+        await expect(read()).resolves.toMatchObject([
+            { projectAddress: "parks-updates" },
+        ]);
     });
 
     it("serves localized participant pages by invitation and public address without exposing private data", async () => {
@@ -2731,7 +2908,7 @@ describe("project and conversation links", () => {
             change: { kind: "unpublish" },
         });
         expect((await page({ projectAddress: publicSlug })).statusCode).toBe(
-            404,
+            200,
         );
         expect(
             (
@@ -2740,7 +2917,7 @@ describe("project and conversation links", () => {
                     cursor: first.nextCursor,
                 })
             ).statusCode,
-        ).toBe(404);
+        ).toBe(200);
         expect((await page(byInvitation)).statusCode).toBe(200);
     });
 });

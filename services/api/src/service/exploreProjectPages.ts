@@ -10,9 +10,9 @@ import {
 } from "@/shared/types/explore-projects.js";
 import { organizationDirectoryEntry } from "@/shared/types/organization-handles.js";
 import { organizationProfileRequest } from "@/shared/types/organization-profile.js";
-import { publicProjectSlugSchema } from "@/shared/types/project-links.js";
+import { projectSlugIdSchema } from "@/shared/types/project-links.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
-import { projectPublicSlugTable as address } from "@/shared-backend/schema.js";
+import { projectTable as project } from "@/shared-backend/schema.js";
 import type { ExploreReader } from "./explore/directory.js";
 import { type ProjectCursor, readExploreProjects } from "./explore/projects.js";
 import {
@@ -31,7 +31,7 @@ type Project = Awaited<
 };
 
 const position = {
-    publicSlug: publicProjectSlugSchema,
+    projectSlugId: projectSlugIdSchema,
     createdAt: z.iso.datetime(),
 };
 const locale = ZodSupportedDisplayLanguageCodes;
@@ -50,7 +50,7 @@ const cursorSchema = z.discriminatedUnion("kind", [
     z.strictObject({
         kind: z.literal("new"),
         locale,
-        exclude: z.array(publicProjectSlugSchema).max(4),
+        exclude: z.array(projectSlugIdSchema).max(4),
         position: z.strictObject(position).optional(),
     }),
     z.strictObject({
@@ -124,19 +124,19 @@ async function activePage({
     const active = await rankActiveProjects({ reader, limit, cursor, asOf });
     const { ranked, nextCursor } = active;
     const rows = await readRankedCards({ reader, ranked });
-    const publicSlug = rows.at(-1)?.publicSlug;
+    const projectSlugId = rows.at(-1)?.projectSlugId;
     return {
         ranked,
         page: pageResult({
             rows,
             cursor:
-                nextCursor && publicSlug
+                nextCursor && projectSlugId
                     ? {
                           kind: "active",
                           locale: reader.displayLanguage,
                           asOf: nextCursor.asOf.toISOString(),
                           position: {
-                              publicSlug,
+                              projectSlugId,
                               createdAt: nextCursor.createdAt.toISOString(),
                               weeklyParticipantCount:
                                   nextCursor.weeklyParticipantCount,
@@ -167,17 +167,17 @@ async function newestPage({
         cursor,
         limit,
     });
-    const publicSlug = projects.at(-1)?.publicSlug;
+    const projectSlugId = projects.at(-1)?.projectSlugId;
     return pageResult({
         rows: projects,
         cursor:
-            nextCursor && publicSlug
+            nextCursor && projectSlugId
                 ? {
                       kind: "new",
                       locale: reader.displayLanguage,
                       exclude,
                       position: {
-                          publicSlug,
+                          projectSlugId,
                           createdAt: nextCursor.project.createdAt.toISOString(),
                       },
                   }
@@ -219,9 +219,7 @@ export async function fetchPublicExploreShelves({
                 page: active,
                 asOf,
             } = await activePage({ reader, limit: previewSize });
-            const exclude = active.projects.map(
-                (project) => project.publicSlug,
-            );
+            const exclude = ranked.map((project) => project.projectSlugId);
             const newest = await newestPage({
                 reader,
                 limit: previewSize,
@@ -258,22 +256,21 @@ async function resolveCursor({
     reader: ExploreReader;
     cursor?: Cursor;
 }) {
-    // Resolve the position and exclusions without publishing database or invitation IDs.
     const slugs = [
-        ...(cursor?.position ? [cursor.position.publicSlug] : []),
+        ...(cursor?.position ? [cursor.position.projectSlugId] : []),
         ...(cursor?.kind === "new" ? cursor.exclude : []),
     ];
     const reservations = slugs.length
         ? await reader.db
-              .select({ slug: address.slug, projectId: address.projectId })
-              .from(address)
-              .where(inArray(address.slug, slugs))
+              .select({ slug: project.slugId, projectId: project.id })
+              .from(project)
+              .where(inArray(project.slugId, slugs))
         : [];
     const ids = new Map(
         reservations.map(({ slug, projectId }) => [slug, projectId]),
     );
     const anchor = cursor?.position;
-    const projectId = anchor && ids.get(anchor.publicSlug);
+    const projectId = anchor && ids.get(anchor.projectSlugId);
     if (anchor && projectId === undefined)
         throw httpErrors.badRequest("Invalid Explore continuation");
     const position =
@@ -308,12 +305,12 @@ async function matchingProjects({
         limit: pageSize,
         cursor,
     });
-    const publicSlug = projects.at(-1)?.publicSlug;
-    if (!nextCursor || !publicSlug) return pageResult({ rows: projects });
+    const projectSlugId = projects.at(-1)?.projectSlugId;
+    if (!nextCursor || !projectSlugId) return pageResult({ rows: projects });
     const anchor = {
         locale: reader.displayLanguage,
         position: {
-            publicSlug,
+            projectSlugId,
             createdAt: nextCursor.createdAt.toISOString(),
             titleMatch: nextCursor.titleMatch,
         },
@@ -433,7 +430,7 @@ export async function fetchPublicExplorePage({
                 return await newestPage({
                     reader,
                     limit: pageSize,
-                    exclude: ranked.map((project) => project.publicSlug),
+                    exclude: ranked.map((project) => project.projectSlugId),
                     activePreviewIds: ranked.map((project) => project.id),
                 });
             }

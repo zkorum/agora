@@ -74,6 +74,7 @@
   let {
     activityTitle,
     conversationSlugId,
+    sharePublicSlug,
     viewerId,
     locale,
     client,
@@ -87,6 +88,7 @@
   }: {
     activityTitle: string;
     conversationSlugId: string;
+    sharePublicSlug: string | undefined;
     viewerId: string | undefined;
     locale: Locale;
     client: Client | undefined;
@@ -921,6 +923,7 @@
 />
 <div {@attach observe} style:--analysis-sticky-top={`${tabBarHeight}px`}>
   <RoutedActivityTabs
+    {sharePublicSlug}
     bind:pinnedHeight={tabBarHeight}
     {conversationSlugId}
     {href}

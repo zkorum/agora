@@ -1979,6 +1979,7 @@ export type PostApiV1NotificationInboxResponses = {
             message: string;
             isSeed: boolean;
             conversationTitle?: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -1992,6 +1993,7 @@ export type PostApiV1NotificationInboxResponses = {
             username: string;
             message: string;
             conversationTitle?: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2003,6 +2005,7 @@ export type PostApiV1NotificationInboxResponses = {
                 exportSlugId: string;
             };
             conversationTitle: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2014,6 +2017,7 @@ export type PostApiV1NotificationInboxResponses = {
                 exportSlugId: string;
             };
             conversationTitle: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2026,6 +2030,7 @@ export type PostApiV1NotificationInboxResponses = {
             };
             conversationTitle: string;
             failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'snapshot_deleted' | 'snapshot_incomplete';
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2038,6 +2043,7 @@ export type PostApiV1NotificationInboxResponses = {
             };
             conversationTitle: string;
             cancellationReason: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2086,6 +2092,7 @@ export type PostApiV1NotificationInboxResponses = {
             createdAt: string;
             isRead: boolean;
             target?: {
+                publicSlug?: string;
                 conversationSlugId: string;
                 conversationTitle: string;
             };
@@ -2096,6 +2103,7 @@ export type PostApiV1NotificationInboxResponses = {
             isRead: boolean;
             target?: {
                 decision: 'approved' | 'rejected' | 'moved' | 'restored';
+                publicSlug?: string;
                 conversationSlugId: string;
                 conversationTitle: string;
             };
@@ -2178,8 +2186,8 @@ export type PostApiV1ParticipantHistoryListResponses = {
         next?: number;
         visits: Array<{
             kind: 'project';
+            projectSlugId?: string;
             projectAddress: string | string;
-            invitationExpiresAt?: number;
             title: string;
             conversationCount: number;
             participated: boolean;
@@ -2188,6 +2196,7 @@ export type PostApiV1ParticipantHistoryListResponses = {
             visitedAt: number;
         } | {
             kind: 'activity';
+            projectSlugId?: string;
             conversationSlugId: string;
             title: string;
             conversationType: 'polis' | 'gathering' | 'prioritizing';
@@ -2195,7 +2204,6 @@ export type PostApiV1ParticipantHistoryListResponses = {
             participated: boolean;
             method?: 'pairwise' | 'bws' | 'qv';
             projectAddress?: string | string;
-            invitationExpiresAt?: number;
             projectTitle?: string;
             description?: string;
             visitedAt: number;
@@ -2232,8 +2240,8 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
         next?: number;
         visits: Array<{
             kind: 'project';
+            projectSlugId?: string;
             projectAddress: string | string;
-            invitationExpiresAt?: number;
             title: string;
             conversationCount: number;
             participated: boolean;
@@ -2242,6 +2250,7 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
             visitedAt: number;
         } | {
             kind: 'activity';
+            projectSlugId?: string;
             conversationSlugId: string;
             title: string;
             conversationType: 'polis' | 'gathering' | 'prioritizing';
@@ -2249,7 +2258,6 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
             participated: boolean;
             method?: 'pairwise' | 'bws' | 'qv';
             projectAddress?: string | string;
-            invitationExpiresAt?: number;
             projectTitle?: string;
             description?: string;
             visitedAt: number;
@@ -3291,7 +3299,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                         bodyPlainText?: string;
                     };
                 };
-                publicSlug: string;
+                publicSlug: string | string;
                 title: string;
                 description?: string;
                 sourceVersion: string;
@@ -3325,7 +3333,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                         bodyPlainText?: string;
                     };
                 };
-                publicSlug: string;
+                publicSlug: string | string;
                 title: string;
                 description?: string;
                 sourceVersion: string;
@@ -3386,7 +3394,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
                     bodyPlainText?: string;
                 };
             };
-            publicSlug: string;
+            publicSlug: string | string;
             title: string;
             description?: string;
             sourceVersion: string;
@@ -3409,6 +3417,31 @@ export type PostApiV1ExploreProjectsPageResponses = {
 };
 
 export type PostApiV1ExploreProjectsPageResponse = PostApiV1ExploreProjectsPageResponses[keyof PostApiV1ExploreProjectsPageResponses];
+
+export type PostApiV1ProjectParticipantPageNavigationData = {
+    body: {
+        projectAddress: string | string;
+        expectedIdentity: string;
+        conversationSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/participant/page/navigation';
+};
+
+export type PostApiV1ProjectParticipantPageNavigationResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        matches: Array<{
+            sourceVersion: string;
+            conversationSlugId: string;
+        }>;
+    };
+};
+
+export type PostApiV1ProjectParticipantPageNavigationResponse = PostApiV1ProjectParticipantPageNavigationResponses[keyof PostApiV1ProjectParticipantPageNavigationResponses];
 
 export type PostApiV1ProjectParticipantPageFetchData = {
     body: {
@@ -3467,6 +3500,7 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
             createdAt: string;
             method: 'polis' | 'gathering' | 'bws' | 'pairwise' | 'qv';
             isIndexed: false;
+            conversationSlugId?: string;
         }>;
         nextCursor?: {
             position: number;
@@ -3475,6 +3509,8 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
         project: {
             sourceVersion: string;
             publicSlug?: string;
+            projectSlugId?: string;
+            directoryVisibility?: 'listed' | 'unlisted';
             title: string;
             subtitle?: string;
             bodyHtml?: string;
@@ -3648,6 +3684,7 @@ export type PostApiV1ProjectParticipantPageConversationsFetchResponses = {
             createdAt: string;
             method: 'polis' | 'gathering' | 'bws' | 'pairwise' | 'qv';
             isIndexed: false;
+            conversationSlugId?: string;
         }>;
         nextCursor?: {
             position: number;
@@ -3716,6 +3753,12 @@ export type PostApiV1ConversationPageBrandedResponses = {
                 title?: string;
                 conversationSlugId?: string;
             };
+            followUpConversations?: Array<{
+                conversationType: 'gathering' | 'polis' | 'prioritizing';
+                conversationSlugId: string;
+                title: string;
+            }>;
+            projectSlugId?: string;
             projectTitle?: string;
             publicProjectSlug?: string;
             bannerImageUrl?: string;
@@ -3759,9 +3802,6 @@ export type PostApiV1ConversationPageBrandedResponses = {
                 } | null;
             };
         };
-    } | {
-        kind: 'standalone';
-        conversationSlugId: string;
     };
 };
 
@@ -3822,6 +3862,12 @@ export type PostApiV1ConversationPageFetchResponses = {
             title?: string;
             conversationSlugId?: string;
         };
+        followUpConversations?: Array<{
+            conversationType: 'gathering' | 'polis' | 'prioritizing';
+            conversationSlugId: string;
+            title: string;
+        }>;
+        projectSlugId?: string;
         projectTitle?: string;
         publicProjectSlug?: string;
         bannerImageUrl?: string;
@@ -3868,30 +3914,6 @@ export type PostApiV1ConversationPageFetchResponses = {
 };
 
 export type PostApiV1ConversationPageFetchResponse = PostApiV1ConversationPageFetchResponses[keyof PostApiV1ConversationPageFetchResponses];
-
-export type PostApiV1ConversationProjectMatchData = {
-    body: {
-        conversationSlugIds: Array<string>;
-        projectInvitationAddresses: Array<string>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/project/match';
-};
-
-export type PostApiV1ConversationProjectMatchResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        matches: Array<{
-            conversationSlugId: string;
-            projectInvitationAddress: string;
-        }>;
-    };
-};
-
-export type PostApiV1ConversationProjectMatchResponse = PostApiV1ConversationProjectMatchResponses[keyof PostApiV1ConversationProjectMatchResponses];
 
 export type PostApiV1ConversationFetchRecentData = {
     body: {
@@ -15153,6 +15175,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
@@ -15414,6 +15437,7 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -15496,6 +15520,7 @@ export type PostApiV1ConversationDraftQvSettingsSaveData = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -15578,6 +15603,7 @@ export type PostApiV1ConversationDraftQvSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -15750,6 +15776,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
@@ -15988,6 +16015,7 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -16189,6 +16217,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
@@ -16340,6 +16369,7 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -16694,6 +16724,7 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
@@ -16967,6 +16998,7 @@ export type PostApiV1ConversationDraftMappingSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
@@ -17117,6 +17149,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17191,6 +17224,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17250,6 +17284,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17305,6 +17340,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17368,6 +17404,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17493,6 +17530,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17567,6 +17605,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17626,6 +17665,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17681,6 +17721,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -17744,6 +17785,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18028,6 +18070,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18102,6 +18145,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18161,6 +18205,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18216,6 +18261,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18279,6 +18325,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18400,6 +18447,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18474,6 +18522,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18533,6 +18582,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18588,6 +18638,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18651,6 +18702,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18755,6 +18807,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18829,6 +18882,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18888,6 +18942,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -18943,6 +18998,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19006,6 +19062,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19117,6 +19174,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19191,6 +19249,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19250,6 +19309,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19305,6 +19365,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19368,6 +19429,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationBody?: string;
             languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
             multilingualSetting?: {
@@ -19571,6 +19633,7 @@ export type PostApiV1ConversationCreateData = {
         languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
         multilingualSetting: {
@@ -19647,6 +19710,7 @@ export type PostApiV1ConversationCreateData = {
         languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
         multilingualSetting: {
@@ -19707,6 +19771,7 @@ export type PostApiV1ConversationCreateData = {
         languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
         multilingualSetting: {
@@ -19771,6 +19836,7 @@ export type PostApiV1ConversationCreateData = {
         languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
         multilingualSetting: {
@@ -20040,6 +20106,7 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
                 canConfigureEmailUpdates: boolean;
             };
             preferences: {
+                shareWhenClosed?: boolean;
                 language: {
                     languageSettingsSource: 'project_inherited';
                 } | {
@@ -20078,6 +20145,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
+                    shareWhenClosed?: boolean;
                     language: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20091,6 +20159,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     isIndexed: boolean;
                 };
                 changes: {
+                    shareWhenClosed?: boolean;
                     language?: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20219,6 +20288,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
+                    shareWhenClosed?: boolean;
                     language: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20232,6 +20302,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     isIndexed: boolean;
                 };
                 changes: {
+                    shareWhenClosed?: boolean;
                     language?: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20341,6 +20412,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
+                    shareWhenClosed?: boolean;
                     language: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20354,6 +20426,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     isIndexed: boolean;
                 };
                 changes: {
+                    shareWhenClosed?: boolean;
                     language?: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20449,6 +20522,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
+                    shareWhenClosed?: boolean;
                     language: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -20462,6 +20536,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     isIndexed: boolean;
                 };
                 changes: {
+                    shareWhenClosed?: boolean;
                     language?: {
                         languageSettingsSource: 'project_inherited';
                     } | {
@@ -22600,13 +22675,15 @@ export type PostApiV1ProjectManagementShareListingData = {
         projectSlugId: string;
         change: {
             kind: 'publish';
-            publicSlug: string;
         } | {
             kind: 'unpublish';
         } | {
             kind: 'rename';
-            expectedPublicSlug: string;
+            expectedPublicSlug?: string;
             publicSlug: string;
+        } | {
+            kind: 'remove';
+            expectedPublicSlug: string;
         };
     };
     path?: never;
@@ -22724,6 +22801,7 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
             canConfigureEmailUpdates: boolean;
         };
         preferences: {
+            shareWhenClosed?: boolean;
             language: {
                 languageSettingsSource: 'project_inherited';
             } | {
@@ -22759,6 +22837,7 @@ export type PostApiV1ConversationManagementParticipationModeSaveData = {
         conversationSlugId: string;
         preferences?: {
             expected: {
+                shareWhenClosed?: boolean;
                 language: {
                     languageSettingsSource: 'project_inherited';
                 } | {
@@ -22772,6 +22851,7 @@ export type PostApiV1ConversationManagementParticipationModeSaveData = {
                 isIndexed: boolean;
             };
             changes: {
+                shareWhenClosed?: boolean;
                 language?: {
                     languageSettingsSource: 'project_inherited';
                 } | {
@@ -22824,6 +22904,7 @@ export type PostApiV1ConversationManagementParticipationModeSaveResponses = {
             canConfigureEmailUpdates: boolean;
         };
         preferences: {
+            shareWhenClosed?: boolean;
             language: {
                 languageSettingsSource: 'project_inherited';
             } | {
@@ -23681,6 +23762,8 @@ export type PostApiV1ProjectManagementNavigationResponses = {
      */
     200: {
         access: 'managing';
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         conversations: Array<{
             title: string;
@@ -23692,16 +23775,22 @@ export type PostApiV1ProjectManagementNavigationResponses = {
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
         }>;
     } | {
         access: 'moderating';
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         conversations: Array<{
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
         }>;
@@ -23729,6 +23818,8 @@ export type PostApiV1ProjectManagementOverviewResponses = {
      * Default Response
      */
     200: {
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         translation?: {
             sourceVersion: string | string;
@@ -23753,6 +23844,8 @@ export type PostApiV1ProjectManagementOverviewResponses = {
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
             pendingSubmissionCount?: number;
@@ -24361,7 +24454,7 @@ export type PostApiV1OrganizationProfileResponses = {
                     bodyPlainText?: string;
                 };
             };
-            publicSlug: string;
+            publicSlug: string | string;
             title: string;
             description?: string;
             sourceVersion: string;

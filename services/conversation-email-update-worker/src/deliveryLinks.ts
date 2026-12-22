@@ -15,6 +15,7 @@ export interface DeliveryLinkRow {
     conversationUrlSnapshot: string | null;
     listed: "listed" | "unlisted";
     publicSlug: string | null;
+    projectSlugId?: string;
     autoProvisionedForOrganizationId: number | null;
     includeLink?: boolean;
 }
@@ -36,16 +37,18 @@ export function buildConversationLinkUrl({
     baseUrl,
     conversationSlugId,
     route,
+    segment = "conversation",
 }: {
     baseUrl: URL;
     conversationSlugId: string;
+    segment?: "activity" | "conversation";
     route: { kind: "project"; projectSlug: string } | { kind: "conversation" };
 }): string {
     const encodedConversationSlugId = encodeURIComponent(conversationSlugId);
     const path =
         route.kind === "project"
-            ? `/project/${encodeURIComponent(route.projectSlug)}/conversation/${encodedConversationSlugId}/`
-            : `/conversation/${encodedConversationSlugId}/`;
+            ? `/project/${encodeURIComponent(route.projectSlug)}/${segment}/${encodedConversationSlugId}/`
+            : `/${segment}/${encodedConversationSlugId}/`;
     return new URL(path, baseUrl).toString();
 }
 
@@ -75,21 +78,32 @@ export function resolveDeliveryLinks({
     });
     if (!origin) return undefined;
     const baseUrl = new URL(origin);
-    const currentSlug = first.listed === "listed" ? first.publicSlug : null;
+    const segment =
+        first.conversationUrlSnapshot?.split("/").at(-3) === "activity"
+            ? "activity"
+            : "conversation";
+    const currentSlug =
+        segment === "activity" || first.listed === "listed"
+            ? first.publicSlug
+            : null;
+    const permanentAddress =
+        segment === "activity" && first.projectSlugId
+            ? `p_${first.projectSlugId}`
+            : undefined;
     const projectUrl = branding?.projectUrl;
     const reviewedSlug = projectUrl?.slice(`${origin}/project/`.length, -1);
     if (
         projectUrl !== undefined &&
         (!reviewedSlug ||
-            !publicProjectSlugSchema.safeParse(reviewedSlug).success ||
+            (reviewedSlug !== permanentAddress &&
+                !publicProjectSlugSchema.safeParse(reviewedSlug).success) ||
             projectUrl !== `${origin}/project/${reviewedSlug}/`)
     )
         return undefined;
 
-    // Unlisting reserves an address; renaming can give it to someone else.
-    // Neither permits disclosing the old slug, a new slug, or an invitation.
     const keepProject =
-        reviewedSlug !== undefined && reviewedSlug === currentSlug;
+        reviewedSlug !== undefined &&
+        (reviewedSlug === currentSlug || reviewedSlug === permanentAddress);
     const conversations: AuthorizedConversation[] = [];
     let linkedProjectSlug = keepProject ? reviewedSlug : undefined;
     for (const row of rows) {
@@ -103,6 +117,7 @@ export function resolveDeliveryLinks({
         if (!conversationLinkSlugIdSchema.safeParse(slugId).success)
             return undefined;
         const standalone = buildConversationLinkUrl({
+            segment,
             baseUrl,
             conversationSlugId: slugId,
             route: { kind: "conversation" },
@@ -125,13 +140,13 @@ export function resolveDeliveryLinks({
         } else if (conversationUrlSnapshot !== standalone) {
             const slug = conversationUrlSnapshot.slice(
                 `${origin}/project/`.length,
-                -`/conversation/${slugId}/`.length,
+                -`/${segment}/${slugId}/`.length,
             );
             if (
                 !publicProjectSlugSchema.safeParse(slug).success ||
                 (reviewedSlug !== undefined && slug !== reviewedSlug) ||
                 conversationUrlSnapshot !==
-                    `${origin}/project/${slug}/conversation/${slugId}/`
+                    `${origin}/project/${slug}/${segment}/${slugId}/`
             )
                 return undefined;
             if (slug === currentSlug) {
@@ -145,6 +160,7 @@ export function resolveDeliveryLinks({
     return {
         origin,
         linkedProjectSlug,
+        requiresListing: segment === "conversation",
         branding:
             branding && projectUrl && !keepProject
                 ? { ...branding, projectUrl: undefined }

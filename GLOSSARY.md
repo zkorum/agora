@@ -576,7 +576,7 @@ conversation has been closed.
 
 Whether an organization or project is `listed` or `unlisted` in public
 directories. An unlisted project stays accessible through its
-[invitation link](#projectslugid).
+[permanent link](#projectslugid) and any [custom link](#publicslug-project).
 
 - UI: Listed in Explore (EN, project); Référencé dans Explorer (FR).
   “Publish project” lists the project, distinct from publishing a conversation.
@@ -584,15 +584,15 @@ directories. An unlisted project stays accessible through its
 ### projectSlugId
 
 The permanent seven-character ID shared by a project's management address and
-participant invitation link. It is separate from the internal `projectId`
-and the public project slug. Anyone with it can open the participant overview;
+permanent participant link (`/project/p_abcdefg`). It is separate from
+the internal `projectId` and the public project slug. Anyone with it can open the participant overview;
 management requires authorization.
 
 ### publicSlug (project)
 
-The customizable part of a project's public URL, such as `river-park` in
-`/project/river-park`. Renaming releases the old slug for reuse; the project's
-permanent invitation link stays the same.
+The optional custom address segment in `/project/river-park` and
+`/project/river-park/activity/xyz1234`. It works independently of listing.
+Renaming or removing it releases the old slug for reuse. Permanent links stay valid.
 
 ### sourceVersion (project)
 
@@ -609,7 +609,7 @@ A conversation's saved preference for public discovery, distinct from its
 project's `directoryVisibility` and its own `participationMode`.
 
 - Other code names: `isPrivate` (inverse in legacy Vue creation and edit forms).
-- UI: Show this activity in discovery (EN, Activity Settings); Public / Private
+- UI: List this activity publicly when the project is listed (EN, Activity Settings); Public / Private
   (EN, legacy Vue). “Private” means unindexed, not access restricted.
 
 ### effectiveConversationIndexing
@@ -619,8 +619,12 @@ requires both a listed project and `isIndexed` set to true; unlisting the
 project does not change the saved preference.
 
 - Other code names: `isIndexed` (participant project card DTO, effective value).
-- UI: Link available by invitation (EN, participant project page); Lien
-  disponible sur invitation (FR).
+
+### shareWhenClosed
+
+A conversation preference that lets visitors open a closed activity from
+the project page even when it is unlisted. It does not change indexing,
+participation requirements or results permissions.
 
 ### opinionModeration
 

@@ -258,6 +258,7 @@
               }),
             })
           : undefined,
+      savedShareWhenClosed: result.settings.shareWhenClosed,
     };
   });
   const previewQuery = createQuery(() =>

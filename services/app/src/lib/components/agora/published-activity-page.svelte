@@ -205,7 +205,7 @@
     <Button
       variant="unstyled"
       href={moderatorOnly
-        ? `${participantConversationHref({ conversationSlugId })}?tab=analysis`
+        ? `${participantConversationHref({ conversationSlugId, publicSlug: navigation.data?.publicSlug })}?tab=analysis`
         : managementConversationHref(conversationSlugId, "analysis")}
       class={adaptivePillLinkClass}
       aria-current={tab === "analysis" ? "page" : undefined}
@@ -246,13 +246,19 @@
   </div>
   {#if resolution && resolution !== "unavailable"}
     {#if tab === "moderation"}
+      {@const publicSlug = navigation.data?.publicSlug}
       {#if resolution.method === "gathering"}
-        <ManagedGatheringResponses {conversationSlugId} section="moderation" />
+        <ManagedGatheringResponses
+          {conversationSlugId}
+          {publicSlug}
+          section="moderation"
+        />
       {:else if resolution.method === "polis"}
-        <ManagedMappingModeration {conversationSlugId} />
+        <ManagedMappingModeration {conversationSlugId} {publicSlug} />
       {:else}
         <ManagedComparisonModeration
           {conversationSlugId}
+          {publicSlug}
           isQv={resolution.method === "qv"}
         />
       {/if}

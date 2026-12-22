@@ -23,6 +23,7 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
+  import { withSharingDefault } from "$logic/agora/draft-settings-review.js";
 
   import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
@@ -256,15 +257,19 @@
   const conflict = $derived.by(() => {
     const saved = context.data?.participation;
     const edit = kept.participation.current;
+    const expected =
+      edit?.preferences && withSharingDefault(edit.preferences.expected);
     return (
       !!(participant.data && !projected) ||
       !!(
         saved &&
         edit &&
         (replaceEqualDeep(edit.expected, saved.choice) !== edit.expected ||
-          (edit.preferences !== undefined &&
-            replaceEqualDeep(edit.preferences.expected, saved.preferences) !==
-              edit.preferences.expected) ||
+          (expected !== undefined &&
+            replaceEqualDeep(
+              expected,
+              withSharingDefault(saved.preferences),
+            ) !== expected) ||
           (edit.preModeration &&
             edit.preModeration.expected !== saved.preModeration?.override))
       ) ||
@@ -326,9 +331,8 @@
     )
       return;
     const { project, participation: mode, emailUpdatesEnabled } = context.data;
-    const stagedEmail =
-      kept.participation.current?.preferences?.changes
-        .conversationEmailUpdateEnabledOverride;
+    const staged = kept.participation.current?.preferences?.changes;
+    const stagedEmail = staged?.conversationEmailUpdateEnabledOverride;
     const savedSurvey = survey.data;
     if (!savedSurvey || savedSurvey === "unavailable") return;
     const savedVisibility =
@@ -357,6 +361,8 @@
         description: htmlToCountedText(projected.description),
         settings: {
           ...settings.settings,
+          shareWhenClosed:
+            staged?.shareWhenClosed ?? mode.preferences.shareWhenClosed ?? true,
           activitySurvey,
           emailUpdates: (
             stagedEmail === undefined

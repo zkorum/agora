@@ -1,5 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { publicProjectSlugSchema } from "./project-links.js";
 import { geographicOptionId, surveyGeography } from "../surveyGeography.js";
 import { zodHttpsUrl } from "./zod-url.js";
 import { zodSlugId } from "./zod-slug-id.js";
@@ -838,11 +839,13 @@ export const zodSecurityAddEmailNotification = zodNotificationBase
     })
     .strict();
 
-const transferNotifications = [
+const exportNotifications = [
     zodExportStartedNotification,
     zodExportCompletedNotification,
     zodExportFailedNotification,
     zodExportCancelledNotification,
+] as const;
+const importNotifications = [
     zodImportStartedNotification,
     zodImportCompletedNotification,
     zodImportFailedNotification,
@@ -851,14 +854,23 @@ const transferNotifications = [
 export const zodRegularNotificationItem = z.discriminatedUnion("type", [
     zodOpinionVoteNotification,
     zodNewOpinionNotification,
-    ...transferNotifications,
+    ...exportNotifications,
+    ...importNotifications,
 ]);
 
-const inboxContext = { conversationTitle: z.string().optional() };
+const inboxProject = { publicSlug: publicProjectSlugSchema.optional() };
+const inboxContext = {
+    conversationTitle: z.string().optional(),
+    ...inboxProject,
+};
 export const zodInboxNotificationItem = z.discriminatedUnion("type", [
     zodOpinionVoteNotification.extend(inboxContext),
     zodNewOpinionNotification.extend(inboxContext),
-    ...transferNotifications,
+    zodExportStartedNotification.extend(inboxProject),
+    zodExportCompletedNotification.extend(inboxProject),
+    zodExportFailedNotification.extend(inboxProject),
+    zodExportCancelledNotification.extend(inboxProject),
+    ...importNotifications,
 ]);
 
 export const zodNotificationItem = z.discriminatedUnion("type", [
