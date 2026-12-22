@@ -261,7 +261,7 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizers with owner-level permission. "],
                   },
-                  "If a Mapping report counts your vote, organizers can link your username to statements, opinion groups and survey answers, including optional text. Project answers are reused across activities and included in individual exports once completion is recorded. Activity answers can appear even if unfinished. Public breakdowns never show your text. ",
+                  "If a Mapping report counts your vote, organizers can link your username to statements, opinion groups and survey answers, including optional text. Your project answers are reused across activities in that project and can appear in individual exports once we record that you completed the project survey. Answers to an activity survey can appear even if you haven’t finished it. Public survey breakdowns never show your text. ",
                   "Organizers see choices, skips, recorded completion even after answers are cleared, and small counts. Continuing past a blank optional question records a skip. Going back or closing leaves the current question unchanged. Organizers can request counted votes with the statement, choice (agree, disagree or unsure) and available timestamp.",
                 ],
               },
@@ -276,7 +276,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "After you withdraw answers or delete your account, new exports exclude those answers. Clearing an optional answer can leave a skip. An export that captured your answers beforehand may still include them, even if it finishes later. Earlier totals and existing files can remain (section 4.4). Anyone with a valid download link can use it. Recipients can keep or share copies we cannot recall (section 3.6). Before any new disclosure, we explain what we will share and with whom, and obtain consent where required by law.",
+              "Exports that read your answers after you withdraw them or delete your account exclude those answers. An export that already captured your answers may still include them, even if it finishes later. Clearing an optional answer can leave a skip. Earlier totals and existing files can remain (section 4.4). Anyone with a valid download link can use it. Recipients can keep or share copies we cannot recall (section 3.6). Before any new disclosure, we explain what we will share and with whom, and obtain consent where required by law.",
             ],
           },
           {

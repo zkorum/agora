@@ -1,16 +1,11 @@
 # Deletion worker
 
-Run cleanup jobs manually with the [separate Compose file](../../scripts/infra/docker-compose-deletion.yml).
-The production release helper never starts these jobs.
+Runs manual account, survey, reporting and image cleanup jobs.
+From `services/deletion-worker`, run `pnpm install --frozen-lockfile` and
+`pnpm typecheck`. [Build and push the image](../../README.md#building-worker-images)
+before running the [Compose jobs](../../scripts/infra/docker-compose-deletion.yml).
 
 ## Container jobs
-
-Set `TAG` to the release tag. Build from the repository root and publish
-the image after review:
-
-```sh
-docker buildx build --platform linux/amd64 --pull --load -t "quay.io/zkorum/agora-deletion-worker:${TAG:?}" services/deletion-worker
-```
 
 Set `DELETION_WORKER_IMAGE_TAG` and a job-specific `DELETION_WORKER_CONNECTION_STRING`
 for the primary. From the directory containing `docker-compose-deletion.yml`,

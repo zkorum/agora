@@ -87,10 +87,14 @@ Trace the caller and check the actual cost or risk before deciding:
 Even when no Markdown changed, ask what someone using a fresh checkout or
 upgrading an existing deployment must do differently. Check only affected paths.
 
-- Search for old and new commands, settings and paths in READMEs, guides,
-  runbooks and examples. Apply the [documentation rules](../../../AGENTS.md#documentation):
-  fix omissions and contradictions at the source, replace duplicate explanations
-  with links and repair incoming links when moving or removing sections.
+- Apply the [documentation rules](../../../AGENTS.md#documentation) to every
+  changed Markdown file. What task would become harder if the new text were
+  removed? Compare it with existing guides, scripts, code and environment
+  examples. Remove redundant material, including unnecessary standalone files.
+  Preserve unique prerequisites, safety warnings and recovery steps.
+- Search for stale commands, settings, paths and incoming links. Check that
+  build and push examples use the right working directory and Docker context
+  without assuming access to the project's production infrastructure.
 - For changes to settings, defaults or validation, check that affected examples
   are tracked and still valid. Trace values from the launcher or deployment
   manifest to the consuming code.

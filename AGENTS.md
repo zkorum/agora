@@ -23,21 +23,18 @@ For external library or repository research, check the gitignored `external/<rep
 
 ## Documentation
 
-- Before adding README content, identify what a developer could not do or
-  understand without it. Keep coding expectations in `AGENTS.md` and review
-  checks in the relevant skill. Explain framework practices only when a
-  project-specific constraint or convention makes them necessary.
-- Keep READMEs short and technical. State the purpose, then give the prerequisites
-  and commands to run, test, build and deploy as applicable. Specify where to run
-  them. Skip product walkthroughs, directory listings and implementation history.
-- Document each procedure once in the owning service or shared guide. Link to
-  it elsewhere. Add a page only for a distinct, recurring need. Use
-  [doc/](doc/README.md) for published user guides. Keep internal plans separate;
-  a fresh checkout must suffice to find build and deployment instructions.
-- Keep defaults and validation in code. Use tracked environment examples for
-  safe sample values. Explain only non-obvious setup constraints in prose, such
-  as settings that must agree across services. Keep warnings about costs,
-  irreversible actions and recovery next to the relevant steps.
+- Add documentation only when it helps someone complete a task from a fresh
+  checkout. Keep service READMEs to purpose, prerequisites and commands to run,
+  test, build and deploy. Specify the working directory. Link to shared image
+  build and push instructions. Keep host-specific steps in the infrastructure guide.
+- Document each procedure once. Prefer a link to the owning source over repeating
+  code behavior, configuration tables, defaults or scripts. Keep sample values in
+  tracked environment examples. Explain cross-service requirements, external setup
+  and risks such as costs, irreversible changes and recovery where they matter.
+- Apply this to all Markdown. Add a file only for a distinct recurring task that
+  has no existing home. Keep coding rules here, review checks in skills and
+  published user guides in [doc/](doc/README.md). Skip implementation histories
+  and keep internal plans separate.
 - Before finishing, [check documentation and configuration](.agents/skills/review-changes/SKILL.md#documentation-and-configuration).
   Update affected instructions alongside the change. Leave accurate docs alone.
 

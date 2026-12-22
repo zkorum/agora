@@ -129,12 +129,8 @@ uses the seed avatar and translated label.
 ## Workspace dialog actions
 
 Use `Dialog` with `variant="participant-action"` for responsive detail sheets.
-Below `md`, participant Share uses `variant="participant-action"` for project
-invitations so the notice stays visible, and `variant="participant-menu"` for
-other links. From `md` up it uses an anchored `Popover`.
-Facilitator project-card actions stay anchored to their
-ellipsis trigger at every width (`ConversationActionMenu` with
-`mobilePresentation="popover"`). Restore focus to the trigger on dismissal.
+Keep invitation notices visible when sharing. Restore focus to the trigger
+on dismissal.
 
 Anchored popups opened by touch consume the first outside tap; a second tap
 can activate the page underneath. This follows the opening pointer, not viewport

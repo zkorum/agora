@@ -9,25 +9,22 @@ set by [`pnpm db:migrate`](../../package.json)) for concurrent index builds.
 Deferred SQL belongs in
 [`../post_migration/`](../post_migration/), outside Flyway's recursive scan.
 
-A database on released `V0118.2` upgrades in normal order. Sites still on
-`V0118.1` apply `V0118.2` before the branch migrations. A development
-database that already applied branch-only drafts has a different Flyway history:
+For an existing database on an earlier version, review the requirements
+below and stop at V0136 (`migrate -target=136`). Then follow
+[Upgrade from V0136](#upgrade-from-v0136). An unrestricted `pnpm db:migrate`
+would skip the pause for preflight checks.
+
+A development database that applied branch-only drafts has a different history:
 use a fresh disposable database, or reconcile that history separately before
 upgrading a database you need to keep.
 
-For upgrades from V0118.2, drain exports and stop writers before migrating.
+For upgrades from V0118.1 or V0118.2, drain exports and stop writers before
+migrating. Apply V0118.2 before later migrations.
 
 [V0120.6](V0120.6__install_governance_and_retention_guards.sql) stops if an
 active organization lacks an active Admin or an active project lacks an active
 owner. Keep writers stopped, confirm access and ownership for each case,
-apply any necessary repairs manually, then rerun `pnpm db:migrate`.
-
-During the production upgrade, 62 organizations lacked an active Admin.
-Operators made two repairs with SQL outside Flyway before retrying V0120.6:
-
-- Granted two approved users the Admin role in each of 13 organizations.
-- Verified that 49 deleted users' personal workspaces were empty and unshared,
-  then soft-deleted each organization and its default project.
+apply any necessary repairs manually, then retry with the same V0136 target.
 
 Before restarting the API after V0125.3, upgrade the Email Updates, analysis
 and content translation workers. Older email workers cannot authorize reviews
@@ -48,23 +45,24 @@ before accepting new reports so cleanup preserves evidence.
 
 After Flyway, run the separate CLI backfill
 [`pnpm backfill:prioritization-item-content --apply`](../../src/cli/backfillPrioritizationItemContent.ts)
-against the same primary. The production run reported `count: 0` (no remaining
-nulls in `ranking_item_content.content`). Verify this result before starting
-the updated workers and API.
-
-V0133.1 seeds a missing `bedrock` row in `ai_budget_policy` with limits of USD 2
-per operation, USD 5 per user over a rolling 30 days and USD 100 per UTC
-calendar month. Existing limits are preserved.
+against the same primary. Verify no nulls remain in `ranking_item_content.content`
+before starting the updated workers and API.
 
 Apply V0136 before deploying the API and account deletion worker with
 participant moderation support.
 
 ## Upgrade from V0136
 
-1. Compare `flyway_schema_history` with this release using Flyway `info` and
-   `validate`. Expect successful history ending at V0136. Stop on V0137,
-   superseded branch migrations, failed entries or checksum drift. Do not repair
-   a database onto another branch's history.
+Confirm approval for retained Closing choices and survey exports. Build the
+API, workers and clients from the same revision. Verify the writer defaults
+to READ COMMITTED. Never run old and new writers together.
+
+1. Use Flyway `info` with the same configuration and SQL directory as
+   `pnpm db:migrate`. Expect successful history through V0136 and only
+   V0138, V0138.1, V0139, V0140 and V0140.1–V0140.4 pending. Run
+   `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
+   Stop on V0137, superseded branch migrations, failed entries or checksum
+   drift. Do not repair a database onto another branch's history.
 2. Verify a restorable backup, the independent deletion journal and previous
    images. Rehearse on a copy; budget maintenance time and disk for the option
    and translation table rewrites, index builds, temporary files and WAL.
@@ -74,9 +72,12 @@ participant moderation support.
    activities, prior object versions and outstanding signed URLs. Downloads
    already saved cannot be recalled. V0140 stops for tracked objects still
    present; use normal storage cleanup and verify deletion before retrying.
-4. Drain vote buffers and requests. Stop the API, import, analysis, scoring,
-   credit voting, translation, both description retry workers, exports, Email
-   Updates, deletion and manual jobs. Drain long reads and open transactions.
+   Older redacted exports may reveal small counts by subtraction until expiry
+   (at most 30 days after generation).
+4. Drain vote buffers and requests. Stop the API, import, Gathering → Mapping,
+   analysis, scoring, credit voting, content translation, both retry workers,
+   exports, Email Updates, the invitation sender, deletion and manual jobs.
+   Drain long reads and open transactions.
    Keep them offline through V0140.4. Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
@@ -137,14 +138,6 @@ trigger changes in V0140.1–V0140.3 as well. On transactional failure, verify
 rollback, resolve the cause and retry from the last successful version.
 Never skip a guard or remove evidence to unblock a migration.
 
-V0139 validates settings including historical rows, widens option ordering,
-and creates the final geographic tables and indexes. It leaves Email Updates
-and participation settings unchanged.
-
-Deploy the API and Svelte app together. Older Svelte tabs must reload before
-publishing a draft because confirmation now requires the reviewed revision.
-Vue uses the separate creation flow.
-
 ## Gathering test data
 
 V0140 enables submissions in normal Gatherings and their drafts.
@@ -178,19 +171,29 @@ unavailable and the constraint stays unvalidated for existing rows. Check
 release. Reconcile any unvalidated rows against the preflight ranking count.
 V0140.3 enforces activity question ownership and V0140.4 validates notifications.
 
-Validate Flyway, repeat migration (expect no work), compare activity selections,
-frozen reports and translation queues with preflight counts, and run `ANALYZE`
+Run Flyway `validate` without the preflight exception. Repeat migration
+(expect no work), compare activity selections, frozen reports and translation
+queues with preflight counts, and run `ANALYZE`
 on `content_translation_work` and `survey_question_option`. Verify the earlier
-prioritization backfill above. Follow [geography import](../../README.md#survey-geography-on-ec2)
-before enabling geographic surveys. Use the [coordinated restart order](../../../math-updater/mapping-rollout.md#release-order);
-deploy the API before opening the matching clients and start analysis last.
-Reload old editors. Check publication, survey answers, notification delivery,
-Explore counts, worker claims and export access before reopening traffic.
+prioritization backfill above. Follow [geography import](../../README.md#survey-geography)
+before enabling geographic surveys.
+
+Start the API before the matching clients. Reload old editors before publishing.
+Restart the workers stopped in step 4, with math-updater last. Verify publication,
+survey answers, notifications, Explore counts, worker claims and export access.
+Check [Mapping progress](../../../math-updater/scripts/mapping-progress.sql)
+on the writer with `psql -X -v conversation_id=123 -f scripts/mapping-progress.sql`
+from `services/math-updater`, replacing `123` with an open conversation ID.
+After voting stops, activated and completed generations should catch up to the
+input generation with no remaining lease.
 
 To reverse committed retirement, keep services offline, restore the verified
 backup in isolation and follow the [deletion restore fence](../../../deletion-worker/README.md#isolated-restore-fence)
 before serving restored data. Reconcile post-backup writes and retirements;
-use only images compatible with the restored schema.
+use only images compatible with the restored schema. Stop math-updater first.
+After legacy writes, stop all old writers and reset
+`polis_conversation_config.analysis_invalidation_generation` to NULL before
+re-enabling intermediate publication.
 
 ## Optional survey write-ins
 

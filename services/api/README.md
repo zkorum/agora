@@ -24,9 +24,9 @@ Start PostgreSQL, the replica, Valkey and pgAdmin:
 docker compose up -d
 ```
 
-When PostgreSQL is ready, apply the checked-in [Flyway migrations](database/flyway/README.md).
-For an existing database, review the backfill requirements there first.
 pgAdmin is available at `http://localhost:5050`.
+For an existing database, follow the [Flyway upgrade instructions](database/flyway/README.md)
+before migrating. For a fresh database, run this when PostgreSQL is ready:
 
 ```bash
 pnpm run db:migrate
@@ -42,7 +42,7 @@ Run `make sync-ts-backend` from the repository root, then `pnpm db:generate`
 here to generate SQL and apply the Flyway naming convention. Review the
 generated files before migrating.
 
-## Survey geography on EC2
+## Survey geography
 
 From the repository root after API setup and migrations, use `uv` and `curl`.
 Set `CONNECTION_STRING` to the writer for import and status only.
@@ -53,27 +53,14 @@ export GEOGRAPHY_RELEASE='<reviewed-release>' GEOGRAPHY_EDITION='<reviewed-sha25
 make geography-package
 ```
 
-Package from a clean Git checkout. Review the manifest, including `importerCommit`,
-the source checksums and [credits](scripts/geography/ATTRIBUTION.md). Before public
-use, attach both `geography-<edition>.json` and `geography-<edition>.ndjson.gz`
-from the cache to a public [agora-geography release](https://github.com/zkorum/agora-geography/releases)
-tagged `geography-<edition>` using the full SHA-256. Verify
-anonymous downloads and retain the assets for historical editions.
-[Overture removes source files within 60 days](https://docs.overturemaps.org/release-calendar/#data-retention-policy).
+Package from a clean checkout. Before public use, publish the manifest and
+archive from `.local/geography` with the [required credits and edition tag](scripts/geography/ATTRIBUTION.md#download-an-edition).
+Verify anonymous downloads and keep historical editions available.
 
 ```bash
 make geography-import
 make geography-status
 ```
-
-Check and import use the latest [Overture Divisions](https://docs.overturemaps.org/guides/divisions/)
-release unless `GEOGRAPHY_RELEASE` is set. Allow about 600 MB per release in
-`GEOGRAPHY_CACHE_DIR` (default `.local/geography` at the repository root).
-The 2026-12-16.0 release used about 2 GiB of peak importer memory, separate
-from PostgreSQL. Reimport after upgrading the importer to publish localized
-names and search aliases; older editions retain their original labels.
-Import rejects a changed digest. Keep published editions in PostgreSQL for
-existing questions. Schedule only the check with cron or systemd for manual review.
 
 ## Running the API
 
@@ -84,27 +71,12 @@ Preview links target SvelteKit. For Vue, use `make dev-api FRONTEND=vue`.
 From `services/api`, `pnpm start:dev` runs the API with Email Updates and the
 simulator disabled by default. For a release, run `pnpm build` and then
 `NODE_ENV=production pnpm start` with the production environment supplied.
+See [Buildx and push instructions](../../README.md#building-worker-images) for the API image.
 
 ## Route plugins
 
-Group related HTTP operations in a native Fastify plugin under `src/controller/`.
-See [conversation imports](src/controller/conversationImport.ts) for a small
-example and [surveys](src/controller/survey.ts) for a feature with several
-authentication requirements.
-
-- Use `FastifyPluginCallbackZod<Options>` for synchronous registration and
-  call `done()` once after declaring the routes. The handlers can be async.
-  Bind the shared Zod DTOs to `schema` so the handler, validation, serialization
-  and OpenAPI use the same contract.
-- In [src/index.ts](src/index.ts), register infrastructure first, then call
-  `server.register(featureRoutes, { prefix, ... })` with explicit, typed
-  dependencies. Keep application services out of global decorators.
-- `register()` creates a child scope. Use a hook only when its policy applies
-  to every route in that scope. Otherwise authenticate in the handler. Keep
-  data-backed authorization, transactions and queue operations in `src/service/`.
-- Verify the registered prefixes, authentication and responses with
-  `server.inject()`. Check `server.swagger()` after `server.ready()` for
-  contract changes, including legacy aliases.
+See [conversation imports](src/controller/conversationImport.ts) for a route
+plugin and [src/index.ts](src/index.ts) for registration and dependencies.
 
 ## Configuration
 
@@ -121,21 +93,11 @@ for Compose inputs and image versions.
 
 ## Test
 
-From `services/api`, `pnpm check:architecture` checks static service imports
-and database access in controllers and `src/index.ts`. Service imports of
-controllers and direct Drizzle operations in handlers fail the check.
-[Import cycles](scripts/check-architecture.mjs) are advisory; run
-`pnpm check:architecture --all` to include longer paths. The graph excludes
-tests, generated copies, `import type` and `export type`. Inline `type`
-specifiers can still leave a runtime import. The service boundary applies
-even to type-only imports. Run `node --test eslint/replica-routing.test.mjs`
-to test the typed database rules without starting a database.
-See [architecture checks](../README.md#architecture-checks) for repeated
-database reads and the combined command.
-
 From `services/api`, with Docker or Podman running:
 
 ```bash
+pnpm lint
+pnpm check:architecture
 pnpm test
 ```
 

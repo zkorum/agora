@@ -23,5 +23,5 @@ the area lines in file order, excluding line breaks and the manifest.
 
 The directory contains no survey questions, selections or participant records.
 The reference-data licenses grant no rights over those records.
-See the [import and packaging instructions](https://github.com/zkorum/agora/blob/HEAD/services/api/README.md#survey-geography-on-ec2)
+See the [import and packaging instructions](https://github.com/zkorum/agora/blob/HEAD/services/api/README.md#survey-geography)
 and [transformation code](https://github.com/zkorum/agora/blob/HEAD/services/api/scripts/geography.ts).

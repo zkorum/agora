@@ -5,7 +5,7 @@ Use the CloudWatch Logs Insights **Logs** query language in `eu-west-1`, group
 incident. Check `@logStream` first: API, invitation sender and Gathering → Mapping
 share an image but have different runtime settings and permissions. The live EC2
 Compose file is maintained separately. See [configuration](CONFIGURATION.md)
-and [manual releases](../../README.md#manual-releases).
+and [manual releases](CONFIGURATION.md#manual-releases).
 
 ## What changed and why
 

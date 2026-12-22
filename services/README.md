@@ -43,9 +43,7 @@ uv run --no-project --python '>=3.13' python scripts/test_check_database_loops.p
 
 ## Background workers
 
-The table lists runnable code, not a deployment manifest. Check the
-[production Compose configuration](../scripts/infra/docker-compose-production.yml)
-and service-specific rollout requirements before deploying.
+Run these commands from the repository root after [database setup](api/README.md#starting-or-creating-the-database).
 
 | Worker | Responsibility | Development |
 | --- | --- | --- |
@@ -170,10 +168,8 @@ with `uv sync --locked`. Keep certifi at 2026.10.19 or newer for the October
 bundle for gRPC; explicit `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH` overrides must
 point to an updated bundle too.
 
-See [worker image builds](../README.md#building-worker-images) for cache options.
-For the scoring worker's GPU image, use `make image-buildx-gpu GPU_TAG=YOUR_TAG`
-and `make image-push-gpu GPU_TAG=YOUR_TAG`. Add `NO_CACHE=1` to the build for
-a fresh install. Rebuild, publish and restart after trust-store updates.
+For a GPU scoring image, add `--build-arg 'PIP_INSTALL_TARGET=.[gpu]'` to
+the [Buildx command](../README.md#building-worker-images) and use a separate tag.
 
 ### Development logs
 

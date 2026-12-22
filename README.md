@@ -83,60 +83,28 @@ to follow SvelteKit (`api` for Fastify, `agora` for Vue).
 
 ## Deployment
 
-SvelteKit uses [Netlify](services/app/netlify.toml). The `app` container on EC2
-runs legacy Vue. Keep the [Compose file](scripts/infra/docker-compose-production.yml)
-beside the private [host configuration](scripts/infra/CONFIGURATION.md) on EC2.
-
-Apply [database migrations and backfills](services/api/database/flyway/README.md)
-before using the release helper. It starts the full EC2 stack, including Vue.
-
-### Manual releases
-
-In Netlify, keep builds and auto publishing active. Create a [build hook](https://docs.netlify.com/build/configure-builds/build-hooks/)
-for the production branch `main`. Git pushes skip production builds; hooks bypass
-that rule. Deploy Previews keep their existing change detection.
-
-On EC2, place [update-agora.sh](scripts/infra/update-agora.sh) beside the
-[active Compose file](scripts/infra/CONFIGURATION.md#host-directory). As the user who runs the script,
-save the private hook URL once in Bash:
-
-```bash
-mkdir -p ~/.config/agora
-read -rsp 'Netlify build hook URL: ' hook
-echo
-(umask 077; printf '%s\n' "$hook" > ~/.config/agora/netlify-hook)
-unset hook
-```
-
-Publish the versioned images to Quay. To prepare a release before a database
-upgrade, [set the tags and pull first](scripts/infra/CONFIGURATION.md#image-versions).
-After migrations and backfills, `./update-agora.sh apply` uses local images only.
-For routine compatible releases:
-
-| On EC2 | Action |
-|---|---|
-| `./update-agora.sh` | Update EC2, then request a Netlify build of the latest `main` |
-| `./update-agora.sh backend` | Validate Compose, pull the stack's images, start or update services (including Vue), test and reload Nginx |
-| `./update-agora.sh frontend` | Request just the Netlify build |
-
-Check the commit and publication status in Netlify **Deploys**. If the hook
-request fails, check whether a build started before retrying `frontend`.
+Build the [web app](services/app/README.md#build-and-deployment) separately.
+Review [database upgrades](services/api/database/flyway/README.md) before
+restarting the API and workers. For the hosted deployment, see
+[manual releases](scripts/infra/CONFIGURATION.md#manual-releases).
 
 ### Building worker images
 
-For workers with an `image-buildx` target, run these commands in the worker
-directory:
+From the repository root, set `SERVICE` to the directory name under `services/`
+and `IMAGE` to a versioned tag in a registry you can push to. For example:
 
 ```bash
-make image-buildx TAG=YOUR_TAG
-make image-push TAG=YOUR_TAG
+SERVICE=math-updater
+IMAGE=registry.example.org/agora/$SERVICE:1.0.0
+docker buildx build --platform linux/amd64 --pull --push \
+  -f "services/$SERVICE/Dockerfile" -t "$IMAGE" .
 ```
 
-Builds check for a newer base image with `--pull`. Add `NO_CACHE=1` to rerun
-cached layers after a trust-store or system package update. This does not
-change pinned dependencies. Update the deployment to the new tag and restart
-the worker. See [worker build notes](services/README.md#worker-builds) for
-Python environments and GPU images.
+Python workers use `.` as the build context. For `api`, `deletion-worker`
+and `conversation-email-update-worker`, replace the final `.` with
+`"services/$SERVICE"`. Use `--load` instead of `--push` for a local build.
+Add `--no-cache` to rebuild cached layers after system package updates.
+See [worker builds](services/README.md#worker-builds) for GPU images.
 
 ## Project resources
 
