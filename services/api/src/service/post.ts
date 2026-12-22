@@ -3,6 +3,7 @@ import { getEffectiveConversationParticipationModeWithProjectLookup } from "./co
 import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { queueSourceInvalidationEvent } from "./realtimeEventOutbox.js";
+import { notifyLinkedConversationParticipants } from "./followUpNotification.js";
 import {
     opinionTable,
     conversationContentTable,
@@ -18,6 +19,7 @@ import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { generateRandomSlugId } from "@/crypto.js";
 import { log } from "@/app.js";
 import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import { randomUUID } from "node:crypto";
 import { logApiError } from "@/logging/privacy.js";
 import type { VoteBuffer } from "./voteBuffer.js";
@@ -52,11 +54,12 @@ import { createConversationViewSnapshotsFromCurrentState } from "./conversationV
 import { transitionQvCalculation } from "./qvLifecycle.js";
 import { queueConversationSettingsUpdatedEvent } from "@/service/realtimeEventOutbox.js";
 import {
-    lockConversationCreateTarget,
     getProjectLanguageSettings,
+    lockConversationCreateTarget,
+    readConversationCreateTarget,
     resolveConversationCreateTarget,
 } from "@/service/projectAccess.js";
-import { recordEmailOverrideActivation } from "./projectEmailContact.js";
+import { recordEmailDependencyChange } from "./projectEmailContact.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -65,7 +68,6 @@ import {
     buildGoogleConversationLanguageDetectionCorpus,
     buildConversationLanguageDetectionCorpus,
 } from "@/service/conversationLanguage.js";
-import { upsertConversationMultilingualSetting } from "@/service/conversationMultilingual.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import {
@@ -74,16 +76,10 @@ import {
     contentLanguageMetadataUpdateValues,
     resolveContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
-import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
-    normalizeConversationMultilingualSettings,
-    normalizeInheritedConversationMultilingualSettings,
-    sourceLanguageToDisplayLanguage,
-    type InheritableProjectLanguageSettingsInput,
-} from "./translationLanguageSetting.js";
+import type { ProjectLanguageSettings } from "./translationLanguageSetting.js";
 import {
     createEagerContentTranslationWorkForKnownConversation,
+    resolveConversationTranslationTargetLanguagePolicy,
     type ConversationContentSource,
     type OpinionContentSource,
     type SurveyQuestionContentSource,
@@ -113,7 +109,7 @@ interface CreateNewPostProps {
     claimDraftPublication?: ClaimDraftPublication;
     linkedItemCount?: number;
     voteBuffer: VoteBuffer;
-    preparedProjectLanguageSettings?: InheritableProjectLanguageSettingsInput;
+    preparedProjectLanguageSettings?: ProjectLanguageSettings;
 }
 
 interface ItemOrigin {
@@ -247,11 +243,9 @@ export async function createNewPost({
         conversationTitle,
         postAsOrganization,
         projectSlug,
-        languageSettingsSource,
         participationMode,
         conversationType,
         isIndexed,
-        multilingualSetting,
     } = request;
     const surveyConfig =
         "surveyConfig" in request ? request.surveyConfig : undefined;
@@ -273,14 +267,13 @@ export async function createNewPost({
     const surveyLanguageDetectionCorpus = buildSurveyLanguageDetectionCorpus({
         surveyConfig,
     });
-    const inheritedProjectLanguageSettings =
-        languageSettingsSource === "project_inherited"
-            ? (preparedProjectLanguageSettings ??
-              (await getProjectLanguageSettings({
-                  db,
-                  projectId: target.projectId,
-              })))
-            : undefined;
+    const useGoogleLanguageDetection =
+        googleCloudCredentials !== undefined &&
+        (preparedProjectLanguageSettings ??
+            (await getProjectLanguageSettings({
+                db,
+                projectId: target.projectId,
+            }))).dynamicTranslationEnabled;
     const conversationSourceLanguageMetadata =
         await resolveContentLanguageMetadata({
             text: buildContentBlockLanguageDetectionCorpus({
@@ -296,30 +289,8 @@ export async function createNewPost({
                 supplementalPlainText: surveyLanguageDetectionCorpus,
             }),
             googleCloudCredentials,
-            useGoogleLanguageDetection:
-                inheritedProjectLanguageSettings?.dynamicTranslationEnabled ??
-                multilingualSetting.dynamicTranslationEnabled,
+            useGoogleLanguageDetection,
         });
-    const normalizedMultilingualSetting =
-        inheritedProjectLanguageSettings !== undefined
-            ? normalizeInheritedConversationMultilingualSettings({
-                  languageSettings: inheritedProjectLanguageSettings,
-              })
-            : normalizeConversationMultilingualSettings({
-                  multilingualSettings: multilingualSetting,
-              });
-    const targetLanguagePolicy =
-        inheritedProjectLanguageSettings !== undefined
-            ? getProjectTranslationTargetLanguagePolicy({
-                  languageSettings: inheritedProjectLanguageSettings,
-              })
-            : getConversationOverrideTranslationTargetLanguagePolicy({
-                  multilingualSettings: normalizedMultilingualSetting,
-                  detectedTargetLanguageCode: sourceLanguageToDisplayLanguage({
-                      sourceLanguageCode:
-                          conversationSourceLanguageMetadata.sourceLanguageCode,
-                  }),
-              });
 
     const itemDocuments =
         conversationType === "prioritizing"
@@ -331,10 +302,7 @@ export async function createNewPost({
     const itemLanguage = createPreparedContentLanguageMetadata({
         googleCloudCredentials,
     });
-    const detectItemLanguageWithGoogle =
-        normalizedMultilingualSetting.dynamicTranslationEnabled &&
-        googleCloudCredentials !== undefined;
-    if (detectItemLanguageWithGoogle) {
+    if (useGoogleLanguageDetection) {
         await itemLanguage.prepare(
             // Linked source eligibility is rechecked inside the transaction.
             // Never send an unpublished private import to a provider during preflight.
@@ -351,7 +319,7 @@ export async function createNewPost({
                 sourceLanguageMetadata: await itemLanguage.resolve({
                     text: document.contentPlainText,
                     useGoogleLanguageDetection:
-                        detectItemLanguageWithGoogle &&
+                        useGoogleLanguageDetection &&
                         position >= linkedItemCount,
                 }),
             }),
@@ -387,10 +355,31 @@ export async function createNewPost({
                 "Conversation project is no longer available",
             );
         }
-        // Use the same account/organization/project lock order as direct creation.
-        // Check/lock the draft before writing any published configuration.
         const draft = await claimDraftPublication?.(tx);
         if (draft?.kind === "already_published") return draft;
+        if (!draft) {
+            const current = await readConversationCreateTarget({
+                db: tx,
+                userId: authorId,
+                projectSlug,
+                postAsOrganizationSlug: postAsOrganization,
+                emailUpdatesOverride:
+                    request.conversationEmailUpdateEnabledOverride,
+            });
+            if (
+                !current.success ||
+                current.target.projectId !== target.projectId ||
+                current.target.organizationId !== target.organizationId
+            )
+                throw httpErrors.forbidden(
+                    "Conversation project is no longer available",
+                );
+        }
+        const targetLanguagePolicy =
+            await resolveConversationTranslationTargetLanguagePolicy({
+                db: tx,
+                source: target,
+            });
         const linkedSource = draft?.source;
         if (
             request.conversationType === "gathering" &&
@@ -407,8 +396,11 @@ export async function createNewPost({
             linkedItemCount > seedItems.length
         )
             throw new Error("Linked item origins do not match prepared seeds");
-        if (request.conversationEmailUpdateEnabledOverride)
-            await recordEmailOverrideActivation({
+        if (request.conversationEmailUpdateEnabledOverride ||
+            (request.conversationEmailUpdateEnabledOverride === undefined &&
+             request.participationModeSettingsSource !== "project_inherited" &&
+             participationMode !== "email_verification"))
+            await recordEmailDependencyChange({
                 db: tx,
                 projectId: target.projectId,
             });
@@ -471,7 +463,8 @@ export async function createNewPost({
             .values({
                 slugId: conversationSlugId,
                 projectId: target.projectId,
-                isIndexed: isIndexed,
+                isIndexed,
+                shareWhenClosed: request.shareWhenClosed,
                 participationMode: participationMode,
                 participationModeSettingsSource:
                     request.participationModeSettingsSource,
@@ -485,7 +478,6 @@ export async function createNewPost({
                         ? request.prioritizationType
                         : undefined,
                 isImporting: isImporting,
-                languageSettingsSource,
                 conversationEmailUpdateEnabledOverride:
                     request.conversationEmailUpdateEnabledOverride,
                 currentContentId: null,
@@ -497,6 +489,8 @@ export async function createNewPost({
 
         const insertedConversationId = insertPostResponse[0].conversationId;
         await gathering?.populate(insertedConversationId);
+        if (gathering)
+            await requireUsableActivity({ tx, conversationId: insertedConversationId });
 
         if (
             importUrl !== undefined ||
@@ -547,25 +541,10 @@ export async function createNewPost({
             })
             .where(eq(conversationTable.id, insertedConversationId));
 
-        await upsertConversationMultilingualSetting({
-            db: tx,
-            conversationId: insertedConversationId,
-            setting: {
-                dynamicTranslationEnabled:
-                    targetLanguagePolicy.dynamicTranslationEnabled,
-                additionalLanguageCodes:
-                    targetLanguagePolicy.effectiveTargetLanguageCodes,
-            },
-            now,
-        });
-
         const conversationSource: ConversationContentSource = {
             conversationId: insertedConversationId,
             conversationSlugId,
             projectId: target.projectId,
-            languageSettingsSource,
-            dynamicTranslationEnabled:
-                targetLanguagePolicy.dynamicTranslationEnabled,
             contentId: insertedConversationContentId,
             publicId: conversationContentPublicId,
             title: conversationTitle,
@@ -594,7 +573,7 @@ export async function createNewPost({
                     googleCloudCredentials,
                     useGoogleLanguageDetection:
                         linkedSource === undefined &&
-                        normalizedMultilingualSetting.dynamicTranslationEnabled,
+                        targetLanguagePolicy.dynamicTranslationEnabled,
                     onCreatedOpinionSource: (source) => {
                         seedOpinionSources.push(source);
                     },
@@ -657,7 +636,7 @@ export async function createNewPost({
                 now,
                 googleCloudCredentials,
                 useGoogleLanguageDetection:
-                    normalizedMultilingualSetting.dynamicTranslationEnabled,
+                    targetLanguagePolicy.dynamicTranslationEnabled,
                 sourceLanguageMetadata: conversationSourceLanguageMetadata,
             });
             surveySources = surveyUpdateEffect.currentQuestionSources;
@@ -680,7 +659,6 @@ export async function createNewPost({
                     tx,
                     conversationSlugId,
                     now,
-                    scope: { kind: "conversation" },
                 })),
             );
         }
@@ -695,13 +673,23 @@ export async function createNewPost({
             });
         }
 
-        if (linkedSource !== undefined)
+        if (linkedSource !== undefined) {
             await tx.insert(conversationLinkTable).values({
                 targetConversationId: insertedConversationId,
                 sourceConversationId: linkedSource.conversationId,
                 sourceTitleAtPublish: linkedSource.title,
                 sourceTypeAtPublish: linkedSource.type,
             });
+        }
+        const sourceConversationId =
+            linkedSource?.conversationId ?? gathering?.sourceConversationId;
+        if (sourceConversationId !== undefined) {
+            await notifyLinkedConversationParticipants({
+                tx,
+                sourceConversationId,
+                targetConversationId: insertedConversationId,
+            });
+        }
         const sourceClose = linkedSource?.closeSourceOnPublish
             ? await closeConversationInTransaction({
                   tx,
@@ -758,15 +746,16 @@ interface FetchPostBySlugIdProps {
 }
 
 export async function fetchPostBySlugId({
-    db,
+    db: database,
     conversationSlugId,
     personalizedUserId,
     baseImageServiceUrl,
     currentDisplayLanguage,
 }: FetchPostBySlugIdProps): Promise<ExtendedConversation> {
+    const db = getPrimaryDatabase(database);
     const { fetchPostItems } = useCommonPost();
     const postItems = await fetchPostItems({
-        db: db,
+        db,
         where: eq(conversationTable.slugId, conversationSlugId),
         enableCompactBody: false,
         personalizedUserId: personalizedUserId,
@@ -987,9 +976,15 @@ export async function closeConversationInTransaction({
     };
 }
 
-export async function flushVotesAfterPolisClose(voteBuffer: VoteBuffer) {
+export async function tryFlushVotes({
+    voteBuffer,
+    sourceConversationId,
+}: {
+    voteBuffer: VoteBuffer;
+    sourceConversationId?: number;
+}) {
     try {
-        await voteBuffer.flush();
+        await voteBuffer.flush(sourceConversationId);
     } catch (error) {
         logApiError({
             logger: log,
@@ -1013,7 +1008,7 @@ async function finishConversationClose({
     valkey: Valkey | undefined;
 }): Promise<void> {
     if (transitioned.presentation.conversationType === "polis")
-        return flushVotesAfterPolisClose(voteBuffer);
+        return tryFlushVotes({ voteBuffer });
     if (
         transitioned.presentation.conversationType === "prioritizing" &&
         transitioned.presentation.prioritizationType === "comparisons" &&
@@ -1081,8 +1076,8 @@ export async function openConversation({
             return false;
         }
 
-        const typeSettings = await fetchCurrentConversationTypeSettings({
-            db: tx,
+        const typeSettings = await requireUsableActivity({
+            tx,
             conversationId: conversation.id,
         });
         const { presentation } = typeSettings;

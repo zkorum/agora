@@ -12,7 +12,10 @@
     tick,
   } from "svelte";
 
-  import { isUncertainWrite } from "#lib/api/api-request-error.js";
+  import {
+    hasHttpStatus,
+    isUncertainWrite,
+  } from "#lib/api/api-request-error.js";
   import {
     clearUnavailableProjectSettings,
     isProjectSettingsConflict,
@@ -44,7 +47,6 @@
   } from "$logic/agora/project-survey.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import Button from "$ui/shared/button.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
@@ -58,6 +60,7 @@
     MAX_LENGTH_NAME_CREATOR,
     MAX_LENGTH_TITLE,
   } from "../../../../../shared/src/shared.js";
+  import type { SurveyImpact } from "../../../../../shared/src/surveyChoice.js";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import EditorDialog from "./editor-dialog.svelte";
   import EmailUpdateSettingsSection from "./email-update-settings-section.svelte";
@@ -100,6 +103,7 @@
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
+  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let {
     projectSlugId,
@@ -124,7 +128,7 @@
     openingSettings: boolean;
     openSettings: (event: MouseEvent) => Promise<void>;
     actions: Snippet;
-    linkSettings: Snippet;
+    linkSettings: Snippet | undefined;
     settingsTrigger: Snippet;
     editField: ProjectSettingsLink;
   } = $props();
@@ -177,8 +181,16 @@
   let closeFailed = $state(false);
   let operation = $state<"save" | "leave" | "check">();
   const busy = $derived(operation !== undefined);
+  let banner = $state<{
+    isDirty(): boolean;
+    isBusy(): boolean;
+    clearDraft(): void;
+  }>();
+  const bannerDirty = $derived(!!banner?.isDirty());
+  const settingsBusy = $derived(busy || !!banner?.isBusy());
   type NavigationSection =
     | "details"
+    | "links"
     | "organizations"
     | "access"
     | "moderation"
@@ -189,6 +201,12 @@
   let activeSection = $state<NavigationSection>("details");
   const navigation: { id: NavigationSection; label: string }[] = $derived([
     { id: "details", label: m.project_create_details() },
+    ...(!saveBlockedByRead && linkSettings
+      ? ([{ id: "links", label: m.project_address_links() }] satisfies {
+          id: NavigationSection;
+          label: string;
+        }[])
+      : []),
     { id: "organizations", label: m.app_account_organizations() },
     { id: "access", label: m.project_detail_participation() },
     { id: "moderation", label: m.moderation_section() },
@@ -315,11 +333,23 @@
         defaults: draft.defaults,
       }),
   );
-  const blockedByEmail = $derived(
-    !!query.data?.emailUpdatesEnabled &&
-      !!draft &&
-      draft.defaults.participationMode !== draft.baseline.participationMode &&
-      draft.defaults.participationMode !== "email_verification",
+  const emailChangeDenied = $derived(
+    !query.data?.canConfigureEmailUpdates &&
+      draft?.defaults.emailUpdatesEnabled !==
+        draft?.baseline.emailUpdatesEnabled,
+  );
+  const emailIssue = $derived(
+    emailChangeDenied
+      ? m.email_unavailable()
+      : values?.defaults.emailUpdatesEnabled &&
+          values.defaults.participationMode !== "email_verification" &&
+          (!values.baseline.emailUpdatesEnabled ||
+            values.defaults.participationMode !==
+              values.baseline.participationMode)
+        ? values.baseline.emailUpdatesEnabled
+          ? m.project_defaults_email_guard()
+          : m.email_updates_require_verification()
+        : undefined,
   );
   const mode = $derived(
     projectParticipationModeChoices().find(
@@ -357,22 +387,41 @@
   const populatedContact = $derived(
     Object.values(contactInputs).some((value) => value !== undefined),
   );
+  const contactRemovalBlocked = $derived(
+    !!query.data?.contactRemovalBlocked && !!values?.baseline.contact,
+  );
+  const emailRequiredForUpdates = $derived(
+    !!values?.defaults.emailUpdatesEnabled &&
+      (dirtyContact || !values.baseline.emailUpdatesEnabled),
+  );
+  const missingContact = $derived(
+    dirtyContact && !populatedContact && contactRemovalBlocked
+      ? m.project_contact_removal_blocked()
+      : emailRequiredForUpdates && !contactInputs.email
+        ? m.conversation_settings_contact()
+        : undefined,
+  );
   const contactEmailRequired = $derived(
-    !!query.data?.emailUpdatesEnabled || (dirtyContact && populatedContact),
+    emailRequiredForUpdates ||
+      (dirtyContact && (populatedContact || contactRemovalBlocked)),
   );
   const contactResult = $derived(
     projectParticipantContactSchema.safeParse(contactInputs),
   );
   const errors = $derived.by(() => {
     const errors: Record<string, string | undefined> = {};
-    if (!editor?.attempted) return errors;
-    if (dirtyContent && values) {
+    if (editor?.attempted && dirtyContent && values) {
       if (!projectTitleSchema.safeParse(values.projectTitle).success)
         errors[titleId] = m.project_form_name_required();
       const originalBodyError = projectBodyError(bodyStatus.failure);
       if (originalBodyError) errors[bodyId] = originalBodyError;
     }
-    if (dirtyContact && contactEmailRequired && !contactResult.success) {
+    if (
+      editor?.attempted &&
+      dirtyContact &&
+      contactEmailRequired &&
+      !contactResult.success
+    ) {
       for (const { path } of contactResult.error.issues) {
         if (path[0] === "email")
           errors[`${id}-email`] = m.project_form_email_invalid();
@@ -380,8 +429,19 @@
           errors[`${id}-websiteUrl`] = m.project_form_https_url();
       }
     }
+    if (missingContact) errors[`${id}-email`] = missingContact;
     return errors;
   });
+  const validationMessage = $derived(
+    emailIssue ??
+      missingContact ??
+      (Object.keys(errors).length
+        ? m.project_settings_leave_invalid()
+        : undefined),
+  );
+  const saveDisabled = $derived(
+    fieldsDisabled || saveBlockedByRead || !!emailIssue || !!missingContact,
+  );
   type ContactField = keyof Draft["contact"];
   async function accept({
     confirmed,
@@ -505,7 +565,18 @@
   }
   async function done(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !editor) return;
+    if (settingsBusy || !editor) return;
+    if (bannerDirty) {
+      const form = document.getElementById(formId);
+      const target =
+        form?.querySelector<HTMLElement>("[data-banner-action]:enabled") ??
+        form?.querySelector<HTMLElement>(
+          "[data-banner-recovery] button:enabled",
+        ) ??
+        form?.querySelector<HTMLElement>("[data-project-banner]");
+      if (target) revealField(target);
+      return;
+    }
     editor.attempted = true;
     const firstError = Object.keys(errors)[0];
     if (firstError) {
@@ -513,7 +584,7 @@
       if (active()) document.getElementById(firstError)?.focus();
       return;
     }
-    if (blockedByEmail) {
+    if (emailIssue) {
       scroller.reveal({ section: "access" });
       return;
     }
@@ -545,6 +616,11 @@
     if (dirtyDefaults) {
       request.defaults = {
         participationMode: current.defaults.participationMode,
+        emailUpdatesEnabled:
+          current.defaults.emailUpdatesEnabled !==
+          current.baseline.emailUpdatesEnabled
+            ? current.defaults.emailUpdatesEnabled
+            : undefined,
         preModerationEnabled:
           current.defaults.preModerationEnabled !==
           current.baseline.preModerationEnabled
@@ -574,9 +650,11 @@
       !client ||
       !editing ||
       !active() ||
+      (bannerDirty && !surveyEdit) ||
+      settingsBusy ||
       fieldsDisabled ||
       saveBlockedByRead ||
-      blockedByEmail
+      emailIssue
     )
       return false;
     if (!(dirtyContent || dirtyContact || dirtyDefaults || hasSurveyEdit)) {
@@ -611,18 +689,6 @@
         if (surveyEdit) surveyEditorEpoch++;
         return undefined;
       }
-      // The mail preference can change independently while Settings is open.
-      if (
-        current.emailUpdatesEnabled &&
-        ((review.draft.defaults.participationMode !==
-          current.participationMode &&
-          review.draft.defaults.participationMode !== "email_verification") ||
-          (dirtyContact && !review.draft.contact.email.trim()))
-      ) {
-        editing.draft = review.draft;
-        if (surveyEdit) surveyEditorEpoch++;
-        return undefined;
-      }
       if (
         !projectSurveysMatch({ from: current.survey, to: review.draft.survey })
       ) {
@@ -631,7 +697,9 @@
           next: review.draft.survey,
         });
         if (
-          impact &&
+          (impact.required.length ||
+            impact.removed.length ||
+            (current.survey && impact.optional.length)) &&
           !(await confirmImpact({
             impact,
             owner: surveyEdit ? "survey-editor" : "project",
@@ -643,6 +711,11 @@
       // An explicit Save from the leave decision owns this candidate from
       // here on, including if the write's outcome needs to be checked.
       editing.draft = review.draft;
+      // Recheck the combined defaults and contact after merging concurrent edits.
+      if (validationMessage) {
+        if (surveyEdit) surveyEditorEpoch++;
+        return undefined;
+      }
       if (!dirty) {
         await accept({
           confirmed: current,
@@ -668,7 +741,19 @@
     } catch (error) {
       if (!active()) return false;
       session.reportSessionError(error);
-      if (isProjectSettingsUnavailable(error)) {
+      if (
+        attempt &&
+        ((attempt.request.contact === null && hasHttpStatus(error, 400)) ||
+          (attempt.request.defaults?.emailUpdatesEnabled !== undefined &&
+            hasHttpStatus(error, 403)))
+      ) {
+        // A rejected email change need not mean project access was revoked.
+        editing.issue = { kind: "failed" };
+        await readFresh();
+        if (editing !== editor) return false;
+        if (surveyEdit) surveyEditorEpoch++;
+        if (exit) return undefined;
+      } else if (isProjectSettingsUnavailable(error)) {
         clearUnavailableProjectSettings({
           cache,
           userId,
@@ -706,9 +791,7 @@
     if (issue?.kind === "failed") return m.project_workspace_settings_error();
   }
   function surveyNavigationError() {
-    if (blockedByEmail) return m.project_defaults_email_guard();
-    if (Object.keys(errors).length) return m.project_settings_leave_invalid();
-    return issueMessage();
+    return validationMessage ?? issueMessage();
   }
 
   function discard() {
@@ -735,7 +818,7 @@
     if (!dirty) discard();
   }
   interface ImpactReview {
-    impact: "retirement" | "review";
+    impact: SurveyImpact;
     owner: "survey-editor" | "project";
     resolve: (approved: boolean) => void;
   }
@@ -758,21 +841,25 @@
   function registerOverview() {
     return register?.({
       skipWhenClean: true,
-      // Opening the editor or returning with Done keeps this same staged copy.
       needsDecision: () =>
-        busy ||
+        settingsBusy ||
         !!leaving ||
+        (bannerDirty && open) ||
         (dirty && !openingSettings && (!settingsOpen || open)),
       requestClose(resume) {
-        if (!resume || busy || leaving) return;
-        if (dirty) leaving = { resume };
+        if (impactReview) {
+          impactReview.resolve(false);
+          return;
+        }
+        if (!resume || settingsBusy || leaving) return;
+        if (dirty || bannerDirty) leaving = { resume };
         else resume();
       },
     });
   }
   async function resolveOverviewLeave(action: "save" | "discard") {
     const request = leaving;
-    if (!request || busy) return;
+    if (!request || settingsBusy) return;
     if (action === "save") {
       const saved = await save({ exit: true });
       if (leaving !== request || !active()) return;
@@ -781,7 +868,10 @@
         if (issue) await focusIssue();
         return;
       }
-    } else discard();
+    } else {
+      banner?.clearDraft();
+      discard();
+    }
     leaving = undefined;
     request.resume();
   }
@@ -874,41 +964,12 @@
 </script>
 
 {#snippet impactConfirmation(owner: ImpactReview["owner"])}
-  <Dialog
-    internal="decision"
-    headingRole="confirmation"
-    dir={getTextDirection()}
-    bind:open={
-      () => impactReview?.owner === owner,
-      (next) => {
-        if (!next) impactReview?.resolve(false);
-      }
-    }
-    title={impactReview?.impact === "retirement"
-      ? m.project_survey_retirement_confirm_title()
-      : m.project_survey_review_confirm_title()}
-    description={impactReview?.impact === "retirement"
-      ? m.project_survey_retirement_confirm_description()
-      : m.project_survey_review_confirm_description()}
-    closeLabel={m.workspace_dialog_close()}
-  >
-    {#snippet footer()}
-      <Button
-        variant="neutral"
-        size="control"
-        onclick={() => impactReview?.resolve(false)}
-        >{m.project_survey_back()}</Button
-      >
-      <Button
-        variant="solid"
-        size="control"
-        onclick={() => impactReview?.resolve(true)}
-        >{impactReview?.impact === "retirement"
-          ? m.project_survey_outer_save()
-          : m.project_survey_review_confirm_save()}</Button
-      >
-    {/snippet}
-  </Dialog>
+  <SurveyImpactDialog
+    scope="project"
+    impact={impactReview?.owner === owner ? impactReview.impact : undefined}
+    oncancel={() => impactReview?.resolve(false)}
+    onconfirm={() => impactReview?.resolve(true)}
+  />
 {/snippet}
 
 {#snippet projectImpactConfirmation()}
@@ -985,10 +1046,7 @@
     scope="project"
     saveId={saveButtonId}
     saving={operation === "save" && !impactReview}
-    saveDisabled={fieldsDisabled ||
-      saveBlockedByRead ||
-      blockedByEmail ||
-      !dirty}
+    saveDisabled={!impactReview && (saveDisabled || !dirty)}
     discardDisabled={fieldsDisabled}
     onsave={() => void save({ exit: false })}
     ondiscard={() => {
@@ -1001,10 +1059,10 @@
 {#snippet decisions()}
   {#if leaving}
     <EditorDecisionDialog
-      mode="save-changes"
+      mode={bannerDirty ? "discard" : "save-changes"}
       dir={getTextDirection()}
-      pending={busy}
-      saveDisabled={fieldsDisabled || saveBlockedByRead || blockedByEmail}
+      pending={settingsBusy}
+      {saveDisabled}
       saveDescription={m.project_settings_leave_description()}
       saveConfirmation={projectImpactConfirmation}
       oncancel={() => (leaving = undefined)}
@@ -1103,11 +1161,9 @@
     </Panel>
   {/if}
   {#if !settingsOpen}
-    {#if blockedByEmail || Object.keys(errors).length}
+    {#if validationMessage}
       <p id={validationId} role="alert" tabindex="-1">
-        {blockedByEmail
-          ? m.project_defaults_email_guard()
-          : m.project_settings_leave_invalid()}
+        {validationMessage}
       </p>
     {/if}
     {@render saveIssue()}
@@ -1118,9 +1174,9 @@
 {#if settingsOpen}
   <EditorDialog
     bind:open
-    dirty={false}
+    dirty={bannerDirty}
     guardNavigation={false}
-    {busy}
+    busy={settingsBusy}
     onLocalClose={close}
     title={m.project_detail_settings()}
     description={m.project_settings_editor_description()}
@@ -1148,7 +1204,7 @@
           max-sm:flex-col max-sm:gap-3
         "
         onsubmit={done}
-        aria-busy={busy}
+        aria-busy={settingsBusy}
       >
         <ProjectSectionNavigation
           {id}
@@ -1173,7 +1229,9 @@
           {@attach scroller.attach}
         >
           {#if showRetry && issue?.kind !== "checking" && !busy}
-            {@render settingsReadIssue()}
+            <div data-banner-recovery>
+              {@render settingsReadIssue()}
+            </div>
           {/if}
           <section
             id={`${id}-details`}
@@ -1219,17 +1277,22 @@
               {...getProjectBodyEditorFeedback({ status: bodyStatus })}
             />
             <LiveProjectBanner
+              bind:this={banner}
               {userId}
               {projectSlugId}
-              disabled={fieldsDisabled}
-              settingsReadIssue={saveBlockedByRead
-                ? settingsReadIssue
-                : undefined}
+              disabled={fieldsDisabled || saveBlockedByRead}
             />
-            {#if !saveBlockedByRead}
-              {@render linkSettings()}
-            {/if}
           </section>
+          {#if !saveBlockedByRead && linkSettings}
+            <section
+              id={`${id}-links`}
+              tabindex="-1"
+              class="grid shrink-0 gap-4"
+            >
+              <h2 class="text-lg font-semibold">{m.project_address_links()}</h2>
+              {@render linkSettings()}
+            </section>
+          {/if}
           <div
             id={`${id}-organizations`}
             tabindex="-1"
@@ -1249,7 +1312,10 @@
             value={values.defaults}
             dir={getTextDirection()}
             disabled={fieldsDisabled || saveBlockedByRead}
-            {blockedByEmail}
+            {emailIssue}
+            canConfigureEmailUpdates={!!query.data?.canConfigureEmailUpdates ||
+              emailChangeDenied}
+            needsContact={emailRequiredForUpdates && !contactInputs.email}
             onchange={(change: Partial<ProjectDefaults>) => {
               edit((draft) => {
                 draft.defaults = { ...draft.defaults, ...change };
@@ -1272,6 +1338,11 @@
             <p class="text-ink-light"
               >{m.project_create_contact_description()}</p
             >
+            {#if contactRemovalBlocked && !missingContact}
+              <p id={`${id}-contact-restriction`} class="text-ink-light">
+                {m.project_contact_removal_blocked()}
+              </p>
+            {/if}
             <div
               class="
                 grid gap-4
@@ -1295,6 +1366,12 @@
                   error={errors[`${id}-${field}`]}
                   inputProps={{
                     id: `${id}-${field}`,
+                    "aria-describedby":
+                      field === "email" &&
+                      contactRemovalBlocked &&
+                      !missingContact
+                        ? `${id}-contact-restriction`
+                        : undefined,
                     autocomplete: "off",
                     type:
                       field === "email"
@@ -1330,7 +1407,10 @@
               <LiveDeletionSection
                 {userId}
                 target={{ kind: "project", projectSlugId }}
-                disabled={fieldsDisabled || dirty}
+                disabled={fieldsDisabled ||
+                  dirty ||
+                  bannerDirty ||
+                  settingsBusy}
               />
             </div>
           {/if}
@@ -1359,7 +1439,7 @@
               size="control"
               type="submit"
               form={formId}
-              disabled={busy}
+              disabled={settingsBusy}
             >
               {m.authoring_done()}
             </Button>

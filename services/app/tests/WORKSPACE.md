@@ -6,10 +6,9 @@ network boundary when testing failures.
 
 ## Drafts, previews and participant history
 
-- Participant statement drafts are saved on **Save draft**. Known guests and
-  signed-in users save to `localStorage` by user and conversation; visitors
-  without a user ID save to `sessionStorage` for the current tab. Typing alone
-  does not save a draft.
+- Close the activity while writing a statement, save the draft, and reload.
+  **Resume draft** should reopen the text without onboarding. Check that
+  publishing stays disabled and discarding requires confirmation.
 - On the signed facilitator project page, create a draft and reopen its bookmark
   after saving. Check that publication resolves that bookmark to the published
   activity. **Duplicate as draft** and **Duplicate draft** open an independent draft

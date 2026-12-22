@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationTable,
@@ -10,7 +10,15 @@ import {
 } from "@/shared-backend/schema.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 
-export function buildClosingVoteDrainQuery(db: PostgresJsDatabase) {
+export const closingVoteDrainLimit = 20;
+
+export function buildClosingVoteDrainQuery({
+    db,
+    afterId,
+}: {
+    db: PostgresJsDatabase;
+    afterId?: number;
+}) {
     return db
         .select({
             id: conversationTable.id,
@@ -23,9 +31,13 @@ export function buildClosingVoteDrainQuery(db: PostgresJsDatabase) {
                 eq(conversationTable.isClosed, true),
                 eq(conversationTable.voteBufferDrained, false),
                 isNull(conversationTable.closedFinalizedAt),
+                afterId === undefined
+                    ? undefined
+                    : gt(conversationTable.id, afterId),
             ),
         )
-        .limit(20);
+        .orderBy(conversationTable.id)
+        .limit(closingVoteDrainLimit);
 }
 
 export function buildVoteSourceQuery({

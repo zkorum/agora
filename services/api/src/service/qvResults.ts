@@ -1,5 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
@@ -32,6 +32,7 @@ import {
 import {
     qvInputItemMatchesSourceVersion,
     currentQvCalculationCondition,
+    hasVisibleQvSurveyQuestions,
     servedQvCalculation as acceptedCalculation,
     servedQvCalculationCondition,
 } from "./qvQueries.js";
@@ -154,11 +155,7 @@ async function readQvReport({
                     id: qvInputSnapshotTable.id,
                     capturedAt: qvInputSnapshotTable.capturedAt,
                     participantCount: qvInputSnapshotTable.participantCount,
-                    // A served close may retain questions retired from the current form.
-                    hasQuestions:
-                        sql<boolean>`${qvInputSnapshotTable.surveyReport} -> 'questions' -> 0 is not null`.mapWith(
-                            Boolean,
-                        ),
+                    hasQuestions: hasVisibleQvSurveyQuestions(),
                 },
             })
             .from(conversationTable)

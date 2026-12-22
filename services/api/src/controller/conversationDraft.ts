@@ -277,21 +277,6 @@ export const conversationDraftRoutes: FastifyPluginCallbackZod<
             }),
     );
     routes.post(
-        "/qv/settings/save",
-        {
-            schema: {
-                body: Dto.saveConversationDraftSettingsRequest,
-                response: { 200: Dto.qvDraftEditor.pick({ revision: true }) },
-            },
-        },
-        async (request) =>
-            await service.saveSettings({
-                request: request.body,
-                userId: userId(request),
-                requiredMethod: "qv",
-            }),
-    );
-    routes.post(
         "/qv/save",
         {
             schema: {

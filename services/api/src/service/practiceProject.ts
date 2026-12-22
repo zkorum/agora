@@ -1,7 +1,5 @@
-import { desc, eq } from "drizzle-orm";
-import { projectSurveySchema } from "@/shared/projectSurvey.js";
+import { readProjectSurveyConfig } from "./survey/questions.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
-import { projectSurveyRevisionTable } from "@/shared-backend/schema.js";
 import { readProjectPracticePresentation } from "./projectPage.js";
 import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { readProjectSurveyTranslations } from "./projectSurveyTranslation.js";
@@ -17,22 +15,13 @@ async function readPracticeProjectSurvey({
     displayLanguage: PracticePresentationOptions["displayLanguage"];
     conversationSlugId: string | undefined;
 }) {
-    const versions = await db
-        .select({
-            definition: projectSurveyRevisionTable.definition,
-            revision: projectSurveyRevisionTable.revision,
-        })
-        .from(projectSurveyRevisionTable)
-        .where(eq(projectSurveyRevisionTable.projectId, projectId))
-        .orderBy(desc(projectSurveyRevisionTable.revision))
-        .limit(1);
-    const latest = versions.at(0);
-    if (!latest?.definition) return undefined;
-    const { questions } = projectSurveySchema.parse(latest.definition);
+    const { survey, surveyRevision } = await readProjectSurveyConfig({db, projectId});
+    if (!survey) return undefined;
+    const { questions } = survey;
     const translations = await readProjectSurveyTranslations({
         db,
         projectId,
-        revision: latest.revision,
+        revision: surveyRevision,
         questions,
         scope:
             conversationSlugId === undefined
@@ -43,6 +32,7 @@ async function readPracticeProjectSurvey({
         const bundle = translations.get(question.id);
         return {
             prompt: bundle?.translatedPrompt ?? question.prompt,
+            geography: question.geography,
             required: question.required,
             isPublicAggregateSuppressionEnabled:
                 question.isPublicAggregateSuppressionEnabled,

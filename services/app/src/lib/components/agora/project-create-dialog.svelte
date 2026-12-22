@@ -373,7 +373,6 @@
       </section>
       <ProjectAccessFields
         {id}
-        layout="creation"
         {direction}
         disabled={fieldsDisabled}
         bind:authentication
@@ -381,8 +380,6 @@
         bind:contactEmail
         bind:emailTypeMismatch
         contactEmailError={validation?.errors.get(`${id}-contact-email`)}
-        showContactEmail={false}
-        contactEmailRequired={emailUpdates === "ask"}
       />
       <section
         id={`${id}-languages`}

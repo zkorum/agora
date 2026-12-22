@@ -48,14 +48,16 @@ function createDraft() {
   const question = ref(createQuestion());
   const loading = ref(false);
   const viewerUserId = ref("viewer1");
+  const reviewVersion = ref("original");
   const draft = scope.run(() =>
     useSurveyAnswerDraft({
       question: () => (loading.value ? undefined : question.value),
       viewerUserId,
+      reviewVersion: () => (loading.value ? undefined : reviewVersion.value),
     })
   );
   if (draft === undefined) throw new Error("Expected active test scope");
-  return { question, draft, viewerUserId, loading };
+  return { question, draft, viewerUserId, loading, reviewVersion };
 }
 
 describe("survey draft hydration", () => {
@@ -140,6 +142,33 @@ describe("survey draft hydration", () => {
     await nextTick();
     expect(draft.selectedSingleOptionSlugId.value).toBe("bicycle");
     expect(draft.hasDraftChanged.value).toBe(true);
+    expect(draft.needsReview.value).toBe(false);
+  });
+
+  it("requires a new review for every competing edit while preserving the draft", async () => {
+    const { question, draft, reviewVersion, loading } = createDraft();
+    draft.optionTextValues.value.other = "Bus";
+    for (const text of ["Car", "Taxi"]) {
+      loading.value = true;
+      await nextTick();
+      question.value = {
+        ...question.value,
+        currentAnswer: {
+          questionType: "choice",
+          optionSlugIds: ["other"],
+          optionTextValues: { other: text },
+        },
+      };
+      reviewVersion.value = text;
+      loading.value = false;
+      await nextTick();
+      expect(draft.needsReview.value).toBe(true);
+      expect(draft.draftAnswer.value?.optionTextValues).toEqual({
+        other: "Bus",
+      });
+      draft.acknowledgeReview();
+      expect(draft.needsReview.value).toBe(false);
+    }
   });
 
   it("hydrates a save echo and resets the changed state", async () => {

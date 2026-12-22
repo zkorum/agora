@@ -240,6 +240,21 @@ export type SupportedDisplayLanguageCodes = z.infer<
     typeof ZodSupportedDisplayLanguageCodes
 >;
 
+export const projectTargetLanguageLimit = 2;
+export const newProjectLanguageSettings = z
+    .strictObject({
+        dynamicTranslationEnabled: z.boolean(),
+        targetLanguageCodes: z
+            .array(ZodSupportedDisplayLanguageCodes)
+            .max(projectTargetLanguageLimit)
+            .refine((codes) => new Set(codes).size === codes.length),
+    })
+    .refine(
+        ({ dynamicTranslationEnabled, targetLanguageCodes }) =>
+            dynamicTranslationEnabled || targetLanguageCodes.length === 0,
+        "Additional project languages require dynamic translation",
+    );
+
 // Full language data with BCP 47 codes
 export interface LanguageMetadata {
     code: AllLanguageCodes; // BCP 47 format (e.g., 'en', 'en-GB', 'zh-Hans')

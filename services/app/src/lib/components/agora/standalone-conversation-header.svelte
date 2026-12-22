@@ -7,15 +7,18 @@
   import type { Client } from "#lib/api/generated/client/index.js";
   import { participantProjectPageOptions } from "#lib/api/participant-project-page.js";
   import type { ReadingText } from "#lib/api/participant-translation.js";
-  import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { snapshot } from "$app/navigation";
-  import { participantProjectHref } from "$logic/agora/participant-paths.js";
+  import {
+    participantConversationHref,
+    participantProjectHref,
+  } from "$logic/agora/participant-paths.js";
+  import { projectInvitationAddress } from "$logic/agora/project-publication.js";
   import type { StandaloneConversationVisit } from "$state/agora/local-participation-history.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
-  import { createProjectInvitationMatches } from "$state/agora/project-invitation-matches.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import LinkedConversationCard from "$ui/agora/linked-conversation-card.svelte";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -23,6 +26,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
+  import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import AccountVisit from "./account-visit.svelte";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
@@ -36,22 +40,21 @@
     publicSlug,
     confirmed,
     locale,
-    embedded = false,
+    embeddedActivityHref,
     refresh,
   }: {
     conversation: ConversationPage;
     client: Client | undefined;
     publicSlug?: string;
     confirmed: boolean;
-    embedded?: boolean;
+    embeddedActivityHref?: string;
     locale: Locale;
     refresh: () => Promise<{ isError: boolean }>;
   } = $props();
   const context = getWorkspaceProjects();
+  const embedded = $derived(embeddedActivityHref !== undefined);
   const cache = useQueryClient();
   const observeTitle = getWorkspaceTitleObserver();
-  // Reuse a listed project's public artwork and credits without delaying
-  // participation or resolving a private invitation as a public address.
   const branding = createInfiniteQuery(() => ({
     ...participantProjectPageOptions({
       client,
@@ -76,19 +79,24 @@
       ? overview.data.project
       : conversation,
   );
-  const matches = createProjectInvitationMatches({
-    history: () => context.participationHistory,
-    active: () =>
-      !embedded &&
-      Boolean(conversation.projectTitle && !conversation.publicProjectSlug),
-  });
-  const projectHref = $derived(
-    embedded
-      ? undefined
-      : conversation.publicProjectSlug
-        ? participantProjectHref(conversation.publicProjectSlug)
-        : matches.projectHref(conversation.conversationSlugId),
+  const projectAddress = $derived(
+    conversation.publicProjectSlug ??
+      (conversation.projectSlugId &&
+        projectInvitationAddress(conversation.projectSlugId)),
   );
+  const projectHref = $derived(
+    !embedded && projectAddress
+      ? participantProjectHref(projectAddress)
+      : undefined,
+  );
+  function linkedHref(conversationSlugId: string | undefined) {
+    if (!embedded && conversationSlugId)
+      return participantConversationHref({
+        conversationSlugId,
+        publicSlug: conversation.publicProjectSlug,
+        locale,
+      });
+  }
   const presentation = $derived(conversation.presentation);
   const kind = $derived(presentation.conversationType);
   const method = $derived<StandaloneConversationVisit["method"]>(
@@ -119,7 +127,8 @@
       conversationSlugId: conversation.conversationSlugId,
       title: content.title,
       projectTitle: conversation.projectTitle,
-      publicProjectSlug: conversation.publicProjectSlug,
+      projectAddress,
+      description: content.body ? htmlToCountedText(content.body) : undefined,
       kind,
       method,
       status,
@@ -168,6 +177,8 @@
         titleRegionAttachment={observeTitle({
           title: text.title,
           parentTitle: conversation.projectTitle,
+          parentHref: projectHref,
+          embeddedActivityHref,
           activity: kind === "prioritizing" ? { kind, method } : { kind },
         })}
       >
@@ -228,11 +239,31 @@
       {@render control()}
     {/snippet}
   </ParticipantTranslation>
+  {#if conversation.linkedConversation ?? conversation.followUpConversations?.length}
+    <div class="mt-1 flex min-w-0 flex-wrap gap-2">
+      {#if conversation.linkedConversation}
+        {@const source = conversation.linkedConversation}
+        <LinkedConversationCard
+          kind={source.conversationType}
+          title={source.title}
+          href={linkedHref(source.conversationSlugId)}
+        />
+      {/if}
+      {#each conversation.followUpConversations ?? [] as followUp (followUp.conversationSlugId)}
+        <LinkedConversationCard
+          followUp
+          kind={followUp.conversationType}
+          title={followUp.title}
+          href={linkedHref(followUp.conversationSlugId)}
+        />
+      {/each}
+    </div>
+  {/if}
   {#if !embedded && conversation.projectTitle}
     <div
       class="
-        mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm
-        text-ink-light
+        @container/credits mt-2 flex min-w-0 flex-wrap items-center
+        justify-between gap-2 text-sm text-ink-light
       "
     >
       {#if project}
@@ -240,6 +271,12 @@
           attributions={project.attributions}
           contact={project.contact}
           source="public-header"
+          reportProject={confirmed && conversation.publicProjectSlug
+            ? {
+                projectAddress: conversation.publicProjectSlug,
+                sourceVersion: project.sourceVersion,
+              }
+            : undefined}
         />
       {/if}
       {#if projectHref}
@@ -253,17 +290,10 @@
           "
         >
           <Icon name="folder" size={16} /><bdi>{conversation.projectTitle}</bdi>
+          <Icon name="chevronForward" size={16} />
         </Button>
       {:else}
         <bdi class="wrap-anywhere">{conversation.projectTitle}</bdi>
-      {/if}
-      {#if matches.failed}
-        <Button
-          variant="quiet"
-          size="control"
-          loading={matches.fetching}
-          onclick={matches.retry}>{m.auth_retry()}</Button
-        >
       {/if}
     </div>
   {/if}

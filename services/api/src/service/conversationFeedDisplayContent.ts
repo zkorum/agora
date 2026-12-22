@@ -3,7 +3,8 @@ import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
+    projectTable,
+    projectContentTable,
 } from "@/shared-backend/schema.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import type {
@@ -21,6 +22,7 @@ import {
 } from "./contentTranslationContent.js";
 import { toInitialConversationDisplayContent } from "./conversationContent.js";
 import { shouldTranslateContent } from "./translationLanguageSetting.js";
+import { configuredProjectLanguage } from "./projectTranslationTarget.js";
 
 export async function fetchConversationFeedDisplayContentBySlugId({
     db,
@@ -41,7 +43,8 @@ export async function fetchConversationFeedDisplayContentBySlugId({
         return displayContentBySlugId;
     }
 
-    const rows = await getReplicaDatabase(db)
+    const reader = getReplicaDatabase(db);
+    const rows = await reader
         .select({
             conversationSlugId: conversationTable.slugId,
             publicId: conversationContentTable.publicId,
@@ -67,19 +70,12 @@ export async function fetchConversationFeedDisplayContentBySlugId({
             eq(conversationTable.id, conversationContentTable.conversationId),
         )
         .innerJoin(
-            conversationTranslationTargetLanguageTable,
-            // These rows materialize the effective policy for both inherited and override settings.
-            and(
-                eq(
-                    conversationTranslationTargetLanguageTable.conversationId,
-                    conversationTable.id,
-                ),
-                eq(
-                    conversationTranslationTargetLanguageTable.languageCode,
-                    displayLanguage,
-                ),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            ),
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .leftJoin(
+            projectContentTable,
+            eq(projectContentTable.id, projectTable.currentContentId),
         )
         .leftJoin(
             conversationContentTranslationTable,
@@ -111,7 +107,10 @@ export async function fetchConversationFeedDisplayContentBySlugId({
         .where(
             and(
                 inArray(conversationContentTable.id, conversationContentIds),
-                eq(conversationTable.dynamicTranslationEnabled, true),
+                isNull(projectTable.deletedAt),
+                isNull(projectContentTable.deletedAt),
+                eq(projectTable.dynamicTranslationEnabled, true),
+                configuredProjectLanguage({ db: reader, displayLanguage }),
             ),
         );
 

@@ -17,6 +17,14 @@
     </template>
 
     <div class="container">
+      <ZKCard v-if="conflict" padding="1rem">
+        <p role="alert">{{ surveyT("conflict") }}</p>
+        <PrimeButton
+          :label="surveyT('useSaved')"
+          :loading="isReloading"
+          @click="reloadSurvey"
+        />
+      </ZKCard>
       <SurveyConfigEditor
         v-model:survey-config="surveyConfig"
         body-card
@@ -24,7 +32,7 @@
         :display-language="locale"
         :original-survey-config="originalSurveyConfig"
         :show-validation-errors="surveyValidationErrorMessage !== null"
-        :read-only="!canEditSurvey || isSaving || isDeleting"
+        :read-only="!canEditSurvey || isSaving || isDeleting || isReloading"
         @clear-validation-error="clearSurveyValidationError"
       >
         <template #between-intro-and-editor>
@@ -93,7 +101,7 @@
             color="negative"
             :label="t('deleteButton')"
             :loading="isDeleting"
-            :disable="!canDeleteSurvey || isSaving"
+            :disable="!canDeleteSurvey || isSaving || conflict"
             @click="requestDeleteSurvey"
           />
         </template>
@@ -101,6 +109,26 @@
     </div>
 
     <template #dialogs>
+      <ZKConfirmDialog
+        v-model="showImpactDialog"
+        :title="t('changeSummaryTitle')"
+        :actions="{
+          cancel: { label: t('cancelLabel'), appearance: 'secondary-outlined' },
+          confirm: { label: t('saveButton'), appearance: 'warning' },
+        }"
+        @confirm="confirmSave"
+      >
+        <p>{{ t("confirmRequired") }}</p>
+        <ul class="impact-questions">
+          <li
+            v-for="(prompt, index) in pendingSave?.required"
+            :key="index"
+            dir="auto"
+          >
+            {{ prompt }}
+          </li>
+        </ul>
+      </ZKConfirmDialog>
       <ZKConfirmDialog
         v-model="showDeleteDialog"
         :message="t('confirmDeleteMessage')"
@@ -118,7 +146,9 @@
 </template>
 
 <script setup lang="ts">
+import { isAxiosError } from "axios";
 import Button from "primevue/button";
+import { projectSurveyWriteInsTranslations } from "src/components/administrator/project/ProjectSurveyWriteIns.i18n";
 import EditConversationLayout from "src/components/newConversation/EditConversationLayout.vue";
 import SurveyCompletionCountsCard from "src/components/survey/SurveyCompletionCountsCard.vue";
 import SurveyConfigEditor from "src/components/survey/SurveyConfigEditor.vue";
@@ -129,6 +159,7 @@ import {
   useEditConversationLoader,
 } from "src/composables/conversation/useEditConversationLoader";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { surveyImpact } from "src/shared/surveyChoice";
 import type { GetConversationForEditResponse } from "src/shared/types/dto";
 import type { SurveyConfig } from "src/shared/types/zod";
 import { useEditConversationStore } from "src/stores/editConversation";
@@ -148,7 +179,7 @@ import {
   surveyConfigForUpdate,
 } from "src/utils/survey/config";
 import { useNotify } from "src/utils/ui/notify";
-import { computed, ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { editConversationTranslations } from "../index.i18n";
@@ -167,6 +198,7 @@ const { t, locale } = useComponentI18n<EditSurveyTranslations>(
   editSurveyTranslations
 );
 const { showNotifyMessage } = useNotify();
+const { t: surveyT } = useComponentI18n(projectSurveyWriteInsTranslations);
 const { t: editT } = useComponentI18n(editConversationTranslations);
 const route = useRoute();
 const router = useRouter();
@@ -179,7 +211,17 @@ const conversationSlugId = computed(() =>
 const editLayout = ref<InstanceType<typeof EditConversationLayout>>();
 const isSaving = ref(false);
 const isDeleting = ref(false);
+const isReloading = ref(false);
+const conflict = ref(false);
+const surveyVersion = ref<string>();
 const showDeleteDialog = ref(false);
+const pendingSave = shallowRef<{ config: SurveyConfig; required: string[] }>();
+const showImpactDialog = computed({
+  get: () => pendingSave.value !== undefined,
+  set: (open: boolean) => {
+    if (!open) pendingSave.value = undefined;
+  },
+});
 const surveyConfig = ref<SurveyConfig | null>(null);
 const originalSurveyConfig = ref<SurveyConfig | null>(null);
 const surveyValidationErrorMessage = ref<string | null>(null);
@@ -194,25 +236,64 @@ const canEditSurvey = computed(() => {
 const canDeleteSurvey = computed(() => {
   return editPermissions.value?.canDeleteSurvey === true;
 });
+
+function loadSurvey(
+  conversation: Extract<GetConversationForEditResponse, { success: true }>
+) {
+  editPermissions.value = conversation.editPermissions;
+  surveyVersion.value = conversation.surveyVersion;
+  surveyConfig.value = cloneSurveyConfig({
+    surveyConfig: conversation.surveyConfig ?? null,
+  });
+  originalSurveyConfig.value = cloneSurveyConfig({
+    surveyConfig: conversation.surveyConfig ?? null,
+  });
+  conflict.value = false;
+  surveyValidationErrorMessage.value = null;
+}
+
+async function reloadSurvey() {
+  const slug = conversationSlugId.value;
+  const version = surveyVersion.value;
+  isReloading.value = true;
+  try {
+    const latest = await getConversationForEdit(slug);
+    if (
+      slug !== conversationSlugId.value ||
+      version !== surveyVersion.value ||
+      !conflict.value
+    )
+      return;
+    if (latest.success && !latest.isLocked) loadSurvey(latest);
+    else showNotifyMessage(t("loadError"));
+  } catch {
+    showNotifyMessage(t("loadError"));
+  } finally {
+    isReloading.value = false;
+  }
+}
+
+function handleWriteError(error: unknown, message: string) {
+  if (isAxiosError(error) && error.response?.status === 409) {
+    conflict.value = true;
+    showNotifyMessage(surveyT("conflict"));
+  } else showNotifyMessage(message);
+}
+
 const { isLoading, conversationReturnPath } = useEditConversationLoader({
   conversationSlugId,
   getConversation: getConversationForEdit,
   onReset: () => {
     editPermissions.value = null;
+    surveyVersion.value = undefined;
+    conflict.value = false;
     surveyConfig.value = null;
     originalSurveyConfig.value = null;
     surveyValidationErrorMessage.value = null;
     showDeleteDialog.value = false;
+    pendingSave.value = undefined;
   },
-  onLoaded: ({ conversation }) => {
-    editPermissions.value = conversation.editPermissions;
-    surveyConfig.value = cloneSurveyConfig({
-      surveyConfig: conversation.surveyConfig ?? null,
-    });
-    originalSurveyConfig.value = cloneSurveyConfig({
-      surveyConfig: conversation.surveyConfig ?? null,
-    });
-  },
+  onLoaded: ({ conversation }) => loadSurvey(conversation),
   onReady: async () => {
     if (
       canEditSurvey.value ||
@@ -266,6 +347,7 @@ const isSaveDisabled = computed(() => {
     isLoading.value ||
     isSaving.value ||
     isDeleting.value ||
+    conflict.value ||
     !canEditSurvey.value ||
     !hasUnsavedChanges.value
   );
@@ -321,7 +403,7 @@ const surveyEditorTexts = computed(() => ({
   }) => t("largeOptionCountWarning", { count, threshold }),
   questionSemanticChangeLabel: t("questionSemanticChangeLabel"),
   questionSemanticChangeHint: t("questionSemanticChangeHint"),
-  optionSemanticChangeLabel: t("optionSemanticChangeLabel"),
+  optionSemanticChangeLabel: t("questionSemanticChangeLabel"),
   optionSemanticChangeHint: t("optionSemanticChangeHint"),
 }));
 
@@ -336,7 +418,6 @@ function showSurveyValidationError(): void {
 async function redirectToConversation(
   saved: SurveyConfig | null
 ): Promise<void> {
-  // Clone the validated payload, not the reactive editor state.
   originalSurveyConfig.value = cloneSurveyConfig({ surveyConfig: saved });
   surveyConfig.value = cloneSurveyConfig({ surveyConfig: saved });
   const session = editStore.session;
@@ -366,6 +447,7 @@ function requestDeleteSurvey(): void {
 }
 
 async function saveSurvey(): Promise<void> {
+  if (isSaving.value || isDeleting.value || pendingSave.value) return;
   if (!canEditSurvey.value) {
     showNotifyMessage(t("saveError"));
     return;
@@ -390,34 +472,63 @@ async function saveSurvey(): Promise<void> {
     return;
   }
 
+  const config = normalizedSurveyConfigResult.surveyConfig;
+  const { required } = surveyImpact({
+    previous: originalSurveyConfig.value?.questions ?? [],
+    next: config.questions,
+  });
+  if (required.length) {
+    pendingSave.value = { config, required };
+    return;
+  }
+  await persistSurvey(config);
+}
+
+async function confirmSave(): Promise<void> {
+  const pending = pendingSave.value;
+  pendingSave.value = undefined;
+  if (pending) await persistSurvey(pending.config);
+}
+
+async function persistSurvey(config: SurveyConfig): Promise<void> {
+  if (isSaving.value || isDeleting.value || !canEditSurvey.value) return;
+  if (!surveyVersion.value || conflict.value) {
+    showNotifyMessage(surveyT("conflict"));
+    return;
+  }
   isSaving.value = true;
 
   try {
     await updateSurveyConfigMutation.mutateAsync({
+      expectedVersion: surveyVersion.value,
       surveyConfig: surveyConfigForUpdate({
         original: originalSurveyConfig.value,
-        edited: normalizedSurveyConfigResult.surveyConfig,
+        edited: config,
       }),
     });
-  } catch {
+  } catch (error) {
     isSaving.value = false;
-    showNotifyMessage(t("saveError"));
+    handleWriteError(error, t("saveError"));
     return;
   }
 
   isSaving.value = false;
 
-  await redirectToConversation(normalizedSurveyConfigResult.surveyConfig);
+  await redirectToConversation(config);
 }
 
 async function deleteSurvey(): Promise<void> {
+  if (!surveyVersion.value || conflict.value) {
+    showNotifyMessage(surveyT("conflict"));
+    return;
+  }
   isDeleting.value = true;
 
   try {
-    await deleteSurveyConfigMutation.mutateAsync();
-  } catch {
+    await deleteSurveyConfigMutation.mutateAsync(surveyVersion.value);
+  } catch (error) {
     isDeleting.value = false;
-    showNotifyMessage(t("deleteError"));
+    handleWriteError(error, t("deleteError"));
     return;
   }
 
@@ -428,6 +539,14 @@ async function deleteSurvey(): Promise<void> {
 </script>
 
 <style scoped lang="scss">
+.impact-questions {
+  max-block-size: 35vh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding-inline-start: 1.25rem;
+  text-align: start;
+}
+
 .container {
   display: flex;
   flex-direction: column;

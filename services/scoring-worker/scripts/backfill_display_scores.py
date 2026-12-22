@@ -6,6 +6,7 @@ import argparse
 import json
 from typing import TYPE_CHECKING
 
+from agora_analysis_worker_shared.postgres_engine import create_postgres_engine
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
@@ -21,7 +22,6 @@ from scoring_worker.generated_models import (
     RankingItem,
     RankingScoreEntity,
 )
-from scoring_worker.postgres_engine import create_scoring_engine
 
 if TYPE_CHECKING:
     from sqlalchemy import Engine
@@ -142,10 +142,12 @@ def main() -> None:
     options = url.query.get("options", "")
     if not isinstance(options, str):
         raise ValueError("PostgreSQL options must be specified once")
-    engine = create_scoring_engine(
+    engine = create_postgres_engine(
         url.update_query_dict(
             {"options": f"{options} -c lock_timeout=5000 -c statement_timeout=30000".strip()}
-        )
+        ).render_as_string(hide_password=False),
+        application_name="scoring-backfill",
+        require_writer=True,
     )
     try:
         print(

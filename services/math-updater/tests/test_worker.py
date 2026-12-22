@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 from agora_analysis_worker_shared.config import Settings
 from agora_analysis_worker_shared.db import ClaimedWorkItem, PersistComputedAnalysisResult
 from agora_analysis_worker_shared.description_generation import DescriptionGenerationResult
-from agora_analysis_worker_shared.valkey_client import QueuedConversation
+from agora_analysis_worker_shared.valkey_client import QueuedConversation, enqueue_conversations
 from psycopg.errors import CheckViolation, NotNullViolation, QueryCanceled
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -46,6 +47,15 @@ def _description_generator(
     _conversation: ConversationDescriptionInput,
 ) -> DescriptionGenerationResult:
     return DescriptionGenerationResult(groups={})
+
+
+def test_math_queue_batches_new_ids_without_overwriting_existing_scores() -> None:
+    vk = _valkey_client()
+    with patch.object(vk, "zadd") as zadd:
+        enqueue_conversations(vk, conversation_ids=[], enqueued_at_ms=300)
+        zadd.assert_not_called()
+        enqueue_conversations(vk, conversation_ids=[10, 20, 10], enqueued_at_ms=300)
+        zadd.assert_called_once_with("analysis:dirty", {"10": 300, "20": 300}, nx=True)
 
 
 def test_not_null_persistence_failure_is_non_retryable() -> None:

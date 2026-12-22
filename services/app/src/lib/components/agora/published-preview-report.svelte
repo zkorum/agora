@@ -20,7 +20,9 @@
   import ComparisonRankingScore from "$ui/agora/comparison-ranking-score.svelte";
   import PrioritizationRankingRow from "$ui/agora/prioritization-ranking-row.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
+  import RankingList from "$ui/agora/ranking-list.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
+  import Button from "$ui/shared/button.svelte";
   import Select from "$ui/shared/select.svelte";
 
   import AnalysisList from "./analysis-list.svelte";
@@ -44,27 +46,25 @@
   let {
     analysis,
     reads,
-    mapping,
+    method,
     closed,
     personal,
     showPersonal,
     surveyActions,
     exportAction,
   }: {
-    analysis: PreviewVotingReportInput;
-    reads: PreviewAnalysisReads;
-    mapping: boolean;
+    analysis: PreviewVotingReportInput | { kind: "refreshing" };
+    reads: PreviewAnalysisReads | undefined;
+    method: "mapping" | "comparisons" | "qv";
     closed: boolean;
     personal: readonly (ComparisonRankingItem | QvAnalysisItem)[];
     showPersonal: boolean;
     surveyActions?: Snippet<[string]>;
     exportAction?: Snippet;
   } = $props();
+  const mapping = $derived(method === "mapping");
   const uid = $props.id();
   const navigationId = `${uid}-nav`;
-  const survey = $derived("survey" in analysis ? analysis.survey : analysis);
-  const hasSurvey = $derived("hasSurvey" in analysis && analysis.hasSurvey);
-  const showSurvey = $derived(hasSurvey || !!surveyActions);
   type Tab = MappingReportSection | "personal" | "community";
   let requestedTab = $derived<Tab>(
     !mapping && showPersonal ? "personal" : "summary",
@@ -72,21 +72,43 @@
   const checkpoints = $derived(
     analysis.kind === "mapping" || analysis.kind === "comparisons"
       ? analysis.checkpoints
-      : [],
+      : undefined,
   );
   let selectedId = $state<string>();
+  // A refreshed timeline may drop a marker. Only an explicit selection returns to live.
+  const checkpointId = $derived(checkpoints && selectedId);
   const selectedCheckpoint = $derived(
-    checkpoints.find(({ id }) => id === selectedId),
+    checkpoints?.find(({ id }) => id === checkpointId),
   );
-  const checkpointId = $derived(selectedCheckpoint?.id);
   const checkpoint = $derived(
-    checkpointId === undefined ? undefined : reads.checkpoint(checkpointId),
+    selectedCheckpoint && reads?.checkpoint(selectedCheckpoint.id),
   );
+  const missingCheckpoint = $derived(
+    checkpointId !== undefined &&
+      (!selectedCheckpoint ||
+        (checkpoint !== undefined &&
+          !checkpoint.mapping &&
+          !checkpoint.comparison &&
+          !checkpoint.survey)),
+  );
+  const survey = $derived(
+    checkpointId !== undefined
+      ? checkpoint?.survey
+      : "survey" in analysis
+        ? analysis.survey
+        : analysis.kind === "refreshing"
+          ? undefined
+          : analysis,
+  );
+  const hasSurvey = $derived(
+    ("hasSurvey" in analysis && analysis.hasSurvey) ||
+      (survey?.kind === "report" && survey.hasSurvey),
+  );
+  const showSurvey = $derived(hasSurvey || !!surveyActions);
   const frame = $derived(
     previewReportFrame({
       analysis,
-      checkpointId:
-        requestedTab === "survey" && showSurvey ? undefined : checkpointId,
+      checkpointId,
       frame: checkpoint,
     }),
   );
@@ -174,7 +196,7 @@
     return formatted.replace(/\p{Cf}/gu, "").length;
   }
   const comparisonWidth = $derived(
-    comparison?.ranking.reduce(
+    (comparison?.ranking ?? []).reduce(
       (width, { avgRank }) =>
         avgRank === null
           ? width
@@ -255,7 +277,7 @@
   actions={analysis.kind === "mapping" ? exportAction : undefined}
 >
   {#snippet controls()}
-    {#if (analysis.kind === "mapping" || analysis.kind === "comparisons") && tab !== "personal" && tab !== "survey"}
+    {#if checkpoints && !missingCheckpoint && tab !== "personal"}
       <CheckpointTimeline
         {checkpoints}
         {selectedCheckpoint}
@@ -292,23 +314,20 @@
       >
         {#snippet empty()}
           <p class="text-sm text-ink-light">
-            {analysis.kind === "qv"
+            {method === "qv"
               ? m.qv_analysis_no_ballot()
               : m.polis_analysis_no_observations()}
           </p>
         {/snippet}
         {#snippet children(visible: readonly PersonalRow[])}
-          <ol
-            class="@container/ranking divide-y divide-sky-lighter"
-            style:--rank-width={`${numberColumns(formatExactAmount(personal.length))}ch`}
+          <RankingList
+            rows={visible}
+            rowId={({ item }: PersonalRow) => `${uid}-personal-${item.id}`}
+            rank={(row: PersonalRow) => row.rank}
+            rankWidth={numberColumns(formatExactAmount(personal.length))}
           >
-            {#each visible as { item, rank } (item.id)}
-              <PrioritizationRankingRow
-                id={`${uid}-personal-${item.id}`}
-                {rank}
-                content={item.content}
-                {compact}
-              >
+            {#snippet children({ item }: PersonalRow, rank: number | undefined)}
+              <PrioritizationRankingRow {rank} content={item.content} {compact}>
                 {#if "netUnits" in item}
                   <QvRankingTally
                     {item}
@@ -322,16 +341,37 @@
                   />
                 {/if}
               </PrioritizationRankingRow>
-            {/each}
-          </ol>
+            {/snippet}
+          </RankingList>
         {/snippet}
       </AnalysisList>
     </AnalysisReportSection>
   {/if}
   {#if tab === "survey"}
     {@render surveyActions?.(`${uid}-own`)}
-    {#if survey.kind !== "report" || survey.hasSurvey}
-      <PreviewSurveyReport headingId={`${uid}-survey`} result={survey} />
+  {/if}
+  {#if reads && analysis.kind === "refreshing"}
+    <PreviewAnalysisRead {reads} />
+  {:else if missingCheckpoint}
+    <p role="status">{m.polis_analysis_no_observations()}</p>
+    <Button
+      variant="neutral"
+      onclick={() => {
+        selectedId = undefined;
+        void selectSection(tab);
+      }}
+    >
+      {m.polis_controls_live()}
+    </Button>
+  {:else if reads && checkpointId !== undefined && !checkpoint}
+    {#key checkpointId}
+      <PreviewAnalysisRead {reads} {checkpointId} />
+    {/key}
+  {:else if tab === "survey"}
+    {#if survey && (survey.kind !== "report" || survey.hasSurvey)}
+      {#key checkpointId}
+        <PreviewSurveyReport headingId={`${uid}-survey`} result={survey} />
+      {/key}
     {:else if hasSurvey}
       <AnalysisReportSection
         headingId={`${uid}-survey`}
@@ -340,10 +380,6 @@
         {@render noObservations()}
       </AnalysisReportSection>
     {/if}
-  {:else if checkpointId !== undefined && !checkpoint}
-    {#key checkpointId}
-      <PreviewAnalysisRead {reads} {checkpointId} />
-    {/key}
   {:else if analysis.kind === "mapping" && mappingResults && tab !== "personal" && tab !== "community"}
     {#if !checkpointId && analysis.stagedInputMode}
       <p class="text-sm text-ink-light">
@@ -387,6 +423,10 @@
             {analysis.reason === "while_closed"
               ? m.mapping_report_waiting_for_close()
               : m.mapping_report_facilitators_only()}
+          {:else if method === "qv"}
+            {analysis.reason === "while_closed"
+              ? m.qv_analysis_open()
+              : m.qv_analysis_facilitators_only()}
           {:else}
             {analysis.reason === "while_closed"
               ? m.comparison_report_waiting_for_close()
@@ -404,14 +444,15 @@
           {compact}
         >
           {#snippet children(visible: readonly ComparisonRow[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${comparisonWidth}ch`}
+            <RankingList
+              rows={visible}
+              rowId={(row: ComparisonRow) => `${uid}-community-${row.id}`}
+              rank={(row: ComparisonRow) => row.avgRank ?? undefined}
+              rankWidth={comparisonWidth}
             >
-              {#each visible as row (row.id)}
+              {#snippet children(row: ComparisonRow, rank: number | undefined)}
                 <PrioritizationRankingRow
-                  id={`${uid}-community-${row.id}`}
-                  rank={row.avgRank ?? undefined}
+                  {rank}
                   content={row.content}
                   redactionReason={row.redactionReason}
                   {compact}
@@ -421,8 +462,8 @@
                     community
                   />
                 </PrioritizationRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {:else if ready}
@@ -461,19 +502,20 @@
           {compact}
         >
           {#snippet children(visible: readonly QvRow[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${numberColumns(formatExactAmount(ranking.length))}ch`}
-              style:--total-width={`${totalColumns + 1}ch`}
+            <RankingList
+              rows={visible}
+              rowId={({ row }: QvRow) => `${uid}-community-${row.id}`}
+              rank={({ row }: QvRow) => row.rank}
+              rankWidth={numberColumns(formatExactAmount(ranking.length))}
+              totalWidth={totalColumns + 1}
             >
-              {#each visible as { row, raw } (row.id)}
+              {#snippet children({ row, raw }: QvRow, rank: number | undefined)}
                 {@const score =
                   "netHundredths" in row
                     ? formatSignedScore(row.netHundredths / 100)
                     : undefined}
                 <PrioritizationRankingRow
-                  id={`${uid}-community-${row.id}`}
-                  rank={row.rank}
+                  {rank}
                   content={raw?.content}
                   {compact}
                 >
@@ -514,8 +556,8 @@
                     </p>
                   {/if}
                 </PrioritizationRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {:else}
@@ -531,7 +573,7 @@
       {/if}
     </AnalysisReportSection>
   {/if}
-  {#if compact && checkpointId === undefined && hasSurvey}
+  {#if compact && survey && hasSurvey}
     <AnalysisReportSection
       headingId={`${uid}-survey`}
       title={m.polis_analysis_survey_results()}

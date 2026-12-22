@@ -2,9 +2,9 @@ import * as m from "#lib/paraglide/messages.js";
 
 import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
 
-type ExampleKind = "age" | "location" | "gender";
+type ExampleKind = "age" | "sexAtBirth" | "gender";
 
-export function projectSurveyExampleContent(kind: ExampleKind) {
+function projectSurveyExampleContent(kind: ExampleKind) {
   const examples = {
     age: {
       prompt: m.project_survey_age_prompt(),
@@ -18,13 +18,9 @@ export function projectSurveyExampleContent(kind: ExampleKind) {
         m.project_survey_65_over(),
       ],
     },
-    location: {
-      prompt: m.project_survey_location_prompt(),
-      labels: [
-        m.project_survey_project_area(),
-        m.project_survey_nearby(),
-        m.project_survey_elsewhere(),
-      ],
+    sexAtBirth: {
+      prompt: m.project_survey_sex_at_birth_prompt(),
+      labels: [m.project_survey_female(), m.project_survey_male()],
     },
     gender: {
       prompt: m.project_survey_gender_prompt(),
@@ -39,9 +35,7 @@ export function projectSurveyExampleContent(kind: ExampleKind) {
   const { prompt, labels } = examples[kind];
   return {
     prompt,
-    options: [...labels, m.project_survey_prefer_not()].map((label) => ({
-      label,
-    })),
+    options: labels.map((label) => ({ label })),
   };
 }
 
@@ -54,7 +48,7 @@ export function createProjectSurveyExample(
     prompt,
     multiple: false,
     minSelections: 1,
-    required: kind === "location",
+    required: false,
     isPublicAggregateSuppressionEnabled: true,
     options: options.map(({ label }) => ({
       id: crypto.randomUUID(),

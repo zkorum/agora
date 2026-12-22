@@ -85,6 +85,7 @@ describe("admin organization management and membership capabilities", () => {
             CREATE TABLE "project" (
                 "id" integer PRIMARY KEY,
                 "auto_provisioned_for_organization_id" integer,
+                "legacy_vue_default_for_organization_id" integer,
                 "conversation_email_update_default_enabled" boolean NOT NULL DEFAULT false,
                 "deleted_at" timestamp
             );

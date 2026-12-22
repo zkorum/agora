@@ -7,6 +7,12 @@ import * as m from "#lib/paraglide/messages.js";
 
 export type Report = PostApiV1AbuseReportSubmitData["body"];
 export type Target = Exclude<Report["target"], { kind: "user" }>;
+export interface ReportSelection {
+  target: Target;
+  opener: HTMLElement;
+  owner: string | undefined;
+  displayedText?: string;
+}
 export type Reason = Report["reason"];
 type Receipt = PostApiV1AbuseReportSubmitResponse;
 export const reportLabels = {
@@ -56,12 +62,19 @@ export const siteStatuses = {
   action: m.abuse_action,
   closed: m.abuse_closed,
 } satisfies Record<Receipt["siteStatus"], () => string>;
-export function shared(target: Target) {
-  return (
-    target.kind === "opinion" ||
-    target.kind === "gatheringResponse" ||
-    target.kind === "prioritizationItem"
-  );
+export function reportScope(target: Target) {
+  switch (target.kind) {
+    case "opinion":
+    case "gatheringResponse":
+    case "prioritizationItem":
+      return "contribution";
+    case "conversation":
+    case "projectConversation":
+      return "activity";
+    case "project":
+    case "organization":
+      return target.kind;
+  }
 }
 export function reasonChoices(target: Target) {
   const choices: Reason[] = [
@@ -74,9 +87,9 @@ export function reasonChoices(target: Target) {
     "malicious_link",
     "illegal",
   ];
-  if (shared(target)) choices.push("duplicate", "off_topic");
-  if (target.kind === "conversation" || target.kind === "projectConversation")
-    choices.unshift("facilitator_misconduct");
+  const scope = reportScope(target);
+  if (scope === "contribution") choices.push("duplicate", "off_topic");
+  if (scope === "activity") choices.unshift("facilitator_misconduct");
   choices.push("other");
   return choices.map((value) => ({ value, label: reasons[value]() }));
 }

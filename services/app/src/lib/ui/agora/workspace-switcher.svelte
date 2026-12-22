@@ -8,6 +8,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
   import Icon from "$ui/shared/icon.svelte";
+  import { preserveModifiedLink } from "$ui/shared/menu-link.js";
   import SearchableOptionList from "$ui/shared/searchable-option-list.svelte";
   import { shouldShowSelectionSearch } from "$ui/shared/selection.js";
   import { selectionClasses } from "$ui/shared/selection-classes.js";
@@ -49,12 +50,6 @@
     // opener, not a link in the about-to-close portal.
     open = false;
     trigger?.focus({ preventScroll: true });
-  }
-
-  function preserveModifiedLink(event: MouseEvent | KeyboardEvent) {
-    if (event instanceof KeyboardEvent && event.key !== "Enter") return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      event.stopPropagation();
   }
 </script>
 

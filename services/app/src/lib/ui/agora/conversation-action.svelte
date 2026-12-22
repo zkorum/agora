@@ -4,10 +4,11 @@
 
   let {
     label,
+    outlined,
     children,
     onclick,
     ...trigger
-  }: ButtonNativeProps & { label: string } = $props();
+  }: ButtonNativeProps & { label: string; outlined?: boolean } = $props();
   function activate(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     // Safari doesn't focus pointer-activated buttons. Let the dialog's own
     // focus scope remember this button for both pointer and keyboard users.
@@ -18,21 +19,27 @@
 
 <Button
   {...trigger}
-  variant="unstyled"
+  variant={outlined ? "neutral" : "unstyled"}
+  size="control"
   aria-label={label}
   title={label}
   aria-haspopup="dialog"
-  class="
-    inline-flex min-h-11 cursor-pointer items-center justify-center gap-1
-    rounded-2xl px-0.5 text-sm font-medium whitespace-nowrap
-    text-conversation-action tabular-nums
-    hover:bg-sky-lighter
-    focus-visible:outline-2 focus-visible:-outline-offset-2
-    focus-visible:outline-primary-base
-    contrast-more:text-ink-dark
-    @max-[36rem]/action-bar:text-[0.8rem]
-    @min-[36rem]/action-bar:px-3
-  "
+  class={outlined
+    ? `
+      max-w-full wrap-anywhere
+      [&&]:gap-1.5 [&&]:px-3 [&&]:whitespace-normal
+    `
+    : `
+      inline-flex min-h-11 cursor-pointer items-center justify-center gap-1
+      rounded-2xl px-0.5 text-sm font-medium whitespace-nowrap
+      text-conversation-action tabular-nums
+      hover:bg-sky-lighter
+      focus-visible:outline-2 focus-visible:-outline-offset-2
+      focus-visible:outline-primary-base
+      contrast-more:text-ink-dark
+      @max-[36rem]/action-bar:text-[0.8rem]
+      @min-[36rem]/action-bar:px-3
+    `}
   onclick={activate}
 >
   {@render children()}

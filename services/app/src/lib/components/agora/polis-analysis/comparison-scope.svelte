@@ -38,7 +38,12 @@
           pointer-coarse:relative
           pointer-coarse:before:absolute pointer-coarse:before:size-10
         `,
-        presentation === "compact" ? "size-6" : "size-7",
+        presentation === "compact"
+          ? "size-6"
+          : `
+            size-7
+            @max-[15rem]/report:max-w-[24px]
+          `,
       ]}
       aria-label={step === -1
         ? m.polis_analysis_prev_scope({ scope: target.label })
@@ -95,7 +100,10 @@
         "min-w-0 text-center font-medium text-ink-dark",
         presentation === "compact"
           ? "truncate text-[.8rem]/[1.1]"
-          : "text-[.85rem]/[1.2]",
+          : `
+            text-[.85rem]/[1.2] text-balance
+            @max-[21rem]/report:text-[.8rem]
+          `,
       ]}>{items[index]?.label}</span
     >
     {@render arrow(1)}

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
@@ -6,7 +7,26 @@ import {
 } from "@/shared-backend/schema.js";
 import { tryClaimPublicAddress } from "./publicAddress.js";
 
-// The caller holds the project row. Only a rename releases its address.
+export async function releaseProjectAddress({
+    tx,
+    projectId,
+}: {
+    tx: PostgresTransaction;
+    projectId: number;
+}) {
+    const internalSlug = `project-${randomUUID()}`;
+    await tx
+        .update(projectTable)
+        .set({ slug: internalSlug, updatedAt: new Date() })
+        .where(eq(projectTable.id, projectId));
+    await tx
+        .update(address)
+        .set({ isCurrent: false, slug: internalSlug })
+        .where(
+            and(eq(address.projectId, projectId), eq(address.isCurrent, true)),
+        );
+}
+
 export async function claimProjectAddress({
     tx,
     projectId,

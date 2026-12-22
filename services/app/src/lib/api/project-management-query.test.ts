@@ -53,6 +53,63 @@ it("discards a late signed navigation response after an account switch", async (
   }
 });
 
+it("a navigation denial supersedes an older first project list read", async () => {
+  const cache = new QueryClient();
+  const started = Promise.withResolvers<undefined>();
+  const late = Promise.withResolvers<Response>();
+  const userId = "member";
+  const projectSlugId = "tR4eeOT";
+  const client = createApiClient({
+    apiOrigin: new URL("https://api.example"),
+    fetch: vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => {
+        started.resolve(undefined);
+        return late.promise;
+      })
+      .mockResolvedValueOnce(new Response(null, { status: 403 })),
+  });
+  const list = projectManagementQueryOptions({
+    client,
+    locale: "en",
+    userId,
+    isCurrentOwner: () => true,
+    onError: vi.fn(),
+  });
+  try {
+    const pending = Promise.allSettled([cache.query(list)]);
+    await started.promise;
+    const navigation = projectManagementNavigationOptions({
+      client,
+      projectSlugId,
+      locale: "en",
+      getUserId: () => userId,
+      onSessionError: vi.fn(),
+    });
+    expect(await cache.query(navigation)).toBeNull();
+    late.resolve(
+      Response.json({
+        projects: [
+          {
+            projectSlugId,
+            title: "Budget",
+            directoryVisibility: "unlisted",
+            managingOrganizationNames: ["Town"],
+            access: "managing",
+            managementOrganizationSlugIds: ["test-organization-slug"],
+            conversationCount: 0,
+          },
+        ],
+      }),
+    );
+    await pending;
+    expect(cache.getQueryData(list.queryKey)).toBeUndefined();
+    expect(cache.getQueryData(navigation.queryKey)).toBeNull();
+  } finally {
+    cache.clear();
+  }
+});
+
 it("a downgrade removes draft navigation even when an older manager read resolves late", async () => {
   const cache = new QueryClient();
   const projectSlugId = "tR4eeOT";
@@ -323,6 +380,34 @@ it("losing a project removes cached email data and supersedes a pending translat
   } finally {
     unsubscribe();
     cache.clear();
+  }
+});
+
+it("a stalled error body cannot turn a project denial into a retryable outage", async () => {
+  vi.useFakeTimers();
+  const cache = new QueryClient();
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(new Response(new ReadableStream(), { status: 403 }));
+  const options = projectManagementQueryOptions({
+    client: createApiClient({
+      apiOrigin: new URL("https://api.example"),
+      fetch,
+    }),
+    userId: "manager",
+    locale: "en",
+    isCurrentOwner: () => true,
+    onError: vi.fn(),
+  });
+  try {
+    await Promise.all([
+      expect(cache.query(options)).resolves.toBe("denied"),
+      vi.advanceTimersByTimeAsync(20_000),
+    ]);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    cache.clear();
+    vi.useRealTimers();
   }
 });
 

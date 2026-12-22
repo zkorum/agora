@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { publicProjectSlugSchema } from "./project-links.js";
+import { geographicOptionId, surveyGeography } from "../surveyGeography.js";
 import { zodHttpsUrl } from "./zod-url.js";
 import { zodSlugId } from "./zod-slug-id.js";
 import { participationModeValues } from "../participationMode.js";
-import { validateDidKey, validateDidWeb } from "../did/util.js";
 import {
     MAX_LENGTH_TITLE,
     MAX_LENGTH_CONVERSATION_TITLE,
@@ -322,33 +323,15 @@ export const zodOrganization = z
         description: z.string(),
     })
     .strict();
-export const zodDidKey = z
-    .string()
-    .describe("Decentralized Identifier with did:key method")
-    .max(1000)
-    .refine(
-        (val: string) => {
-            return validateDidKey(val);
-        },
-        {
-            message: "Please use a base58-encoded DID formatted `did:key:z...`",
-        },
-    );
 export const zodDidWeb = z
     .string()
     .describe("Decentralized Identifier with did:web method")
     .max(1000)
-    .refine(
-        (val: string) => {
-            return validateDidWeb(val);
-        },
-        {
-            message: "Please use a valid DID formatted `did:web:...`",
-        },
-    );
+    .refine((value) => value.startsWith("did:web:"), {
+        message: "Please use a valid DID formatted `did:web:...`",
+    });
 export const zodModerationExplanation = z.string().max(MAX_LENGTH_BODY);
 export const zodCode = z.coerce.number().min(0).max(999999);
-export const zodDigit = z.coerce.number().int().nonnegative().lte(9);
 export const zodUserId = z.uuid().min(1);
 export const zodConversationTitle = z
     .string()
@@ -724,23 +707,6 @@ export const zodRouteTarget = z.discriminatedUnion("type", [
     zodSettingsRouteTarget,
 ]);
 
-// WARNING: change this together with the below values!
-export const zodNotificationType = z.enum([
-    "opinion_vote",
-    "new_opinion",
-    "export_started",
-    "export_completed",
-    "export_failed",
-    "export_cancelled",
-    "import_started",
-    "import_completed",
-    "import_failed",
-    "security_add_email",
-    "contribution_decision",
-    "participant_moderation",
-]);
-
-// Base notification schema with common fields (no message - each type defines its own content)
 const zodNotificationBase = z.object({
     slugId: zodSlugId,
     isRead: z.boolean(),
@@ -835,16 +801,38 @@ export const zodSecurityAddEmailNotification = zodNotificationBase
     })
     .strict();
 
-export const zodRegularNotificationItem = z.discriminatedUnion("type", [
-    zodOpinionVoteNotification,
-    zodNewOpinionNotification,
+const exportNotifications = [
     zodExportStartedNotification,
     zodExportCompletedNotification,
     zodExportFailedNotification,
     zodExportCancelledNotification,
+] as const;
+const importNotifications = [
     zodImportStartedNotification,
     zodImportCompletedNotification,
     zodImportFailedNotification,
+] as const;
+
+export const zodRegularNotificationItem = z.discriminatedUnion("type", [
+    zodOpinionVoteNotification,
+    zodNewOpinionNotification,
+    ...exportNotifications,
+    ...importNotifications,
+]);
+
+const inboxProject = { publicSlug: publicProjectSlugSchema.optional() };
+const inboxContext = {
+    conversationTitle: z.string().optional(),
+    ...inboxProject,
+};
+export const zodInboxNotificationItem = z.discriminatedUnion("type", [
+    zodOpinionVoteNotification.extend(inboxContext),
+    zodNewOpinionNotification.extend(inboxContext),
+    zodExportStartedNotification.extend(inboxProject),
+    zodExportCompletedNotification.extend(inboxProject),
+    zodExportFailedNotification.extend(inboxProject),
+    zodExportCancelledNotification.extend(inboxProject),
+    ...importNotifications,
 ]);
 
 export const zodNotificationItem = z.discriminatedUnion("type", [
@@ -852,7 +840,6 @@ export const zodNotificationItem = z.discriminatedUnion("type", [
     zodSecurityAddEmailNotification,
 ]);
 
-export type moderationStatusOptionsType = "moderated" | "unmoderated";
 export const zodConversationModerationProperties = z.discriminatedUnion(
     "status",
     [
@@ -913,7 +900,6 @@ export const zodImportInfo = z.object({
     createdAt: zodDateTimeFlexible.optional(),
     author: z.string().optional(),
 });
-export type ImportInfo = z.infer<typeof zodImportInfo>;
 
 export const zodSurveyQuestionType = z.literal("choice");
 
@@ -921,7 +907,9 @@ export const zodSurveyChoiceDisplay = z.enum(["auto", "list", "dropdown"]);
 
 export const zodSurveyQuestionConstraints = z
     .object({
+        geography: surveyGeography.optional(),
         type: z.literal("choice"),
+        multiple: z.literal(true).optional(),
         minSelections: z.number().int().nonnegative().min(1),
         maxSelections: z.number().int().nonnegative().min(1).optional(),
     })
@@ -932,7 +920,7 @@ export const zodParticipantSurveyQuestionId = z.union([
     zodSlugId,
     z.templateLiteral([z.int().positive(), ":", z.uuid()]),
 ]);
-const participantOptionId = z.union([zodSlugId, z.uuid()]);
+const participantOptionId = z.union([zodSlugId, z.uuid(), geographicOptionId]);
 export const zodSurveyQuestionOption = z
     .object({
         optionSlugId: zodSlugId.optional(),
@@ -994,11 +982,18 @@ const surveyQuestion = z.strictObject({
     constraints: zodSurveyQuestionConstraints,
     choiceDisplay: zodSurveyChoiceDisplay,
     isPublicAggregateSuppressionEnabled: z.boolean().optional().default(false),
-    options: z.array(zodSurveyQuestionOption).min(2),
+    options: z.array(zodSurveyQuestionOption),
 });
 
 export const zodSurveyQuestionConfig = surveyQuestion.superRefine(
     (value, ctx) => {
+        if (value.constraints.geography?.resolved) {
+            if (value.options.length || value.constraints.multiple || value.constraints.minSelections !== 1 || value.constraints.maxSelections !== 1 || value.choiceDisplay !== "dropdown")
+                ctx.addIssue({code:"custom",path:["constraints"],message:"Invalid geographic format"});
+            return;
+        }
+        if (value.options.length < 2)
+            ctx.addIssue({code:"too_small",origin:"array",minimum:2,inclusive:true,path:["options"]});
         const optionSlugIds = value.options
             .map((option) => option.optionSlugId)
             .filter(
@@ -1191,8 +1186,7 @@ export const zodSurveyQuestionFormItem = surveyQuestion
                 zodSurveyQuestionOption.extend({
                     optionSlugId: participantOptionId,
                 }),
-            )
-            .min(2),
+            ),
     })
     .strict();
 
@@ -1319,92 +1313,6 @@ export const zodConversationMetadata = z.discriminatedUnion(
         ]),
     ],
 );
-const zodConversationMetadataWithIdBase = z
-    .object({
-        conversationId: z.number().int().nonnegative(),
-        conversationSlugId: zodSlugId,
-        currentProjectSlug: zodProjectSlug.optional(),
-        conversationViewSnapshotId: z.number().int().positive().optional(),
-        createdAt: z.date(),
-        updatedAt: z.date().optional(),
-        lastReactedAt: z.date(),
-        opinionCount: zodCount,
-        voteCount: zodCount,
-        participantCount: zodCount,
-        totalOpinionCount: zodCount,
-        totalVoteCount: zodCount,
-        totalParticipantCount: zodCount,
-        moderatedOpinionCount: zodCount,
-        hiddenOpinionCount: zodCount,
-        authorUsername: z.string(),
-        participationMode: zodParticipationMode,
-        isIndexed: z.boolean(),
-        aiLabelingEnabled: z.boolean(),
-        preferredOpinionGroupCount: zodPreferredOpinionGroupCount,
-        contentLanguageMetadata: zodContentLanguageMetadataOutput,
-        languageSetting: zodConversationLanguageSettingOutput,
-        multilingualSetting: zodConversationEffectiveMultilingualSetting,
-        isClosed: z.boolean(),
-        isFinalizing: z.boolean().optional(),
-        isEdited: z.boolean(),
-        organization: zodOrganization.optional(),
-        moderation: zodConversationModerationProperties,
-        externalSourceConfig: zodExternalSourceConfig.nullable(),
-        importInfo: z
-            .object({
-                method: zodImportMethod,
-                sourceUrl: z.string().optional(),
-                conversationUrl: z.string().optional(),
-                exportUrl: z.string().optional(),
-                createdAt: z.date().optional(),
-                author: z.string().optional(),
-            })
-            .optional(),
-        projectContext: zodConversationProjectContext.optional(),
-    })
-    .strict();
-export const zodConversationMetadataWithId = z.discriminatedUnion(
-    "conversationType",
-    [
-        zodConversationMetadataWithIdBase
-            .extend(zodGatheringConversationTypeConfig.shape)
-            .extend({
-                participantStatements: zodUnsupportedParticipantStatements,
-                responseCount: zodCount,
-            })
-            .strict(),
-        zodConversationMetadataWithIdBase
-            .extend({
-                conversationType: z.literal("polis"),
-                votingPresentation: zodPolisVotingPresentation,
-                participantStatements: zodSupportedParticipantStatements,
-            })
-            .strict(),
-        z.discriminatedUnion("prioritizationType", [
-            zodConversationMetadataWithIdBase
-                .extend(zodRankingConversationTypeConfig.shape)
-                .extend({
-                    participantStatements: zodSupportedParticipantStatements,
-                    rankingStatsSnapshotId: z
-                        .number()
-                        .int()
-                        .positive()
-                        .optional(),
-                    comparisonCloseSelectionVersion:
-                        zodComparisonCloseSelectionVersion.optional(),
-                })
-                .strict(),
-            zodConversationMetadataWithIdBase
-                .extend(zodQvConversationTypeConfig.shape)
-                .extend({
-                    participantStatements: zodUnsupportedParticipantStatements,
-                    qvStatsRevision: z.number().int().nonnegative().optional(),
-                    qvGeneration: z.number().int().nonnegative().optional(),
-                })
-                .strict(),
-        ]),
-    ],
-);
 export const zodPolisKey = z.enum(["0", "1", "2", "3", "4", "5"]);
 export const zodAnalysisView = z.enum([
     "facilitator_preference",
@@ -1422,12 +1330,6 @@ export const zodAnalysisViewOptionStatus = z.enum([
     "unavailable",
     "locked",
 ]);
-export const zodAnalysisViewOptionReason = z.enum([
-    "analysis_variants_not_available",
-    "fixed_group_count_unavailable",
-    "recommended_default_unavailable",
-]);
-
 export const zodOpinionContentInput = z.string();
 // Existing linked content and new editor HTML share the same technical byte ceiling.
 export const zodOpinionContentOutput = z
@@ -1454,7 +1356,6 @@ export const zodOpinionDisplayedContent = createZodDisplayedContent(
     zodOpinionContentVariant,
     zodTranslatedOpinionContentVariant,
 );
-export const zodAgreementType = z.enum(["agree", "disagree"]);
 export const zodVotingOption = z.enum(["agree", "disagree", "pass"]);
 export const zodVotingAction = z.enum(["agree", "disagree", "pass", "cancel"]);
 export const zodClusterStats = z.object({
@@ -1575,23 +1476,6 @@ export const zodPolisClusters = z.partialRecord(
     zodPolisClusterValue,
 );
 
-// Use z.object with optional fields for the same reason as above
-export const zodPolisClustersMetadata = z
-    .object({
-        "0": zodClusterMetadata.optional(),
-        "1": zodClusterMetadata.optional(),
-        "2": zodClusterMetadata.optional(),
-        "3": zodClusterMetadata.optional(),
-        "4": zodClusterMetadata.optional(),
-        "5": zodClusterMetadata.optional(),
-    })
-    .strict();
-
-export const zodOpinionItemPerSlugId = z.map(zodSlugId, zodOpinionItem);
-export const zodAnalysisOpinionItemPerSlugId = z.map(
-    zodSlugId,
-    zodAnalysisOpinionItem,
-);
 export const zodConversationCapabilities = z
     .object({
         canEdit: z.boolean(),
@@ -1624,13 +1508,6 @@ export const zodExtendedConversationDisplayData =
     zodExtendedConversationData.omit({
         payload: true,
     });
-export const zodExtendedConversationDataWithId = z
-    .object({
-        metadata: zodConversationMetadataWithId,
-        payload: zodConversationDataWithResult,
-        interaction: zodUserInteraction,
-    })
-    .strict();
 export const zodExtendedConversationPerSlugId = z.map(
     zodSlugId,
     zodExtendedConversationData,
@@ -1641,271 +1518,12 @@ export const zodExtendedOpinionData = z
         opinionItem: zodOpinionItem,
     })
     .strict();
-export const zodExtendedOpinionDataWithConvId = z
-    .object({
-        conversationData: zodExtendedConversationDataWithId,
-        opinionItem: zodOpinionItem,
-    })
-    .strict();
 export const zodRarimoStatusAttributes = z.enum([
     "not_verified",
     "verified",
     "failed_verification",
     "uniqueness_check_failed",
 ]);
-export const zodCountryCodeEnum = z.enum([
-    "AND",
-    "ARE",
-    "AFG",
-    "ATG",
-    "AIA",
-    "ALB",
-    "ARM",
-    "AGO",
-    "ATA",
-    "ARG",
-    "ASM",
-    "AUT",
-    "AUS",
-    "ABW",
-    "ALA",
-    "AZE",
-    "BIH",
-    "BRB",
-    "BGD",
-    "BEL",
-    "BFA",
-    "BGR",
-    "BHR",
-    "BDI",
-    "BEN",
-    "BLM",
-    "BMU",
-    "BRN",
-    "BOL",
-    "BES",
-    "BRA",
-    "BHS",
-    "BTN",
-    "BVT",
-    "BWA",
-    "BLR",
-    "BLZ",
-    "CAN",
-    "CCK",
-    "COD",
-    "CAF",
-    "COG",
-    "CHE",
-    "CIV",
-    "COK",
-    "CHL",
-    "CMR",
-    "CHN",
-    "COL",
-    "CRI",
-    "CUB",
-    "CPV",
-    "CUW",
-    "CXR",
-    "CYP",
-    "CZE",
-    "DEU",
-    "DJI",
-    "DNK",
-    "DMA",
-    "DOM",
-    "DZA",
-    "ECU",
-    "EST",
-    "EGY",
-    "ESH",
-    "ERI",
-    "ESP",
-    "ETH",
-    "FIN",
-    "FJI",
-    "FLK",
-    "FSM",
-    "FRO",
-    "FRA",
-    "GAB",
-    "GBR",
-    "GRD",
-    "GEO",
-    "GUF",
-    "GGY",
-    "GHA",
-    "GIB",
-    "GRL",
-    "GMB",
-    "GIN",
-    "GLP",
-    "GNQ",
-    "GRC",
-    "SGS",
-    "GTM",
-    "GUM",
-    "GNB",
-    "GUY",
-    "HKG",
-    "HMD",
-    "HND",
-    "HRV",
-    "HTI",
-    "HUN",
-    "IDN",
-    "IRL",
-    "ISR",
-    "IMN",
-    "IND",
-    "IOT",
-    "IRQ",
-    "IRN",
-    "ISL",
-    "ITA",
-    "JEY",
-    "JAM",
-    "JOR",
-    "JPN",
-    "KEN",
-    "KGZ",
-    "KHM",
-    "KIR",
-    "COM",
-    "KNA",
-    "PRK",
-    "KOR",
-    "KWT",
-    "CYM",
-    "KAZ",
-    "LAO",
-    "LBN",
-    "LCA",
-    "LIE",
-    "LKA",
-    "LBR",
-    "LSO",
-    "LTU",
-    "LUX",
-    "LVA",
-    "LBY",
-    "MAR",
-    "MCO",
-    "MDA",
-    "MNE",
-    "MAF",
-    "MDG",
-    "MHL",
-    "MKD",
-    "MLI",
-    "MMR",
-    "MNG",
-    "MAC",
-    "MNP",
-    "MTQ",
-    "MRT",
-    "MSR",
-    "MLT",
-    "MUS",
-    "MDV",
-    "MWI",
-    "MEX",
-    "MYS",
-    "MOZ",
-    "NAM",
-    "NCL",
-    "NER",
-    "NFK",
-    "NGA",
-    "NIC",
-    "NLD",
-    "NOR",
-    "NPL",
-    "NRU",
-    "NIU",
-    "NZL",
-    "OMN",
-    "PAN",
-    "PER",
-    "PYF",
-    "PNG",
-    "PHL",
-    "PAK",
-    "POL",
-    "SPM",
-    "PCN",
-    "PRI",
-    "PSE",
-    "PRT",
-    "PLW",
-    "PRY",
-    "QAT",
-    "REU",
-    "ROU",
-    "SRB",
-    "RUS",
-    "RWA",
-    "SAU",
-    "SLB",
-    "SYC",
-    "SDN",
-    "SWE",
-    "SGP",
-    "SHN",
-    "SVN",
-    "SJM",
-    "SVK",
-    "SLE",
-    "SMR",
-    "SEN",
-    "SOM",
-    "SUR",
-    "SSD",
-    "STP",
-    "SLV",
-    "SXM",
-    "SYR",
-    "SWZ",
-    "TCA",
-    "TCD",
-    "ATF",
-    "TGO",
-    "THA",
-    "TJK",
-    "TKL",
-    "TLS",
-    "TKM",
-    "TUN",
-    "TON",
-    "TUR",
-    "TTO",
-    "TUV",
-    "TWN",
-    "TZA",
-    "UKR",
-    "UGA",
-    "UMI",
-    "USA",
-    "URY",
-    "UZB",
-    "VAT",
-    "VCT",
-    "VEN",
-    "VGB",
-    "VIR",
-    "VNM",
-    "VUT",
-    "WLF",
-    "WSM",
-    "XKX",
-    "YEM",
-    "MYT",
-    "ZAF",
-    "ZMB",
-    "ZWE",
-]);
-
 const zodCredentials = z.object({
     email: z.string().nullable(),
     phone: z
@@ -1991,7 +1609,6 @@ export type ExtendedConversationPerSlugId = z.infer<
 export type ConversationProjectContext = z.infer<
     typeof zodConversationProjectContext
 >;
-export type UserInteraction = z.infer<typeof zodUserInteraction>;
 export type ConversationMetadata = z.infer<typeof zodConversationMetadata>;
 export type RankingMode = z.infer<typeof zodRankingMode>;
 export type PolisVotingPresentation = z.infer<
@@ -2019,9 +1636,6 @@ export type ContentTranslationSubject = z.infer<
 export type ContentTranslationSourceLanguage = z.infer<
     typeof zodContentTranslationSourceLanguage
 >;
-export type ConversationContentVariant = z.infer<
-    typeof zodConversationContentVariant
->;
 export type LocalizedConversationContent = z.infer<
     typeof zodLocalizedConversationContent
 >;
@@ -2041,22 +1655,13 @@ export type LocalizedRankingItemContent = z.infer<
 export type RankingItemDisplayedContent = z.infer<
     typeof zodRankingItemDisplayedContent
 >;
-export type CommentContent = z.infer<typeof zodOpinionContentOutput>;
-export type OpinionContentVariant = z.infer<typeof zodOpinionContentVariant>;
 export type LocalizedOpinionContent = z.infer<
     typeof zodLocalizedOpinionContent
 >;
 export type OpinionItem = z.infer<typeof zodOpinionItem>;
 export type DisplayedOpinionItem = z.infer<typeof zodDisplayedOpinionItem>;
 export type AnalysisOpinionItem = z.infer<typeof zodAnalysisOpinionItem>;
-export type OpinionItemPerSlugId = z.infer<typeof zodOpinionItemPerSlugId>;
-export type AnalysisOpinionItemPerSlugId = z.infer<
-    typeof zodAnalysisOpinionItemPerSlugId
->;
 export type ExtendedOpinion = z.infer<typeof zodExtendedOpinionData>;
-export type ExtendedOpinionWithConvId = z.infer<
-    typeof zodExtendedOpinionDataWithConvId
->;
 export type SlugId = z.infer<typeof zodSlugId>;
 export type VotingOption = z.infer<typeof zodVotingOption>;
 export type VotingAction = z.infer<typeof zodVotingAction>;
@@ -2089,7 +1694,6 @@ export type SurveyGateStatus = z.infer<typeof zodSurveyGateStatus>;
 export type SurveyResultsAccessLevel = z.infer<
     typeof zodSurveyResultsAccessLevel
 >;
-export type SurveyAggregateScope = z.infer<typeof zodSurveyAggregateScope>;
 export type SurveyAggregateSuppressionReason = z.infer<
     typeof zodSurveyAggregateSuppressionReason
 >;
@@ -2099,7 +1703,6 @@ export type SurveyCompletionCounts = z.infer<typeof zodSurveyCompletionCounts>;
 export type SurveyQuestionFormItem = z.infer<typeof zodSurveyQuestionFormItem>;
 export type SurveyRouteResolution = z.infer<typeof zodSurveyRouteResolution>;
 export type RarimoStatusAttributes = z.infer<typeof zodRarimoStatusAttributes>;
-export type CountryCodeEnum = z.infer<typeof zodCountryCodeEnum>;
 export type ModerationReason = z.infer<typeof zodModerationReason>;
 export type UserReportReason = z.infer<typeof zodUserReportReason>;
 export type UserReportExplanation = z.infer<typeof zodUserReportExplanation>;
@@ -2123,9 +1726,7 @@ export type RegularNotificationItem = z.infer<
 export type SecurityAddEmailNotification = z.infer<
     typeof zodSecurityAddEmailNotification
 >;
-export type NotificationType = z.infer<typeof zodNotificationType>;
 export type RouteTarget = z.infer<typeof zodRouteTarget>;
-export type OpinionRouteTarget = z.infer<typeof zodOpinionRouteTarget>;
 export type ExportRouteTarget = z.infer<typeof zodExportRouteTarget>;
 export type ImportRouteTarget = z.infer<typeof zodImportRouteTarget>;
 export type ClusterStats = z.infer<typeof zodClusterStats>;
@@ -2133,12 +1734,6 @@ export type PolisKey = z.infer<typeof zodPolisKey>;
 export type AnalysisView = z.infer<typeof zodAnalysisView>;
 export type PreferredOpinionGroupCount = z.infer<
     typeof zodPreferredOpinionGroupCount
->;
-export type AnalysisViewOptionStatus = z.infer<
-    typeof zodAnalysisViewOptionStatus
->;
-export type AnalysisViewOptionReason = z.infer<
-    typeof zodAnalysisViewOptionReason
 >;
 export type SupportedCountryCallingCode = z.infer<
     typeof zodSupportedCountryCallingCode
@@ -2155,10 +1750,7 @@ export type DeviceIsKnownTrueLoginStatus = z.infer<
 export type FeedSortAlgorithm = z.infer<typeof zodFeedSortAlgorithm>;
 export type LanguagePreferences = z.infer<typeof zodLanguagePreferences>;
 export type LinkType = z.infer<typeof zodLinkType>;
-export type PolisUrl = z.infer<typeof zodPolisUrl>;
-export type AgreementType = z.infer<typeof zodAgreementType>;
 export type PolisClusters = z.infer<typeof zodPolisClusters>;
-export type PolisClustersMetadata = z.infer<typeof zodPolisClustersMetadata>;
 export type ClusterMetadata = z.infer<typeof zodClusterMetadata>;
 export type ParticipationMode = z.infer<typeof zodParticipationMode>;
 export type ConversationLanguageSettingOutput = z.infer<
@@ -2173,10 +1765,6 @@ export type ProjectLanguageSettings = z.infer<
 export type ConversationMultilingualSetting = z.infer<
     typeof zodConversationMultilingualSetting
 >;
-export type ConversationEffectiveMultilingualSetting = z.infer<
-    typeof zodConversationEffectiveMultilingualSetting
->;
-export type ExportStatus = z.infer<typeof zodExportStatus>;
 export type ExportFailureReason = z.infer<typeof zodExportFailureReason>;
 export type ImportFailureReason = z.infer<typeof zodImportFailureReason>;
 export type ExportBundleInfo = z.infer<typeof zodExportBundleInfo>;
@@ -2207,9 +1795,6 @@ export const zodStatusResponse = z.object({
     }),
 });
 
-export type ProofData = z.infer<typeof zodProofData>;
-export type ZKProof = z.infer<typeof zodZKProof>;
-export type StatusResponse = z.infer<typeof zodStatusResponse>;
 export type ConversationType = z.infer<typeof zodConversationType>;
 export type ConversationViewSnapshotCheckpointReason = z.infer<
     typeof zodConversationViewSnapshotCheckpointReason
@@ -2273,24 +1858,6 @@ export const zodComparisonAnswer = z
     });
 export type ComparisonAnswer = z.infer<typeof zodComparisonAnswer>;
 
-// Pairwise comparison types
-export const zodPairwiseComparison = z
-    .object({
-        optionA: z.string(),
-        optionB: z.string(),
-        comparison: z.number(),
-        comparisonMax: z.number().positive(),
-    })
-    .refine(
-        ({ comparison, comparisonMax }) =>
-            Math.abs(comparison) <= comparisonMax,
-        {
-            message: "comparison magnitude must not exceed comparisonMax",
-            path: ["comparison"],
-        },
-    );
-export type PairwiseComparison = z.infer<typeof zodPairwiseComparison>;
-
 export const zodComparisonSessionState = z.object({
     ranking: z.array(z.string()).nullable(),
     comparisons: z.array(zodComparisonAnswer),
@@ -2316,18 +1883,3 @@ export const zodSolidagoEntityScore = z.object({
     uncertaintyRight: z.number(),
 });
 export type SolidagoEntityScore = z.infer<typeof zodSolidagoEntityScore>;
-
-export const zodExternalSourceType = z.enum(["github_issue"]);
-export type ExternalSourceType = z.infer<typeof zodExternalSourceType>;
-
-// JSONB schemas for external source integration
-
-export const zodGitHubIssueMetadata = z.object({
-    labels: z.array(z.string()),
-    assignees: z.array(z.string()),
-    milestone: z.string().nullable(),
-    issueNumber: z.number(),
-});
-export type GitHubIssueMetadata = z.infer<typeof zodGitHubIssueMetadata>;
-
-// zodGitHubExternalSourceConfig and zodExternalSourceConfig moved before zodConversationMetadata

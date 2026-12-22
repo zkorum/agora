@@ -1,5 +1,6 @@
 import type { DetectedLanguageResult } from "@/shared-backend/translate.js";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { OpenCC } from "opencc";
 import {
     parseDetectedSourceLanguageOrUndefined,
@@ -261,7 +262,12 @@ export function inferChineseScriptLanguage({
         }
         return undefined;
     } catch (error) {
-        log.warn(error, "[Language Detection] OpenCC Chinese script inference failed");
+        logApiError({
+            logger: log,
+            level: "warn",
+            event: { event: "application_error", failure: "chineseScript" },
+            error,
+        });
         return undefined;
     }
 }
@@ -561,17 +567,8 @@ function shouldWarnUnnormalizedLanguage({
     return !/^[A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/.test(rawLanguageCode);
 }
 
-function warnUnnormalizedLanguage({
-    provider,
-    rawLanguageCode,
-    confidence,
-}: {
-    provider: LanguageDetectionProvider;
-    rawLanguageCode: string;
-    confidence: number | null;
-}): void {
+function warnUnnormalizedLanguage(): void {
     log.warn(
-        { provider, rawLanguageCode, confidence },
         "[LanguageDetection] Detector returned an unrecognized language code",
     );
 }
@@ -597,11 +594,7 @@ function normalizeLocalDetection({
             sourceLanguageCode,
         })
     ) {
-        warnUnnormalizedLanguage({
-            provider: "lingua",
-            rawLanguageCode: detection.rawLanguageCode,
-            confidence: detection.confidence,
-        });
+        warnUnnormalizedLanguage();
     }
     return {
         languageCode:
@@ -640,11 +633,7 @@ function normalizeGoogleDetection({
             sourceLanguageCode,
         })
     ) {
-        warnUnnormalizedLanguage({
-            provider: "google_translate",
-            rawLanguageCode: detection.languageCode,
-            confidence: detection.confidence,
-        });
+        warnUnnormalizedLanguage();
     }
 
     return {
@@ -692,7 +681,13 @@ async function getDefaultLocalDetector(): Promise<
                         detector.computeLanguageConfidence(text, rawLanguageCode),
                     ),
             };
-        } catch {
+        } catch (error) {
+            logApiError({
+                logger: log,
+                level: "warn",
+                event: { event: "application_error", failure: "localDetectorLoad" },
+                error,
+            });
             return undefined;
         }
     })();
@@ -828,7 +823,13 @@ export async function detectLanguageWithFallbackOutcome({
     let localDetection: LocalLanguageDetection | undefined;
     try {
         localDetection = await resolvedLocalDetector.detect({ text });
-    } catch {
+    } catch (error) {
+        logApiError({
+            logger: log,
+            level: "warn",
+            event: { event: "application_error", failure: "localDetection" },
+            error,
+        });
         return { kind: "retryable_unknown" };
     }
 

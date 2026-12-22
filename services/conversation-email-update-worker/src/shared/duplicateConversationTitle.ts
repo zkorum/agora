@@ -1,6 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import type { SupportedDisplayLanguageCodes } from "./languages.js";
-import { MAX_LENGTH_CONVERSATION_TITLE } from "./shared.js";
+import { MAX_LENGTH_CONVERSATION_TITLE, segmentGraphemes } from "./shared.js";
 
 // These are persisted draft titles, shared by API and mock, not display labels.
 const copyTitles = {
@@ -31,11 +31,8 @@ export function duplicateConversationTitle({
     const budget =
         MAX_LENGTH_CONVERSATION_TITLE - pattern.replace("{title}", "").length;
     if (base.length > budget) {
-        const segments = new Intl.Segmenter(displayLanguage, {
-            granularity: "grapheme",
-        });
         let end = 0;
-        for (const { segment } of segments.segment(base)) {
+        for (const { segment } of segmentGraphemes(base)) {
             if (end + segment.length > budget) break;
             end += segment.length;
         }

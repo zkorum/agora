@@ -25,9 +25,9 @@ import {
     organizationHandleTable as handles,
     organizationTable as org,
     organizationMembershipTable as membership,
+    userTable,
     projectTable as project,
     projectContentTable as content,
-    projectPublicSlugTable as address,
 } from "@/shared-backend/schema.js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { toUnionUndefined } from "@/shared/shared.js";
@@ -38,7 +38,6 @@ import {
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { publicProjectParticipation } from "./conversationDisplayCounts.js";
 import {
-    currentProjectAddress,
     directoryProject,
     literalSearch,
     type ExploreReader,
@@ -50,6 +49,7 @@ import {
 } from "./exploreProjectPages.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
 import { tryClaimPublicAddress } from "./publicAddress.js";
+import { activeManagementAccount } from "./authUtil.js";
 
 const pageSize = 24;
 const current = eq(handles.isCurrent, true);
@@ -75,7 +75,6 @@ function directoryCredits(db: ReplicaDatabase) {
         .from(credit)
         .innerJoin(project, eq(project.id, credit.projectId))
         .innerJoinLateral(revision, sql`true`)
-        .innerJoin(address, currentProjectAddress)
         .where(isNotNull(credit.organizationId))
         .as("directory_credits");
 }
@@ -303,15 +302,38 @@ interface HandleAccess {
     organizationSlugId: string;
     userId: string;
 }
+
+function profileGrant(userId: string) {
+    return and(
+        eq(membership.userId, userId),
+        isNull(membership.deletedAt),
+        inArray(
+            membership.role,
+            organizationRolesWithCapability("organization_manage_profile"),
+        ),
+    );
+}
+
 export async function lockAuthorizedOrganization({
     tx,
     organizationSlugId,
     userId,
 }: Omit<HandleAccess, "db"> & { tx: PostgresTransaction }) {
+    const account = tx
+        .select({ id: userTable.id })
+        .from(userTable)
+        .where(and(eq(userTable.id, userId), activeManagementAccount()))
+        .for("share");
     const organizations = await tx
         .select({ id: org.id })
         .from(org)
-        .where(and(eq(org.slugId, organizationSlugId), isNull(org.deletedAt)))
+        .where(
+            and(
+                eq(org.slugId, organizationSlugId),
+                isNull(org.deletedAt),
+                exists(account),
+            ),
+        )
         .for("update");
     const organization = organizations.at(0);
     if (organization) {
@@ -321,17 +343,10 @@ export async function lockAuthorizedOrganization({
             .where(
                 and(
                     eq(membership.organizationId, organization.id),
-                    eq(membership.userId, userId),
-                    isNull(membership.deletedAt),
-                    inArray(
-                        membership.role,
-                        organizationRolesWithCapability(
-                            "organization_manage_profile",
-                        ),
-                    ),
+                    profileGrant(userId),
                 ),
             )
-            .for("share");
+            .for("share", { of: membership });
         if (grants.length > 0) return organization.id;
     }
     throw httpErrors.notFound();
@@ -377,18 +392,13 @@ export async function manageOrganizationHandle({
                 and(eq(handles.organizationId, org.id), current),
             )
             .innerJoin(membership, eq(membership.organizationId, org.id))
+            .innerJoin(userTable, eq(userTable.id, membership.userId))
             .where(
                 and(
+                    activeManagementAccount(),
                     eq(org.slugId, organizationSlugId),
                     isNull(org.deletedAt),
-                    eq(membership.userId, userId),
-                    isNull(membership.deletedAt),
-                    inArray(
-                        membership.role,
-                        organizationRolesWithCapability(
-                            "organization_manage_profile",
-                        ),
-                    ),
+                    profileGrant(userId),
                 ),
             );
         const row = rows.at(0);

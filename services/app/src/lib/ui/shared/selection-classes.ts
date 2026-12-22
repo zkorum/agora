@@ -4,7 +4,7 @@ const boundedPopup =
 export const selectionClasses = {
   boundedPopup,
   control:
-    "items-center min-w-0 border border-sky-lighter bg-sky-white font-medium text-start text-ink-base cursor-pointer outline-none [&:hover:not(:disabled):not([data-disabled]):not(:focus-within)]:border-sky-dark focus-within:border-primary-base focus-within:ring-2 focus-within:ring-primary-light focus-visible:border-primary-base focus-visible:ring-2 focus-visible:ring-primary-light aria-invalid:border-red-darkest disabled:bg-sky-lightest disabled:opacity-55 disabled:cursor-not-allowed data-disabled:bg-sky-lightest data-disabled:opacity-55 data-disabled:cursor-not-allowed",
+    "items-center min-w-0 border border-sky-lighter bg-sky-white font-medium text-start text-ink-base cursor-pointer [&:hover:not(:disabled):not([data-disabled]):not(:focus-within)]:border-sky-dark aria-invalid:border-red-darkest disabled:bg-sky-lightest disabled:opacity-55 disabled:cursor-not-allowed data-disabled:bg-sky-lightest data-disabled:opacity-55 data-disabled:cursor-not-allowed",
   compactControl:
     "inline-flex min-h-10 gap-2 rounded-lg px-3 py-2 text-sm pointer-coarse:min-h-11",
   fieldControl:

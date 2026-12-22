@@ -6,6 +6,9 @@ export const visitRetentionSeconds = 30 * 24 * 60 * 60;
 export function visitIndex(userId: string) {
     return `participant-history:{${userId}}:recent`;
 }
+export function visitWriteToken(userId: string) {
+    return `${visitIndex(userId)}:write`;
+}
 export function visitKey({
     userId,
     destination,
@@ -17,6 +20,35 @@ export function visitKey({
         .update(`${userId}:${destination}`)
         .digest("hex");
     return `${visitIndex(userId)}:${digest}`;
+}
+
+export async function eraseAccountVisits({
+    valkey,
+    userId,
+    renewLease,
+}: {
+    valkey: Valkey;
+    userId: string;
+    renewLease: () => Promise<void>;
+}) {
+    const index = visitIndex(z.guid().parse(userId));
+    await renewLease();
+    let renewedAt = performance.now();
+    await valkey.unlink([visitWriteToken(userId)]);
+    let cursor = "0";
+    do {
+        if (performance.now() - renewedAt >= 30_000) {
+            await renewLease();
+            renewedAt = performance.now();
+        }
+        const [next, keys] = await valkey.scan(cursor, {
+            match: `${index}:*`,
+            count: 1000,
+        });
+        if (keys.length) await valkey.unlink(keys);
+        cursor = next.toString();
+    } while (cursor !== "0");
+    await valkey.unlink([index]);
 }
 
 const recentActivity = z.object({

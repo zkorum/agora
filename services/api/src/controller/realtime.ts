@@ -1,5 +1,6 @@
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
+import { logApiError } from "@/logging/privacy.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { getDeviceStatus } from "@/service/authUtil.js";
 import {
@@ -35,22 +36,34 @@ export const realtimeRoutes: FastifyPluginCallbackZod<RealtimeOptions> = (
             let subscription: RealtimeSubscriptionRequest;
             try {
                 subscription = parseRealtimeSubscriptionRequest(request.query);
-            } catch (error) {
-                server.log.warn(error, "Invalid realtime stream query");
+            } catch {
+                server.log.warn("Invalid realtime stream query");
                 return reply.code(400).send("Invalid realtime stream query");
             }
             let reader;
             try {
                 reader = await auth.optionalDevice(request);
             } catch (error) {
-                // The SSE plugin closes before thrown errors reach the global handler.
-                if (error instanceof UcanReplayStoreUnavailable)
+                if (error instanceof UcanReplayStoreUnavailable) {
+                    logApiError({
+                        logger: request.log,
+                        level: "error",
+                        event: { event: "dependency_failed" },
+                        error,
+                    });
                     return reply.code(503).send("Service Unavailable");
+                }
+                if (
+                    error instanceof Error &&
+                    "statusCode" in error &&
+                    (error.statusCode === 401 || error.statusCode === 403)
+                )
+                    return reply.code(401).send("Authentication failed");
                 server.log.error(
                     error,
                     "Realtime stream authentication failed",
                 );
-                return reply.code(401).send("Authentication failed");
+                return reply.code(500).send("Internal Server Error");
             }
 
             const access = getRealtimeStreamAccess(reader.deviceStatus);

@@ -103,12 +103,7 @@ export function createEmptyDraft(): ConversationDraft {
     participantStatements: { supported: true, enabled: true },
     title: "",
     content: "",
-    multilingualSetting: {
-      additionalLanguageCodes: [],
-      dynamicTranslationEnabled: false,
-    },
     selectedProjectSlug: undefined,
-    inheritProjectLanguages: false,
     conversationEmailUpdateEnabledOverride: undefined,
     seedOpinions: [],
     aiSuggestionDraftId: uid(),

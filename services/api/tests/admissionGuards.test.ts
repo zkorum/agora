@@ -177,7 +177,6 @@ describe("Admission guards", () => {
             addImport: async () => {
                 throw new Error("queue unavailable");
             },
-            flush: async () => {},
             shutdown: async () => {},
         };
 
@@ -192,11 +191,6 @@ describe("Admission guards", () => {
                     isIndexed: true,
                     aiLabelingEnabled: true,
                     preferredOpinionGroupCount: null,
-                    languageTargetPolicy: {
-                        source: "conversation_override",
-                        dynamicTranslationEnabled: false,
-                        manualTargetLanguageCodes: [],
-                    },
                 },
                 didWrite: "did:test:queue",
                 importBuffer,

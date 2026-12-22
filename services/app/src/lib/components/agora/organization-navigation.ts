@@ -89,7 +89,7 @@ export function workspaceDestinationTitle({
     return observed ?? m.collection_project();
   }
   if (
-    pathname.startsWith("/manage/conversation/") ||
+    pathname.startsWith("/manage/activity/") ||
     pathname.startsWith("/manage/draft/")
   ) {
     if (pathname.endsWith("/settings")) return m.conversation_settings_title();
@@ -97,7 +97,7 @@ export function workspaceDestinationTitle({
     if (pathname.endsWith("/moderation")) return m.opinion_feed_title();
     return observed ?? m.collection_activity();
   }
-  if (pathname.includes("/conversation/")) {
+  if (pathname.includes("/activity/")) {
     return searchParams.get("tab") === "analysis"
       ? m.draft_preview_analysis()
       : (observed ?? m.collection_activity());

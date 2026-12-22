@@ -56,8 +56,8 @@ A conversation collecting free-text responses using a fixed response format.
 ### gatheringMode
 
 Whether a Gathering starts a new response collection or an amendment round based
-on copied responses from an earlier Gathering. This is separate from whether new
-participant responses are allowed.
+on copied responses from an earlier Gathering. Only amendment rounds can
+restrict contributions to participants whose responses were selected.
 
 ### gatheringResponseFormat
 
@@ -109,14 +109,6 @@ added through the participant contribution flow.
 
 - Other code names: shared `seedOpinions` inputs; `qvStatements`.
 - UI: seed statement or statement to rank (EN), according to the flow.
-
-### seedGatheringResponse
-
-An organizer-supplied Gathering response, rather than one added through the
-participant contribution flow. “Seed” describes origin, not a separate content
-type or necessarily AI-generated content.
-
-- UI: response in Gathering setup; seed response when distinguishing its origin (EN).
 
 ### seedSuggestion
 
@@ -310,11 +302,10 @@ not necessarily complete and is not contributed content.
 
 ### surveyResponse
 
-A participant’s record of going through a survey. A configured survey is a
-required participation step: answer each required question and
-either answer or explicitly skip each optional question, even if all are optional.
+A participant’s progress through one project or activity survey. A project
+response is shared across its activities; each activity response is independent.
 
-- Code: `survey_response` (activity survey).
+- Code: `survey_response`.
 
 ### surveyAnswer
 
@@ -322,10 +313,17 @@ The recorded response to one question: an answer or, for an optional question,
 an explicit skip. A skip is a response without a selected option or written
 answer; no response has been recorded for a question the participant never reached.
 
-- Code: `survey_answer` (activity survey); `project_survey_answer` (project
-  survey).
+- Code: `survey_answer`; `project_survey_answer` (historical).
 - UI: answer (EN, as in “Review your answers”). Use “skipped” only for a
   recorded skip; [pass](#pass) is a vote on a Mapping statement.
+
+### survey selection
+
+One option chosen in a [survey answer](#surveyanswer), with any text the
+participant added to that choice. Selecting a removed choice again creates a
+new selection.
+
+- Code: `survey_answer_option`.
 
 ### qvResponse
 
@@ -471,6 +469,17 @@ project records.
 
 - UI: project (EN).
 
+### autoProvisionedForOrganizationId
+
+The organization for which a project was automatically created. Several projects
+can share this origin. Current ownership determines access. Vue uses the origin
+and current ownership to preserve legacy participant presentation.
+
+### legacyVueDefaultForOrganizationId
+
+The organization whose new Vue “No project” activities go to this project.
+Only one active project can serve that purpose for each organization.
+
 ### projectOrganizationOwnership
 
 An administrative ownership relationship between a project and an organization.
@@ -578,7 +587,7 @@ conversation has been closed.
 
 Whether an organization or project is `listed` or `unlisted` in public
 directories. An unlisted project stays accessible through its
-[invitation link](#projectslugid).
+[permanent link](#projectslugid) and any [custom link](#publicslug-project).
 
 - UI: Listed in Explore (EN, project); Référencé dans Explorer (FR).
   “Publish project” lists the project, distinct from publishing a conversation.
@@ -586,15 +595,15 @@ directories. An unlisted project stays accessible through its
 ### projectSlugId
 
 The permanent seven-character ID shared by a project's management address and
-participant invitation link. It is separate from the internal `projectId`
-and the public project slug. Anyone with it can open the participant overview;
+permanent participant link (`/project/p_abcdefg`). It is separate from
+the internal `projectId` and the public project slug. Anyone with it can open the participant overview;
 management requires authorization.
 
 ### publicSlug (project)
 
-The customizable part of a project's public URL, such as `river-park` in
-`/project/river-park`. Renaming releases the old slug for reuse; the project's
-permanent invitation link stays the same.
+The optional custom address segment in `/project/river-park` and
+`/project/river-park/activity/xyz1234`. It works independently of listing.
+Renaming or removing it releases the old slug for reuse. Permanent links stay valid.
 
 ### sourceVersion (project)
 
@@ -611,7 +620,7 @@ A conversation's saved preference for public discovery, distinct from its
 project's `directoryVisibility` and its own `participationMode`.
 
 - Other code names: `isPrivate` (inverse in legacy Vue creation and edit forms).
-- UI: Show this activity in discovery (EN, Activity Settings); Public / Private
+- UI: List this activity publicly when the project is listed (EN, Activity Settings); Public / Private
   (EN, legacy Vue). “Private” means unindexed, not access restricted.
 
 ### effectiveConversationIndexing
@@ -620,10 +629,13 @@ Whether a published conversation is discoverable through its project. This
 requires both a listed project and `isIndexed` set to true; unlisting the
 project does not change the saved preference.
 
-- Other code names: `isIndexed` (participant project card DTO, effective value);
-  `invitationOnly` (inverse on the Svelte card).
-- UI: Link available by invitation (EN, participant project page); Lien
-  disponible sur invitation (FR).
+- Other code names: `isIndexed` (participant project card DTO, effective value).
+
+### shareWhenClosed
+
+A conversation preference that lets visitors open a closed activity from
+the project page even when it is unlisted. It does not change indexing,
+participation requirements or results permissions.
 
 ### opinionModeration
 
@@ -871,22 +883,23 @@ For project content, `original` display mode can show a manual localization,
 a separately authored language variant. The authored original is the base
 text that a facilitator opens for editing.
 
+### projectLanguageSettings
+
+The project's automatic translation choice and additional target languages.
+They apply to authored content throughout the project. Each activity and
+contribution has its own detected source language.
+
 ### multilingualSetting
 
-A conversation's target-language and dynamic-translation settings. Its own
-additional languages are distinct from the effective policy after project
-inheritance or automatic target selection.
-
-### languageSettingsSource
-
-Whether a conversation uses its project's language settings or its own override.
-This selects translation policy, not the source language of every contribution.
+The effective project translation settings returned to activity readers.
+`languageSettingsSource` historically distinguished activity overrides from
+project settings.
 
 ### effectiveTargetLanguageCodes
 
-The deduplicated target set resulting from the applicable default or detected
-language and manually added targets. This is distinct from the manually added
-list and from translations already available.
+The deduplicated destinations for automatic translation of authored content:
+the project default and additional languages when enabled, otherwise none.
+AI group descriptions have a separate translation policy.
 
 ## API layers
 

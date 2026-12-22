@@ -11,7 +11,7 @@ import type { RealtimeSSEManager } from "./realtimeSSE.js";
 import type { ValkeyRef } from "./valkeyRef.js";
 
 export interface ImportWorkerEventBridge {
-    shutdown: () => void;
+    shutdown: () => Promise<void>;
 }
 
 interface CreateImportWorkerEventBridgeParams {
@@ -27,8 +27,7 @@ export function createImportWorkerEventBridge({
     pollIntervalMs,
     maxBatchSize,
 }: CreateImportWorkerEventBridgeParams): ImportWorkerEventBridge {
-    let pollTimer: NodeJS.Timeout | undefined;
-    let pollInProgress = false;
+    let pollInProgress: Promise<void> | undefined;
     let failedPolls = 0;
     let nextReport = 0;
 
@@ -127,8 +126,6 @@ export function createImportWorkerEventBridge({
     }
 
     async function tick(): Promise<void> {
-        if (pollInProgress) return;
-        pollInProgress = true;
         try {
             await poll();
         } catch (error) {
@@ -152,17 +149,17 @@ export function createImportWorkerEventBridge({
                 });
             }
         } finally {
-            pollInProgress = false;
+            pollInProgress = undefined;
         }
     }
-    pollTimer = setInterval(() => void tick(), pollIntervalMs);
+    const pollTimer = setInterval(() => {
+        pollInProgress ??= tick();
+    }, pollIntervalMs);
     pollTimer.unref();
 
-    function shutdown(): void {
-        if (pollTimer !== undefined) {
-            clearInterval(pollTimer);
-            pollTimer = undefined;
-        }
+    async function shutdown(): Promise<void> {
+        clearInterval(pollTimer);
+        await pollInProgress;
     }
 
     return { shutdown };

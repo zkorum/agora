@@ -1,6 +1,6 @@
 import {
-  SupportedDisplayLanguageMetadataList,
   type SupportedDisplayLanguageCodes,
+  SupportedDisplayLanguageMetadataList,
   type SupportedSpokenLanguageCodes,
   SupportedSpokenLanguageMetadataList,
 } from "src/shared/languages";

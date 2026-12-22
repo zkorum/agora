@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
@@ -7,11 +7,15 @@
     postApiV1AbuseReportOutcome,
     postApiV1AbuseReportSubmit,
   } from "#lib/api/generated/sdk.gen.js";
-  import { confirmWrite } from "#lib/api/write-recovery.js";
+  import {
+    boundedBallotRequest,
+    confirmWrite,
+  } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import type { WorkspaceLoginTarget } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Field from "$ui/shared/field.svelte";
@@ -22,7 +26,8 @@
     type Reason,
     reasonChoices,
     reportLabels,
-    shared,
+    reportScope,
+    type ReportSelection,
     type Target,
   } from "./abuse-report.js";
   import { getProjectManagementList } from "./project-management-list.js";
@@ -34,30 +39,44 @@
     opener,
     displayedText,
     onclose,
-  }: {
-    target: Target;
-    owner?: string;
-    opener: HTMLElement;
-    displayedText?: string;
+    afterCheck,
+    fallbackId,
+    available = true,
+  }: ReportSelection & {
     onclose: () => void;
+    afterCheck?: WorkspaceLoginTarget["afterCheck"];
+    fallbackId?: string;
+    available?: boolean;
   } = $props();
   const session = getProjectManagementSession();
   const auth = getProjectManagementList();
+  const trigger = untrack(() => opener);
+  const parentDialog = trigger.closest<HTMLElement>('[role="dialog"]');
   const controller = new AbortController();
   onDestroy(() => {
     controller.abort();
   });
   const dir = $derived(getTextDirection());
+  const scope = $derived(reportScope(target));
   const choices = $derived(fieldChoices(target));
-  let field =
-    $state<Extract<Target, { kind: "organization" | "project" }>["field"]>();
+  const creditReport = $derived(
+    target.kind === "project" && target.field === "credit",
+  );
+  let field = $derived<
+    Extract<Target, { kind: "organization" | "project" }>["field"] | undefined
+  >(creditReport ? "credit" : undefined);
   let reason = $state<Reason>();
   let explanation = $state("");
   let busy = $state(false);
   let sent = $state(false);
   let message = $state("");
   let uncertain = $state<string>();
-  let open = $state(true);
+  const current = $derived(available && owner === session.userId);
+  let open = $derived(current);
+  function discardUnavailableReport() {
+    if (!current) onclose();
+  }
+  $effect.pre(discardUnavailableReport);
   let login = false;
   const subject = $derived(
     choices.length
@@ -95,21 +114,30 @@
         signal,
         write: uncertain
           ? undefined
-          : async () =>
-              await postApiV1AbuseReportSubmit({
-                client,
-                body,
+          : () =>
+              boundedBallotRequest({
                 signal,
-                headers: apiLanguageHeaders(getDisplayLocale()),
-                throwOnError: true,
+                request: (signal) =>
+                  postApiV1AbuseReportSubmit({
+                    client,
+                    body,
+                    signal,
+                    headers: apiLanguageHeaders(getDisplayLocale()),
+                    throwOnError: true,
+                  }),
               }),
         read: async () => {
           if (session.userId !== owner) return false;
-          const { data } = await postApiV1AbuseReportOutcome({
-            client,
+          const { data } = await boundedBallotRequest({
             signal,
-            body: { reportSlugId },
-            throwOnError: true,
+            request: (signal) =>
+              postApiV1AbuseReportOutcome({
+                client,
+                signal,
+                body: { reportSlugId },
+                cache: "no-store",
+                throwOnError: true,
+              }),
           });
           return data.status === "received";
         },
@@ -145,18 +173,35 @@
     },
     onCloseAutoFocus: (event: Event) => {
       event.preventDefault();
-      // Closing clears the parent's selection, including the opener prop.
-      const focusOpener = opener;
-      focusOpener.focus({ preventScroll: true });
+      const focusOpener = trigger.isConnected
+        ? trigger
+        : (parentDialog?.querySelector<HTMLButtonElement>("button:enabled") ??
+          (fallbackId ? document.getElementById(fallbackId) : undefined) ??
+          trigger);
+      focusOpener.focus({ preventScroll: focusOpener === trigger });
+      if (controller.signal.aborted || !current) return;
       onclose();
-      if (login) auth.login?.({ opener: focusOpener, returnTo: "current" });
+      if (login)
+        auth.login?.({ opener: focusOpener, returnTo: "current", afterCheck });
     },
   }}
 >
   <div class="grid gap-4">
     {#if sent}<p role="status">{m.abuse_sent()}</p>
     {:else}
-      <p>{shared(target) ? m.abuse_shared() : m.abuse_private()}</p>
+      {#if creditReport && displayedText}
+        <p class="min-w-0 font-semibold wrap-anywhere">
+          {#each displayedText.split("\n") as line, index (`${index}:${line}`)}
+            <bdi class="block">{line}</bdi>
+          {/each}
+        </p>
+      {/if}
+      <p>{scope === "contribution" ? m.abuse_shared() : m.abuse_private()}</p>
+      {#if scope === "activity"}
+        <p class="text-sm text-ink-light">{m.abuse_activity_help()}</p>
+      {:else if scope === "contribution"}
+        <p class="text-sm text-ink-light">{m.abuse_facilitator_help()}</p>
+      {/if}
       {#if !owner}
         <a class="underline" href="mailto:legal@zkorum.com">{m.abuse_email()}</a
         >
@@ -209,8 +254,8 @@
         {:else if message}<p role="alert">{message}</p>{/if}
         <Button
           variant="solid"
-          disabled={busy || !valid}
-          aria-busy={busy}
+          loading={busy}
+          disabled={!valid}
           onclick={() => void send()}
         >
           {uncertain ? m.project_create_check_again() : m.abuse_send()}

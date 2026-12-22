@@ -5,7 +5,36 @@ import { createApiClient } from "./create-api-client.js";
 import {
   linkedReviewOptions,
   linkedSourceCatalogOptions,
+  pinLinkedSelection,
 } from "./linked-draft.js";
+
+it("Deselect all also clears saved Gathering responses on unseen pages", () => {
+  const pin = { responseSlugId: "idea001", sourceVersion: crypto.randomUUID() };
+  const selection = (selectedIds: string[]) =>
+    pinLinkedSelection({
+      source: {
+        id: "garden01",
+        title: "Garden ideas",
+        conversationType: "gathering",
+        status: "open",
+        contributions: [],
+      },
+      previous: {
+        sourceType: "gathering",
+        sourceConversationSlugId: "garden01",
+        selectedResponses: [pin],
+        closeSourceOnPublish: false,
+      },
+      pages: [],
+      hasMore: true,
+      closeSourceOnPublish: false,
+      selectedIds,
+    });
+  expect(selection([pin.sourceVersion])).toMatchObject({
+    selectedResponses: [pin],
+  });
+  expect(selection([])).toMatchObject({ selectedResponses: [] });
+});
 
 it("a denied source catalog clears private titles across languages, including an earlier read that finishes later", async () => {
   const cache = new QueryClient();

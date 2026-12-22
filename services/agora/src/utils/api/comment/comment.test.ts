@@ -246,6 +246,23 @@ describe("analysis frame data", () => {
     expect(data.polisClusters).toEqual({});
   });
 
+  it("keeps the publication identity for a survey without opinion groups", () => {
+    const data = buildEmptyAnalysisDataFromManifest({
+      manifest: {
+        ...manifest,
+        frameKey: undefined,
+        analysisViewResolution: {
+          ...analysisViewResolution,
+          resolvedCandidateId: null,
+          resolvedGroupCount: null,
+        },
+      },
+    });
+    expect(data.conversationViewSnapshotId).toBe(12);
+    expect(data.analysisSnapshotId).toBe(34);
+    expect(data.polisClusters).toEqual({});
+  });
+
   it("builds a complete displayed frame", () => {
     const data = buildAnalysisDataFromFrame({
       manifest,

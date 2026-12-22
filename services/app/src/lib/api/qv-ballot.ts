@@ -18,7 +18,7 @@ import { boundedBallotRequest } from "./write-recovery.js";
 export type QvSession = PostApiV1ConversationParticipantQvReadResponse;
 type Allocation =
   PostApiV1PrioritizationQvSaveData["body"]["allocations"][number];
-export interface QvDraft {
+interface QvDraft {
   revision: number;
   statementSetRevision: number;
   allocations: readonly Allocation[];

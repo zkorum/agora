@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "../tests/pushTestSchema.js";
 import { eq, getColumnTable, getTableName, is, sql } from "drizzle-orm";
 import { PgTable } from "drizzle-orm/pg-core";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
@@ -93,9 +93,7 @@ describe("read-only comparison retention readiness", () => {
         emptyReport = await runRetentionAudit({ db, options });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

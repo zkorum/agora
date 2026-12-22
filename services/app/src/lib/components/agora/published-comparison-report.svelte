@@ -18,6 +18,7 @@
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import ComparisonRankingScore from "$ui/agora/comparison-ranking-score.svelte";
+  import RankingList from "$ui/agora/ranking-list.svelte";
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
@@ -199,8 +200,10 @@
       }),
     };
   });
+  type PersonalRow = NonNullable<typeof personal>["rows"][number];
+  type CommunityRow = NonNullable<typeof frame>["ranking"][number];
   const rankWidth = $derived(
-    frame?.ranking.reduce(
+    (frame?.ranking ?? []).reduce(
       (width, { avgRank }) =>
         avgRank === null
           ? width
@@ -218,12 +221,27 @@
     return content && prioritizationItemText(content);
   }
 
-  // Comparison surveys describe the current activity, not a ranking checkpoint.
   const hasSurvey = $derived(
-    !unavailable && (live?.kind === "report" || live?.kind === "restricted")
-      ? live.hasSurvey
+    !unavailable &&
+      (live?.kind === "report" || live?.kind === "restricted") &&
+      (live.hasSurvey === true ||
+        ((selected?.kind === "report" || selected?.kind === "restricted") &&
+          selected.hasSurvey === true)),
+  );
+  const publication = $derived(
+    current && selected?.kind === "report"
+      ? {
+          method: "comparisons" as const,
+          surveyFrame: frame?.surveyFrame,
+          paused: !!paused,
+          query: checkpointSlugId === undefined ? liveQuery : checkpointQuery,
+        }
       : undefined,
   );
+  const surveyScope = $derived({
+    ...scope,
+    comparison: { checkpointSlugId },
+  });
   type Section = "summary" | "ranking" | "survey" | "personal";
   const sections = $derived([
     { value: "summary", label: m.comparison_analysis_summary() },
@@ -243,7 +261,10 @@
   const tab = $derived.by(() => {
     const view = page.url.searchParams.get("view");
     if (view === "personal" && personal) return view;
-    if (view === "survey" && (hasSurvey || (!live && !unavailable)))
+    if (
+      view === "survey" &&
+      (hasSurvey || (!unavailable && !restriction && !publication))
+    )
       return view;
     return view === "ranking" || (view === null && checkpointSlugId)
       ? "ranking"
@@ -253,11 +274,11 @@
   const compact = $derived(tab === "summary");
   export function displayedCounts(): ParticipantCounts | undefined {
     if (restriction || unavailable || live?.kind !== "report") return undefined;
-    const displayedFrame = tab === "survey" ? live.frame : frame;
-    if (!displayedFrame) return undefined;
+    if (!frame) return undefined;
     return {
       kind: "comparisons",
-      displayed: displayedFrame.counts,
+      reportScope: `${scope.conversationSlugId}:${checkpointSlugId ?? ""}`,
+      displayed: frame.counts,
       latest: live.frame?.counts,
     };
   }
@@ -267,7 +288,7 @@
     const url = new URL(page.url.href);
     if (checkpoint) {
       url.searchParams.set("checkpoint", checkpoint.id);
-      url.searchParams.set("view", "ranking");
+      if (tab !== "survey") url.searchParams.set("view", "ranking");
     } else {
       url.searchParams.delete("checkpoint");
     }
@@ -319,9 +340,25 @@
   <p class="text-sm text-ink-light">{m.polis_analysis_no_observations()}</p>
 {/snippet}
 
+{#snippet checkpointFallback()}
+  {#if selected?.kind === "missing-checkpoint"}
+    <p role="status">{m.polis_analysis_no_observations()}</p>
+    <Button
+      variant="neutral"
+      onclick={() => {
+        selectCheckpoint(undefined);
+      }}
+    >
+      {m.polis_controls_live()}
+    </Button>
+  {:else if !problem}
+    <ActivitySkeleton view="analysis" />
+  {/if}
+{/snippet}
+
 <AnalysisReportLayout>
   {#snippet controls()}
-    {#if current && tab !== "survey" && tab !== "personal" && !restriction && !unavailable}
+    {#if current && tab !== "personal" && !restriction && !unavailable && selected?.kind !== "missing-checkpoint"}
       <CheckpointTimeline
         {checkpoints}
         {selectedCheckpoint}
@@ -365,22 +402,23 @@
         {m.comparison_analysis_personal_description()}
       </p>
       <AnalysisList rows={personal.rows} text={rankingText} {compact} {empty}>
-        {#snippet children(rows)}
-          <ol
-            class="@container/ranking divide-y divide-sky-lighter"
-            style:--rank-width={`${personal.rankWidth}ch`}
+        {#snippet children(rows: readonly PersonalRow[])}
+          <RankingList
+            {rows}
+            rowId={(row: PersonalRow) => `${uid}-personal-${row.id}`}
+            rank={(row: PersonalRow) => row.rank}
+            rankWidth={personal.rankWidth}
           >
-            {#each rows as row (row.id)}
+            {#snippet children(row: PersonalRow, rank: number | undefined)}
               <LiveRankingRow
                 {scope}
                 itemSlugId={row.id}
-                id={`${uid}-personal-${row.id}`}
-                rank={row.rank}
+                {rank}
                 displayContent={row.displayContent}
                 {compact}
               />
-            {/each}
-          </ol>
+            {/snippet}
+          </RankingList>
         {/snippet}
       </AnalysisList>
     </AnalysisReportSection>
@@ -394,10 +432,17 @@
         {...problem}
       />
     {/if}
-    {#if hasSurvey}
+    {#if hasSurvey || checkpointSlugId !== undefined}
       <ActivitySurveyReport
-        {scope}
-        {restriction}
+        scope={surveyScope}
+        {publication}
+        restriction={unavailable ? "unavailable" : restriction}
+        checkpointFallback={checkpointSlugId !== undefined &&
+        !publication &&
+        !restriction &&
+        !unavailable
+          ? checkpointFallback
+          : undefined}
         configured={hasSurvey}
         headingId={rankingId}
       />
@@ -437,13 +482,7 @@
       {:else if unavailable}
         <p role="status">{m.participant_conversation_not_found()}</p>
       {:else if selected?.kind === "missing-checkpoint"}
-        <p role="status">{m.polis_analysis_no_observations()}</p>
-        <Button
-          variant="neutral"
-          onclick={() => {
-            selectCheckpoint(undefined);
-          }}>{m.polis_controls_live()}</Button
-        >
+        {@render checkpointFallback()}
       {:else}
         {#if problem}
           <ReadRetry
@@ -471,17 +510,19 @@
             resetKey={checkpointSlugId}
             {empty}
           >
-            {#snippet children(rows)}
-              <ol
-                class="@container/ranking divide-y divide-sky-lighter"
-                style:--rank-width={`${rankWidth}ch`}
+            {#snippet children(rows: readonly CommunityRow[])}
+              <RankingList
+                {rows}
+                rowId={(row: CommunityRow) =>
+                  `${uid}-ranking-${row.itemSlugId}`}
+                rank={(row: CommunityRow) => row.avgRank ?? undefined}
+                {rankWidth}
               >
-                {#each rows as row (row.itemSlugId)}
+                {#snippet children(row: CommunityRow, rank: number | undefined)}
                   <LiveRankingRow
                     {scope}
                     itemSlugId={row.itemSlugId}
-                    id={`${uid}-ranking-${row.itemSlugId}`}
-                    rank={row.avgRank ?? undefined}
+                    {rank}
                     displayContent={row.displayContent}
                     redactionReason={row.isDeleted
                       ? row.redactionReason
@@ -493,8 +534,8 @@
                       community
                     />
                   </LiveRankingRow>
-                {/each}
-              </ol>
+                {/snippet}
+              </RankingList>
             {/snippet}
           </AnalysisList>
         {:else if current && selected?.kind === "report"}
@@ -504,9 +545,10 @@
         {/if}
       {/if}
     </AnalysisReportSection>
-    {#if compact && hasSurvey && checkpointSlugId === undefined && !paused}
+    {#if compact && hasSurvey && publication && !paused}
       <ActivitySurveyReport
-        {scope}
+        scope={surveyScope}
+        {publication}
         {restriction}
         configured={hasSurvey}
         headingId={`${uid}-survey`}

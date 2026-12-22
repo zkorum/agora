@@ -24,9 +24,10 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -46,9 +47,11 @@
 
   let {
     conversationSlugId,
+    publicSlug,
     section,
   }: {
     conversationSlugId: string;
+    publicSlug?: string;
     section: "analysis" | "moderation";
   } = $props();
   const session = getProjectManagementSession();
@@ -346,7 +349,7 @@
         {#snippet list()}
           <p>
             {m.authoring_responses()}:
-            <bdi>{formatExactAmount(analysisReport.responseCount)}</bdi>
+            <AnimatedAmount amount={analysisReport.responseCount} exact />
           </p>
         {/snippet}
       </ParticipantActionBar>
@@ -376,6 +379,8 @@
         {@const display = response.displayContent}
         {@const review = feed.review(response.responseSlugId)}
         <article
+          animate:reorderResult={section === "analysis"}
+          in:revealResult={section === "analysis"}
           class="
             grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
             wrap-anywhere
@@ -383,9 +388,7 @@
         >
           <strong dir="auto"
             >{response.authorUsername ??
-              (response.isSeed
-                ? m.gathering_analysis_seed()
-                : m.gathering_analysis_anonymous())}</strong
+              m.gathering_analysis_anonymous()}</strong
           >
           <GatheringAnswerList
             search={section === "moderation" ? feed.search : undefined}
@@ -400,33 +403,32 @@
             })}
           />
           <div class="flex flex-wrap gap-2">
-            {#if section === "analysis" || !response.isSeed}
-              <Button
-                variant="quiet"
-                size="control"
-                class="max-w-full wrap-anywhere whitespace-normal"
-                aria-haspopup="dialog"
-                onclick={(
-                  event: MouseEvent & { currentTarget: HTMLElement },
-                ) => {
-                  show({ response, opener: event.currentTarget });
-                }}>{m.gathering_response_versions()}</Button
-              >
-            {/if}
+            <Button
+              variant="quiet"
+              size="control"
+              class="max-w-full wrap-anywhere whitespace-normal"
+              aria-haspopup="dialog"
+              onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+                show({ response, opener: event.currentTarget });
+              }}>{m.gathering_response_versions()}</Button
+            >
             {#if section === "moderation" && review?.hasHistory}<FacilitatorReports
                 {review}
                 {conversationSlugId}
                 onError={feed.reportError}
                 refresh={feed.refresh}
               />{/if}
-            {#if section === "moderation" && review && !review.isSeed && !response.isSeed && !response.isOwn}
+            {#if section === "moderation" && review && !response.isOwn}
               <ContributionReviewActions
                 dir={getTextDirection()}
                 response
                 actionDisabled={feed.query.isError || feed.query.isFetching}
                 {...response.moderation === "hide"
                   ? {}
-                  : feed.contributionActions(response.responseSlugId)}
+                  : feed.contributionActions({
+                      contributionSlugId: response.responseSlugId,
+                      publicSlug,
+                    })}
                 action={review.canModerate
                   ? {
                       kind: response.moderation ? "undo" : "moderate",

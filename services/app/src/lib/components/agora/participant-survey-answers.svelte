@@ -8,7 +8,10 @@
     postApiV1ConversationParticipantSurveyWithdraw,
     postApiV1ConversationParticipantSurveyWithdrawStatus,
   } from "#lib/api/generated/sdk.gen.js";
-  import { participationSurveyOptions } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    participationSurveyOptions,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     showReadRetry,
@@ -33,6 +36,7 @@
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
   import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import { needsSurveyAnswerConfirmation } from "./survey-answer-confirmation.js";
   import { getSurveyEntry } from "./survey-entry.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
   import type { LiveSurveyQuestion } from "./view-types.js";
@@ -42,12 +46,14 @@
     conversationSlugId,
     locale,
     viewerId,
+    isGathering,
     resultsHeadingId,
   }: {
     client: Client;
     conversationSlugId: string;
     locale: Locale;
     viewerId: string | undefined;
+    isGathering: boolean;
     resultsHeadingId: string;
   } = $props();
   const entry = getSurveyEntry();
@@ -100,28 +106,37 @@
   );
   const sections = $derived(
     scopes
-      .map((scope) => ({
-        scope,
-        questions: (form?.questions ?? [])
-          .filter((q) => (q.scope ?? "activity") === scope)
-          .map((q) => ({
-            id: q.questionSlugId,
-            prompt: q.questionText,
-            required: q.isRequired,
-            stale: q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid),
-            selectedOptions: selectedOptions(q),
-          })),
-      }))
+      .map((scope) => {
+        const questions = (form?.questions ?? []).filter(
+          (q) => (q.scope ?? "activity") === scope,
+        );
+        const savedQuestionId = questions.find(
+          (q) => q.answeredQuestionSemanticVersion !== undefined || q.isStale,
+        )?.questionSlugId;
+        return {
+          scope,
+          savedQuestionId,
+          canWithdraw: savedQuestionId !== undefined,
+          questions: questions.map((q) => {
+            const needsConfirmation = needsSurveyAnswerConfirmation(q);
+            return {
+              id: q.questionSlugId,
+              prompt: q.questionText,
+              required: q.isRequired,
+              needsConfirmation,
+              stale:
+                !needsConfirmation &&
+                (q.isStale || (!!q.currentAnswer && !q.isCurrentAnswerValid)),
+              selectedOptions:
+                needsConfirmation && !q.currentAnswer ? [] : selectedOptions(q),
+            };
+          }),
+        };
+      })
       .filter((section) => section.questions.length),
   );
-  const started = $derived(
-    sections.some((section) =>
-      section.questions.some((q) => q.stale || q.selectedOptions !== undefined),
-    ),
-  );
-  const incomplete = $derived(
-    form?.questions.some((q) => !q.isCurrentAnswerValid && !q.isPassed),
-  );
+  const started = $derived(sections.some((section) => section.canWithdraw));
+  const incomplete = $derived(form?.surveyGate.canParticipate === false);
   type Action =
     | { kind: "edit"; questionId: string }
     | {
@@ -183,16 +198,18 @@
     scope: ParticipantSurveyScope;
     trigger: HTMLElement;
   }) {
-    const saved = sections
-      .find((s) => s.scope === scope)
-      ?.questions.find((q) => q.selectedOptions !== undefined || q.stale);
-    if (!saved || !form) return;
+    const savedQuestionId = sections.find(
+      (section) => section.scope === scope,
+    )?.savedQuestionId;
+    if (savedQuestionId === undefined || !form || readFailed || busy) return;
     begin(
       {
         kind: "withdraw",
         reviewToken: form.reviewToken,
         target:
-          scope === "project" ? { scope, questionId: saved.id } : { scope },
+          scope === "project"
+            ? { scope, questionId: savedQuestionId }
+            : { scope },
       },
       trigger,
     );
@@ -213,11 +230,6 @@
       )?.focus();
   }
   $effect(focusSummary);
-  async function refresh() {
-    await cache.invalidateQueries({ queryKey: ["participation-survey"] });
-    void cache.invalidateQueries({ queryKey: ["participation-status"] });
-    void cache.invalidateQueries({ queryKey: ["activity-survey-report"] });
-  }
   async function finish(changed = false) {
     const current = action;
     if (!current || !child || child.finished) return;
@@ -225,7 +237,9 @@
     child = { ...child, finished: true };
     busy = true;
     try {
-      await refresh();
+      forgetParticipationStatus({ cache, conversationSlugId });
+      void cache.invalidateQueries({ queryKey: ["activity-survey-report"] });
+      await cache.invalidateQueries({ queryKey: ["participation-survey"] });
       if (controller.signal.aborted || action !== current) return;
       notice = changed ? m.participant_survey_changed() : "";
       history.back();
@@ -245,6 +259,7 @@
     } as const;
     busy = true;
     try {
+      forgetParticipationStatus({ cache, conversationSlugId });
       const confirmed = await confirmWrite({
         signal: controller.signal,
         write: uncertain
@@ -350,7 +365,7 @@
   <ParticipantReportSurveyActions
     headingId={id}
     id={`${id}-actions`}
-    required={!!incomplete}
+    required={incomplete}
     saved={started}
     {review}
     begin={form?.isClosed || readFailed || !access.canAnswerSurvey
@@ -411,11 +426,18 @@
             activityOpen={false}
           />
         {/if}
-        <p
-          >{action.target.scope === "project"
-            ? m.participant_survey_withdraw_project_help()
-            : m.participant_survey_withdraw_activity_help()}</p
-        >
+        {#if isGathering && scope === "activity"}
+          <p>{m.participant_survey_withdraw_gathering_help()}</p>
+        {:else}
+          <p>
+            {scope === "project"
+              ? m.participant_survey_withdraw_project_help()
+              : m.participant_survey_withdraw_activity_help()}
+          </p>
+          <p class="text-sm/5 wrap-anywhere text-ink-light">
+            {m.participant_survey_withdraw_exports()}
+          </p>
+        {/if}
         <Button
           variant="danger"
           loading={busy}
@@ -430,6 +452,7 @@
       {:else if action?.kind === "edit"}
         <LiveParticipationSurvey
           bind:this={survey}
+          {isGathering}
           {client}
           {conversationSlugId}
           {locale}

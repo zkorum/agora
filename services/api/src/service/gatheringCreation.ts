@@ -28,7 +28,6 @@ import {
 import {
     insertInitialGatheringResponses,
     readGatheringAnswersByContentId,
-    type GatheringResponseOwner,
 } from "./gatheringPersistence.js";
 
 type Answers = z.infer<typeof gatheringAnswers>;
@@ -86,7 +85,6 @@ export async function lockGatheringCopyAuthors({
                         capabilities: ["conversation_edit"],
                     }),
                     gatheringResponseEligibleForCopy(tx),
-                    eq(gatheringResponseTable.isSeed, false),
                 ),
             );
         const accounts = await tx
@@ -259,7 +257,6 @@ export async function prepareGatheringCreation({
                 .select({
                     id: gatheringResponseTable.id,
                     slugId: gatheringResponseTable.slugId,
-                    isSeed: gatheringResponseTable.isSeed,
                     authorId: gatheringResponseTable.authorId,
                     contentId: gatheringResponseContentTable.id,
                     sourceVersion: gatheringResponseContentTable.publicId,
@@ -319,22 +316,16 @@ export async function prepareGatheringCreation({
                 contentIds: rows.map((row) => row.contentId),
             });
             const copies = ordered.map((row) => {
-                let owner: GatheringResponseOwner;
-                if (row.isSeed) {
-                    owner = { isSeed: true, authorId: null };
-                } else {
-                    if (
-                        row.authorId === null ||
-                        !lockedSourceUserIds.has(row.authorId)
-                    )
-                        throw httpErrors.conflict("Source author changed");
-                    owner = { isSeed: false, authorId: row.authorId };
-                }
+                if (
+                    row.authorId === null ||
+                    !lockedSourceUserIds.has(row.authorId)
+                )
+                    throw httpErrors.conflict("Source author changed");
                 const answers = answersByContent.get(row.contentId);
                 if (answers?.length !== targetFields.length)
                     throw new Error("Incomplete Gathering response version");
                 return {
-                    owner,
+                    authorId: row.authorId,
                     source: {
                         conversationId: source.id,
                         conversationSlugId: source.slugId,
@@ -355,17 +346,6 @@ export async function prepareGatheringCreation({
                     : undefined;
         } while (afterId !== undefined);
     }
-    const seeds = input.seedGatheringResponses.map((answers) => {
-        try {
-            return remapAnswers(answers);
-        } catch {
-            throw httpErrors.badRequest(
-                input.gatheringMode === "linked_amend"
-                    ? "Assign the draft seed answers to the current source fields or remove them before publishing"
-                    : "Invalid seed Gathering answers",
-            );
-        }
-    });
     const config = (
         await tx
             .insert(gatheringConfigTable)
@@ -390,21 +370,9 @@ export async function prepareGatheringCreation({
     );
     return {
         configId: config.id,
+        sourceConversationId: source?.id,
         populate: async (conversationId: number) => {
             await populateCopies({ conversationId, configId: config.id });
-            await insertInitialGatheringResponses({
-                tx,
-                conversationId,
-                configId: config.id,
-                responses: seeds.map((answers) => ({
-                    owner: {
-                        isSeed: true,
-                        authorId: null,
-                    } satisfies GatheringResponseOwner,
-                    answers,
-                    source: undefined,
-                })),
-            });
         },
     };
 }

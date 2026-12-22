@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
-    confirmPublishedMappingSetup,
-    savePublishedMappingSetup,
-} from "../src/service/publishedMappingSetup.js";
+    publishedActivitySaveOutcome,
+    savePublishedActivity,
+} from "../src/service/publishedActivitySave.js";
 import { createPublishedMappingSeedSuggestionService } from "../src/service/seedSuggestionService.js";
 import { v3 } from "@google-cloud/translate";
-import { count, eq, sql } from "drizzle-orm";
+import { count, eq, inArray, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type postgres from "postgres";
 import { GenericContainer } from "testcontainers";
@@ -63,6 +63,7 @@ import {
     normalizeQvItemUpdate,
 } from "../src/service/qvItems.js";
 import * as translations from "../src/service/contentTranslation.js";
+import * as emailUpdates from "../src/service/conversationEmailUpdate.js";
 import * as contentLanguages from "../src/service/contentLanguageMetadata.js";
 import {
     Dto,
@@ -149,6 +150,11 @@ describe("conversation seed statements", () => {
     let client: postgres.Sql;
     let db: PostgresJsDatabase;
     let projectId: number;
+    let translatedProjectId: number;
+    const moveToTranslatedProject = {
+        expectedProjectSlug: "seed-project",
+        target: { kind: "project", projectSlug: "translated-project" },
+    } satisfies UpdateConversationRequest["projectChange"];
     let lockProbeTail = Promise.resolve();
     const googleCloudCredentials: GoogleCloudCredentials = {
         client: new v3.TranslationServiceClient({
@@ -230,30 +236,40 @@ describe("conversation seed statements", () => {
                     grantedByUserId: OWNER,
                 },
             ]);
-        const project = firstRow(
-            await db
-                .insert(projectTable)
-                .values({
-                    slug: "seed-project",
+        const [source, destination] = await db
+            .insert(projectTable)
+            .values([
+                {
+                    slug: moveToTranslatedProject.expectedProjectSlug,
                     title: "Seed project",
                     directoryVisibility: "listed",
-                })
-                .returning(),
-        );
-        projectId = project.id;
-        const content = firstRow(
+                },
+                {
+                    slug: moveToTranslatedProject.target.projectSlug,
+                    title: "Translated project",
+                    directoryVisibility: "listed",
+                    dynamicTranslationEnabled: true,
+                },
+            ])
+            .returning();
+        projectId = source.id;
+        translatedProjectId = destination.id;
+        for (const project of [source, destination]) {
+            const content = firstRow(
+                await db
+                    .insert(projectContentTable)
+                    .values({ projectId: project.id, title: project.title })
+                    .returning({ id: projectContentTable.id }),
+            );
             await db
-                .insert(projectContentTable)
-                .values({ projectId, title: project.title })
-                .returning({ id: projectContentTable.id }),
-        );
-        await db
-            .update(projectTable)
-            .set({ currentContentId: content.id })
-            .where(eq(projectTable.id, projectId));
-        await db
-            .insert(projectOrganizationOwnershipTable)
-            .values({ projectId, organizationId: organization.id });
+                .update(projectTable)
+                .set({ currentContentId: content.id })
+                .where(eq(projectTable.id, project.id));
+            await db.insert(projectOrganizationOwnershipTable).values({
+                projectId: project.id,
+                organizationId: organization.id,
+            });
+        }
     }, 120_000);
 
     afterAll(async () => {
@@ -357,14 +373,11 @@ describe("conversation seed statements", () => {
             .where(eq(conversationTable.id, conversation.id));
         const request = Dto.updateConversationRequest.parse({
             conversationSlugId: conversation.slugId,
+            expectedSourceVersion: content.publicId,
             conversationTitle: content.title,
             conversationBody: content.body ?? undefined,
             isIndexed: conversation.isIndexed,
             participationMode: conversation.participationMode,
-            multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            },
             conversationTypeConfig: configs[method],
         });
         return { conversation, content, config, request };
@@ -469,6 +482,77 @@ describe("conversation seed statements", () => {
         },
     );
 
+    it("rejects direct publication when the author loses creation access while waiting for the account lock", async () => {
+        const [owner] = await db
+            .select({
+                organizationId:
+                    projectOrganizationOwnershipTable.organizationId,
+            })
+            .from(projectOrganizationOwnershipTable)
+            .where(eq(projectOrganizationOwnershipTable.projectId, projectId));
+        const [membership] = await db
+            .insert(organizationMembershipTable)
+            .values({
+                userId: STRANGER,
+                organizationId: owner.organizationId,
+                role: "manager",
+            })
+            .returning({ id: organizationMembershipTable.id });
+        onTestFinished(async () => {
+            await db
+                .delete(organizationMembershipTable)
+                .where(eq(organizationMembershipTable.id, membership.id));
+        });
+        const service = createConversationWriteService({
+            db,
+            googleCloudCredentials: undefined,
+            valkeyRef: { current: undefined },
+            realtimeSSEManager: new RealtimeSSEManager(),
+            voteBuffer: createVoteBufferMock(),
+            assertComparisonGitHubAllowed: vi.fn(),
+            enqueueTranslationWork: vi.fn(),
+        });
+        const request = Dto.createNewConversationRequest.parse({
+            conversationTitle: "Pending publication",
+            seedOpinionList: [],
+            projectSlug: "seed-project",
+            postAsOrganization: "seed-organization",
+            isIndexed: true,
+            participationMode: "guest",
+            conversationType: "polis",
+        });
+        const held = createBarrier();
+        const release = createBarrier();
+        const demotion = db.transaction(async (tx) => {
+            await tx
+                .select({ id: userTable.id })
+                .from(userTable)
+                .where(eq(userTable.id, STRANGER))
+                .for("update");
+            await tx
+                .update(organizationMembershipTable)
+                .set({ role: "moderator" })
+                .where(eq(organizationMembershipTable.id, membership.id));
+            held.resolve();
+            await release.promise;
+        });
+        await held.promise;
+        const publication = service.create({
+            request,
+            userId: STRANGER,
+            displayLanguage: "en",
+        });
+        await releaseAfterLockWait({ release });
+        await demotion;
+        await expect(publication).rejects.toMatchObject({ statusCode: 403 });
+        expect(
+            await db.$count(
+                conversationContentTable,
+                eq(conversationContentTable.title, request.conversationTitle),
+            ),
+        ).toBe(0);
+    });
+
     it("creates and announces a QV activity without scheduling disabled translations", async () => {
         const request = Dto.createNewConversationRequest.parse({
             conversationTitle: "A QV priority list",
@@ -476,10 +560,6 @@ describe("conversation seed statements", () => {
             postAsOrganization: "seed-organization",
             isIndexed: true,
             participationMode: "guest",
-            multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            },
             conversationType: "prioritizing",
             prioritizationType: "qv",
             creditPricing: "quadratic",
@@ -1041,20 +1121,37 @@ describe("conversation seed statements", () => {
         sourceLanguageConfidence: 1,
     } as const;
 
-    function saveWithDetection(request: UpdateConversationRequest) {
-        return updateConversation({
-            db,
-            voteBuffer: createVoteBufferMock(),
-            userId: OWNER,
-            googleCloudCredentials,
-            data: {
-                ...request,
-                multilingualSetting: {
-                    additionalLanguageCodes: ["fr"],
-                    dynamicTranslationEnabled: true,
-                },
-            },
-        });
+    async function saveWithDetection(request: UpdateConversationRequest) {
+        const setTranslation = async (dynamicTranslationEnabled: boolean) => {
+            await db
+                .update(projectTable)
+                .set({ dynamicTranslationEnabled })
+                .where(eq(projectTable.id, projectId));
+        };
+        if (request.projectChange) {
+            const emailMove = vi
+                .spyOn(
+                    emailUpdates,
+                    "prepareConversationEmailUpdateProjectMove",
+                )
+                .mockResolvedValue({ success: true });
+            onTestFinished(() => {
+                emailMove.mockRestore();
+            });
+        } else {
+            await setTranslation(true);
+        }
+        try {
+            return await updateConversation({
+                db,
+                voteBuffer: createVoteBufferMock(),
+                userId: OWNER,
+                googleCloudCredentials,
+                data: request,
+            });
+        } finally {
+            if (!request.projectChange) await setTranslation(false);
+        }
     }
 
     function probeExternalDetection(
@@ -1930,7 +2027,12 @@ describe("conversation seed statements", () => {
                 await tx
                     .select({ id: projectTable.id })
                     .from(projectTable)
-                    .where(eq(projectTable.id, projectId))
+                    .where(
+                        inArray(projectTable.id, [
+                            projectId,
+                            translatedProjectId,
+                        ]),
+                    )
                     .for("no key update", { noWait: true });
                 await tx
                     .select({ id: conversationTable.id })
@@ -2000,10 +2102,22 @@ describe("conversation seed statements", () => {
         expect(
             await saveWithDetection({
                 ...fixture.request,
+                projectChange: moveToTranslatedProject,
                 newSeedOpinionList: ["New prepared seed"],
             }),
         ).toMatchObject({ success: true });
-        expect(externalTexts()).toHaveLength(4);
+        const texts = externalTexts();
+        expect(texts).toHaveLength(4);
+        expect(texts).toEqual(
+            expect.arrayContaining([
+                "First seed",
+                "Second seed",
+                "New prepared seed",
+            ]),
+        );
+        expect(
+            (await storedConversation(fixture.conversation.id)).projectId,
+        ).toBe(translatedProjectId);
         const content = firstRow(
             await db
                 .select()
@@ -2116,14 +2230,16 @@ describe("conversation seed statements", () => {
         onTestFinished(() => {
             detector.mockRestore();
         });
-        await expect(saveWithDetection(fixture.request)).rejects.toMatchObject({
-            statusCode: 409,
-        });
+        await expect(
+            saveWithDetection({
+                ...fixture.request,
+                projectChange: moveToTranslatedProject,
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
         expect(detector).toHaveBeenCalledTimes(3);
         expect(
-            (await storedConversation(fixture.conversation.id))
-                .dynamicTranslationEnabled,
-        ).toBe(false);
+            (await storedConversation(fixture.conversation.id)).projectId,
+        ).toBe(projectId);
         expect(
             firstRow(
                 await db
@@ -2937,6 +3053,19 @@ describe("conversation seed statements", () => {
         expect(result.success).toBe(true);
         expect(voteBuffer.add).toHaveBeenCalledOnce();
         expect(
+            firstRow(
+                await db
+                    .select()
+                    .from(polisConversationConfigTable)
+                    .where(
+                        eq(polisConversationConfigTable.id, original.config.id),
+                    ),
+            ),
+        ).toMatchObject({
+            analysisDataGeneration: 1,
+            analysisInvalidationGeneration: 0,
+        });
+        expect(
             await db
                 .select()
                 .from(opinionTable)
@@ -3019,23 +3148,143 @@ describe("conversation seed statements", () => {
         ).toBe(1);
     });
 
-    it("allows additions to closed conversations without reopening them", async () => {
-        const { request, conversation } = await createConversation({
-            closed: true,
-        });
-        expect(
-            (
+    it.each([false, true])(
+        "allows only seed removals while closed (ranking=%s)",
+        async (ranking) => {
+            const { request, conversation, first } = await seedFixture({
+                ranking,
+            });
+            await db
+                .update(conversationTable)
+                .set({ isClosed: true })
+                .where(eq(conversationTable.id, conversation.id));
+            const legacy = await readForEdit(conversation.slugId);
+            expect(legacy).toMatchObject({
+                success: true,
+                canAddSeedOpinions: false,
+            });
+            expect(legacy).not.toHaveProperty("canRemoveSeedOpinions");
+            const editor = await getConversationForEdit({
+                db,
+                userId: OWNER,
+                conversationSlugId: conversation.slugId,
+                includeSeedRemovalPermission: true,
+            });
+            expect(editor).toMatchObject({
+                canAddSeedOpinions: false,
+                canRemoveSeedOpinions: true,
+                seedOpinions: [
+                    { editing: { allowed: false } },
+                    { editing: { allowed: false } },
+                ],
+            });
+            const { slugId, sourceVersion } = first;
+            expect(
                 await save({
                     ...request,
                     newSeedOpinionList: ["Prepared for later"],
-                })
-            ).success,
-        ).toBe(true);
-        expect((await storedConversation(conversation.id)).isClosed).toBe(true);
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "seed_opinions_not_allowed",
+            });
+            expect(
+                await save({
+                    ...request,
+                    seedOpinionChanges: [
+                        {
+                            action: "edit",
+                            slugId,
+                            sourceVersion,
+                            content: "New wording",
+                        },
+                    ],
+                }),
+            ).toMatchObject({
+                success: false,
+                reason: "seed_opinions_not_allowed",
+            });
+            expect(
+                await save({
+                    ...request,
+                    seedOpinionChanges: [
+                        { action: "delete", slugId, sourceVersion },
+                    ],
+                }),
+            ).toMatchObject({ success: true });
+            expect((await storedConversation(conversation.id)).isClosed).toBe(
+                true,
+            );
+        },
+    );
+
+    it("protects a management edit from stale and unversioned Vue saves while allowing unrelated changes", async () => {
+        const { request, content } = await createConversation();
+        const { conversationSlugId } = request;
+        const scope = { db, userId: OWNER };
+        expect(await readForEdit(conversationSlugId)).not.toHaveProperty("sourceVersion");
+        const editor = await getConversationForEdit({
+            ...scope,
+            conversationSlugId,
+            includeSourceVersion: true,
+        });
+        if (!editor.success) throw new Error("Missing editor");
+        expect(editor.sourceVersion).toBe(content.publicId);
+        await savePublishedActivity({
+            ...scope,
+            voteBuffer: createVoteBufferMock(),
+            valkey: undefined,
+            scheduleTranslations: vi.fn(),
+            request: {
+                conversationSlugId,
+                saveId: randomUUID(),
+                method: "polis",
+                setup: {
+                    conversationTitle: "Management title",
+                    description: {
+                        expectedSourceVersion: content.publicId,
+                        conversationBody: "<p>Management body</p>",
+                    },
+                },
+            },
+        });
+        const stale = {
+            ...request,
+            expectedSourceVersion: editor.sourceVersion,
+            isIndexed: !request.isIndexed,
+            editIntent: { title: true, body: false, participationMode: false },
+            conversationTitle: "Vue title",
+        };
+        await expect(save(stale)).rejects.toMatchObject({ statusCode: 409 });
+        await expect(save({
+            ...request,
+            expectedSourceVersion: undefined,
+        })).rejects.toMatchObject({ statusCode: 409 });
+        expect(await readForEdit(conversationSlugId)).toMatchObject({
+            isIndexed: request.isIndexed,
+        });
+        expect(await save({
+            ...stale,
+            editIntent: { ...stale.editIntent, title: false },
+        })).toMatchObject({ success: true });
+        expect(await readForEdit(conversationSlugId)).toMatchObject({
+            isIndexed: !request.isIndexed,
+            conversationTitle: "Management title",
+            conversationBody: "<p>Management body</p>",
+        });
     });
 
     it("confirms only the original published save after another edit and rolls back a reused receipt", async () => {
-        const { conversation, content } = await createConversation();
+        const { conversation, content, config } = await createConversation();
+        const generation = async () =>
+            firstRow(
+                await db
+                    .select({
+                        value: polisConversationConfigTable.analysisDataGeneration,
+                    })
+                    .from(polisConversationConfigTable)
+                    .where(eq(polisConversationConfigTable.id, config.id)),
+            ).value;
         const scope = { db, userId: OWNER };
         const conversationSlugId = conversation.slugId;
         const first = randomUUID();
@@ -3046,7 +3295,7 @@ describe("conversation seed statements", () => {
             userId: OWNER,
         });
         const confirm = (saveId: string) =>
-            confirmPublishedMappingSetup({
+            publishedActivitySaveOutcome({
                 ...scope,
                 request: { conversationSlugId, saveId },
             });
@@ -3059,7 +3308,7 @@ describe("conversation seed statements", () => {
             title: string;
             version?: string;
         }) =>
-            savePublishedMappingSetup({
+            savePublishedActivity({
                 ...scope,
                 voteBuffer: createVoteBufferMock(),
                 valkey: undefined,
@@ -3067,10 +3316,13 @@ describe("conversation seed statements", () => {
                 request: {
                     conversationSlugId,
                     saveId,
-                    conversationTitle: title,
-                    description: {
-                        expectedSourceVersion: version,
-                        conversationBody: content.body,
+                    method: "polis",
+                    setup: {
+                        conversationTitle: title,
+                        description: {
+                            expectedSourceVersion: version,
+                            conversationBody: content.body,
+                        },
                     },
                 },
             });
@@ -3079,7 +3331,10 @@ describe("conversation seed statements", () => {
         await expect(
             rename({ saveId: legacy, title: "Duplicate" }),
         ).rejects.toMatchObject({ statusCode: 409 });
+        const before = await generation();
         await rename({ saveId: first, title: "First edit" });
+        const edited = await generation();
+        expect(edited).toBeGreaterThan(before);
         const stale = randomUUID();
         await expect(
             rename({ saveId: stale, title: "Stale edit" }),
@@ -3100,6 +3355,8 @@ describe("conversation seed statements", () => {
         await expect(
             rename({ saveId: first, title: "Reused ID", version }),
         ).rejects.toMatchObject({ statusCode: 409 });
+        await rename({ saveId: randomUUID(), title: "First edit", version });
+        expect(await generation()).toBe(edited);
         await rename({ saveId: randomUUID(), title: "Later edit", version });
         expect(await confirm(stale)).toEqual({ saved: false });
         expect(await confirm(first)).toEqual({ saved: true });
@@ -3113,7 +3370,7 @@ describe("conversation seed statements", () => {
             closed: true,
         });
         await expect(
-            savePublishedMappingSetup({
+            savePublishedActivity({
                 db,
                 userId: OWNER,
                 voteBuffer: createVoteBufferMock(),
@@ -3122,12 +3379,15 @@ describe("conversation seed statements", () => {
                 request: {
                     conversationSlugId: conversation.slugId,
                     saveId: randomUUID(),
-                    conversationTitle: "Staged replacement",
-                    description: {
-                        expectedSourceVersion: content.publicId,
-                        conversationBody: content.body,
+                    method: "polis",
+                    setup: {
+                        conversationTitle: "Staged replacement",
+                        description: {
+                            expectedSourceVersion: content.publicId,
+                            conversationBody: content.body,
+                        },
+                        newSeedOpinionList: ["Needs reopening"],
                     },
-                    newSeedOpinionList: ["Needs reopening"],
                 },
             }),
         ).rejects.toMatchObject({ statusCode: 409 });

@@ -24,6 +24,7 @@ import {
     projectConversationOrderTable as order,
     projectOrganizationOwnershipTable,
     projectTable,
+    projectPublicSlugTable,
     userTable,
     opinionSubmissionTable,
     prioritizationItemSubmissionTable,
@@ -333,6 +334,8 @@ export async function getProjectManagementNavigation({
                 .select({
                     projectId: projectTable.id,
                     projectTitle: projectTable.title,
+                    publicSlug: projectPublicSlugTable.slug,
+                    directoryVisibility: projectTable.directoryVisibility,
                     projectContentId: projectContentTable.id,
                     sourceLanguageCode: projectContentTable.sourceLanguageCode,
                     sourceRawLanguageCode:
@@ -354,12 +357,16 @@ export async function getProjectManagementNavigation({
                     ),
                 )
                 .leftJoin(order, eq(order.projectId, projectTable.id))
+                .leftJoin(
+                    projectPublicSlugTable,
+                    and(
+                        eq(projectPublicSlugTable.projectId, projectTable.id),
+                        eq(projectPublicSlugTable.isCurrent, true),
+                    ),
+                )
                 .where(
                     and(
-                        eq(
-                            projectTable.slugId,
-                            projectSlugId,
-                        ),
+                        eq(projectTable.slugId, projectSlugId),
                         projectNavigationAccess({ db: tx, userId }),
                     ),
                 );
@@ -387,6 +394,8 @@ export async function getProjectManagementNavigation({
             if (!project.canManage) {
                 return {
                     access: "moderating",
+                    publicSlug: project.publicSlug ?? undefined,
+                    directoryVisibility: project.directoryVisibility,
                     title,
                     conversations: conversationSlugIds.map(publishedCard),
                 };
@@ -400,6 +409,8 @@ export async function getProjectManagementNavigation({
             );
             return {
                 access: "managing",
+                publicSlug: project.publicSlug ?? undefined,
+                directoryVisibility: project.directoryVisibility,
                 title,
                 conversations: sequence.map((row) => {
                     if (row.kind === "published")
@@ -517,6 +528,8 @@ export async function getProjectManagementOverview({
             });
             return {
                 title: summaries.get(projectId)?.title ?? presentation.title,
+                publicSlug: project.publicSlug ?? undefined,
+                directoryVisibility: project.directoryVisibility,
                 translation: summaries.get(projectId)?.translation,
                 draftCount,
                 publishedCount,

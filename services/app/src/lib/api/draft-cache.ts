@@ -80,20 +80,13 @@ export function cacheSavedDraft<K extends keyof ResolutionByKey>({
   key: K;
   draft: Extract<ResolutionByKey[K], { kind: "draft" }>["draft"];
 }) {
-  // Let pending authorization reads finish: a later denial supersedes this save.
   cache.setQueriesData<ResolutionByKey[K]>(
     { queryKey: [key, userId, draft.draftSlugId] },
     (current) =>
-      // Only a consecutive Setup-only save can reuse that snapshot's Settings.
       current?.kind === "draft" && current.draft.revision + 1 === draft.revision
         ? { ...current, draft }
         : current,
   );
-  refreshDraftOverview({
-    cache,
-    userId,
-    projectSlugId: draft.projectSlugId,
-  });
 }
 
 export function clearUnavailableDraftReads({

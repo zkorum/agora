@@ -23,21 +23,18 @@ For external library or repository research, check the gitignored `external/<rep
 
 ## Documentation
 
-- Before adding README content, identify what a developer could not do or
-  understand without it. Keep coding expectations in `AGENTS.md` and review
-  checks in the relevant skill. Explain framework practices only when a
-  project-specific constraint or convention makes them necessary.
-- Keep READMEs short and technical. State the purpose, then give the prerequisites
-  and commands to run, test, build and deploy as applicable. Specify where to run
-  them. Skip product walkthroughs, directory listings and implementation history.
-- Document each procedure once in the owning service or shared guide. Link to
-  it elsewhere. Add a page only for a distinct, recurring need. Use
-  [doc/](doc/README.md) for published user guides. Keep internal plans separate;
-  a fresh checkout must suffice to find build and deployment instructions.
-- Keep defaults and validation in code. Use tracked environment examples for
-  safe sample values. Explain only non-obvious setup constraints in prose, such
-  as settings that must agree across services. Keep warnings about costs,
-  irreversible actions and recovery next to the relevant steps.
+- Add documentation only when it helps someone complete a task from a fresh
+  checkout. Keep service READMEs to purpose, prerequisites and commands to run,
+  test, build and deploy. Specify the working directory. Link to shared image
+  build and push instructions. Keep host-specific steps in the infrastructure guide.
+- Document each procedure once. Prefer a link to the owning source over repeating
+  code behavior, configuration tables, defaults or scripts. Keep sample values in
+  tracked environment examples. Explain cross-service requirements, external setup
+  and risks such as costs, irreversible changes and recovery where they matter.
+- Apply this to all Markdown. Add a file only for a distinct recurring task that
+  has no existing home. Keep coding rules here, review checks in skills and
+  published user guides in [doc/](doc/README.md). Skip implementation histories
+  and keep internal plans separate.
 - Before finishing, [check documentation and configuration](.agents/skills/review-changes/SKILL.md#documentation-and-configuration).
   Update affected instructions alongside the change. Leave accurate docs alone.
 
@@ -167,7 +164,7 @@ verify relevant changes to the Vue app.
 
 - Follow [Conventional Commits](https://www.conventionalcommits.org/). Aim for under 50 characters in the subject, with a hard limit of 72. Use a lowercase imperative description and omit the final period.
 - Explain the changes, motivation, important implementation details, and relevant issue or PR references in the body. Always include `Deploy: <service1>, <service2>, ...` or `Deploy: none` as applicable. Keep references to AI assistants and tools out of commit messages.
-- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, and debug code. Remove redundant or stale comments and unnecessary commented-out code. Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
+- Before committing, review `git status` and `git diff --staged`. Check for unrelated changes, secrets, debug code and [code comments](#no-code-comments). Report suspicious staged files and abort the commit. Wait for user confirmation before committing.
 
 ## Database and generated code
 
@@ -194,7 +191,8 @@ hash-pinned migrations. Run `make check-soft-deletes` to verify compliance.
 
 The database supports direct connection strings and AWS Secrets Manager. Check the service's configuration schema for database and Valkey settings.
 
-- Use schema-backed Drizzle queries for application-table reads and writes. Use Drizzle helpers for schema predicates too, including partial-index predicates and check constraints. When no helper exists for a PostgreSQL expression such as `clock_timestamp()` or a filtered aggregate, keep the `sql` fragment small, use it inside a typed Drizzle query over a real schema table, map the result to its runtime type, and explain why it is needed. Do not fabricate a `VALUES` or `SELECT 1` source. Model missing rows explicitly without inventing a fallback value such as an application clock for a missing policy row.
+- Use the ORM for application-table reads and writes: schema-backed Drizzle queries in TypeScript and SQLAlchemy expressions over generated models in Python workers. Prefer ORM operators and functions wherever possible. When the ORM cannot express an operation, isolate the raw SQL, bind parameters, type the result and explain why it is needed.
+- Use Drizzle helpers for schema predicates too, including partial-index predicates and check constraints. When no helper exists for a PostgreSQL expression such as `clock_timestamp()` or a filtered aggregate, keep the `sql` fragment small, use it inside a typed Drizzle query over a real schema table and map the result to its runtime type. Do not fabricate a `VALUES` or `SELECT 1` source. Model missing rows explicitly without inventing a fallback value such as an application clock for a missing policy row.
 - Choose routing at service boundaries with the central accessors in `services/shared-backend/src/db.ts`. Drizzle v1's default handle uses the primary. Opt in to `getReplicaDatabase(db)` for ordinary display reads and accept `ReplicaDatabase` in query-only helpers that preserve the caller's reader. The accessor preserves an explicit primary or transaction. Do not recreate automatic SELECT routing.
 - Keep writes, transactions, row-locking SELECTs, all CTEs, raw execution, freshness-sensitive reads, and authorization/admission decisions requiring current state on `getPrimaryDatabase(db)` or the current transaction. An outer SELECT can contain a writable CTE. `ReplicaDatabase` omits CTE builders, writes, transactions, and raw execution. Lint guards against replica row locks and direct `$replica` access. SQL fragments can still call functions with side effects, so review their behavior before routing to a replica.
 - For read-after-write, prefer `.returning()` and build DTOs, queue payloads, notifications, or cache data from known values. If a follow-up read is necessary, use the same transaction or a fresh primary-side view. Reserve primary fallbacks for data that cannot be carried forward or rebuilt.
@@ -240,7 +238,7 @@ recoverable if a queue message is lost. Do not use pg-boss.
 
 ## Code quality
 
-Explain any intentional exception to this guidance.
+Explain any intentional exception to this guidance in your response.
 
 ### Decision ownership
 
@@ -258,26 +256,17 @@ Explain any intentional exception to this guidance.
   missing sections independently where possible. Block only the action or
   section that needs a fresh decision.
 
-### Inline comments and design
+### No code comments
 
-Before adding a comment to explain how a block works, step back. Does the
-code mix responsibilities, hide a rule, or make the reader track too much
-state? Refactor at the level where the complexity originates. That may mean
-naming a decision, simplifying branches, moving responsibilities between
-modules, or redesigning a contract across its callers. Avoid narrating the
-steps or adding abstractions just to eliminate a comment.
+Do not add code comments, including TODOs, commented-out code, JSDoc prose
+or docstrings. Remove existing comments in the logic you change. Preserve
+required legal notices and tooling directives such as `@service scoring-worker`.
 
-If the comment says a case is impossible or a caller must check something,
-ask whether the design can make invalid states unrepresentable. **Parse, don't
-validate:** at the boundary where a fact becomes known, return a value whose
-type preserves it and require that type downstream. For example, a successful
-result should carry its required data instead of pairing a boolean with an
-optional field. Recheck facts that can change, such as current permissions.
-
-Keep concise explanations of what the code alone cannot convey, such as why
-an operation must happen first, an external constraint, or the reasoning
-behind a non-obvious algorithm. Preserve useful API documentation and required
-tooling directives.
+When you feel the urge to comment, ask what a reader would have to guess.
+Rename unclear variables or functions, simplify control flow, or refactor
+module boundaries if responsibilities are split. Express prerequisites in
+types where possible and recheck facts that can change, such as permissions.
+Put lasting rationale in the owning documentation.
 
 ### TypeScript
 

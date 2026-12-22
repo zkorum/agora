@@ -1,12 +1,12 @@
 import type { ConversationPage } from "#lib/api/conversation-page-query.js";
 import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-export const retention = 30 * 24 * 60 * 60 * 1000;
+const retention = 30 * 24 * 60 * 60 * 1000;
 export interface StandaloneConversationVisit {
   conversationSlugId: string;
   title: string;
   projectTitle?: string;
+  projectAddress?: string;
   description?: string;
-  publicProjectSlug?: string;
   kind: ConversationPage["presentation"]["conversationType"];
   method?: PrioritizationMethod;
   status: "open" | "closed";
@@ -17,6 +17,7 @@ type StandaloneConversationVisitEntry = StandaloneConversationVisit & {
 };
 export interface ProjectInvitationVisit {
   projectInvitationAddress: string;
+  projectSlugId?: string;
   projectIdentity?: string;
   title: string;
   conversationCount: number;

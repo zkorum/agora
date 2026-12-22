@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { newTabTarget } from "$ui/shared/link-target.js";
+
   interface Props {
     href: string;
     underline?: boolean;
@@ -20,7 +22,7 @@
 
 <a
   {href}
-  target={isExternal ? "_blank" : undefined}
+  target={isExternal ? newTabTarget() : undefined}
   rel={isExternal ? "noopener noreferrer" : undefined}
   class="
     transition-opacity

@@ -352,7 +352,6 @@ export async function resolveReportTarget({
                 .select({
                     id: response.id,
                     authorId: response.authorId,
-                    isSeed: response.isSeed,
                     username: userTable.username,
                     version: version.publicId,
                     contentId: version.id,
@@ -379,9 +378,9 @@ export async function resolveReportTarget({
             .from(answer)
             .where(eq(answer.contentId, row.contentId));
         return authored(
-            row,
+            { ...row, isSeed: false },
             { responseId: row.id },
-            { answers, isSeed: row.isSeed },
+            { answers },
         );
     }
     const row = (

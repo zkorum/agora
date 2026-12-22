@@ -108,7 +108,7 @@ export async function appendConversationSeedOpinions({
     if (opinions.length === 0)
         return { addedSeedOpinions, addedOpinions, rankingItemSources };
     if (conversation.conversationType === "gathering")
-        throw httpErrors.badRequest("Use Gathering seed responses");
+        throw httpErrors.badRequest("Gathering does not support seed statements");
 
     // Bound provider concurrency and resolve languages before the sequential persistence loop.
     // Prepared content is reused by both persisters instead of sanitizing/detecting it again.
@@ -221,12 +221,14 @@ export async function fetchConversationSeedOpinions({
     conversationId,
     conversationType,
     externalSourceManaged = false,
+    isClosed = false,
     mappingSeedScope = "legacy_edit",
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     conversationType: ConversationType;
     externalSourceManaged?: boolean;
+    isClosed?: boolean;
     mappingSeedScope?: MappingSeedScope;
 }): Promise<EditableSeedOpinion[]> {
     if (conversationType === "gathering") return [];
@@ -266,7 +268,7 @@ export async function fetchConversationSeedOpinions({
             ...opinion,
             content: requireRankingItemDocument(opinion.content),
             editing: getOpinionEditingAvailability({
-                canManage: !externalSourceManaged,
+                canManage: !externalSourceManaged && !isClosed,
                 isImporting: false,
                 isLocked: false,
                 isHidden: false,
@@ -319,7 +321,7 @@ export async function fetchConversationSeedOpinions({
     return opinions.map(({ id, isHidden, ...opinion }) => ({
         ...opinion,
         editing: getOpinionEditingAvailability({
-            canManage: true,
+            canManage: !isClosed,
             isImporting: false,
             isLocked: false,
             isHidden,

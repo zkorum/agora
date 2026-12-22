@@ -228,32 +228,19 @@ describe("conversation family state", () => {
     expect(draft.votingPresentation.value).toBe("one_at_a_time");
   });
 
-  it("isolates nested survey and language values in snapshots and restoration inputs", () => {
+  it("isolates nested survey values in snapshots and restoration inputs", () => {
     const draft = useConversationDraft({ syncToStore: false });
-    draft.multilingualSetting.value = {
-      dynamicTranslationEnabled: false,
-      additionalLanguageCodes: ["fr"],
-    };
     draft.surveyConfig.value = {
       questions: [createEmptySurveyQuestion({ displayOrder: 0 })],
     };
     const snapshot = draft.getDraftSnapshot();
-    snapshot.multilingualSetting.additionalLanguageCodes.push("en");
     const question = snapshot.surveyConfig?.questions[0];
     if (question === undefined) throw new Error("Missing snapshot question");
     question.questionText = "Snapshot prompt";
-    expect(draft.multilingualSetting.value.additionalLanguageCodes).toEqual([
-      "fr",
-    ]);
     expect(draft.surveyConfig.value.questions[0]?.questionText).toBe("");
 
     draft.initializeFromData(snapshot);
-    snapshot.multilingualSetting.additionalLanguageCodes.push("ja");
     question.questionText = "Changed after initialization";
-    expect(draft.multilingualSetting.value.additionalLanguageCodes).toEqual([
-      "fr",
-      "en",
-    ]);
     expect(draft.surveyConfig.value.questions[0]?.questionText).toBe(
       "Snapshot prompt"
     );

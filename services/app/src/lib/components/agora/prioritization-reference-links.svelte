@@ -1,5 +1,7 @@
 <script lang="ts">
   import Button from "$ui/shared/button.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
+
   let {
     links,
     allowExternalLinks,
@@ -13,7 +15,11 @@
   {#each links as link (link.href)}
     <Button
       {...allowExternalLinks
-        ? { href: link.href, target: "_blank", rel: "noopener noreferrer" }
+        ? {
+            href: link.href,
+            target: newTabTarget(),
+            rel: "noopener noreferrer",
+          }
         : { disabled: true }}
       variant="ghost"
       size="control"

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import type { ValkeyRef } from "./valkeyRef.js";
 import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
@@ -6,14 +7,10 @@ import type {
     CreateProjectRequest,
     CreateProjectResponse,
     Dto,
-    UpdateProjectLanguageSettingsRequest,
-    UpdateProjectLanguageSettingsResponse,
 } from "@/shared/types/dto.js";
 import {
     createProject,
-    saveManagedProjectDefaults,
     saveProjectManagementSettings,
-    updateProjectLanguageSettings,
 } from "./administrator/project.js";
 import { isSiteOrgAdminAccount } from "./authUtil.js";
 import { createManagedProject } from "./managedProjectCreation.js";
@@ -27,10 +24,12 @@ interface ProjectWrite<T> {
 
 export function createProjectWriteService({
     db,
+    queueValkeyRef,
     googleCloudCredentials,
     enqueueTranslationWork,
 }: {
     db: ProjectOwnershipDatabase;
+    queueValkeyRef?: ValkeyRef;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     enqueueTranslationWork: (workIds: number[]) => Promise<void>;
 }) {
@@ -79,35 +78,19 @@ export function createProjectWriteService({
         };
     }
 
-    async function updateLanguageSettings({
-        userId,
-        request,
-    }: ProjectWrite<UpdateProjectLanguageSettingsRequest>): Promise<UpdateProjectLanguageSettingsResponse> {
-        const result = await updateProjectLanguageSettings({
-            db,
-            userId,
-            data: request,
-            googleCloudCredentials,
-        });
-        if (!result.success) return result;
-        await scheduleTranslations(result.eagerContentTranslationWorkIds);
-        return { success: true };
-    }
-
     const settings = { db, googleCloudCredentials, enqueueTranslationWork };
     return {
         create,
         createManaged,
-        updateLanguageSettings,
         saveSettings: (
             input: ProjectWrite<
                 z.infer<typeof Dto.saveProjectManagementSettingsRequest>
             >,
-        ) => saveProjectManagementSettings({ ...settings, ...input }),
-        saveDefaults: (
-            input: ProjectWrite<
-                z.infer<typeof Dto.saveManagedProjectDefaultsRequest>
-            >,
-        ) => saveManagedProjectDefaults({ ...settings, ...input }),
+        ) =>
+            saveProjectManagementSettings({
+                ...settings,
+                ...input,
+                valkey: queueValkeyRef?.current,
+            }),
     };
 }

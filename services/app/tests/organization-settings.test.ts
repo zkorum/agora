@@ -95,7 +95,17 @@ test("localized Organization Settings recovers one deletion after reload without
   expect(outcomes.length).toBeGreaterThan(readsBeforeReload);
   for (const outcome of outcomes)
     expect(outcome).toEqual({ organizationSlugId, reviewProof });
+  await page.route("**/api/v1/organization/memberships/status", (route) =>
+    route.fulfill({ json: { status: "organization_deleted" } }),
+  );
   await page.goto(path);
-  await expect(page.getByText(fr.org_unavailable)).toBeVisible();
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("heading", { name: fr.org_deleted }),
+  ).toBeVisible();
+  await expect(main.getByRole("link", { name: fr.org_mine })).toHaveAttribute(
+    "href",
+    "/fr/organizations",
+  );
   await expect(opener).toHaveCount(0);
 });

@@ -34,11 +34,25 @@ export async function provisionSignup({
     attemptId: string;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }) {
+    await tx
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.id, userId))
+        .for("no key update");
+    const existing = (
+        await tx
+            .select({ attemptId: signup.attemptId })
+            .from(signup)
+            .where(eq(signup.userId, userId))
+    ).at(0);
+    if (existing) {
+        if (existing.attemptId === attemptId) return;
+        throw httpErrors.conflict("Signup already completed");
+    }
     const { organizationId, projectId } = await getOrCreateInitialWorkspace({
         tx,
         userId,
         displayLanguage: currentDisplayLanguage,
-        initialVisibility: "unlisted",
     });
     const owner = (
         await tx
@@ -171,21 +185,7 @@ export async function confirmSignupUsername({
             if (username !== account.username)
                 throw httpErrors.conflict("Username already changed");
         } else if (username !== account.username) {
-            try {
-                await submitUsernameChange({ db: tx, userId, username });
-            } catch (error) {
-                const cause = error instanceof Error ? error.cause : undefined;
-                if (
-                    typeof cause === "object" &&
-                    cause !== null &&
-                    "constraint_name" in cause &&
-                    cause.constraint_name === "user_username_unique"
-                )
-                    throw httpErrors.badRequest(
-                        "The requested username is already in use",
-                    );
-                throw error;
-            }
+            await submitUsernameChange({ db: tx, userId, username });
             const organization = (
                 await tx
                     .select()

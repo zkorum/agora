@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { newTabTarget } from "$ui/shared/link-target.js";
+
   interface Props {
     class?: string;
   }
@@ -8,7 +10,7 @@
 
 <a
   href="https://discord.gg/cAkAJQSTEU"
-  target="_blank"
+  target={newTabTarget()}
   rel="noopener noreferrer"
   aria-label="Discord"
   class="

@@ -9,6 +9,7 @@ import {
 } from "./draft-edit-comparison.js";
 import { reviewRankedItems, reviewSeeds } from "./draft-seed-review.js";
 import {
+  emailUpdateSettingsIssue,
   gatheringChanges,
   type GatheringEdits,
   settingsChanges,
@@ -28,13 +29,13 @@ interface Text {
   conversationTitle: string;
   conversationBody?: string;
 }
-interface TextChange {
-  conversationTitle?: string;
-  conversationBody?: string | null;
-}
-export interface MappingDraftChanges extends TextChange {
-  seeds?: ReturnType<typeof reviewSeeds>;
-}
+export type MappingDraftChanges = Omit<
+  Extract<
+    ReturnType<typeof Dto.saveMappingDraftRequest.parse>["change"],
+    { kind: "batch" }
+  >,
+  "kind"
+>;
 
 function textChanges<Body extends string | null>({
   original,
@@ -115,6 +116,17 @@ export function reviewMappingDraft({
         decisions,
         trimTitle: false,
       });
+      const field = draftFields({ original, current, mine });
+      if (decisions.keepMine(field("votingPresentation")))
+        changes.votingPresentation = mine.votingPresentation;
+      if (decisions.keepMine(field("allowParticipantStatements")))
+        changes.allowParticipantStatements = mine.allowParticipantStatements;
+      if (decisions.keepMine(field("aiLabelingEnabled")))
+        changes.aiLabelingEnabled = mine.aiLabelingEnabled;
+      if (decisions.keepMine(field("preferredOpinionGroupCount")))
+        changes.preferredOpinionGroupCount = mine.preferredOpinionGroupCount;
+      if (decisions.keepMine(field("communityResultsVisibility")))
+        changes.communityResultsVisibility = mine.communityResultsVisibility;
       if (mine.seeds?.length) {
         const seeds = reviewSeeds({
           original: original.seedOpinions,
@@ -132,6 +144,12 @@ export function reviewMappingDraft({
 
 export function draftMethod(change: Comparison["change"] | Qv["change"]) {
   return "allowOpposition" in change ? "qv" : change.comparisonMethod;
+}
+
+export function qvDraftVisibility(
+  visibility: Comparison["change"]["communityResultsVisibility"],
+): Qv["change"]["communityResultsVisibility"] {
+  return visibility === "everyone" ? "while_closed" : visibility;
 }
 
 function methodSettings(change: ComparisonChange | QvChange) {
@@ -214,10 +232,21 @@ export function reviewPrioritizingDraft({
         })
           ? requested
           : saved;
+      // Persist the winning policy across a switch: a missing stored value
+      // defaults to everyone for comparisons but only while closed for QV.
+      const visibility = decisions.keepMine(
+        draftFields(values)("communityResultsVisibility"),
+      )
+        ? mine.communityResultsVisibility
+        : undefined;
       // Other methods have no value for the winning branch's switch. Comparing
       // it to undefined after the method choice would create a new conflict.
       if (method === "qv") {
         const changes: QvChange = shared;
+        if (visibility !== undefined || saved !== "qv")
+          changes.communityResultsVisibility = qvDraftVisibility(
+            visibility ?? current.change.communityResultsVisibility,
+          );
         if (saved !== "qv") changes.switchTo = "qv";
         if (
           settings.mine.allowOpposition !== undefined &&
@@ -227,7 +256,12 @@ export function reviewPrioritizingDraft({
         return changes;
       }
       if (saved === "qv") {
-        const changes: ComparisonChange = { ...shared, switchTo: method };
+        const changes: ComparisonChange = {
+          ...shared,
+          communityResultsVisibility:
+            visibility ?? current.change.communityResultsVisibility,
+          switchTo: method,
+        };
         const submissions =
           settings.mine.allowParticipantStatements ??
           settings.original.allowParticipantStatements;
@@ -240,6 +274,9 @@ export function reviewPrioritizingDraft({
       }
       const changes: ComparisonChange = {
         ...shared,
+        ...(visibility !== undefined && {
+          communityResultsVisibility: visibility,
+        }),
         ...approvalChanges({ ...settings, decisions }),
       };
       if (method !== saved) changes.comparisonMethod = method;
@@ -285,5 +322,12 @@ export function reviewDraftSettings(
     original: edits.original.draft,
     current: edits.current.draft,
     build: (decisions) => settingsChanges({ ...edits, decisions }),
+    validate: (changes) =>
+      emailUpdateSettingsIssue({
+        current: edits.current.settings,
+        next: { ...edits.current.settings, ...changes },
+        defaults: edits.current.defaults,
+        projectParticipationMode: edits.current.projectParticipationMode,
+      }),
   });
 }

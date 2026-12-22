@@ -3,6 +3,7 @@ import type {
   SupportedSpokenLanguageCodes,
 } from "../../../../shared/src/languages.js";
 import { isUncertainWrite } from "./api-request-error.js";
+import { boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1AccountGenerateUnusedRandomUsername,
@@ -48,10 +49,10 @@ export async function readProfileUsername({
   signal: AbortSignal;
   expectedUserId?: string;
 }) {
-  const { data } = await postApiV1UserProfileGet({
+  const { data } = await boundedRead({
     client,
     signal,
-    throwOnError: true,
+    read: (options) => postApiV1UserProfileGet(options),
   });
   if (expectedUserId !== undefined) {
     const status = await readDeviceLoginStatus({ client, signal });
@@ -77,12 +78,16 @@ export function accountSetup({
   const options = { client, signal, throwOnError: true } as const;
   const readUsername = () => readProfileUsername({ client, signal });
   async function readLanguages() {
-    return (
-      await postApiV1UserLanguagePreferencesGet({
-        ...options,
-        body: { currentDisplayLanguage },
-      })
-    ).data.spokenLanguages;
+    const { data } = await boundedRead({
+      client,
+      signal,
+      read: (request) =>
+        postApiV1UserLanguagePreferencesGet({
+          ...request,
+          body: { currentDisplayLanguage },
+        }),
+    });
+    return data.spokenLanguages;
   }
   return {
     readUsername,

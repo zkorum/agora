@@ -1,10 +1,8 @@
-import { ApiRequestError } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementGatheringModerate,
   postApiV1ConversationManagementGatheringResponseHistory,
   postApiV1ConversationManagementGatheringResponses,
-  postApiV1ConversationManagementGatheringSeedRead,
   postApiV1ConversationManagementGatheringSetup,
 } from "./generated/sdk.gen.js";
 import type {
@@ -12,7 +10,6 @@ import type {
   PostApiV1ConversationManagementGatheringResponseHistoryData,
   PostApiV1ConversationManagementGatheringResponsesData,
   PostApiV1ConversationManagementGatheringResponsesResponse,
-  PostApiV1ConversationManagementGatheringSeedSaveData,
   PostApiV1ConversationManagementGatheringSetupResponse,
 } from "./generated/types.gen.js";
 import {
@@ -30,8 +27,6 @@ type HistoryBody =
 
 export type ManagedGatheringResponse =
   PostApiV1ConversationManagementGatheringResponsesResponse["responses"][number];
-export type ManagedGatheringSeedChange =
-  PostApiV1ConversationManagementGatheringSeedSaveData["body"];
 export type PublishedGatheringSetup = Extract<
   PostApiV1ConversationManagementGatheringSetupResponse,
   { kind: "gathering" }
@@ -68,35 +63,6 @@ export async function moderateGatheringResponse({
   return data.success;
 }
 
-export function managedGatheringSeedOptions(
-  scope: PublishedActivityRead & { responseSlugId: string },
-) {
-  const { conversationSlugId, responseSlugId } = scope;
-  return publishedManagementOptions({
-    scope,
-    key: managedGatheringResponsesKey,
-    section: "seeds",
-    parameters: ["seed", responseSlugId],
-    unavailable: { kind: "unavailable" },
-    sharesAccess: sharesGatheringAccess,
-    read: async (options) => {
-      const { data } = await postApiV1ConversationManagementGatheringSeedRead({
-        ...options,
-        body: { conversationSlugId, responseSlugId },
-      });
-      if (
-        (data.kind === "removed" && data.responseSlugId !== responseSlugId) ||
-        (data.kind === "seed" &&
-          (data.response.responseSlugId !== responseSlugId ||
-            !data.response.isSeed ||
-            data.response.moderation !== undefined))
-      )
-        throw new ApiRequestError({ kind: "invalid-response" });
-      return { data };
-    },
-  });
-}
-
 function sharesGatheringAccess({
   section,
   parameters: [kind, responseOrCursor],
@@ -115,7 +81,6 @@ function sharesGatheringAccess({
       otherKind === kind &&
       otherId === responseOrCursor
     );
-  // Moderation permission is independent of Setup, Analysis and seed editing.
   return (
     status === 401 ||
     (section === "moderation") === (otherSection === "moderation")

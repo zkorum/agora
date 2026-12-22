@@ -63,6 +63,12 @@ export const organizationMembershipsResponse = z.strictObject({
 });
 
 export const organizationRosterRequest = z.strictObject({ organizationSlugId });
+export const organizationMembershipStatusResponse = z.discriminatedUnion("status", [
+    z.strictObject({ status: z.literal("active"), role: zodOrganizationRole }),
+    z.strictObject({ status: z.literal("organization_deleted") }),
+    z.strictObject({ status: z.literal("membership_ended") }),
+    z.strictObject({ status: z.literal("unavailable") }),
+]);
 export const organizationRosterResponse = z.strictObject({
     organizationSlugId,
     name: z.string(),

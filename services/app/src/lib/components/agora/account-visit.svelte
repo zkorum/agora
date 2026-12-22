@@ -14,31 +14,41 @@
   const cache = useQueryClient();
   async function record() {
     const { userId, client } = session;
+    const visit = target;
     if (
       !client ||
       !userId ||
       !workspace.participationHistory.claimAccountVisit(
-        target.kind === "project" ? target.projectIdentity : undefined,
+        visit.kind === "project" ? visit.projectIdentity : undefined,
       )
     )
       return;
     try {
       const { data } = await postApiV1ParticipantHistoryRecord({
         client,
-        body: target,
+        body: visit,
         throwOnError: true,
       });
       if (!data.confirmed || session.userId !== userId) return;
+      if (visit.kind === "activity") {
+        const navigation = {
+          queryKey: ["participant-project-navigation", userId],
+        };
+        await cache.cancelQueries(navigation);
+        if (session.userId !== userId) return;
+        void cache.invalidateQueries(navigation);
+      }
       await cache.invalidateQueries({
         queryKey: ["participant-history", userId],
       });
+      if (session.userId !== userId) return;
       if (typeof BroadcastChannel !== "undefined") {
         const channel = new BroadcastChannel("participant-history");
         channel.postMessage("refresh");
         channel.close();
       }
     } catch {
-      // Recording is best effort. Never replay a visit after navigation.
+      return;
     }
   }
   onMount(() => {

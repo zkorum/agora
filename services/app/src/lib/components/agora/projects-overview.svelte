@@ -239,6 +239,13 @@
     } else if (opener) projectManagement.login?.({ opener });
   }
 
+  async function closeCreation(visit: CreationVisit) {
+    visit.state.createOpen = false;
+    if (!visit.state.pending) return;
+    await tick();
+    if (isActive(visit) && !navigating.type) checkButton?.focus();
+  }
+
   async function closeOrganization(visit: CreationVisit) {
     visit.state.organizationOpen = false;
     visit.state.projectDraft.refreshOwners = undefined;
@@ -314,6 +321,9 @@
 {#snippet createButton()}
   <WorkspaceCreateButton
     label={m.project_list_create()}
+    mobile={projectRows.length
+      ? { label: m.project_list_create_short() }
+      : undefined}
     bind:ref={createOpener}
     disabled={!creationApi || !!creationVisit?.state.pending}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
@@ -540,7 +550,12 @@
               stop: state.unavailable ? stopChecking : undefined,
             }
           : undefined}
-        bind:open={state.createOpen}
+        bind:open={
+          () => state.createOpen,
+          (open) => {
+            if (!open) void closeCreation(creationVisit);
+          }
+        }
       />
     {/if}
     {#if state.organizationOpen}

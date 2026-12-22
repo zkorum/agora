@@ -53,6 +53,24 @@ type ConversationCacheChanges = {
   payload?: ExtendedConversation["payload"];
 };
 
+export function transitionConversationMetadata({
+  metadata,
+  isClosed,
+}: {
+  metadata: ConversationDetailData["metadata"];
+  isClosed: boolean;
+}): ConversationDetailData["metadata"] {
+  if (metadata.isClosed === isClosed) return metadata;
+  if (metadata.conversationType === "polis")
+    return { ...metadata, isClosed, conversationViewSnapshotId: undefined };
+  if (
+    metadata.conversationType === "prioritizing" &&
+    metadata.prioritizationType === "comparisons"
+  )
+    return { ...metadata, isClosed, rankingStatsSnapshotId: undefined };
+  return { ...metadata, isClosed };
+}
+
 export function applyConversationRankingStatsUpdate(params: {
   conversation: ExtendedConversation;
   data: SSEConversationRankingStatsUpdatedData;
@@ -81,7 +99,21 @@ export function applyConversationRankingStatsUpdate({
     // A publication for the previous close must not undo reopening.
     return conversation;
   }
+  if (
+    conversation.metadata.isClosed &&
+    conversation.metadata.isFinalizing &&
+    !data.isClosed
+  ) {
+    // An open result can arrive late. Keep polling until settings or a
+    // conversation read confirms reopening, or the new close publishes.
+    return conversation;
+  }
   if (previousVersion !== undefined && incomingVersion !== undefined) {
+    if (
+      conversation.metadata.isFinalizing &&
+      previousVersion.closeId === incomingVersion.closeId
+    )
+      return conversation;
     if (
       compareComparisonCloseSelectionVersions({
         left: incomingVersion,
@@ -139,6 +171,9 @@ function preserveNewerSnapshotMetadata({
 
   const cachedMetadata = cachedConversation.conversationData.metadata;
   const fetchedMetadata = fetchedConversation.conversationData.metadata;
+  const before = cachedConversationBeforeFetch?.conversationData.metadata;
+  const lifecycleChangedDuringRead =
+    before?.isClosed !== cachedMetadata.isClosed;
   if (
     cachedMetadata.conversationType === "prioritizing" &&
     cachedMetadata.prioritizationType === "comparisons" &&
@@ -156,11 +191,20 @@ function preserveNewerSnapshotMetadata({
           (fetchedSnapshotId === cachedSnapshotId &&
             cachedConversation === cachedConversationBeforeFetch)));
     const acceptFetched = (() => {
+      if (
+        lifecycleChangedDuringRead &&
+        cachedMetadata.isClosed !== fetchedMetadata.isClosed
+      )
+        return false;
+      if (cachedMetadata.isClosed && !fetchedMetadata.isClosed)
+        return cachedConversation === cachedConversationBeforeFetch;
+      if (fetchedMetadata.isFinalizing && fetchedSnapshotId === undefined)
+        return cachedConversation === cachedConversationBeforeFetch;
       if (cachedVersion === undefined) return acceptPublication;
       if (fetchedVersion === undefined)
         return !fetchedMetadata.isClosed && acceptPublication;
       if (
-        !cachedMetadata.isClosed &&
+        (!cachedMetadata.isClosed || cachedMetadata.isFinalizing) &&
         cachedVersion.closeId === fetchedVersion.closeId
       )
         return false;
@@ -174,8 +218,8 @@ function preserveNewerSnapshotMetadata({
       );
     })();
     if (acceptFetched) {
-      // Keep the last close watermark on an open cache entry until a later
-      // close replaces it. A delayed read of that old close cannot reopen it.
+      // Keep the last close version through reopening and pending finalization
+      // so a delayed publication for that close cannot replace the new state.
       if (cachedVersion === undefined || fetchedVersion !== undefined)
         return fetchedConversation;
       return {
@@ -223,11 +267,18 @@ function preserveNewerSnapshotMetadata({
   const cachedSnapshotId = cachedMetadata.conversationViewSnapshotId;
   const fetchedSnapshotId = fetchedMetadata.conversationViewSnapshotId;
 
-  if (
-    cachedSnapshotId === undefined ||
-    fetchedSnapshotId === undefined ||
-    fetchedSnapshotId >= cachedSnapshotId
-  ) {
+  const selectionChangedDuringRead =
+    lifecycleChangedDuringRead ||
+    (cachedMetadata.isClosed &&
+      before?.conversationType === "polis" &&
+      before.conversationViewSnapshotId !== cachedSnapshotId);
+  const maySelectOlderView =
+    cachedMetadata.isClosed && !fetchedMetadata.isFinalizing;
+  const olderView =
+    cachedSnapshotId !== undefined &&
+    fetchedSnapshotId !== undefined &&
+    fetchedSnapshotId < cachedSnapshotId;
+  if (!selectionChangedDuringRead && (!olderView || maySelectOlderView)) {
     return fetchedConversation;
   }
 
@@ -263,6 +314,7 @@ function mergeRetainedRankingStatsUpdate({
   const metadata = conversation.conversationData.metadata;
   if (
     update === undefined ||
+    metadata.isClosed !== update.isClosed ||
     metadata.conversationType !== "prioritizing" ||
     metadata.prioritizationType !== "comparisons"
   ) {

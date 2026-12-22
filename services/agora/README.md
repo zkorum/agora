@@ -135,7 +135,7 @@ local development also accepts HTTP on loopback. The defaults are
 
 **Build Process**:
 
-- Development: `pnpm dev` automatically loads `.env.dev` via Quasar/Vite
+- Development: `pnpm dev` loads `.env.dev` with `env-cmd` before starting Quasar
 - Production builds: `pnpm build:staging` and `pnpm build:production` use `env-cmd` to load the appropriate env file before building
 
 Production source-map uploads use an ignored `.env.sentry-build-plugin` file:
@@ -261,13 +261,13 @@ pnpm lint
 ## Format the files
 
 ```bash
-pnpm format
+pnpm format:write
 ```
 
 ## Build the app for production
 
 ```bash
-quasar build
+pnpm build:production
 ```
 
 ## Customize the configuration

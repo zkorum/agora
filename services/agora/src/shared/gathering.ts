@@ -6,7 +6,6 @@ import { countUnicodeCodePoints, isPostgresText } from "./shared.js";
 import {
     MAX_GATHERING_FIELDS,
     MAX_GATHERING_TEXT_LENGTH,
-    MAX_SEED_GATHERING_RESPONSES_PER_CREATION,
 } from "./gatheringLimits.js";
 
 export const gatheringText = z
@@ -64,13 +63,9 @@ export const gatheringCreation = z.discriminatedUnion("gatheringMode", [
     z
         .object({
             gatheringMode: z.literal("new"),
-            allowNewResponses: z.boolean().default(true),
+            allowNewResponses: z.literal(true).default(true),
             responseVisibility: gatheringVisibility,
             responseFormat: gatheringResponseFormat,
-            seedGatheringResponses: z
-                .array(gatheringAnswers)
-                .max(MAX_SEED_GATHERING_RESPONSES_PER_CREATION)
-                .default([]),
         })
         .strict(),
     z
@@ -98,11 +93,6 @@ export const gatheringCreation = z.discriminatedUnion("gatheringMode", [
                         ).size === responses.length,
                     "Duplicate source response",
                 ),
-            // Seeds in an amendment use the source field identities, mapped by the server.
-            seedGatheringResponses: z
-                .array(gatheringAnswers)
-                .max(MAX_SEED_GATHERING_RESPONSES_PER_CREATION)
-                .default([]),
         })
         .strict(),
 ]);
@@ -115,6 +105,8 @@ export function createGatheringAnswerParser(
     const knownFields = new Set(fields.map((field) => field.fieldId));
     return (answers: z.infer<typeof gatheringAnswers>) => {
         const parsed = gatheringAnswers.parse(answers);
+        if (!parsed.some(({ value }) => value.trim().length > 0))
+            throw new Error("A Gathering response needs at least one answer");
         const byField = new Map(
             parsed.map((answer) => [answer.fieldId, answer.value]),
         );

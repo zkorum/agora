@@ -38,12 +38,23 @@
     languages.map((item) => ({
       ...item,
       disabled:
-        targetLanguageCodes.length >= projectTargetLanguageLimit &&
+        (!dynamicTranslationEnabled ||
+          targetLanguageCodes.length >= projectTargetLanguageLimit) &&
         !targetLanguageCodes.includes(item.value),
     })),
   );
 </script>
 
+<SettingRow
+  title={m.project_create_dynamic_translation()}
+  description={m.project_create_dynamic_translation_description()}
+  icon="globe"
+  bind:checked={dynamicTranslationEnabled}
+  disabled={disabled ||
+    (dynamicTranslationEnabled
+      ? targetLanguageCodes.length > 0
+      : targetLanguageCodes.length > projectTargetLanguageLimit)}
+/>
 <Combobox
   type="multiple"
   variant="field"
@@ -52,22 +63,18 @@
   inputProps={{ id: inputId }}
   items={languageItems}
   label={m.project_create_additional_languages()}
-  hint={m.project_create_additional_languages_hint({
-    limit: projectTargetLanguageLimit,
-  })}
+  hint={dynamicTranslationEnabled
+    ? m.project_create_additional_languages_hint({
+        limit: projectTargetLanguageLimit,
+      })
+    : m.project_create_translation_off_hint()}
   placeholder={m.project_create_additional_languages()}
   bind:value={targetLanguageCodes}
   rootProps={{ name: "targetLanguageCodes" }}
   clearable
-  {disabled}
+  disabled={disabled ||
+    (!dynamicTranslationEnabled && targetLanguageCodes.length === 0)}
 >
   {#snippet indicator()}<img src={dropdownIcon} alt="" />{/snippet}
   {#snippet leading()}<img src={languagesIcon} alt="" />{/snippet}
 </Combobox>
-<SettingRow
-  title={m.project_create_dynamic_translation()}
-  description={m.project_create_dynamic_translation_description()}
-  icon="globe"
-  bind:checked={dynamicTranslationEnabled}
-  {disabled}
-/>

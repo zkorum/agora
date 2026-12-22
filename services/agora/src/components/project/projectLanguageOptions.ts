@@ -1,8 +1,8 @@
 import {
   parseSupportedDisplayLanguageOrUndefined,
-  ZodSupportedDisplayLanguageCodes,
   type SupportedDisplayLanguageCodes,
   type SupportedSpokenLanguageCodes,
+  ZodSupportedDisplayLanguageCodes,
 } from "src/shared/languages";
 
 import type { ProjectLanguageOption } from "./projectPageTypes";

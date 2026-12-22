@@ -1,16 +1,12 @@
 # Deletion worker
 
-Run cleanup jobs manually with the [separate Compose file](../../scripts/infra/docker-compose-deletion.yml).
-The production release helper never starts these jobs.
+Journals and purges accepted account deletions, reclaims survey choices and
+managed images, and applies report retention.
+From `services/deletion-worker`, run `pnpm install --frozen-lockfile` and
+`pnpm typecheck`. [Build and push the image](../../README.md#building-worker-images)
+before running the [Compose jobs](../../scripts/infra/docker-compose-deletion.yml).
 
 ## Container jobs
-
-Set `TAG` to the release tag. Build from the repository root and publish
-the image after review:
-
-```sh
-docker buildx build --platform linux/amd64 --pull --load -t "quay.io/zkorum/agora-deletion-worker:${TAG:?}" services/deletion-worker
-```
 
 Set `DELETION_WORKER_IMAGE_TAG` and a job-specific `DELETION_WORKER_CONNECTION_STRING`
 for the primary. From the directory containing `docker-compose-deletion.yml`,
@@ -21,10 +17,11 @@ docker compose -f docker-compose-deletion.yml run --rm deletion-worker accounts
 docker compose -f docker-compose-deletion.yml run --rm deletion-worker survey-choices
 ```
 
-The [container entrypoint](run-job.sh) limits `accounts` to inspection.
-`survey-choices` requires row-lock permissions even
+The [container entrypoint](run-job.sh) limits `accounts` to inspection. Run
+[account journaling and purge](#account-journal-and-cleanup) separately from
+`services/deletion-worker`. `survey-choices` requires row-lock permissions even
 for inspection. After approval, `survey-choices --apply` starts or resumes a
-full sweep. See the exit codes below.
+full sweep.
 
 **`managed-images --apply` has no dry run.** It applies [report retention](#private-reporting-evidence)
 before [image cleanup](#managed-images). Verify holds and authorize both
@@ -34,20 +31,29 @@ operations first. An S3 failure can occur after retention commits.
 
 Point `DELETION_WORKER_CONNECTION_STRING` at the primary. `pnpm accounts:inspect`
 (`accounts` in Compose) reads the oldest accepted deletion, including work in
-progress. It excludes guest merges and legacy rows without a recorded request.
+progress. This includes guest merges with `deletion_requested_at`. Legacy
+rows without that timestamp remain excluded.
 Exit status: 0 none, 1 error, 3 eligible now, 4 at least 24 hours,
 5 at least seven days, 6 at or beyond the 15-day deadline.
 
-The clock starts at acceptance. The thresholds are escalation points, not
-waiting periods.
+Run cleanup hourly. Permanent cleanup can start immediately. Remove the account and its private
+account data from live systems within 15 days of acceptance. Retries and
+blocked work do not extend that deadline.
 
 ## Account journal and cleanup
 
 The API accepts deletion, ends access and memberships, records the task and,
 for direct deletion, writes a 15-day digest receipt in one transaction. The
 outcome endpoint still requires a signature from the original device. Guest
-sign-in has its own outcome and can transfer the proving key. Never enqueue
-legacy tombstones or guest merges based on time or `is_deleted`.
+sign-in transfers the proving key. A merge records acceptance and the purge
+task in the same transaction as the transfers. Cleanup removes the guest
+sign-in outcome with the guest's private data, so recovery of that outcome
+can end before session expiry. Never enqueue legacy tombstones or guest
+merges based on age or `is_deleted`.
+
+Deploy the updated schema, worker and restore tools before enabling merge
+acceptance in the API. Ordinary account events keep the `hide` action.
+The `guest_merge` action identifies the source guest only.
 
 The [account worker](src/accountWorker.ts) requires the primary
 `DELETION_WORKER_CONNECTION_STRING` and an absolute `ACCOUNT_DELETION_JOURNAL`
@@ -66,9 +72,19 @@ restrict it as personal data. Never use a restore copy as the live journal.
   append can leave a hidden temporary file; reconcile it against the primary
   and immutable copy before sealing the inventory.
 * `pnpm accounts:purge --apply` processes [eligible accounts](src/accountPurge.ts)
-  and expires receipts. It requires `ACCOUNT_PURGE_ENABLED=true`. Verify
-  retention dependencies, object lifecycles, replica consistency and
+  and expires receipts. It requires `ACCOUNT_PURGE_ENABLED=true` and the API's
+  `QUEUE_VALKEY_URL`. Grant `SCAN` and `UNLINK` for History cleanup. Each
+  finalization scans the queue keyspace for the account's visit keys, including
+  entries missing from its index. The worker renews its lease as the scan
+  progresses. A Valkey failure blocks completion; restore connectivity and retry.
+  Deploy the API's visit write token support and drain older API instances
+  before relying on cleanup to exclude delayed writes.
+  Verify retention dependencies, object lifecycles, replica consistency and
   [restore replay](#isolated-restore-fence) before running it.
+  Before enabling purge, check the primary for `ranking_score` rows where
+  `user_weights_snapshot IS NOT NULL AND user_weights_snapshot <> 'null'::jsonb`.
+  Even one unclassified legacy snapshot blocks **all** account purges. Reconcile
+  the legacy evidence before proceeding; never bypass the guard.
 * Each invocation attempts at most `ACCOUNT_PURGE_PAGE_BUDGET` pages (default
   100, maximum 1000). Exit 0 means no more due work was found; 4 means
   interrupted or budget exhausted; 1 means a failure. Repeat on a short cadence.
@@ -79,17 +95,18 @@ restrict it as personal data. Never use a restore copy as the live journal.
   Inspect aggregate counts by `phase` and `failure_count` on the primary.
   Never advance a blocked phase manually.
 
-Each page rechecks the external event and locked acceptance. `participation`
-retires private working copies before unlinking historical evidence;
-`provenance` clears actor and delivery links after dependent work drains;
-`private_data` retires remaining signing keys and removes private relationships;
-`finalize` removes the task and account atomically. Missing comparison evidence,
+Each purge page rechecks the journal entry and locked
+acceptance. Cleanup removes account links from retained numerical inputs
+without recalculating saved results. Missing comparison evidence,
 unresolved delivery or import work, outstanding private export objects and
 unexpected FK dependencies must be reconciled, not bypassed. Independently
 retained reports, restrictions, OTP destination throttles, shared content and
-inactive ticket nullifiers follow their own policies. Retain the journal until
-every backup capable of resurrecting the subject has expired: the 45-day
-minimum from acceptance is insufficient if live removal or expiry runs late.
+inactive ticket nullifiers follow their own policies.
+
+Expire restricted backups within 30 days of live removal. Copies and restores
+do not restart that period. Keep each journal entry for at least 45 days from
+acceptance and until every backup that could restore the account has expired,
+even if cleanup or backup expiry runs late.
 
 ### Isolated restore fence
 
@@ -101,8 +118,9 @@ minimum from acceptance is insufficient if live removal or expiry runs late.
    plus the journal alone cannot cover the commit-to-publication gap.** If the
    cut cannot be proven complete, keep the target isolated.
 2. Freeze journal writes and verify against the independent append history,
-   including prior completed deletions. Seal a read-only copy with its deployment
-   ID and cut. From that directory, hash `.journal-id` then all `*.json` files in
+   including prior completed deletions. Seal a read-only copy containing only
+   `.journal-id` and one or more account event files. Record the cut separately.
+   From that directory, hash `.journal-id` then all `*.json` files in
    byte order, using the standard two-space `sha256sum` format. Pin the SHA-256
    of that manifest separately with the cut. For example, with `LC_ALL=C` and
    `pipefail`, `sha256sum .journal-id *.json | sha256sum`. Never derive the
@@ -115,7 +133,13 @@ minimum from acceptance is insufficient if live removal or expiry runs late.
 4. Point the fence connection and database at the isolated, upgraded restore,
    set `ACCOUNT_FENCE_SCOPE=isolated-restore`, and run
    `pnpm accounts:restore-fence replay`. It reapplies acceptance by original
-   account UUID and timestamp. A conflict, including an older last-Admin
+   account UUID and timestamp for ordinary deletions. **Before replay, prove
+   independently that the target includes every journaled merge commit**
+   using a verified recovery point or protected WAL through the frozen cut.
+   The journal cannot reconstruct transfers. Replay rejects an active source
+   guest or a conflicting acceptance. An absent guest can also mean the backup
+   predates guest creation. If coverage is uncertain, keep the target isolated
+   and recover through the merge commits. A conflict, including an older last-Admin
    dependency, blocks release. Reconcile under isolation; never skip a subject.
    Replay is restartable. Run the gated cleanup against that target with its
    own writable clone of the verified journal. Reconcile outstanding external
@@ -156,8 +180,8 @@ retained, `4` more pages, `1` error. A retry rechecks all references.
 Mapping keeps its catalogue while an aggregate refers to it. Its close
 certificate protects the difference between unavailable evidence and a captured
 question with zero answers. QV releases obsolete captures independently of raw
-ballots and published scores. A current close, retained Mapping checkpoint or
-active calculation protects its evidence. Explicit deletion of an activity
+ballots and published scores. Current closes, retained Mapping and comparison
+checkpoints, and active calculations protect their evidence. Explicit deletion of an activity
 or project makes its owned capture data eligible; deletion of an external
 source owner releases that source alone. If parent aggregates still reference
 an emptied capture, parent purge must release those references before removing
@@ -185,7 +209,14 @@ touch legacy images or survey-choice state.
 ### Private reporting evidence
 
 Private reporting requires [migration V0130](../api/database/flyway/README.md).
-Each sweep first processes at most 100 closed abuse reports. A facilitator
+Grant the worker read access to `opinion`, `gathering_response`, `ranking_item`,
+`conversation` and `project` and update access to `facilitator_report_review`.
+Each sweep marks up to 100 open facilitator reviews unavailable as of the first
+deletion of their activity or project. This records no moderator or moderation
+action and leaves the site review open if it was open. Check existing deletions
+and holds before applying: already overdue reports can expire in the same sweep.
+
+The sweep then processes up to 100 closed abuse reports. A facilitator
 decision alone never starts retention. After both applicable reviews close, keep the explanation,
 snapshot and managed image reference for 180 days; then clear them. Keep the
 limited report, receipt references and decision audit until 12 calendar months

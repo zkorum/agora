@@ -110,7 +110,7 @@ export function useEmailSubmit({
           }
         }
       } else {
-        console.error("Error while sending email code", response.message);
+        console.error("Error while sending email code", response.kind);
         showNotifyMessage(translations.somethingWrong);
       }
     } finally {

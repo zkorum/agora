@@ -43,12 +43,7 @@ export async function excludeAccountFromLiveInputs({
         .set({
             accountHiddenAt: hiddenAt,
         })
-        .where(
-            and(
-                eq(gatheringResponseTable.authorId, userId),
-                eq(gatheringResponseTable.isSeed, false),
-            ),
-        );
+        .where(eq(gatheringResponseTable.authorId, userId));
     await setRetainedParticipantAccountHidden({
         db,
         userId,
@@ -125,7 +120,7 @@ export async function excludeAccountFromLiveInputs({
     const changesByConversation = new Map<number, ConversationSourceChanges>();
     const surveyScopes = await db
         .select({
-            conversationId: surveyResponseTable.conversationId,
+            conversationId: conversationTable.id,
             slugId: conversationTable.slugId,
         })
         .from(surveyResponseTable)

@@ -46,15 +46,8 @@
   import { reviewGatheringDraft } from "$logic/agora/draft-edit-review.js";
   import { combineDraftReviews } from "$logic/agora/draft-save-review.js";
   import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
-  import {
-    getProjectBodyStatus,
-    projectBodyCharacterLimit,
-  } from "$logic/agora/project-rich-text.js";
+  import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
   import type { DraftSaveOperation } from "$state/agora/draft-save.js";
   import {
     getDraftSettingsEdits,
@@ -71,25 +64,19 @@
   import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import GatheringResponseFormatSummary from "$ui/agora/gathering-response-format-summary.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import Panel from "$ui/shared/panel.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
   import Select from "$ui/shared/select.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
-  import {
-    createGatheringAnswerParser,
-    gatheringResponseFormat,
-  } from "../../../../../shared/src/gathering.js";
+  import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
   import { MAX_LENGTH_CONVERSATION_TITLE } from "../../../../../shared/src/shared.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
-  import type { AuthoringContent } from "./conversation-authoring.js";
-  import type { ParticipationSettings } from "./conversation-settings.js";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
@@ -97,6 +84,7 @@
   import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import GatheringControls from "./gathering-controls.svelte";
   import GatheringResponseFormatEditor from "./gathering-response-format-editor.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
   import {
@@ -108,7 +96,6 @@
   import DraftPublication from "./mapping-draft-publication.svelte";
   import { practiceProject } from "./practice-project.js";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import SeedContentPanel from "./seed-content-panel.svelte";
 
   let {
     draftSlugId,
@@ -188,7 +175,10 @@
       untrack(clearUnavailableDraft);
   }
   $effect(resolveDestination);
-  let linkedEditor = $state<{ blocksPublication(): boolean }>();
+  let linkedEditor = $state.raw<{
+    blocksPublication(): boolean;
+    selectGatheringMode(mode: "new" | "amend"): void;
+  }>();
   function linkedOptions(snapshot: typeof draft) {
     return linkedReviewOptions({
       projectSlugId: snapshot?.projectSlugId,
@@ -204,7 +194,10 @@
     ...linkedOptions(draft),
     enabled: draft !== undefined,
   }));
-  const plannedAmendment = $derived(linked.data?.review.kind === "planned");
+  const unresolvedAmendment = $derived(
+    linked.data?.review.kind === "planned" ||
+      linked.data?.review.kind === "source_unavailable",
+  );
   const previewReview = $derived(linkedReviewForPreview(linked));
   const edit = $derived(getScope().edits.get(draftSlugId));
   let visibilityEdit = $state.raw<GatheringVisibilityEdit>();
@@ -246,7 +239,7 @@
       void goto(anchor.href, { replace: true, state: page.state });
   }
   let modalBase = $state.raw<{
-    content: AuthoringContent;
+    responseFormat: GatheringResponseFormat;
     original: GatheringDraftSnapshot;
   }>();
   const dir = $derived(getTextDirection());
@@ -298,11 +291,12 @@
   const participation = $derived({
     kind: "gathering" as const,
     gatheringMode:
-      result?.amendmentSource || plannedAmendment
+      result?.amendmentSource || unresolvedAmendment
         ? ("amend" as const)
         : ("new" as const),
-    allowNewResponses:
-      edit?.patch.allowNewResponses ?? draft?.change.allowNewResponses ?? true,
+    allowNewResponses: result?.amendmentSource
+      ? (edit?.patch.allowNewResponses ?? result.draft.change.allowNewResponses)
+      : true,
     responseVisibility:
       visibility === "everyone"
         ? ("everyone" as const)
@@ -311,33 +305,32 @@
   const closeSourceOnPublish = $derived(
     edit?.patch.closeSourceOnPublish ?? draft?.change.closeSourceOnPublish,
   );
-  const savedContent = $derived<AuthoringContent>({
-    statements: [],
-    format: draft?.change.responseFormat.length
-      ? draft.change.responseFormat
-      : defaultGatheringResponseFormat(),
-    responses:
-      draft?.change.seedGatheringResponses.map((answers, index) => ({
-        id: `saved-seed:${index}`,
-        answers,
-      })) ?? [],
-  });
-  const content = $derived(
-    modalBase?.content ?? edit?.patch.content ?? savedContent,
+  const approval = $derived(
+    edit?.patch.preModerationEnabledOverride === undefined
+      ? (draft?.change.preModerationEnabledOverride ?? null)
+      : edit.patch.preModerationEnabledOverride,
   );
-  const format = $derived(gatheringResponseFormat.safeParse(content.format));
-  const validatedSeeds = $derived.by(() => {
-    if (!format.success) return undefined;
-    const parse = createGatheringAnswerParser(format.data);
-    try {
-      return content.responses.map((response) => ({
-        ...response,
-        answers: parse(response.answers),
-      }));
-    } catch {
-      return undefined;
-    }
-  });
+  const responseFormat = $derived(
+    modalBase?.responseFormat ??
+      edit?.patch.responseFormat ??
+      (draft?.change.responseFormat.length
+        ? draft.change.responseFormat
+        : defaultGatheringResponseFormat()),
+  );
+  const format = $derived(gatheringResponseFormat.safeParse(responseFormat));
+  const missingFormat = $derived(
+    !unresolvedAmendment &&
+      !draft?.change.responseFormat.length &&
+      !edit?.patch.responseFormat,
+  );
+  const missingResponses = $derived(
+    !unresolvedAmendment &&
+      participationIssue({
+        method: "gathering",
+        count: result?.amendmentSource?.eligibleResponseCount ?? 0,
+        allowSubmissions: participation.allowNewResponses,
+      }) !== undefined,
+  );
   let operation = $state<DraftSaveOperation>();
   const busy = $derived(operation !== undefined);
   let notice = $state<"saved" | "conflict" | "failed">();
@@ -351,7 +344,7 @@
   }>();
   const previewVisit = getActivityPreviewVisit();
   const sourceId = $derived(
-    visibility === "everyone" && previewReview && !plannedAmendment
+    visibility === "everyone" && previewReview && !unresolvedAmendment
       ? result?.amendmentSource?.conversationSlugId
       : undefined,
   );
@@ -376,7 +369,7 @@
         !previewConflict &&
         !!previewReview &&
         !pending &&
-        !!validatedSeeds,
+        format.success,
       isDirty: () => dirty,
       draftSave: {
         save: () => void save(),
@@ -407,7 +400,13 @@
       },
     }),
   );
-  const pending = $derived(busy || !!attempt || !!conflict);
+  const savingDraft = $derived(busy || !!attempt || !!conflict);
+  const pending = $derived(
+    savingDraft || linkedEditor?.blocksPublication() === true,
+  );
+  const sourceDisabled = $derived(
+    savingDraft || dirty || settings || query.isError || !!modalBase,
+  );
   let discardTarget = $state.raw<NonNullable<typeof draft>>();
   let discardOpen = $state(false);
   let discardStatus = $state<
@@ -536,11 +535,9 @@
   }
 
   function trackModal(editing: boolean) {
-    // Pin the editor's opening snapshot until Done or Cancel. A background
-    // refresh must not retarget a seed or change the format beneath the dialog.
     modalBase =
       editing && result
-        ? { content, original: edit?.original ?? result }
+        ? { responseFormat, original: edit?.original ?? result }
         : undefined;
   }
 
@@ -605,44 +602,25 @@
     if (stage(patch)) void closeDetails();
   }
 
-  function stageFormat(next: GatheringResponseFormat) {
-    const fields = new Set(next.map(({ fieldId }) => fieldId));
-    return stage({
-      content: {
-        ...content,
-        format: next,
-        responses: content.responses.map((response) => ({
-          ...response,
-          answers: response.answers.filter(({ fieldId }) =>
-            fields.has(fieldId),
-          ),
-        })),
-      },
-    });
-  }
-
   const saveDisabled = $derived(
     !dirty ||
       pending ||
       settings ||
       discardOpen ||
       !!modalBase ||
-      linkedEditor?.blocksPublication() === true ||
       !result ||
       query.isFetching ||
       (!!keptVisibility && !visibilityEditable) ||
-      (!!edit &&
-        (!title.trim() ||
-          (!format.success && !plannedAmendment) ||
-          (!!edit.patch.content && !validatedSeeds))),
+      (!!edit && (!title.trim() || (!format.success && !unresolvedAmendment))),
   );
   function gatheringProposal({
     title,
     descriptionHtml,
-    content,
+    responseFormat,
     ...choices
   }: GatheringDraftPatch): GatheringDraftChange | undefined {
-    const format = content && gatheringResponseFormat.safeParse(content.format);
+    const format =
+      responseFormat && gatheringResponseFormat.safeParse(responseFormat);
     if (format && !format.success) return;
     return {
       ...choices,
@@ -650,16 +628,7 @@
       ...(descriptionHtml === undefined
         ? {}
         : { conversationBody: descriptionHtml }),
-      ...(content && format
-        ? {
-            responseSetup: {
-              responseFormat: format.data,
-              seedGatheringResponses: content.responses.map(
-                ({ answers }) => answers,
-              ),
-            },
-          }
-        : {}),
+      ...(format ? { responseSetup: { responseFormat: format.data } } : {}),
     };
   }
   const proposal = $derived(edit && gatheringProposal(edit.patch));
@@ -721,7 +690,6 @@
       return;
     }
     const { current } = frozen;
-    const priorContent = edit?.patch.content;
     const visibility = keptVisibility?.change;
     clearDraftEdits();
     if (decision.kind === "satisfied") return;
@@ -736,7 +704,8 @@
           descriptionHtml: change.conversationBody,
           allowNewResponses: change.allowNewResponses,
           closeSourceOnPublish: change.closeSourceOnPublish,
-          content: change.responseSetup ? priorContent : undefined,
+          responseFormat: change.responseSetup?.responseFormat,
+          preModerationEnabledOverride: change.preModerationEnabledOverride,
         },
       });
     }
@@ -914,7 +883,7 @@
   }
 
   function getPreview() {
-    if (!result || !format.success || !validatedSeeds) return undefined;
+    if (!result || !format.success) return undefined;
     const source = sourceId ? copies.data : undefined;
     if (sourceId && (!source || source.kind === "changed" || copies.isError))
       return undefined;
@@ -936,7 +905,7 @@
         project: result.project,
         authentication: result.project.participationMode,
       }),
-      content: { ...content, format: format.data, responses: validatedSeeds },
+      content: { statements: [], format: format.data },
       draftCollection:
         restriction === "everyone"
           ? {
@@ -944,8 +913,7 @@
               responses: source?.kind === "public" ? source.responses : [],
             }
           : { visibility: restriction },
-      preModerationEnabled:
-        preview.approval ?? result.project.preModerationEnabled,
+      preModerationEnabled: approval ?? result.defaults.preModerationEnabled,
       linkedSource: undefined,
       manualStatementCount: undefined,
       closed: false,
@@ -1022,41 +990,12 @@
       variant="composer"
     >
       <form id={detailsFormId} class="grid gap-3" onsubmit={keepDetails}>
-        <Field
-          label={m.conversation_settings_name()}
-          bind:value={details.title}
-          readonly={pending}
-          inputProps={{
-            maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-            required: true,
-            dir: "auto",
-          }}
-          error={!details.title.trim()
-            ? m.conversation_settings_name_required()
-            : undefined}
-        />
-        <RichTextEditor
-          label={m.conversation_settings_description()}
-          value={details.descriptionHtml}
-          onValueChange={(value: string) => {
-            if (details) details.descriptionHtml = value;
-          }}
-          onready={(field: HTMLElement) => {
-            if (details?.focusDescription) field.focus();
-          }}
+        <ConversationDetailFields
+          bind:title={details.title}
+          bind:descriptionHtml={details.descriptionHtml}
+          focusDescription={details.focusDescription}
+          status={bodyStatus}
           disabled={pending}
-          placeholder={m.conversation_settings_add_description()}
-          invalidMessage={bodyStatus.failure === "html_too_long"
-            ? m.project_body_html_too_long()
-            : bodyStatus.failure
-              ? m.conversation_settings_description_too_long({
-                  limit: formatExactAmount(projectBodyCharacterLimit),
-                })
-              : undefined}
-          countLabel={formatCharacterCount({
-            count: bodyStatus.characterCount,
-            limit: projectBodyCharacterLimit,
-          })}
         />
       </form>
       {#snippet footer(requestCancel: () => void)}
@@ -1073,54 +1012,56 @@
       {/snippet}
     </EditorDialog>
   {/if}
-  <DraftMethodGuide
-    kind="gathering"
-    selected={result.amendmentSource || plannedAmendment
-      ? "amend"
-      : previewReview?.kind === "none"
-        ? "new"
-        : undefined}
-    {dir}
-  />
-  {#if result.amendmentSource}
-    <Panel
-      appearance="activity"
-      title={m.gather_amend()}
-      description={m.linked_picker_all_help()}
-    >
-      <div class="grid min-w-0 gap-3">
-        <Button
-          variant="quiet"
-          class="justify-self-start"
-          href={managementConversationHref(
-            result.amendmentSource.conversationSlugId,
-          )}>{result.amendmentSource.title}</Button
-        >
-        <SettingRow
-          title={m.linked_create_close_source({
-            title: result.amendmentSource.title,
-          })}
-          icon="check"
-          bind:checked={
-            () => closeSourceOnPublish ?? false,
-            (checked: boolean) => stage({ closeSourceOnPublish: checked })
-          }
-          disabled={pending}
-        />
-      </div>
-    </Panel>
-  {/if}
+  {#snippet gatheringMode()}
+    <DraftMethodGuide
+      kind="gathering"
+      selected={result.amendmentSource || unresolvedAmendment
+        ? "amend"
+        : previewReview?.kind === "none"
+          ? "new"
+          : undefined}
+      disabled={sourceDisabled ||
+        pending ||
+        linked.isError ||
+        linked.data?.revision !== draft.revision}
+      onselect={(mode: "new" | "amend") => {
+        linkedEditor?.selectGatheringMode(mode);
+      }}
+      {dir}
+    />
+  {/snippet}
+  {#snippet amendmentControls()}
+    {#if result.amendmentSource}
+      <p>{m.linked_picker_all_help()}</p>
+      <SettingRow
+        title={m.linked_create_close_source({
+          title: result.amendmentSource.title,
+        })}
+        icon="check"
+        bind:checked={
+          () => closeSourceOnPublish ?? false,
+          (checked: boolean) => stage({ closeSourceOnPublish: checked })
+        }
+        disabled={pending}
+      />
+    {/if}
+  {/snippet}
   <LiveLinkedDraftReview
     bind:this={linkedEditor}
     query={linked}
-    disabled={pending || dirty}
+    disabled={sourceDisabled}
     {projectSlugId}
     targetType="gathering"
+    gathering={{
+      mode: gatheringMode,
+      controls: amendmentControls,
+    }}
     onsaved={() => void query.refetch()}
   />
   {#if settings}
     <DraftSettings
       {settingsKey}
+      showApproval={false}
       additionalEdited={!!visibilityEdit}
       {result}
       {query}
@@ -1197,35 +1138,35 @@
       {/snippet}
     </DraftSettings>
   {/if}
-  {#if !plannedAmendment}
-    <GatheringResponseFormatSummary fields={content.format}>
+  {#if !unresolvedAmendment}
+    <GatheringResponseFormatSummary fields={responseFormat}>
       {#if !result.amendmentSource}<GatheringResponseFormatEditor
-          fields={content.format}
-          onsave={stageFormat}
+          fields={responseFormat}
+          onsave={(next: GatheringResponseFormat) =>
+            stage({ responseFormat: next })}
           oneditingchange={trackModal}
           disabled={pending}
           {dir}
         />{/if}
     </GatheringResponseFormatSummary>
   {/if}
-  {#if format.success}
-    <SeedContentPanel
-      {content}
-      {participation}
-      linkedSourceId={undefined}
-      preparingMappingStatements={false}
-      {pending}
-      status="draft"
-      {dir}
-      onchange={(next: AuthoringContent) => stage({ content: next })}
-      oneditingchange={trackModal}
-      onparticipation={(next: ParticipationSettings) =>
-        next.kind === "gathering" &&
-        stage({ allowNewResponses: next.allowNewResponses })}
-    />
-  {/if}
-  {#if !validatedSeeds && content.responses.length > 0}
+  <GatheringControls
+    amendment={!!result.amendmentSource}
+    allowNewResponses={participation.allowNewResponses}
+    onallow={(allowNewResponses: boolean) => {
+      if (result.amendmentSource) stage({ allowNewResponses });
+    }}
+    {approval}
+    onapproval={(preModerationEnabledOverride: boolean | null) =>
+      stage({ preModerationEnabledOverride })}
+    projectDefault={result.defaults.preModerationEnabled}
+    disabled={pending || settings}
+    {dir}
+  />
+  {#if missingFormat || (!format.success && !unresolvedAmendment)}
     <p role="status">{m.authoring_check_content()}</p>
+  {:else if missingResponses}
+    <p role="status">{m.authoring_gathering_min()}</p>
   {/if}
   {#if conflict}
     <DraftConflictDialog
@@ -1249,10 +1190,11 @@
         {result}
         disabled={pending ||
           dirty ||
-          linkedEditor?.blocksPublication() === true ||
+          missingFormat ||
+          missingResponses ||
           linked.isError ||
           !linkedDraftCanPublish(linked.data?.review) ||
-          !validatedSeeds ||
+          !format.success ||
           query.isFetching ||
           query.isError}
       />

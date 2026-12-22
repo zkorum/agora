@@ -21,46 +21,6 @@ class PreferredOpinionGroupCount(RootModel[int]):
     root: int = Field(..., ge=2, le=6)
 
 
-class ManualTargetLanguageCode(StrEnum):
-    en = "en"
-    ar = "ar"
-    zh_hans = "zh-Hans"
-    zh_hant = "zh-Hant"
-    fr = "fr"
-    de = "de"
-    he = "he"
-    hi = "hi"
-    ja = "ja"
-    ky = "ky"
-    fa = "fa"
-    ru = "ru"
-    es = "es"
-
-
-class LanguageTargetPolicy(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        validate_by_name=True,
-    )
-    source: Literal["conversation_override"]
-    dynamic_translation_enabled: bool = Field(..., alias="dynamicTranslationEnabled")
-    manual_target_language_codes: list[ManualTargetLanguageCode] = Field(
-        ..., alias="manualTargetLanguageCodes", max_length=2
-    )
-
-
-class LanguageTargetPolicy1(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        validate_by_name=True,
-    )
-    source: Literal["project_inherited"]
-    dynamic_translation_enabled: bool = Field(..., alias="dynamicTranslationEnabled")
-    effective_target_language_codes: list[ManualTargetLanguageCode] = Field(
-        ..., alias="effectiveTargetLanguageCodes", max_length=3
-    )
-
-
 class ImportFormData(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -71,9 +31,6 @@ class ImportFormData(BaseModel):
     ai_labeling_enabled: bool = Field(True, alias="aiLabelingEnabled")
     preferred_opinion_group_count: PreferredOpinionGroupCount | None = Field(
         None, alias="preferredOpinionGroupCount"
-    )
-    language_target_policy: LanguageTargetPolicy | LanguageTargetPolicy1 = Field(
-        ..., alias="languageTargetPolicy"
     )
 
 

@@ -32,7 +32,8 @@ describe("Sentry 11 build configuration", () => {
     sentryPlugin.mockClear();
     sentryPlugin.mockResolvedValue([]);
     vi.stubEnv("SENTRY_UPLOAD_SOURCEMAPS", value);
-    const { default: config } = await import("../vite.config.js");
+    const { default: createConfig } = await import("../vite.config.js");
+    const config = createConfig({ command: "build", mode: "production" });
     const options = sentryPlugin.mock.calls.at(0)?.at(0);
 
     expect(sentryPlugin).toHaveBeenCalledOnce();

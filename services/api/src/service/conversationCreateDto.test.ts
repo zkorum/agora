@@ -8,14 +8,9 @@ function buildRequest(
         conversationTitle: "Create-time Email Updates",
         conversationBody: undefined,
         projectSlug: undefined,
-        languageSettingsSource: "conversation_override",
         postAsOrganization: "agora-foundation",
         isIndexed: true,
         participationMode: "account_required",
-        multilingualSetting: {
-            additionalLanguageCodes: [],
-            dynamicTranslationEnabled: false,
-        },
         seedOpinionList: [],
         conversationEmailUpdateEnabledOverride,
         conversationType: "polis",
@@ -30,10 +25,6 @@ describe("conversation creation DTO", () => {
         conversationTitle: "Priorities",
         isIndexed: true,
         participationMode: "guest",
-        multilingualSetting: {
-            additionalLanguageCodes: [],
-            dynamicTranslationEnabled: false,
-        },
         conversationType: "prioritizing",
         prioritizationType: "qv",
         creditPricing: "quadratic",
@@ -110,14 +101,8 @@ describe("conversation creation DTO", () => {
             projectList: [
                 {
                     projectSlug: "public-plan",
-                    canUseDynamicTranslation: false,
                     projectTitle: "Public Plan",
                     participationMode: "strong_verification",
-                    defaultLanguageCode: "en",
-                    languageSettings: {
-                        dynamicTranslationEnabled: false,
-                        targetLanguageCodes: [],
-                    },
                     emailUpdates: {
                         canConfigure: true,
                         hasParticipantContactEmail: true,
@@ -161,10 +146,6 @@ describe("conversation update DTO", () => {
                 conversationTypeConfig: {
                     conversationType: "polis",
                     votingPresentation: "list",
-                },
-                multilingualSetting: {
-                    additionalLanguageCodes: [],
-                    dynamicTranslationEnabled: false,
                 },
                 conversationEmailUpdateEnabledOverride,
             });

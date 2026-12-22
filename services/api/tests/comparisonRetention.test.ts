@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { seedProjectSurvey } from "./fixtures/projectSurvey.js";
+import { publishProjectQuestions } from "../src/service/survey/definition.js";
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { and, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
@@ -11,6 +13,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import * as schema from "../src/shared-backend/schema.js";
 import { purgingAccount } from "./fixtures/purgingAccount.js";
 import { createTestPostgres } from "./testPostgres.js";
+import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { retireComparisonAccountInputs } from "../src/shared-backend/comparisonAccountLifecycle.js";
 import { findAccountParticipationSource } from "../src/shared-backend/accountParticipationSources.js";
 import { unlinkAccountRetainedContributions } from "../src/shared-backend/deletionIdentity.js";
@@ -23,7 +27,12 @@ import {
 import { manageComparisonResultsVisibility } from "../src/service/communityResultsVisibility.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
 import { saveProjectSurveyInTransaction } from "../src/service/projectSurvey.js";
-import { refreshProjectSurveyAnalysis } from "../src/service/projectSurveyAnalysis.js";
+import { loadWalkthrough } from "../src/service/surveyParticipation.js";
+import { planSurveyAnswer } from "../src/service/survey/saveAnswer.js";
+import {
+    lockProjectSurveyActivities,
+    refreshProjectSurveyAnalysis,
+} from "../src/service/projectSurveyAnalysis.js";
 import {
     saveParticipantProjectAnswer,
     withdrawProjectSurveyResponse,
@@ -63,9 +72,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -210,6 +217,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             .set({ currentRankingScoreId: score.id })
             .where(eq(schema.rankingConversationConfigTable.id, config.id));
         const publication = {
+            surveyCaptured: true,
             conversationId: conversation.id,
             rankingScoreId: score.id,
             itemCount: slugs.length,
@@ -368,35 +376,48 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 displayPreferences,
             };
             const firstReport = await readComparisonReport(scope);
-            if (firstReport.kind !== "report") throw new Error("Missing report");
+            if (firstReport.kind !== "report")
+                throw new Error("Missing report");
             expect(firstReport.hasSurvey).toBeFalsy();
-            await db.insert(schema.surveyConfigTable).values({ conversationId: conversation.id });
+            await db
+                .insert(schema.surveyConfigTable)
+                .values({ conversationId: conversation.id });
             const { checkpointSlugId } = first(firstReport.checkpoints);
-            await db.insert(schema.rankingConversationStatsSnapshotTable).values({
-                conversationId: conversation.id,
-                itemCount: snapshot.itemCount,
-                totalItemCount: snapshot.itemCount,
-                voteCount: 3,
-                totalVoteCount: 3,
-                participantCount: 2,
-                totalParticipantCount: 2,
-                scoringInputRevision: 1,
-                isClosed: false,
-            });
+            await db
+                .insert(schema.rankingConversationStatsSnapshotTable)
+                .values({
+                    conversationId: conversation.id,
+                    itemCount: snapshot.itemCount,
+                    totalItemCount: snapshot.itemCount,
+                    voteCount: 3,
+                    totalVoteCount: 3,
+                    participantCount: 2,
+                    totalParticipantCount: 2,
+                    scoringInputRevision: 1,
+                    isClosed: false,
+                });
             expect(await readComparisonReport(scope)).toMatchObject({
                 kind: "report",
                 hasSurvey: true,
                 method,
                 frame: { counts: { comparisonCount: 3, participantCount: 2 } },
             });
-            expect(await readComparisonReport({ ...scope, checkpointSlugId })).toMatchObject({
+            expect(
+                await readComparisonReport({ ...scope, checkpointSlugId }),
+            ).toMatchObject({
                 kind: "report",
-                frame: { checkpointSlugId, counts: { comparisonCount: 1, participantCount: 1 } },
+                frame: {
+                    checkpointSlugId,
+                    counts: { comparisonCount: 1, participantCount: 1 },
+                },
             });
-            await db.update(schema.conversationTable)
+            await db
+                .update(schema.conversationTable)
                 .set({ communityResultsVisibility: "while_closed" })
                 .where(eq(schema.conversationTable.id, conversation.id));
-            expect(await readComparisonReport({ ...scope, checkpointSlugId })).toEqual({
+            expect(
+                await readComparisonReport({ ...scope, checkpointSlugId }),
+            ).toEqual({
                 kind: "restricted",
                 hasSurvey: true,
                 reason: "while_closed",
@@ -459,13 +480,14 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             })
             .where(eq(schema.conversationTable.id, conversation.id));
         expect(
-            await db.transaction((tx) =>
-                refreshProjectSurveyAnalysis({
+            await db.transaction(async (tx) => {
+                const targets = await lockProjectSurveyActivities({
                     db: tx,
                     projectId: conversation.projectId,
-                }),
-            ),
-        ).toEqual([]);
+                });
+                return await refreshProjectSurveyAnalysis(targets);
+            }),
+        ).toEqual({ mapping: [], comparisons: [] });
         await db.insert(schema.rankingConversationStatsSnapshotTable).values({
             ...publication,
             scoringInputRevision: 1,
@@ -537,17 +559,32 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 projectId,
                 now: new Date(),
             };
-            await db.transaction((tx) =>
-                saveParticipantProjectAnswer({
+            await db.transaction(async (tx) => {
+                const { project } = await loadWalkthrough({
                     db: tx,
-                    ...participant,
-                    question: { definition, questionSlugId: definition.id },
-                    answer: {
+                    conversationId: f.conversation.id,
+                    participantId: f.userId,
+                });
+                if (!project) throw new Error("Missing survey");
+                const question = first(project.questions);
+                const change = planSurveyAnswer({
+                    question: question.question,
+                    previous: question.answer,
+                    submission: {
                         questionType: "choice",
                         optionSlugIds: [first(definition.options).id],
                     },
-                }),
-            );
+                });
+                if (change.kind !== "select")
+                    throw new Error("Expected a first selection");
+                await saveParticipantProjectAnswer({
+                    db: tx,
+                    ...participant,
+                    project,
+                    question,
+                    change,
+                });
+            });
             const answered = await revisions();
             await withdrawProjectSurveyResponse({ db, ...participant });
             const withdrawn = await revisions();
@@ -576,76 +613,302 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         },
     );
 
-    it("counts a comparison participant in Survey only while both selected statements are eligible", async () => {
-        const { conversation, content, slugs, userId } = await seed({ method: "bws" });
+    it("locks and invalidates destination-only comparisons when a guest project survey moves", async () => {
+        const { conversation, userId } = await seed({
+            method: "pairwise",
+            withParticipant: false,
+        });
+        const guestUserId = randomUUID();
+        await db
+            .insert(schema.userTable)
+            .values({ id: guestUserId, username: "guest" });
+        const questionId = randomUUID();
+        const respond = await seedProjectSurvey({
+            db,
+            projectId: conversation.projectId,
+            questions: [{ id: questionId }],
+        });
+        await respond({ userId: guestUserId, questionId });
+        const config = schema.rankingConversationConfigTable;
+        const before = first(await db.select().from(config));
+        const locked = await db.transaction(async (tx) => {
+            const ids = await lockAccountConversations({
+                db: tx,
+                userId: guestUserId,
+                projectSurveyDestinationId: userId,
+            });
+            await mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId,
+                verifiedUserId: userId,
+                now: new Date(),
+            });
+            return ids;
+        });
+        expect(locked).toContain(conversation.id);
+        expect(first(await db.select().from(config))).toMatchObject({
+            scoringInputRevision: before.scoringInputRevision + 1,
+            scoringInvalidationRevision: before.scoringInputRevision + 1,
+            processedScoringInputRevision: before.processedScoringInputRevision,
+        });
+    });
+
+    it("never reconstructs a historical comparison survey from current choices", async () => {
+        const { conversation, content, slugs, userId, snapshot } = await seed({
+            method: "bws",
+        });
         for (const slugId of slugs) {
-            const item = first(await db.insert(schema.rankingItemTable).values({
-                slugId,
-                conversationId: conversation.id,
-                isSeed: true,
-            }).returning());
-            const version = first(await db.insert(schema.rankingItemContentTable).values({
-                rankingItemId: item.id,
-                conversationContentId: content.id,
-                title: slugId,
-                content: slugId,
-                contentPlainText: slugId,
-            }).returning());
-            await db.update(schema.rankingItemTable).set({ currentContentId: version.id })
+            const item = first(
+                await db
+                    .insert(schema.rankingItemTable)
+                    .values({
+                        slugId,
+                        conversationId: conversation.id,
+                        isSeed: true,
+                    })
+                    .returning(),
+            );
+            const version = first(
+                await db
+                    .insert(schema.rankingItemContentTable)
+                    .values({
+                        rankingItemId: item.id,
+                        conversationContentId: content.id,
+                        title: slugId,
+                        content: slugId,
+                        contentPlainText: slugId,
+                    })
+                    .returning(),
+            );
+            await db
+                .update(schema.rankingItemTable)
+                .set({ currentContentId: version.id })
                 .where(eq(schema.rankingItemTable.id, item.id));
         }
         const questionId = randomUUID();
         const optionId = randomUUID();
-        await db.insert(schema.projectSurveyQuestionIdentityTable).values({ projectId: conversation.projectId, questionId });
-        await db.insert(schema.projectSurveyRevisionTable).values({
-            projectId: conversation.projectId,
-            revision: 1,
-            definition: { questions: [{
-                id: questionId,
-                prompt: "Which neighborhood?",
-                required: false,
-                isPublicAggregateSuppressionEnabled: false,
-                multiple: false,
-                minSelections: 1,
-                options: [{ id: optionId, label: "Central" }, { id: randomUUID(), label: "East" }],
-            }] },
-        });
-        await db.insert(schema.projectSurveyAnswerTable).values({
-            projectId: conversation.projectId,
-            userId,
-            questionId,
-            semanticVersion: 1,
-            selectedOptionIds: [optionId],
-        });
-        const read = async () => await readActivitySurveyReport({
+        const respond = await seedProjectSurvey({
             db,
-            conversationSlugId: conversation.slugId,
-            displayLanguage: "en",
-            audience: { kind: "participant" },
+            projectId: conversation.projectId,
+            questions: [
+                {
+                    id: questionId,
+                    prompt: "Which neighborhood?",
+                    isPublicAggregateSuppressionEnabled: false,
+                    options: [
+                        { id: optionId, label: "Central" },
+                        { id: randomUUID(), label: "East" },
+                    ],
+                },
+            ],
         });
+        await respond({ userId, questionId, choice: optionId });
+        const read = async () =>
+            await readActivitySurveyReport({
+                db,
+                conversationSlugId: conversation.slugId,
+                displayLanguage: "en",
+                audience: { kind: "participant" },
+            });
         await expect(read()).resolves.toMatchObject({
             kind: "report",
-            basis: "current",
-            rows: [{ optionId, count: 1 }, { count: 0 }],
+            basis: "captured",
+            hasSurvey: false,
+            rows: [],
         });
-        await db.update(schema.rankingItemTable).set({ lifecycleStatus: "canceled" })
+        await db
+            .update(schema.rankingItemTable)
+            .set({ lifecycleStatus: "canceled" })
             .where(eq(schema.rankingItemTable.slugId, first(slugs)));
         await expect(read()).resolves.toMatchObject({
             kind: "report",
-            basis: "current",
-            rows: [{ optionId, count: 0 }, { count: 0 }],
+            basis: "captured",
+            hasSurvey: false,
+            rows: [],
+        });
+        await db
+            .update(schema.rankingConversationStatsSnapshotTable)
+            .set({ surveyCaptured: false })
+            .where(
+                eq(
+                    schema.rankingConversationStatsSnapshotTable.id,
+                    snapshot.id,
+                ),
+            );
+        await expect(read()).resolves.toEqual({
+            kind: "unavailable",
+            reason: "no_capture",
         });
     });
 
-    async function grantManagement({ conversation, userId }: Awaited<ReturnType<typeof seed>>) {
+    it("keeps a captured comparison question and applies stricter disclosure at read time", async () => {
+        const f = await seed({ method: "pairwise" });
+        const {
+            projectId,
+            id: conversationId,
+            slugId: conversationSlugId,
+        } = f.conversation;
+        const questionId = randomUUID();
+        const optionId = randomUUID();
+        const definition = {
+            id: questionId,
+            prompt: "Original prompt",
+            required: true,
+            multiple: false as const,
+            minSelections: 1 as const,
+            isPublicAggregateSuppressionEnabled: false,
+            options: [
+                { id: optionId, label: "Central" },
+                { id: randomUUID(), label: "East" },
+            ],
+        };
+        const publish = async (
+            revision: number,
+            question: typeof definition,
+        ) => {
+            const survey = { questions: [question] };
+            await db.transaction(async (tx) => {
+                await publishProjectQuestions({
+                    db: tx,
+                    projectId,
+                    revision,
+                    survey,
+                    now: new Date(),
+                });
+            });
+        };
+        await publish(1, definition);
+        const capture = first(
+            await db
+                .insert(schema.surveyChoiceCaptureTable)
+                .values({
+                    conversationId,
+                    rankingInputSnapshotId: f.input.id,
+                })
+                .returning(),
+        );
+        const source = first(
+            await db
+                .insert(schema.surveyChoiceCaptureSourceTable)
+                .values({
+                    captureId: capture.id,
+                    projectId,
+                    projectSurveyRevision: 1,
+                })
+                .returning(),
+        );
+        const aggregate = first(
+            await db
+                .insert(schema.surveyAggregateSnapshotTable)
+                .values({
+                    conversationId,
+                    rankingStatsSnapshotId: f.snapshot.id,
+                    surveyChoiceCaptureId: capture.id,
+                    suppressionThreshold: 5,
+                })
+                .returning(),
+        );
+        const question = first(
+            await db
+                .insert(schema.surveyAggregateQuestionTable)
+                .values({
+                    captureId: capture.id,
+                    sourceId: source.id,
+                    projectQuestionId: questionId,
+                    questionOrder: 0,
+                    questionText: definition.prompt,
+                    questionType: "choice",
+                    questionSemanticVersion: 1,
+                    isRequired: true,
+                })
+                .returning(),
+        );
+        const options = await db
+            .insert(schema.surveyAggregateOptionTable)
+            .values(
+                definition.options.map(({ id, label }, optionOrder) => ({
+                    surveyAggregateQuestionId: question.id,
+                    projectOptionId: id,
+                    optionOrder,
+                    optionText: label,
+                })),
+            )
+            .returning();
+        await db.insert(schema.surveyAggregateResultTable).values(
+            options.map((option) => ({
+                scope: "overall" as const,
+                surveyAggregateSnapshotId: aggregate.id,
+                surveyAggregateQuestionId: question.id,
+                surveyAggregateOptionId: option.id,
+                fullCount: option.projectOptionId === optionId ? 1 : 0,
+                respondentCount: 1,
+                isSuppressed: true,
+                suppressionReason: "count_below_threshold" as const,
+            })),
+        );
+        const audience = { kind: "participant" } as const;
+        const report = await readComparisonReport({
+            db,
+            conversationSlugId,
+            audience,
+            displayPreferences,
+        });
+        if (report.kind !== "report")
+            throw new Error("Missing comparison report");
+        const comparison = {
+            checkpointSlugId: first(report.checkpoints).checkpointSlugId,
+        };
+        const read = () =>
+            readActivitySurveyReport({
+                db,
+                conversationSlugId,
+                displayLanguage: "en",
+                audience,
+                comparison,
+            });
+        expect(await read()).toMatchObject({
+            kind: "report",
+            surveyFrame: report.frame?.surveyFrame,
+            hasSurvey: true,
+            rows: [
+                { question: "Original prompt", option: "Central", count: 1 },
+                { option: "East", count: 0 },
+            ],
+        });
+        await publish(2, {
+            ...definition,
+            prompt: "Changed prompt",
+            isPublicAggregateSuppressionEnabled: true,
+        });
+        const restricted = await read();
+        if (restricted.kind !== "report")
+            throw new Error("Missing historical survey");
+        expect(restricted.rows).toHaveLength(2);
+        for (const row of restricted.rows) {
+            expect(row).toMatchObject({
+                question: "Original prompt",
+                isSuppressed: true,
+            });
+            expect(row.count).toBeUndefined();
+            expect(row.respondentCount).toBeUndefined();
+        }
+    });
+
+    async function grantManagement({
+        conversation,
+        userId,
+    }: Awaited<ReturnType<typeof seed>>) {
         const organization = first(
-            await db.insert(schema.organizationTable).values({
-                slug: "comparison-visibility",
-                displayName: "Comparison visibility",
-                defaultLanguageCode: "en",
-                directoryVisibility: "unlisted",
-                isFullImagePath: false,
-            }).returning(),
+            await db
+                .insert(schema.organizationTable)
+                .values({
+                    slug: "comparison-visibility",
+                    displayName: "Comparison visibility",
+                    defaultLanguageCode: "en",
+                    directoryVisibility: "unlisted",
+                    isFullImagePath: false,
+                })
+                .returning(),
         );
         await db.insert(schema.projectOrganizationOwnershipTable).values({
             projectId: conversation.projectId,
@@ -661,7 +924,11 @@ describe("result-owned comparison evidence and account-source retirement", () =>
 
     it("allows only a managing facilitator to change the current comparison visibility", async () => {
         const f = await seed({ method: "bws" });
-        const props = { db, conversationSlugId: f.conversation.slugId, userId: f.userId };
+        const props = {
+            db,
+            conversationSlugId: f.conversation.slugId,
+            userId: f.userId,
+        };
         const change = {
             expected: "everyone",
             visibility: "while_closed",
@@ -671,9 +938,11 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         ).rejects.toMatchObject({ statusCode: 403 });
 
         await grantManagement(f);
-        await expect(manageComparisonResultsVisibility(props)).resolves.toEqual({
-            visibility: "everyone",
-        });
+        await expect(manageComparisonResultsVisibility(props)).resolves.toEqual(
+            {
+                visibility: "everyone",
+            },
+        );
         await expect(
             manageComparisonResultsVisibility({ ...props, change }),
         ).resolves.toEqual({ visibility: "while_closed" });
@@ -978,7 +1247,11 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     servedInputMode: "closing",
                 },
             });
-            const historical = { rankings: closing.rankings };
+            const historical = {
+                rankings: closing.rankings,
+                rankingStatsSnapshotId: binding.originalStatsSnapshotId,
+                counters: closing.counters,
+            };
             expect(closing.rankings).toMatchObject([
                 {
                     itemSlugId: item.slugId,
@@ -1233,12 +1506,13 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     servedInputMode: "live",
                 },
             });
-            await db.transaction((tx) =>
-                refreshProjectSurveyAnalysis({
+            await db.transaction(async (tx) => {
+                const targets = await lockProjectSurveyActivities({
                     db: tx,
                     projectId: f.conversation.projectId,
-                }),
-            );
+                });
+                return await refreshProjectSurveyAnalysis(targets);
+            });
             await expect(getComparisonResults(read)).resolves.toMatchObject({
                 closedAnalysisSelection: {
                     status: "pending",
@@ -1307,8 +1581,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .where(eq(schema.rankingItemTable.id, item.id));
             const hidden = first((await getComparisonResults(read)).rankings);
             expect(hidden.isDeleted && hidden.redactionReason).toBeUndefined();
-            expect(first((await getComparisonResults(checkpoint)).rankings))
-                .toMatchObject({ redactionReason: "hidden_by_moderation" });
+            expect(
+                first((await getComparisonResults(checkpoint)).rankings),
+            ).toMatchObject({ redactionReason: "hidden_by_moderation" });
             await db
                 .update(schema.rankingItemTable)
                 .set({ currentContentId: null, deletedAt: new Date() })
@@ -1325,7 +1600,9 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             ]);
             expect(first(rankings).score).toBeCloseTo(0.7);
             const deleted = first(rankings);
-            expect(deleted.isDeleted && deleted.redactionReason).toBeUndefined();
+            expect(
+                deleted.isDeleted && deleted.redactionReason,
+            ).toBeUndefined();
             // Simulate the Closing publication pointer independently of the
             // worker. No replacement result acquires a second permanent link.
             await db
@@ -1337,8 +1614,12 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                 .where(
                     eq(schema.comparisonAnalysisCloseTable.closeId, close.id),
                 );
-            await expect(getComparisonResults(checkpoint)).resolves.toEqual({
+            await expect(
+                getComparisonResults(checkpoint),
+            ).resolves.toMatchObject({
                 rankings: [],
+                rankingStatsSnapshotId: replacement.id,
+                counters: { voteCount: 1 },
             });
             await expect(
                 getComparisonResults({
@@ -1376,11 +1657,17 @@ describe("result-owned comparison evidence and account-source retirement", () =>
                     voteBufferEpoch: randomUUID(),
                 })
                 .where(eq(parent.id, conversationId));
-            await expect(getComparisonResults(read)).resolves.toEqual({
+            await expect(getComparisonResults(read)).resolves.toMatchObject({
                 rankings: [],
+                rankingStatsSnapshotId: live.id,
+                counters: { voteCount: 0 },
             });
-            await expect(getComparisonResults(checkpoint)).resolves.toEqual({
+            await expect(
+                getComparisonResults(checkpoint),
+            ).resolves.toMatchObject({
                 rankings: [],
+                rankingStatsSnapshotId: replacement.id,
+                counters: { voteCount: 1 },
             });
             await db
                 .update(schema.projectTable)
@@ -1465,6 +1752,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             await db
                 .insert(schema.rankingConversationStatsSnapshotTable)
                 .values({
+                    surveyCaptured: true,
                     conversationId: f.conversation.id,
                     itemCount: 0,
                     totalItemCount: 0,
@@ -1542,7 +1830,8 @@ describe("result-owned comparison evidence and account-source retirement", () =>
     it("keeps a legacy closing result pending rather than fabricating its input capture", async () => {
         const f = await seed({ method: "pairwise" });
         const legacy = first(
-            await db.insert(schema.rankingConversationStatsSnapshotTable)
+            await db
+                .insert(schema.rankingConversationStatsSnapshotTable)
                 .values({ ...f.publication, isClosed: false })
                 .returning(),
         );
@@ -1595,7 +1884,12 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         await db
             .update(schema.rankingConversationStatsSnapshotTable)
             .set({ deletedAt: new Date() })
-            .where(eq(schema.rankingConversationStatsSnapshotTable.id, f.snapshot.id));
+            .where(
+                eq(
+                    schema.rankingConversationStatsSnapshotTable.id,
+                    f.snapshot.id,
+                ),
+            );
         return f;
     }
 
@@ -1885,7 +2179,10 @@ describe("result-owned comparison evidence and account-source retirement", () =>
             expect(
                 await db.$count(
                     schema.comparisonAnswerTable,
-                    eq(schema.comparisonAnswerTable.comparisonResponseId, fresh.id),
+                    eq(
+                        schema.comparisonAnswerTable.comparisonResponseId,
+                        fresh.id,
+                    ),
                 ),
             ).toBe(0);
             expect(await evidence()).toEqual(before);

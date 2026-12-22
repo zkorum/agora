@@ -1,252 +1,146 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { shouldRecomputeAnalysisForSurveyConfigChange } from "@/shared-backend/surveyAnalysis.js";
 import {
-    deriveSurveyGateStatusForAnalysis,
-    isSurveyGateStatusEligibleForAnalysis,
-    shouldRecomputeAnalysisForSurveyConfigChange,
-    shouldRecomputeAnalysisForSurveyTransition,
-    validateSurveyAnswerForAnalysis,
-    type SurveyQuestionAnalysisRecord,
-    type SurveyStoredAnswerAnalysisRecord,
-} from "@/shared-backend/surveyAnalysis.js";
+    meetsSurveyRequirements,
+    surveyAnswerState,
+    type SurveyQuestionRules,
+} from "@/shared-backend/surveyAnswer.js";
+import { participantSurveyStatus } from "./participantProjectSurvey.js";
+import { answerProgress } from "./survey/answerProgress.js";
 
-const requiredChoiceQuestion: SurveyQuestionAnalysisRecord = {
-    questionId: 1,
-    questionType: "choice",
-    currentSemanticVersion: 2,
-    isRequired: true,
-    constraints: {
-        type: "choice",
-        minSelections: 1,
-        maxSelections: 1,
-    },
-    optionSlugIds: ["yes", "no"],
-};
+const examples = new URL(
+    "../../../shared/tests/survey-answers.json",
+    import.meta.url,
+);
+const cases = z
+    .array(
+        z.strictObject({
+            required: z.boolean(),
+            min: z.int().default(1),
+            max: z.int().default(1),
+            answer: z
+                .strictObject({
+                    version: z.int(),
+                    choices: z.array(z.string()),
+                })
+                .optional(),
+            state: z.enum(["missing", "needs_update", "skipped", "answered"]),
+            eligible: z.boolean(),
+        }),
+    )
+    .parse(JSON.parse(readFileSync(examples, "utf8")));
 
-const optionalChoiceQuestion: SurveyQuestionAnalysisRecord = {
-    questionId: 2,
-    questionType: "choice",
-    currentSemanticVersion: 1,
-    isRequired: false,
-    constraints: {
-        type: "choice",
-        minSelections: 1,
-        maxSelections: 1,
-    },
-    optionSlugIds: ["a", "b"],
-};
-
-describe("validateSurveyAnswerForAnalysis", () => {
-    it("marks facilitator-invalidated answers as stale when semantic versions diverge", () => {
-        const answer: SurveyStoredAnswerAnalysisRecord = {
-            answeredQuestionSemanticVersion: 1,
-            optionSlugIds: ["yes"],
-        };
-
-        expect(
-            validateSurveyAnswerForAnalysis({
-                question: requiredChoiceQuestion,
+describe("survey participation", () => {
+    it.each(cases)(
+        "$answer with required=$required and limits $min–$max is $state",
+        ({ required, min, max, answer: saved, state, eligible }) => {
+            const question = {
+                id: 1,
+                currentSemanticVersion: 2,
+                isRequired: required,
+                constraints: {
+                    type: "choice",
+                    minSelections: min,
+                    maxSelections: max,
+                },
+                optionSlugIds: ["a", "b"],
+            } satisfies SurveyQuestionRules & { id: number };
+            const answer = saved && {
+                answeredQuestionSemanticVersion: saved.version,
+                optionSlugIds: saved.choices,
+            };
+            expect(surveyAnswerState({ question, answer })).toBe(state);
+            const progress = answerProgress({
+                questionSlugId: "travel",
+                question,
                 answer,
-            }),
-        ).toBe(false);
+            });
+            const { surveyGate, routeResolution } = participantSurveyStatus({
+                project: undefined,
+                activityQuestions: [progress],
+            });
+            const ready = state === "answered" || state === "skipped";
+            expect(surveyGate.canParticipate).toBe(ready);
+            expect(surveyGate.status).toBe(
+                ready
+                    ? "complete_valid"
+                    : saved
+                      ? "needs_update"
+                      : "not_started",
+            );
+            expect(routeResolution.kind).toBe(ready ? "summary" : "question");
+            expect(progress.isPassed).toBe(state === "skipped");
+            expect(progress.isMissingRequired).toBe(
+                required && state === "missing",
+            );
+            if (state === "needs_update")
+                expect(
+                    progress.answeredQuestionSemanticVersion,
+                ).toBeUndefined();
+            expect(progress.currentAnswer?.optionSlugIds).toEqual(
+                state === "answered" ? saved?.choices : undefined,
+            );
+            const input = {
+                questions: [question],
+                answersByQuestionId: new Map(
+                    answer ? [[question.id, answer]] : [],
+                ),
+            };
+            expect(
+                meetsSurveyRequirements({ ...input, withdrawn: false }),
+            ).toBe(eligible);
+            expect(meetsSurveyRequirements({ ...input, withdrawn: true })).toBe(
+                false,
+            );
+        },
+    );
+});
+
+it("routes to an optional question before a later required one until explicitly skipped", () => {
+    const first = {
+        questionSlugId: "optional",
+        isCurrentAnswerValid: false,
+        isPassed: false,
+        isStale: false,
+    };
+    const second = { ...first, questionSlugId: "required" };
+    const route = (isPassed: boolean) =>
+        participantSurveyStatus({
+            project: undefined,
+            activityQuestions: [{ ...first, isPassed }, second],
+        }).routeResolution;
+    expect(route(false)).toEqual({
+        kind: "question",
+        questionSlugId: "optional",
+    });
+    expect(route(true)).toEqual({
+        kind: "question",
+        questionSlugId: "required",
     });
 });
 
-describe("deriveSurveyGateStatusForAnalysis", () => {
-    it("returns complete_valid when all required answers are current and valid", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [requiredChoiceQuestion],
-                answersByQuestionId: new Map([
-                    [
-                        requiredChoiceQuestion.questionId,
-                        {
-                            answeredQuestionSemanticVersion: 2,
-                            optionSlugIds: ["yes"],
-                        },
-                    ],
-                ]),
-                withdrawnAt: null,
-            }),
-        ).toBe("complete_valid");
-    });
-
-    it("returns needs_update when a previously complete answer becomes stale", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [requiredChoiceQuestion],
-                answersByQuestionId: new Map([
-                    [
-                        requiredChoiceQuestion.questionId,
-                        {
-                            answeredQuestionSemanticVersion: 1,
-                            optionSlugIds: ["yes"],
-                        },
-                    ],
-                ]),
-                withdrawnAt: null,
-            }),
-        ).toBe("needs_update");
-    });
-
-    it("treats untouched optional-only surveys as not_started", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [optionalChoiceQuestion],
-                answersByQuestionId: new Map(),
-                withdrawnAt: null,
-            }),
-        ).toBe("not_started");
-    });
-
-    it("keeps a mixed survey in progress until the optional question has a response", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [requiredChoiceQuestion, optionalChoiceQuestion],
-                answersByQuestionId: new Map([
-                    [
-                        requiredChoiceQuestion.questionId,
-                        {
-                            answeredQuestionSemanticVersion:
-                                requiredChoiceQuestion.currentSemanticVersion,
-                            optionSlugIds: ["yes"],
-                        },
-                    ],
-                ]),
-                withdrawnAt: null,
-            }),
-        ).toBe("in_progress");
-    });
-
-    it("treats optional-only surveys as complete once the optional question is passed", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [optionalChoiceQuestion],
-                answersByQuestionId: new Map([
-                    [
-                        optionalChoiceQuestion.questionId,
-                        {
-                            answeredQuestionSemanticVersion: 1,
-                            optionSlugIds: [],
-                        },
-                    ],
-                ]),
-                withdrawnAt: null,
-            }),
-        ).toBe("complete_valid");
-    });
-
-    it("does not require updates for stale optional answers", () => {
-        expect(
-            deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions: [
-                    {
-                        ...optionalChoiceQuestion,
-                        currentSemanticVersion: 2,
-                    },
-                ],
-                answersByQuestionId: new Map([
-                    [
-                        optionalChoiceQuestion.questionId,
-                        {
-                            answeredQuestionSemanticVersion: 1,
-                            optionSlugIds: ["a"],
-                        },
-                    ],
-                ]),
-                withdrawnAt: null,
-            }),
-        ).toBe("complete_valid");
-    });
-});
-
-describe("analysis eligibility helpers", () => {
-    it("treats only no_survey and complete_valid as analysis-eligible", () => {
-        expect(
-            isSurveyGateStatusEligibleForAnalysis({
-                surveyGateStatus: "no_survey",
-            }),
-        ).toBe(true);
-        expect(
-            isSurveyGateStatusEligibleForAnalysis({
-                surveyGateStatus: "complete_valid",
-            }),
-        ).toBe(true);
-        expect(
-            isSurveyGateStatusEligibleForAnalysis({
-                surveyGateStatus: "withdrawn",
-            }),
-        ).toBe(false);
-        expect(
-            isSurveyGateStatusEligibleForAnalysis({
-                surveyGateStatus: "needs_update",
-            }),
-        ).toBe(false);
-    });
-
-    it("recomputes analysis when eligibility changes because a survey is withdrawn or invalidated", () => {
-        expect(
-            shouldRecomputeAnalysisForSurveyTransition({
-                previousSurveyGateStatus: "complete_valid",
-                nextSurveyGateStatus: "withdrawn",
-            }),
-        ).toBe(true);
-        expect(
-            shouldRecomputeAnalysisForSurveyTransition({
-                previousSurveyGateStatus: "complete_valid",
-                nextSurveyGateStatus: "needs_update",
-            }),
-        ).toBe(true);
-    });
-
-    it("does not recompute analysis when survey status changes but eligibility does not", () => {
-        expect(
-            shouldRecomputeAnalysisForSurveyTransition({
-                previousSurveyGateStatus: "not_started",
-                nextSurveyGateStatus: "in_progress",
-            }),
-        ).toBe(false);
-        expect(
-            shouldRecomputeAnalysisForSurveyTransition({
-                previousSurveyGateStatus: "complete_valid",
-                nextSurveyGateStatus: "complete_valid",
-            }),
-        ).toBe(false);
-    });
-
-    it("recomputes analysis only when survey completion requirements change", () => {
+it.each([
+    [false, true, true, true],
+    [true, false, true, true],
+    [false, false, true, false],
+    [true, true, false, false],
+    [true, true, true, true],
+])(
+    "refreshes analysis for survey changes %s → %s, eligibility changed %s",
+    (
+        previousRequiresSurvey,
+        nextRequiresSurvey,
+        didQuestionEligibilityChange,
+        expected,
+    ) => {
         expect(
             shouldRecomputeAnalysisForSurveyConfigChange({
-                previousRequiresSurvey: false,
-                nextRequiresSurvey: true,
-                didQuestionEligibilityChange: true,
+                previousRequiresSurvey,
+                nextRequiresSurvey,
+                didQuestionEligibilityChange,
             }),
-        ).toBe(true);
-        expect(
-            shouldRecomputeAnalysisForSurveyConfigChange({
-                previousRequiresSurvey: true,
-                nextRequiresSurvey: false,
-                didQuestionEligibilityChange: true,
-            }),
-        ).toBe(true);
-        expect(
-            shouldRecomputeAnalysisForSurveyConfigChange({
-                previousRequiresSurvey: false,
-                nextRequiresSurvey: false,
-                didQuestionEligibilityChange: true,
-            }),
-        ).toBe(false);
-        expect(
-            shouldRecomputeAnalysisForSurveyConfigChange({
-                previousRequiresSurvey: true,
-                nextRequiresSurvey: true,
-                didQuestionEligibilityChange: false,
-            }),
-        ).toBe(false);
-    });
-});
+        ).toBe(expected);
+    },
+);

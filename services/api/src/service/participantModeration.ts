@@ -278,7 +278,6 @@ async function review({
             and(
                 eq(response.conversationId, activityIds),
                 eq(response.authorId, authorId),
-                eq(response.isSeed, false),
                 gatheringResponseEligibility(tx),
                 isNull(response.moderation),
             ),

@@ -2,9 +2,11 @@ import type { Snippet } from "svelte";
 
 import type { AccountDeletionBlocker } from "#lib/api/account-deletion.js";
 import type { Client } from "#lib/api/generated/client/index.js";
+import type { MappingOpinion } from "#lib/api/mapping-vote.js";
 import type {
   PolisAnalysis,
   PolisAnalysisSnapshot,
+  PolisOpinion,
 } from "$logic/agora/polis-analysis.js";
 import type {
   ComparisonAnalysis,
@@ -15,6 +17,7 @@ import type {
 import type { QvAllocationRow } from "$logic/agora/qv-allocation.js";
 import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
 import type { SubmittedStatementIdentity } from "$logic/agora/statement-identity.js";
+import type { MergedStatementDraft } from "$state/agora/participant-statement-draft.js";
 import type { createParticipationHistoryScope } from "$state/agora/participation-history.svelte.js";
 import type {
   QvBallotMode,
@@ -26,11 +29,13 @@ import type {
 import type { DialogProps, SelectItem } from "$ui/shared/view-types.js";
 
 import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
+import type { ReportSelection } from "./abuse-report.js";
 import type { ParticipantComparisonFilter } from "./participant-comparison-filter.js";
 import type { ParticipantOpinionFilter } from "./participant-opinion-filter.js";
 
 export interface MappingGenerationVerifier {
   verify(current: () => boolean): Promise<string | undefined>;
+  getCancel(): (() => void) | undefined;
 }
 
 export interface LinkedContributionPager {
@@ -45,6 +50,19 @@ export type ParticipantStatementFilter =
   ParticipantOpinionFilter | ParticipantComparisonFilter;
 
 export type ParticipantActivityTab = "participate" | "analysis";
+export interface AnalysisOpinionSelection {
+  id: string;
+  opener: HTMLElement;
+}
+export type OpenAnalysisOpinion = (selection: AnalysisOpinionSelection) => void;
+export type AnalysisOpinionBody = Snippet<[text: string, actions?: Snippet]>;
+export type ReadAnalysisOpinion = Snippet<
+  [
+    opinion: PolisOpinion,
+    body: AnalysisOpinionBody,
+    onreport: (selection: ReportSelection) => void,
+  ]
+>;
 export type GatheringAnalysisSection = "responses" | "me" | "survey";
 
 export interface ParticipantBallotFilters {
@@ -54,8 +72,15 @@ export interface ParticipantBallotFilters {
 
 export interface StatementComposerHandle {
   begin(): void;
+  acceptMergedDraft(draft: MergedStatementDraft): void;
   isOpen(): boolean;
   requestClose(afterClose?: () => void): void;
+}
+
+export interface LiveStatementComposerHandle {
+  begin: (trigger: HTMLElement, item?: MappingOpinion) => Promise<void>;
+  isOpen: () => boolean;
+  addControl: () => ParticipantStatementControls["add"];
 }
 
 export interface StatementAdmission {
@@ -77,6 +102,7 @@ export interface ParticipantStatementControls {
   add?: {
     disabled?: boolean;
     busy?: boolean;
+    resume?: boolean;
     open: (trigger: HTMLButtonElement) => void;
   };
 }

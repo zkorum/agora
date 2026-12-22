@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY "vote_content_created_at_idx" ON "vote_content" USING brin ("created_at");

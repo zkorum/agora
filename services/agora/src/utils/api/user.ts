@@ -11,12 +11,12 @@ import type {
 } from "src/shared/types/zod";
 import type { z } from "zod";
 
-import { buildAuthorizationHeader } from "../crypto/ucan/operation";
 import { api } from "./client";
 import { useCommonApi } from "./common";
+import { getErrorLogContext } from "./errorLog";
 
 export function useBackendUserApi() {
-  const { buildEncodedUcan } = useCommonApi();
+  const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
 
   async function fetchUserProfile(): Promise<
     GetUserProfileResponse | undefined
@@ -29,18 +29,14 @@ export function useBackendUserApi() {
         undefined,
         undefined,
         api
-      ).apiV1UserProfileGetPost({
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
+      ).apiV1UserProfileGetPost(createRawAxiosRequestConfig({ encodedUcan }));
 
       return Dto.getUserProfileResponse.parse({
         ...response.data,
         createdAt: new Date(response.data.createdAt),
       });
     } catch (e) {
-      console.error(e);
+      console.error("Failed to fetch user profile", getErrorLogContext(e));
       return undefined;
     }
   }
@@ -63,15 +59,17 @@ export function useBackendUserApi() {
         undefined,
         undefined,
         api
-      ).apiV1UserConversationFetchPost(params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
+      ).apiV1UserConversationFetchPost(
+        params,
+        createRawAxiosRequestConfig({ encodedUcan })
+      );
 
       return Dto.fetchUserConversationsResponse.parse(response.data);
     } catch (e) {
-      console.error(e);
+      console.error(
+        "Failed to fetch user conversations",
+        getErrorLogContext(e)
+      );
       return null;
     }
   }
@@ -91,16 +89,14 @@ export function useBackendUserApi() {
         undefined,
         undefined,
         api
-      ).apiV1UserOpinionFetchPost(params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
+      ).apiV1UserOpinionFetchPost(
+        params,
+        createRawAxiosRequestConfig({ encodedUcan })
+      );
 
-      // The DTO already contains fully parsed ExtendedOpinion objects with Date objects
       return Dto.fetchUserOpinionsResponse.parse(response.data);
     } catch (e) {
-      console.error(e);
+      console.error("Failed to fetch user opinions", getErrorLogContext(e));
       return null;
     }
   }

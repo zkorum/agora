@@ -61,6 +61,7 @@ export async function runSurveyChoiceSweep({
 }): Promise<SweepOutcome> {
   if (signal.aborted) return { status: "stopped", waitMs: 0 };
   await db.insert(sweep).values({ singleton: true }).onConflictDoNothing();
+  let firstError: unknown;
   while (!signal.aborted) {
     const outcome = await db.transaction<SweepOutcome | "continue">(
       async (tx) => {
@@ -109,23 +110,22 @@ export async function runSurveyChoiceSweep({
               nextSweepAt: sql`clock_timestamp() + make_interval(secs => ${intervalSeconds}::integer)`,
             })
             .where(eq(sweep.singleton, true));
-          return {
-            status: hadErrors ? "failed" : "done",
-            waitMs: intervalSeconds * 1000,
-          };
+          const waitMs = intervalSeconds * 1000;
+          return hadErrors
+            ? { status: "failed", waitMs, error: firstError }
+            : { status: "done", waitMs };
         }
 
         let anotherPass = state.anotherPass;
         try {
-          // The policy runs in a savepoint. A failed root rolls back independently;
-          // a crash rolls back its cursor too. No time-based lease is needed.
           const status = await pruneSurveyChoices({
             db: tx,
             captureId: next.id,
             apply: true,
           });
           anotherPass ||= status === "more";
-        } catch {
+        } catch (error) {
+          firstError ??= error;
           hadErrors = true;
         }
         await tx
@@ -146,7 +146,6 @@ export async function runSurveyChoiceSweep({
   return { status: "stopped", waitMs: 0 };
 }
 
-interface SweepOutcome {
-  status: "done" | "busy" | "not_due" | "failed" | "stopped";
-  waitMs: number;
-}
+type SweepOutcome =
+  | { status: "done" | "busy" | "not_due" | "stopped"; waitMs: number }
+  | { status: "failed"; waitMs: number; error: unknown };

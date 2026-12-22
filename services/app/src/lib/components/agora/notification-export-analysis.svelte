@@ -17,10 +17,12 @@
   let {
     token,
     conversationSlugId,
+    publicSlug,
     getUserId,
   }: {
     token: string;
     conversationSlugId: string;
+    publicSlug?: string;
     getUserId: () => string | undefined;
   } = $props();
   const session = getProjectManagementSession();
@@ -87,7 +89,7 @@
       const state = previousScreenState(page.route.id);
       const href = checkManagement
         ? managementConversationHref(conversationSlugId, "analysis")
-        : `${participantConversationHref({ conversationSlugId })}?tab=analysis`;
+        : `${participantConversationHref({ conversationSlugId, publicSlug })}?tab=analysis`;
       await goto(href, {
         replace: true,
         state: { ...state, notificationExport: token },

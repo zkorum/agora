@@ -4,7 +4,6 @@ import {
     eq,
     inArray,
     isNotNull,
-    isNull,
     ne,
     or,
     sql,
@@ -28,15 +27,15 @@ import {
     projectTable,
     rankingConversationConfigTable,
     qvConfigTable,
-    rankingConversationStatsSnapshotTable,
     qvLiveStatsTable,
     qvCalculationStateTable,
     qvCalculationTable,
 } from "@/shared-backend/schema.js";
 import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
+import { servedPolisViewQueries } from "./opinionGroupAnalysis.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
 import { discoverableProjectConversation } from "./explore/activity.js";
-import { selectedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { servedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
 import type { z } from "zod";
 import type { zodComparisonCloseSelectionVersion } from "@/shared/types/zod.js";
 
@@ -91,38 +90,42 @@ export function conversationDisplayCount({
         else ${snapshotCount} end`.mapWith(Number);
 }
 
+export const snapshotCountFields = {
+    conversationViewSnapshotId: conversationViewSnapshotTable.id,
+    opinionCount: conversationViewSnapshotTable.opinionCount,
+    voteCount: conversationViewSnapshotTable.voteCount,
+    participantCount: conversationViewSnapshotTable.participantCount,
+    totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
+    totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
+    totalParticipantCount: conversationViewSnapshotTable.totalParticipantCount,
+    moderatedOpinionCount: conversationViewSnapshotTable.moderatedOpinionCount,
+    hiddenOpinionCount: conversationViewSnapshotTable.hiddenOpinionCount,
+};
+
 export function latestConversationDisplaySnapshot(db: ReplicaDatabase) {
-    return db
-        .select({
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-        })
-        .from(conversationViewSnapshotTable)
-        .where(
-            and(
-                eq(
-                    conversationViewSnapshotTable.conversationId,
-                    conversationTable.id,
-                ),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-            ),
-        )
-        .orderBy(
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
-        )
-        .limit(1)
-        .as("latest_conversation_display_snapshot");
+    const view = conversationViewSnapshotTable;
+    const fields = {
+        ...snapshotCountFields,
+        analysisSnapshotId: view.analysisSnapshotId,
+    };
+    const { ordinaryFilter, closedFilter } = servedPolisViewQueries({
+        db,
+        selector: "outer",
+    });
+    const sameConversation = eq(view.conversationId, conversationTable.id);
+    // Keep the indexed lookup for open activities and pre-analysis baselines.
+    // A finalized Mapping instead reads the exact view served by its report.
+    const ordinary = db
+        .select(fields)
+        .from(view)
+        .where(and(sameConversation, ordinaryFilter))
+        .orderBy(desc(view.createdAt), desc(view.id))
+        .limit(1);
+    const closed = db
+        .select(fields)
+        .from(view)
+        .where(and(sameConversation, closedFilter));
+    return ordinary.unionAll(closed).as("latest_conversation_display_snapshot");
 }
 
 function buildConversationDisplayCountsQuery({
@@ -133,32 +136,7 @@ function buildConversationDisplayCountsQuery({
     scope: "directory" | { conversationIds: readonly number[] };
 }) {
     const latestSnapshot = latestConversationDisplaySnapshot(db);
-    const closingRankingSnapshot = selectedComparisonStatsSnapshot(db);
-    const latestRankingSnapshot = db
-        .select({
-            rankingStatsSnapshotId: rankingConversationStatsSnapshotTable.id,
-        })
-        .from(rankingConversationStatsSnapshotTable)
-        .where(
-            and(
-                eq(
-                    rankingConversationStatsSnapshotTable.conversationId,
-                    conversationTable.id,
-                ),
-                eq(conversationTable.prioritizationType, "comparisons"),
-                isNull(closingRankingSnapshot.id),
-                isNull(
-                    rankingConversationStatsSnapshotTable.derivedFromCloseId,
-                ),
-                isNull(rankingConversationStatsSnapshotTable.deletedAt),
-            ),
-        )
-        .orderBy(
-            desc(rankingConversationStatsSnapshotTable.createdAt),
-            desc(rankingConversationStatsSnapshotTable.id),
-        )
-        .limit(1)
-        .as("latest_ranking_stats_snapshot");
+    const ranking = servedComparisonStatsSnapshot(db);
     const source = db
         .select({
             conversationId: conversationTable.id,
@@ -168,9 +146,7 @@ function buildConversationDisplayCountsQuery({
             closedFinalizedAt: conversationTable.closedFinalizedAt,
             conversationViewSnapshotId:
                 latestSnapshot.conversationViewSnapshotId,
-            rankingStatsSnapshotId: sql<
-                number | null
-            >`coalesce(${closingRankingSnapshot.id}, ${latestRankingSnapshot.rankingStatsSnapshotId})`,
+            rankingStatsSnapshotId: ranking.id,
             comparisonCloseId: comparisonAnalysisCloseTable.closeId,
             comparisonSelectionRevision:
                 conversationAnalysisCloseTable.selectionRevision,
@@ -178,16 +154,16 @@ function buildConversationDisplayCountsQuery({
             qvCalculationStatus: qvCalculationTable.status,
             qvGeneration: qvCalculationStateTable.generation,
             opinionCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.itemCount}, ${rankingConversationConfigTable.itemCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.itemCount}, ${rankingConversationConfigTable.itemCount})`,
                 snapshotCount: latestSnapshot.opinionCount,
                 qvCount: qvConfigTable.itemCount,
             }),
             voteCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.voteCount}, ${rankingConversationConfigTable.voteCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.voteCount}, ${rankingConversationConfigTable.voteCount})`,
                 snapshotCount: latestSnapshot.voteCount,
             }),
             participantCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.participantCount}, ${rankingConversationConfigTable.participantCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.participantCount}, ${rankingConversationConfigTable.participantCount})`,
                 snapshotCount: latestSnapshot.participantCount,
                 qvCount:
                     sql<number>`coalesce(${qvLiveStatsTable.participantCount}, 0)`.mapWith(
@@ -195,16 +171,16 @@ function buildConversationDisplayCountsQuery({
                     ),
             }).as("display_participant_count"),
             totalOpinionCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.totalItemCount}, ${rankingConversationConfigTable.totalItemCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.totalItemCount}, ${rankingConversationConfigTable.totalItemCount})`,
                 snapshotCount: latestSnapshot.totalOpinionCount,
                 qvCount: qvConfigTable.itemCount,
             }),
             totalVoteCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.totalVoteCount}, ${rankingConversationConfigTable.totalVoteCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.totalVoteCount}, ${rankingConversationConfigTable.totalVoteCount})`,
                 snapshotCount: latestSnapshot.totalVoteCount,
             }),
             totalParticipantCount: conversationDisplayCount({
-                rankingCount: sql<number>`coalesce(${closingRankingSnapshot.totalParticipantCount}, ${rankingConversationConfigTable.totalParticipantCount})`,
+                rankingCount: sql<number>`coalesce(${ranking.totalParticipantCount}, ${rankingConversationConfigTable.totalParticipantCount})`,
                 snapshotCount: latestSnapshot.totalParticipantCount,
                 qvCount:
                     sql<number>`coalesce(${qvLiveStatsTable.participantCount}, 0)`.mapWith(
@@ -255,8 +231,7 @@ function buildConversationDisplayCountsQuery({
                 conversationAnalysisCloseTable.id,
             ),
         )
-        .leftJoinLateral(closingRankingSnapshot, sql`true`)
-        .leftJoinLateral(latestRankingSnapshot, sql`true`)
+        .leftJoinLateral(ranking, sql`true`)
         .leftJoin(
             qvCalculationStateTable,
             and(
@@ -342,6 +317,8 @@ export function publicProjectParticipation(db: ReplicaDatabase) {
         .as("project_participation");
 }
 
+const displayCountBatchSize = 1_000;
+
 export async function fetchConversationDisplayCountsByConversationId({
     db,
     conversationIds,
@@ -352,13 +329,41 @@ export async function fetchConversationDisplayCountsByConversationId({
     userId?: string;
 }): Promise<Map<number, ConversationDisplayCounts>> {
     const uniqueConversationIds = Array.from(new Set(conversationIds));
-    if (uniqueConversationIds.length === 0) return new Map();
+    const countsByConversationId = new Map<number, ConversationDisplayCounts>();
+    for (
+        let offset = 0;
+        offset < uniqueConversationIds.length;
+        offset += displayCountBatchSize
+    ) {
+        const batch = await readDisplayCountBatch({
+            db,
+            conversationIds: uniqueConversationIds.slice(
+                offset,
+                offset + displayCountBatchSize,
+            ),
+            userId,
+        });
+        for (const counts of batch) {
+            countsByConversationId.set(counts.conversationId, counts);
+        }
+    }
+    return countsByConversationId;
+}
+
+async function readDisplayCountBatch({
+    db,
+    conversationIds,
+    userId,
+}: {
+    db: PostgresJsDatabase;
+    conversationIds: number[];
+    userId: string | undefined;
+}): Promise<ConversationDisplayCounts[]> {
     const rows = await buildConversationDisplayCountsQuery({
         db: getReplicaDatabase(db),
-        scope: { conversationIds: uniqueConversationIds },
+        scope: { conversationIds },
     });
 
-    const countsByConversationId = new Map<number, ConversationDisplayCounts>();
     const gatheringCounts = await fetchGatheringDisplayCounts({
         db,
         conversationIds: rows
@@ -366,7 +371,7 @@ export async function fetchConversationDisplayCountsByConversationId({
             .map((row) => row.conversationId),
         userId,
     });
-    for (const row of rows) {
+    return rows.map((row) => {
         const {
             projectId: _projectId,
             qvGeneration,
@@ -381,7 +386,7 @@ export async function fetchConversationDisplayCountsByConversationId({
             conversationType === "gathering"
                 ? gatheringCounts.get(row.conversationId)
                 : undefined;
-        countsByConversationId.set(row.conversationId, {
+        return {
             ...counts,
             isClosingFinalized: closedFinalizedAt !== null,
             conversationViewSnapshotId:
@@ -410,7 +415,6 @@ export async function fetchConversationDisplayCountsByConversationId({
                           generation: qvGeneration,
                           calculationStatus: qvCalculationStatus ?? undefined,
                       },
-        });
-    }
-    return countsByConversationId;
+        };
+    });
 }

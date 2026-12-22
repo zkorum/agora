@@ -8,6 +8,23 @@ afterEach(() => {
 });
 
 describe("development browser logging privacy", () => {
+  it("omits search terms and fragments from the logged location", () => {
+    const fetch = vi.spyOn(window, "fetch").mockResolvedValue(new Response());
+    window.history.replaceState(
+      {},
+      "",
+      "/settings/account/email-updates?search=private-query#private-fragment"
+    );
+    logBrowserEvent({
+      level: "info",
+      category: "navigation",
+      message: "route_change",
+    });
+    const body = fetch.mock.calls[0]?.[1]?.body;
+    expect(body).toContain("/settings/account/email-updates");
+    expect(body).not.toContain("private-");
+  });
+
   it("does not persist runtime logs from recipient action routes", () => {
     const sendBeacon = vi.fn(() => true);
     Object.defineProperty(navigator, "sendBeacon", {

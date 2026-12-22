@@ -1,61 +1,18 @@
 import type { PostApiV1ConversationManagementActivitySaveData } from "#lib/api/generated/types.gen.js";
+import { surveyKey } from "$logic/agora/draft-settings-review.js";
+import type { DraftSettingsEdit } from "$state/agora/draft-settings.js";
 
 import type {
   ProjectSurvey,
   ProjectSurveyQuestion,
 } from "../../../../../shared/src/projectSurvey.js";
+import { isSingleChoice } from "../../../../../shared/src/surveyChoice.js";
 
 type ActivitySurveyConfig = NonNullable<
   PostApiV1ConversationManagementActivitySaveData["body"]["survey"]
 >["surveyConfig"];
 
-/** Match participant-facing settings and any existing row IDs, but not IDs
- * assigned by the server to newly submitted rows. */
-export function matchesSurveyConfig({
-  submitted,
-  read,
-}: {
-  submitted: ActivitySurveyConfig;
-  read: ActivitySurveyConfig;
-}) {
-  if (!submitted || !read) return submitted === read;
-  const actual = surveyDisplayOrder(read.questions);
-  return (
-    submitted.questions.length === actual.length &&
-    surveyDisplayOrder(submitted.questions).every((question, index) => {
-      const saved = actual.at(index);
-      if (
-        !saved ||
-        (question.questionSlugId !== undefined &&
-          question.questionSlugId !== saved.questionSlugId) ||
-        question.questionText !== saved.questionText ||
-        question.isRequired !== saved.isRequired ||
-        question.choiceDisplay !== saved.choiceDisplay ||
-        (question.isPublicAggregateSuppressionEnabled ?? true) !==
-          (saved.isPublicAggregateSuppressionEnabled ?? true) ||
-        question.constraints.minSelections !==
-          saved.constraints.minSelections ||
-        question.constraints.maxSelections !==
-          saved.constraints.maxSelections ||
-        question.options.length !== saved.options.length
-      )
-        return false;
-      const actualOptions = surveyDisplayOrder(saved.options);
-      return surveyDisplayOrder(question.options).every(
-        (option, optionIndex) => {
-          const current = actualOptions.at(optionIndex);
-          return (
-            !!current &&
-            (option.optionSlugId === undefined ||
-              option.optionSlugId === current.optionSlugId) &&
-            option.optionText === current.optionText &&
-            (option.allowsText ?? false) === (current.allowsText ?? false)
-          );
-        },
-      );
-    })
-  );
-}
+type StagedSurvey = NonNullable<DraftSettingsEdit["survey"]>;
 
 export function surveyDisplayOrder<T extends { displayOrder: number }>(
   rows: readonly T[],
@@ -81,42 +38,51 @@ export function localSurveyId({
 export function activitySurveyFromConfig({
   source,
   semanticVersions,
+  editorIds,
 }: {
   source: ActivitySurveyConfig;
   semanticVersions?: Readonly<Record<string, number>>;
+  editorIds?: StagedSurvey["editorIds"];
 }) {
   let optionIndex = 0;
   const entries = surveyDisplayOrder(source?.questions ?? []).map(
     (question, index) => {
-      const id = localSurveyId({ kind: "question", index });
-      const options = surveyDisplayOrder(question.options).map((option) => ({
-        id: localSurveyId({ kind: "option", index: optionIndex++ }),
-        option,
-      }));
+      const keys = editorIds?.[index];
+      const id = keys?.question ?? localSurveyId({ kind: "question", index });
+      const options = surveyDisplayOrder(question.options).map(
+        (option, oi) => ({
+          id:
+            keys?.options[oi] ??
+            localSurveyId({ kind: "option", index: optionIndex++ }),
+          option,
+        }),
+      );
       const base = {
         id,
         semanticVersion: question.questionSlugId
           ? semanticVersions?.[question.questionSlugId]
           : undefined,
         prompt: question.questionText,
+        geography: question.constraints.geography,
+        textChangeIsSemantic: keys && question.textChangeIsSemantic,
         required: question.isRequired,
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled ?? true,
         options: options.map(({ id, option }) => ({
           id,
           label: option.optionText,
+          textChangeIsSemantic: keys && option.textChangeIsSemantic,
           allowsText: option.allowsText,
         })),
       };
-      const field: ProjectSurveyQuestion =
-        question.constraints.maxSelections === 1
-          ? { ...base, multiple: false, minSelections: 1, maxSelections: 1 }
-          : {
-              ...base,
-              multiple: true,
-              minSelections: question.constraints.minSelections,
-              maxSelections: question.constraints.maxSelections,
-            };
+      const field: ProjectSurveyQuestion = isSingleChoice(question.constraints)
+        ? { ...base, multiple: false, minSelections: 1 }
+        : {
+            ...base,
+            multiple: true,
+            minSelections: question.constraints.minSelections,
+            maxSelections: question.constraints.maxSelections,
+          };
       return { id, question, options, field };
     },
   );
@@ -147,13 +113,107 @@ export type ChoiceDisplays = ReturnType<
   typeof activitySurveyFromConfig
 >["displays"];
 
+// A merged review has no local keys. Only persisted slugs can link its rows
+// to a different snapshot; never inherit another question's protection by index.
+function reviewedIds({
+  submitted,
+  originals,
+}: {
+  submitted: ActivitySurveyConfig;
+  originals: ReturnType<typeof activitySurveyFromConfig>["originals"];
+}) {
+  let nextOption = 0;
+  const bySlug = new Map(
+    [...originals].map(([id, row]) => {
+      nextOption += row.options.size;
+      return [row.question.questionSlugId, { id, row }];
+    }),
+  );
+  return surveyDisplayOrder(submitted?.questions ?? []).map(
+    (question, index) => {
+      const previous =
+        question.questionSlugId !== undefined
+          ? bySlug.get(question.questionSlugId)
+          : undefined;
+      const options = new Map(
+        [...(previous?.row.options ?? [])].map(([id, option]) => [
+          option.optionSlugId,
+          id,
+        ]),
+      );
+      return {
+        question:
+          previous?.id ??
+          localSurveyId({ kind: "question", index: originals.size + index }),
+        options: surveyDisplayOrder(question.options).map(
+          ({ optionSlugId }) =>
+            (optionSlugId !== undefined
+              ? options.get(optionSlugId)
+              : undefined) ??
+            localSurveyId({ kind: "option", index: nextOption++ }),
+        ),
+      };
+    },
+  );
+}
+
+export function draftSurveyField({
+  source,
+  staged,
+}: {
+  source: StagedSurvey["submitted"];
+  staged?: StagedSurvey;
+}) {
+  const confirmed = activitySurveyFromConfig({ source });
+  const current = staged
+    ? activitySurveyFromConfig({
+        source: staged.submitted,
+        editorIds:
+          staged.editorIds ??
+          reviewedIds({
+            submitted: staged.submitted,
+            originals: confirmed.originals,
+          }),
+      })
+    : confirmed;
+  return {
+    survey: current.survey,
+    displays: current.displays,
+    confirmedSurvey: confirmed.survey,
+    stage({
+      survey,
+      displays,
+    }: {
+      survey: ProjectSurvey | undefined;
+      displays: ChoiceDisplays;
+    }): StagedSurvey | undefined {
+      const submitted = activitySurveyToConfig({
+        survey,
+        displays,
+        originals: current.originals,
+        confirmed: confirmed.originals,
+      });
+      if (surveyKey(submitted) === surveyKey(source)) return;
+      return {
+        submitted,
+        editorIds: survey?.questions.map((question) => ({
+          question: question.id,
+          options: question.options.map(({ id }) => id),
+        })),
+      };
+    },
+  };
+}
+
 export function activitySurveyToConfig({
   survey,
   originals,
+  confirmed = originals,
   displays,
 }: {
   survey: ProjectSurvey | undefined;
   originals: ReturnType<typeof activitySurveyFromConfig>["originals"];
+  confirmed?: ReturnType<typeof activitySurveyFromConfig>["originals"];
   displays?: ChoiceDisplays;
 }) {
   if (!survey) return null;
@@ -161,6 +221,7 @@ export function activitySurveyToConfig({
     questions: survey.questions.map((question, displayOrder) => {
       const previous = originals.get(question.id);
       const original = previous?.question;
+      const saved = confirmed.get(question.id);
       return {
         questionSlugId: original?.questionSlugId,
         questionText: question.prompt,
@@ -169,28 +230,37 @@ export function activitySurveyToConfig({
         displayOrder,
         constraints: {
           type: "choice",
+          geography: question.geography,
           minSelections: question.minSelections,
           maxSelections: question.multiple ? question.maxSelections : 1,
+          multiple:
+            question.multiple && question.maxSelections === 1
+              ? true
+              : undefined,
         },
-        choiceDisplay:
-          displays?.[question.id] ?? original?.choiceDisplay ?? "auto",
+        choiceDisplay: question.geography
+          ? "dropdown"
+          : (displays?.[question.id] ?? original?.choiceDisplay ?? "auto"),
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled,
-        textChangeIsSemantic:
-          (question.promptSemanticVersion ?? 1) > 1
-            ? true
-            : original?.textChangeIsSemantic,
+        textChangeIsSemantic: question.textChangeIsSemantic
+          ? true
+          : saved?.question.questionText === question.prompt
+            ? saved.question.textChangeIsSemantic
+            : undefined,
         options: question.options.map((option, displayOrder) => {
           const originalOption = previous?.options.get(option.id);
+          const savedOption = saved?.options.get(option.id);
           return {
             optionSlugId: originalOption?.optionSlugId,
             optionText: option.label,
             allowsText: option.allowsText,
             displayOrder,
-            textChangeIsSemantic:
-              (option.semanticVersion ?? 1) > 1
-                ? true
-                : originalOption?.textChangeIsSemantic,
+            textChangeIsSemantic: option.textChangeIsSemantic
+              ? true
+              : savedOption?.optionText === option.label
+                ? savedOption.textChangeIsSemantic
+                : undefined,
           };
         }),
       };

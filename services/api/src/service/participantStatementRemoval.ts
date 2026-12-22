@@ -15,6 +15,8 @@ import {
     rankingConversationConfigTable as config,
 } from "@/shared-backend/schema.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
+import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
+import { log } from "@/app.js";
 import type { Dto } from "@/shared/types/dto.js";
 import {
     activeProjectContent,
@@ -111,13 +113,13 @@ export async function participantStatementRemoval({
                     deleted:
                         row.deletedAt !== null && row.version === sourceVersion,
                 };
-            await deleteOpinionBySlugId({
+            const mapping = await deleteOpinionBySlugId({
                 db: tx,
                 userId: owner.userId,
                 opinionSlugId: target.opinionSlugId,
                 reviewed: request,
             });
-            return { deleted: true };
+            return { deleted: true, mapping };
         }
         const locked = checkOnly
             ? undefined
@@ -189,6 +191,12 @@ export async function participantStatementRemoval({
         await queueComparisonItemsUpdatedEvent({ db: tx, conversationSlugId });
         return { deleted: true, conversationId };
     });
+    if (result.mapping)
+        enqueueConversationForMathWork({
+            valkey,
+            schedule: result.mapping,
+            log,
+        });
     if (result.conversationId !== undefined)
         await scheduleRankingStatsRefresh({
             valkey,

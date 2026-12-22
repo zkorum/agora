@@ -13,14 +13,9 @@ import type { ParticipationMode } from "@/shared/participationMode.js";
 import { Dto } from "@/shared/types/dto.js";
 import { validateSeedOpinionAdditions } from "@/shared/utils/seedOpinions.js";
 import {
-    createGatheringAnswerParser,
     gatheringCreation,
     gatheringVisibility,
 } from "@/shared/gathering.js";
-import {
-    getManualMultilingualSettingsFromProjectLanguageSettings,
-    type InheritableProjectLanguageSettingsInput,
-} from "./translationLanguageSetting.js";
 
 export type DraftContent = z.infer<typeof Dto.conversationDraftContent>;
 export type DraftLinkedConversation = z.infer<
@@ -43,21 +38,6 @@ export type ConversationCreationInput =
     | z.infer<typeof linkedAmendmentCreation>;
 
 const draftDocument = z.record(z.string(), z.unknown());
-
-export function validateGatheringDraftSeedResponses({
-    format,
-    responses,
-}: {
-    format: Parameters<typeof createGatheringAnswerParser>[0];
-    responses: Parameters<ReturnType<typeof createGatheringAnswerParser>>[0][];
-}) {
-    const parse = createGatheringAnswerParser(format);
-    try {
-        for (const answers of responses) parse(answers);
-    } catch {
-        throw httpErrors.badRequest("Invalid seed Gathering answers");
-    }
-}
 
 export function readMappingDraftSeeds({
     draftSlugId,
@@ -185,20 +165,25 @@ export function editMappingDraftDocument({
     edit: z.infer<typeof Dto.saveMappingDraftRequest>["change"];
     seeds: readonly string[];
 }) {
-    // Keep every field outside this edit, including linked-source pins and
-    // language settings written by another editor.
     const updated = draftDocument.parse(document);
+    if (edit.kind === "batch") {
+        const {
+            kind: _kind,
+            seeds: _seeds,
+            mappingSuggestionReviews: _reviews,
+            conversationTitle: _title,
+            conversationBody: _body,
+            ...options
+        } = edit;
+        Object.assign(updated, options);
+    }
     if (edit.kind === "title" || edit.kind === "batch") {
         if (edit.conversationTitle !== undefined)
             updated.conversationTitle = edit.conversationTitle;
         if (edit.conversationBody !== undefined) {
-            const body = normalizeOptionalHtml(
+            updated.conversationBody = normalizeDraftDescription(
                 edit.conversationBody ?? undefined,
             );
-            // Escaping text can expand HTML beyond the stored draft schema.
-            if (body !== undefined && body.length > MAX_BYTES_RICH_TEXT_HTML)
-                throw httpErrors.badRequest("Invalid draft description");
-            updated.conversationBody = body;
         }
         if (
             edit.kind === "title" &&
@@ -343,12 +328,16 @@ export function readDraftCommunityResultsVisibility(document: unknown) {
         .parse(draftDocument.parse(document).communityResultsVisibility);
 }
 
-function normalizeOptionalHtml(html: string | undefined): string | undefined {
-    return html === undefined ? undefined : normalizeUserRichTextHtml(html);
+export function normalizeDraftDescription(html: string | undefined) {
+    if (html === undefined) return undefined;
+    const body = normalizeUserRichTextHtml(html);
+    if (body.length > MAX_BYTES_RICH_TEXT_HTML)
+        throw httpErrors.badRequest("Invalid draft description");
+    return body;
 }
 
 function normalizeDraftHtml(draft: DraftContent): DraftContent {
-    const body = normalizeOptionalHtml(draft.conversationBody);
+    const body = normalizeDraftDescription(draft.conversationBody);
     if (
         draft.conversationType === "polis" ||
         (draft.conversationType === "prioritizing" &&
@@ -380,13 +369,9 @@ function normalizeDraftHtml(draft: DraftContent): DraftContent {
 }
 
 export function prepareDraftContent(draft: DraftContent): DraftContent {
-    // An omitted source means inheritance. Reject contradictory values rather
-    // than reporting a successful save that silently loses an override.
     if (
-        (draft.multilingualSetting !== undefined &&
-            draft.languageSettingsSource !== "conversation_override") ||
-        (draft.participationMode !== undefined &&
-            draft.participationModeSettingsSource !== "conversation_override")
+        draft.participationMode !== undefined &&
+        draft.participationModeSettingsSource !== "conversation_override"
     ) {
         throw httpErrors.badRequest(
             "Draft overrides require an explicit settings source",
@@ -404,11 +389,15 @@ export function linkedDraftContent({
     linkedConversation,
     savingSettings,
     replacedGatheringSource = false,
+    standaloneFormat,
 }: {
     content: DraftContent;
     linkedConversation: DraftLinkedConversation | undefined;
     savingSettings: boolean;
     replacedGatheringSource?: boolean;
+    standaloneFormat?: z.infer<
+        typeof Dto.gatheringDraftChange
+    >["responseFormat"];
 }): DraftContent {
     if (content.conversationType === "gathering") {
         if (linkedConversation?.sourceType === "gathering") {
@@ -437,7 +426,6 @@ export function linkedDraftContent({
                         (replacedGatheringSource && !savingSettings)
                             ? undefined
                             : gathering.responseVisibility,
-                    seedGatheringResponses: gathering?.seedGatheringResponses,
                 },
             };
         }
@@ -449,8 +437,10 @@ export function linkedDraftContent({
                 ...content,
                 gathering: {
                     gatheringMode: "new",
-                    seedGatheringResponses:
-                        content.gathering?.seedGatheringResponses,
+                    responseVisibility: standaloneFormat
+                        ? "facilitators"
+                        : "everyone",
+                    responseFormat: standaloneFormat,
                 },
             };
     }
@@ -493,7 +483,6 @@ export function parseDraftPublication({
     projectSlug,
     postAsOrganization,
     projectParticipationMode,
-    projectLanguageSettings,
 }: {
     content: DraftContent;
     linkedItems?: StoredLinkedPrioritizingItem[];
@@ -502,9 +491,6 @@ export function parseDraftPublication({
     projectSlug: string;
     postAsOrganization: string | undefined;
     projectParticipationMode: ParticipationMode;
-    projectLanguageSettings:
-        | InheritableProjectLanguageSettingsInput
-        | undefined;
 }) {
     // Imported documents retain their selected order, before independently authored seeds.
     let content = settings;
@@ -546,19 +532,12 @@ export function parseDraftPublication({
     }
     const participationModeSettingsSource =
         content.participationModeSettingsSource ?? "project_inherited";
-    const { preModerationEnabledOverride: _approval, ...publicationContent } = content;
+    const { preModerationEnabledOverride: _approval, ...publicationContent } =
+        content;
     const request = {
         ...publicationContent,
         projectSlug,
         postAsOrganization,
-        languageSettingsSource:
-            content.languageSettingsSource ?? "project_inherited",
-        multilingualSetting:
-            projectLanguageSettings === undefined
-                ? content.multilingualSetting
-                : getManualMultilingualSettingsFromProjectLanguageSettings({
-                      languageSettings: projectLanguageSettings,
-                  }),
         participationModeSettingsSource,
         participationMode:
             participationModeSettingsSource === "project_inherited"

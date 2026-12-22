@@ -8,7 +8,16 @@ import { parse } from "@ucans/ucans";
 import { z } from "zod";
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
 
-for (const transition of ["merge", "login", "different session"]) {
+for (const transition of [
+  "merge",
+  "Back during merge",
+  "purged receipt",
+  "purged receipt on reload",
+  "login",
+  "different session",
+  "failed Escape cancellation",
+  "lost Close cancellation",
+]) {
   test(`saved guest statements after ${transition}`, async ({ page }) => {
     const guest = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const account = "09c2a7e3-aa70-49fd-bec1-74ab970850b9";
@@ -19,6 +28,13 @@ for (const transition of ["merge", "login", "different session"]) {
     const prefix = "agora:participant:statement-draft:user:";
     let verified = false;
     let decisions = 0;
+    const navigatingBack = transition === "Back during merge";
+    const reload = transition === "purged receipt on reload";
+    const purged = transition === "purged receipt" || reload;
+    const escape = transition === "failed Escape cancellation";
+    const close = transition === "lost Close cancellation";
+    const decisionStarted = Promise.withResolvers<boolean>();
+    const releaseDecision = Promise.withResolvers<boolean>();
     let attemptId: string | undefined;
     await provisionExistingDevice(page);
     await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404 }));
@@ -59,6 +75,10 @@ for (const transition of ["merge", "login", "different session"]) {
     const review = "a".repeat(64);
     await page.route("**/api/v1/auth/guest/outcome", (route) => {
       expect(route.request().postDataJSON()).toEqual({ attemptId });
+      if (purged && verified)
+        return route.fulfill({ json: { kind: "unavailable" } });
+      if (close && decisions)
+        return route.fulfill({ json: { kind: "cancelled" } });
       return route.fulfill({
         json: verified
           ? { kind: "merged", guestUserId: guest, userId: account }
@@ -71,23 +91,40 @@ for (const transition of ["merge", "login", "different session"]) {
     });
     await page.route("**/api/v1/auth/guest/decide", async (route) => {
       decisions++;
+      decisionStarted.resolve(true);
+      if (navigatingBack || escape || close) await releaseDecision.promise;
+      if (escape || close) {
+        expect(route.request().postDataJSON()).toEqual({
+          attemptId,
+          action: "cancel",
+        });
+        await route.abort();
+        return;
+      }
       expect(route.request().postDataJSON()).toEqual({
         attemptId,
         action: "merge",
         review,
       });
       verified = true;
-      // Another tab can see the new session and clear the guest namespace
-      // before this tab receives the decision or recovers its lost reply.
+      if (reload) await releaseDecision.promise;
+      if (purged) {
+        await route.abort();
+        return;
+      }
       await page.evaluate((key) => {
         localStorage.removeItem(key);
       }, `${prefix}${guest}:one`);
       await route.abort();
     });
-    await page.route("**/api/v1/auth/signup/outcome", (route) =>
-      route.fulfill({ json: { kind: "no-signup" } }),
-    );
-    await page.goto("/manage");
+    await page.route("**/api/v1/auth/signup/outcome", (route) => {
+      expect(purged).toBe(false);
+      return route.fulfill({ json: { kind: "no-signup" } });
+    });
+    if (navigatingBack) {
+      await page.goto("/organizations");
+      await page.locator('a[href="/manage"]').first().click();
+    } else await page.goto("/manage");
     await page
       .getByRole("button", { name: messages.project_list_create })
       .click();
@@ -108,10 +145,89 @@ for (const transition of ["merge", "login", "different session"]) {
       { prefix, guest, account },
     );
     await dialog.getByRole("button", { name: messages.auth_continue }).click();
+    if (escape || close) {
+      await expect(
+        dialog.getByRole("button", { name: messages.auth_guest_merge }),
+      ).toBeVisible();
+      if (escape) await page.keyboard.press("Escape");
+      else
+        await dialog
+          .getByRole("button", { name: messages.workspace_dialog_close })
+          .click();
+      try {
+        await decisionStarted.promise;
+        await expect(
+          dialog.getByRole("button", { name: messages.auth_guest_cancel }),
+        ).toBeDisabled();
+      } finally {
+        releaseDecision.resolve(true);
+      }
+      if (escape) {
+        await expect(dialog.getByRole("alert")).toHaveText(
+          messages.auth_request_error,
+        );
+        await page.keyboard.press("Escape");
+      }
+      await expect(dialog).toHaveCount(0);
+      expect(decisions).toBe(1);
+      expect(
+        await page.evaluate(
+          (key) => localStorage.getItem(key),
+          `${prefix}${guest}:one`,
+        ),
+      ).toBe("guest draft");
+      return;
+    }
     if (transition !== "login") {
       await dialog
         .getByRole("button", { name: messages.auth_guest_merge })
         .click();
+    }
+    if (navigatingBack) {
+      try {
+        await decisionStarted.promise;
+        await page.goBack();
+        await expect(page).toHaveURL("/organizations");
+        await expect(dialog).toHaveCount(0);
+      } finally {
+        releaseDecision.resolve(true);
+      }
+    }
+    if (purged) {
+      if (reload) {
+        try {
+          await decisionStarted.promise;
+          await page.reload();
+        } finally {
+          releaseDecision.resolve(true);
+        }
+      }
+      await expect(
+        page.getByRole("button", {
+          name: messages.app_account_menu,
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(dialog).toHaveCount(0);
+      await expect
+        .poll(() =>
+          page.evaluate(() => sessionStorage.getItem("agora.pending-signup")),
+        )
+        .toBeNull();
+      await expect(
+        page.getByText(messages.auth_guest_deleted_done),
+      ).toHaveCount(0);
+      await expect(page.getByText(messages.auth_guest_merged_done)).toHaveCount(
+        0,
+      );
+      expect(
+        await page.evaluate(
+          (key) => localStorage.getItem(key),
+          `${prefix}${account}:one`,
+        ),
+      ).toBeNull();
+      expect(decisions).toBe(1);
+      return;
     }
     await expect
       .poll(() =>
@@ -125,13 +241,14 @@ for (const transition of ["merge", "login", "different session"]) {
       )
       .toEqual({
         [`${prefix}${account}:two`]: "account draft",
-        ...(transition === "merge" && {
+        ...((transition === "merge" || navigatingBack) && {
           [`${prefix}${account}:one`]: "guest draft",
         }),
       });
     expect(decisions).toBe(transition === "login" ? 0 : 1);
     const merged = page.getByText(messages.auth_guest_merged_done);
-    if (transition === "merge") await expect(merged).toBeVisible();
+    if (transition === "merge" || navigatingBack)
+      await expect(merged).toBeVisible();
     else await expect(merged).toHaveCount(0);
   });
 }
@@ -309,6 +426,8 @@ for (const recovery of [
               },
               participationMode: "guest",
               emailUpdatesEnabled: false,
+              canConfigureEmailUpdates: true,
+              contactRemovalBlocked: false,
               surveyRevision: 0,
               surveyQuestionSlugIds: {},
             } satisfies PostApiV1ProjectManagementSettingsGetResponse,

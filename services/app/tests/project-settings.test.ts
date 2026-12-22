@@ -14,6 +14,7 @@ import type {
 } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockAutomaticProjectBanner,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -35,6 +36,8 @@ async function setupProject(page: Page) {
     editToken: initialToken,
     participationMode: "guest",
     emailUpdatesEnabled: false,
+    canConfigureEmailUpdates: true,
+    contactRemovalBlocked: false,
     languageSettings,
     surveyRevision: 0,
     surveyQuestionSlugIds: {},
@@ -80,6 +83,7 @@ async function setupProject(page: Page) {
     expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({ json: settings });
   });
+  await mockAutomaticProjectBanner(page);
   return (patch: Partial<PostApiV1ProjectManagementSettingsGetResponse>) => {
     settings = { ...settings, ...patch };
     return settings;
@@ -109,6 +113,11 @@ test("one save recovers staged project details and defaults after a lost reply a
 }) => {
   const update = await setupProject(page);
   const stagedBody = "Bring a neighbour to the next meeting.";
+  const legacyLanguages = {
+    dynamicTranslationEnabled: false,
+    targetLanguageCodes: ["fr"],
+  } satisfies PostApiV1ProjectManagementSettingsGetResponse["languageSettings"];
+  update({ languageSettings: legacyLanguages });
   const writes: unknown[] = [];
   await page.route("**/api/v1/project/management/settings/save", (route) => {
     expectBearerToken(route.request());
@@ -189,7 +198,7 @@ test("one save recovers staged project details and defaults after a lost reply a
       defaults: {
         preModerationEnabled: true,
         participationMode: "account_required",
-        languageSettings,
+        languageSettings: legacyLanguages,
       },
     },
   ] satisfies PostApiV1ProjectManagementSettingsSaveData["body"][]);
@@ -200,8 +209,10 @@ test("long project descriptions can be read and followed without opening the edi
 }) => {
   const update = await setupProject(page);
   const url = "https://example.org/garden";
+  const detailsUrl = "https://example.org";
+  const paragraph = `<p>${"Plant trees near schools. ".repeat(80)}</p>`;
   update({
-    body: `<p>Read the <strong>${url}</strong> plan.</p><p>${"Plant trees near schools. ".repeat(20)}</p>`,
+    body: `<p>Read the <strong>${url}</strong> plan.</p>${paragraph}<p>${detailsUrl}</p>${paragraph}`,
   });
   await page.setViewportSize({ width: 390, height: 640 });
   await page.goto(projectPath);
@@ -209,8 +220,44 @@ test("long project descriptions can be read and followed without opening the edi
   const link = main.getByRole("link", { name: url });
   await expect(link).toHaveAttribute("href", url);
   await link.click({ trial: true });
-  await main.getByRole("button", { name: messages.common_see_more }).click();
-  await main.getByRole("button", { name: messages.common_see_less }).click();
+  const more = main.getByRole("button", { name: messages.common_see_more });
+  const less = main.getByRole("button", { name: messages.common_see_less });
+  await more.click();
+  await expect(less).toBeInViewport({ ratio: 1 });
+  const details = main.getByRole("link", { name: detailsUrl, exact: true });
+  const toggle = await less.elementHandle();
+  const linkPosition = (edge: "top" | "bottom") =>
+    details.evaluate(
+      (link, { toggle, edge }) =>
+        link.getBoundingClientRect()[edge] - toggle.getBoundingClientRect().top,
+      { toggle, edge },
+    );
+  await main.evaluate((pane) => {
+    pane.scrollBy(0, 300);
+  });
+  await expect(page.locator("[data-scrolling-away]")).toBeAttached();
+  await main.evaluate(async (pane) => {
+    await Promise.all(
+      pane.getAnimations().map((animation) => animation.finished),
+    );
+  });
+  await main.evaluate(
+    (pane, delta) => {
+      pane.scrollBy(0, delta);
+    },
+    await linkPosition("top"),
+  );
+  expect(Math.abs(await linkPosition("top"))).toBeLessThan(1);
+  await expect(link).not.toBeInViewport();
+  await expect(less).toBeInViewport({ ratio: 1 });
+  await less.press("Shift+Tab");
+  await expect(details).toBeFocused();
+  await expect.poll(() => linkPosition("bottom")).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Tab");
+  await expect(less).toBeFocused();
+  await less.press("Enter");
+  await expect(more).toBeFocused();
+  await expect(link).toBeInViewport({ ratio: 1 });
   await expect(page).toHaveURL(projectPath);
   await main
     .getByRole("link", {
@@ -390,6 +437,45 @@ test("Discard resets the survey and project defaults together across settings vi
   expect(writes).toEqual([]);
 });
 
+test("a protected contact without email can be kept during a title change but not removed", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const websiteUrl = "https://example.org/garden";
+  update({ contact: { websiteUrl }, contactRemovalBlocked: true });
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: update({ projectTitle: "Garden plans", editToken: "1".repeat(64) }),
+    });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const website = page.getByRole("textbox", {
+    name: messages.project_create_contact_website,
+  });
+  const email = page.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await website.clear();
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await website.fill(websiteUrl);
+  await expect(email).not.toHaveAttribute("required");
+  await page
+    .getByRole("textbox", { name: messages.project_create_name, exact: true })
+    .fill("Garden plans");
+  await stageSettings(page);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: initialToken,
+      content: { projectTitle: "Garden plans", body: "" },
+    },
+  ]);
+});
+
 test("email updates require a public contact even if the contact has no name", async ({
   page,
 }) => {
@@ -412,6 +498,78 @@ test("email updates require a public contact even if the contact has no name", a
   await expect(email).toBeFocused();
   await expect(email).toHaveValue("");
   await expect(email).toHaveAttribute("aria-invalid", "true");
+});
+
+test("turning off email updates allows a mode change but a new contact restriction keeps the draft", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  update({
+    contact: { email: "garden@example.org" },
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  });
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: update({
+        editToken: "2".repeat(64),
+        participationMode: "guest",
+        emailUpdatesEnabled: false,
+        contact: { email: "new@example.org" },
+      }),
+    });
+  });
+  await page.goto(`${projectPath}/settings`);
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("combobox", { name: messages.project_create_authentication })
+    .click();
+  await page
+    .getByRole("option", { name: messages.project_create_guest, exact: true })
+    .click();
+  const updates = dialog.getByRole("combobox", {
+    name: messages.project_create_email_updates,
+  });
+  await expect(updates).toHaveAttribute("aria-invalid", "true");
+  await updates.click();
+  await page
+    .getByRole("option", { name: messages.project_create_email_off })
+    .click();
+  const email = dialog.getByRole("textbox", {
+    name: messages.project_create_contact_email,
+  });
+  await email.clear();
+  await stageSettings(page);
+  update({ contactRemovalBlocked: true });
+  await projectSave(page).click();
+  await expect(
+    page.getByText(messages.project_contact_removal_blocked),
+  ).toBeVisible();
+  expect(writes).toEqual([]);
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  await expect(updates).toContainText(messages.project_create_email_off);
+  await expect(email).toHaveValue("");
+  await expect(email).toHaveAttribute("aria-invalid", "true");
+  await email.fill("new@example.org");
+  await stageSettings(page);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  expect(writes).toEqual([
+    {
+      projectSlugId,
+      editToken: initialToken,
+      contact: { email: "new@example.org" },
+      defaults: {
+        participationMode: "guest",
+        emailUpdatesEnabled: false,
+        languageSettings,
+      },
+    },
+  ]);
 });
 
 test("settings preserve unrelated changes and recheck a choice if the save loses a race", async ({
@@ -840,6 +998,77 @@ test("Escape cancels survey confirmation during save on exit and keeps the edits
   expect(writes).toHaveLength(1);
 });
 
+test("a second project survey edit requires a fresh choice before overwriting a question", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const question = {
+    id: crypto.randomUUID(),
+    required: false,
+    multiple: false,
+    options: ["Yes", "No"].map((label) => ({ id: crypto.randomUUID(), label })),
+  };
+  function publish(prompt: string, surveyRevision: number) {
+    return update({
+      surveyRevision,
+      surveyQuestionSlugIds: { [question.id]: "projQues" },
+      survey: projectSurveySchema.parse({
+        questions: [{ ...question, prompt }],
+      }),
+    });
+  }
+  const writes: unknown[] = [];
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: publish("Plant oaks?", 4) });
+  });
+  publish("Plant trees?", 1);
+  await page.goto(projectPath);
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  await page
+    .getByRole("textbox", {
+      name: m.project_survey_question({ number: "1" }),
+      exact: true,
+    })
+    .fill("Plant oaks?");
+  await page
+    .getByRole("button", { name: messages.project_survey_apply })
+    .click();
+  const save = projectSave(page);
+  const dialog = page.getByRole("dialog", {
+    name: messages.editor_conflict_title,
+  });
+  const apply = dialog.getByRole("button", {
+    name: messages.editor_conflict_apply,
+  });
+  for (const [index, current] of ["Plant pines?", "Plant maples?"].entries()) {
+    publish(current, index + 2);
+    await save.click();
+    await expect(dialog).toContainText(index ? "Plant pines?" : "Plant trees?");
+    await expect(dialog).toContainText(current);
+    await expect(dialog).toContainText("Plant oaks?");
+    await expect(apply).toBeDisabled();
+    await dialog
+      .getByRole("radio", { name: messages.editor_conflict_mine })
+      .check();
+    await apply.click();
+    await expect(save).toBeFocused();
+    expect(writes).toHaveLength(0);
+  }
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(writes).toMatchObject([
+    {
+      surveyEdit: {
+        expectedRevision: 3,
+        survey: { questions: [{ prompt: "Plant oaks?" }] },
+      },
+    },
+  ]);
+});
+
 test("project survey wording corrections save directly; invalidated answers require confirmation", async ({
   page,
 }) => {
@@ -922,7 +1151,7 @@ test("project survey wording corrections save directly; invalidated answers requ
     }),
   );
   expect(writes[2]).toMatchObject({
-    questions: [{ promptSemanticVersion: 2 }],
+    questions: [{ textChangeIsSemantic: true }],
   });
   await page.reload();
   await edit.click();
@@ -935,7 +1164,7 @@ test("project survey wording corrections save directly; invalidated answers requ
 test("the project survey automatically switches from inline choices to search at nine options", async ({
   page,
 }) => {
-  const { commit, writes } = await openSurvey(page);
+  const { commit, writes, save } = await openSurvey(page);
   const dialog = page.getByRole("dialog");
   const customQuestion = dialog.getByRole("group", {
     name: m.project_survey_question({ number: "1" }),
@@ -958,6 +1187,12 @@ test("the project survey automatically switches from inline choices to search at
     name: messages.authoring_preview,
     exact: true,
   });
+  await dialog
+    .getByRole("button", { name: messages.project_survey_add_option })
+    .click();
+  await dialog
+    .getByRole("textbox", { name: m.project_survey_option({ number: "8" }) })
+    .fill("Unknown");
   await preview.click();
   await expect(dialog.getByRole("radio")).toHaveCount(8);
   await dialog
@@ -966,9 +1201,10 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("button", { name: messages.project_survey_add_option })
     .click();
+  const option = "Not listed – I use a different age range";
   await dialog
     .getByRole("textbox", { name: m.project_survey_option({ number: "9" }) })
-    .fill("Not listed");
+    .fill(option);
   const allowText = dialog.getByRole("checkbox", {
     name: `${messages.survey_allow_option_text} · ${m.project_survey_option({ number: "9" })}`,
     exact: true,
@@ -991,20 +1227,24 @@ test("the project survey automatically switches from inline choices to search at
   );
   await search.fill("listed");
   await expect(page.getByRole("option")).toHaveCount(1);
-  await page.getByRole("option", { name: "Not listed" }).click();
-  await expect(search).toHaveValue("Not listed");
-  const detail = dialog.getByRole("textbox", {
-    name: m.survey_option_text({ option: "Not listed" }),
-  });
-  await expect(detail).toHaveAccessibleDescription(
-    messages.survey_option_text_privacy,
+  await page.getByRole("option", { name: option }).click();
+  await expect(search).toHaveValue(option);
+  const detail = dialog.getByRole("textbox");
+  await expect(detail).toHaveAccessibleName(
+    `${messages.survey_option_specify} – ${option}`,
   );
+  await expect(finish).toBeEnabled();
   await detail.fill("Somewhere else");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(
+    dialog.getByText(m.survey_option_text({ option })),
+  ).toBeVisible();
+  await expect(detail).toHaveValue("Somewhere else");
   await search.fill("18");
   await page.getByRole("option", { name: "18–24" }).click();
   await expect(detail).toHaveCount(0);
   await search.fill("listed");
-  await page.getByRole("option", { name: "Not listed" }).click();
+  await page.getByRole("option", { name: option }).click();
   await expect(detail).toHaveValue("");
   await finish.click();
   await expect(preview).toBeFocused();
@@ -1012,9 +1252,18 @@ test("the project survey automatically switches from inline choices to search at
   await dialog
     .getByRole("button", { name: messages.project_survey_apply })
     .click();
-  await commit();
+  await save.click();
+  const impact = page.getByRole("dialog", {
+    name: messages.survey_impact_title,
+  });
+  await expect(impact).toContainText(messages.survey_impact_project);
+  await expect(page.locator('[role="dialog"]:visible')).toHaveCount(1);
+  expect(writes).toHaveLength(0);
+  await commit(
+    impact.getByRole("button", { name: messages.survey_impact_save }),
+  );
   expect(writes[0].questions[0].options[8]).toMatchObject({
-    label: "Not listed",
+    label: option,
     allowsText: true,
   });
   await page.setViewportSize({ width: 360, height: 740 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
 import { eq } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import Fastify from "fastify";
@@ -20,8 +20,10 @@ import {
     readPublishedQvSetup,
 } from "../src/service/managementLinks.js";
 import { readPublishedActivitySurvey } from "../src/service/publishedActivitySurvey.js";
+import { openConversation } from "../src/service/post.js";
 import {
     getOrCreatePersonalOrganization,
+    resolveConversationCreateTarget,
     setOrganizationMembershipRole,
 } from "../src/service/projectAccess.js";
 import { getPublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
@@ -50,9 +52,7 @@ describe("published activity save", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -60,6 +60,17 @@ describe("published activity save", () => {
             { id: userId, username: "editor" },
             { id: other, username: "other" },
         ]);
+        const { projectId } = await resolveConversationCreateTarget({
+            db,
+            userId,
+            postAsOrganizationSlug: undefined,
+            autoProvisionedDefaultLanguage: "en",
+        });
+        await db.update(schema.projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, projectId));
+        await db.insert(schema.projectTranslationTargetLanguageTable)
+            .values({ projectId, languageCode: "fr" });
         const voteBuffer = createVoteBufferMock();
         writes = createConversationWriteService({
             db,
@@ -106,10 +117,6 @@ describe("published activity save", () => {
                 conversationTitle: "Before",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    additionalLanguageCodes: ["fr"],
-                    dynamicTranslationEnabled: true,
-                },
             }),
         });
         if (!result.success) throw new Error("Published fixture rejected");
@@ -154,6 +161,87 @@ describe("published activity save", () => {
             },
         ],
     };
+
+    it("preserves Vue partial email reach on unrelated edits and requires verification on participation changes", async () => {
+        const scope = await create({
+            conversationType: "polis",
+            seedOpinionList: [],
+        });
+        const { conversationSlugId } = scope;
+        await db
+            .update(schema.conversationTable)
+            .set({ conversationEmailUpdateEnabledOverride: true })
+            .where(eq(schema.conversationTable.slugId, conversationSlugId));
+        const { choice, preferences } =
+            await getPublishedParticipationSettings(scope);
+        const save = (participation: object) =>
+            post({
+                action: "save",
+                payload: {
+                    method: "polis",
+                    conversationSlugId,
+                    saveId: randomUUID(),
+                    participation: { expected: choice, ...participation },
+                },
+            });
+        const unrelated = await save({
+            choice,
+            preferences: {
+                expected: preferences,
+                changes: { isIndexed: false },
+            },
+        });
+        expect(unrelated.statusCode, unrelated.body).toBe(200);
+        expect(await getPublishedParticipationSettings(scope)).toMatchObject({
+            effectiveParticipationMode: "guest",
+            preferences: {
+                isIndexed: false,
+                conversationEmailUpdateEnabledOverride: true,
+            },
+        });
+        const changeMode = (participationMode: string) =>
+            save({
+                choice: {
+                    participationModeSettingsSource: "conversation_override",
+                    participationMode,
+                },
+            });
+        expect((await changeMode("account_required")).statusCode).toBe(400);
+        expect((await changeMode("email_verification")).statusCode).toBe(200);
+    });
+
+    it("keeps an empty vote-only Mapping closed until the editor enables statements", async () => {
+        const scope = await create({
+            conversationType: "polis",
+            seedOpinionList: [],
+        });
+        const { conversationSlugId } = scope;
+        await db
+            .update(schema.conversationTable)
+            .set({ isClosed: true })
+            .where(eq(schema.conversationTable.slugId, conversationSlugId));
+        const setPolicy = (value: boolean) =>
+            post({
+                action: "save",
+                payload: {
+                    method: "polis",
+                    conversationSlugId,
+                    saveId: randomUUID(),
+                    setup: {
+                        allowParticipantStatements: { expected: !value, value },
+                    },
+                },
+            });
+        expect((await setPolicy(false)).statusCode).toBe(200);
+        const reopen = () =>
+            openConversation({ db, conversationSlugId, valkey: undefined });
+        await expect(reopen()).rejects.toMatchObject({ statusCode: 422 });
+        expect(await readPublishedMappingSetup(scope)).toMatchObject({
+            isClosed: true,
+        });
+        expect((await setPolicy(true)).statusCode).toBe(200);
+        await expect(reopen()).resolves.toEqual({ success: true });
+    });
 
     it("rolls back all sections, the receipt and wakeups on a stale survey", async () => {
         const scope = await create({
@@ -344,6 +432,37 @@ describe("published activity save", () => {
         ).toEqual({ saved: false });
     });
 
+    it("checks the new submission policy even if the accompanying seed edit is unchanged", async () => {
+        const scope = await create({
+            conversationType: "prioritizing",
+            prioritizationType: "comparisons",
+            comparisonMethod: "pairwise",
+            seedOpinionList: ["First"],
+            allowParticipantStatements: true,
+        });
+        const setup = await readPublishedComparisonSetup(scope);
+        if (setup?.kind !== "comparisons") throw new Error("Missing comparisons");
+        const { itemSlugId, sourceVersion, content } = setup.seedItems[0];
+        const result = await post({
+            action: "save",
+            payload: {
+                conversationSlugId: scope.conversationSlugId,
+                saveId: randomUUID(),
+                method: "comparisons",
+                setup: {
+                    changes: [
+                        { action: "set_policy", expectedEnabled: true, enabled: false },
+                        { action: "edit", itemSlugId, sourceVersion, content },
+                    ],
+                },
+            },
+        });
+        expect(result.statusCode, result.body).toBe(422);
+        expect(await readPublishedComparisonSetup(scope)).toMatchObject({
+            participantStatements: { enabled: true },
+        });
+    });
+
     it.each(["bws", "pairwise"])(
         "commits %s changes as a set, rejecting a duplicate attempt",
         async (comparisonMethod) => {
@@ -352,6 +471,7 @@ describe("published activity save", () => {
                 prioritizationType: "comparisons",
                 comparisonMethod,
                 seedOpinionList: [],
+                allowParticipantStatements: true,
             });
             const payload = {
                 conversationSlugId: scope.conversationSlugId,
@@ -371,8 +491,8 @@ describe("published activity save", () => {
                         },
                         {
                             action: "set_policy",
-                            expectedEnabled: false,
-                            enabled: true,
+                            expectedEnabled: true,
+                            enabled: false,
                         },
                     ],
                 },
@@ -390,9 +510,23 @@ describe("published activity save", () => {
                 throw new Error("Missing comparisons");
             expect(setup.seedItems).toHaveLength(2);
             expect(setup.participantStatements).toMatchObject({
-                enabled: true,
+                enabled: false,
             });
             const [first, second] = setup.seedItems;
+            const removal = {
+                action: "remove",
+                itemSlugId: first.itemSlugId,
+                sourceVersion: first.sourceVersion,
+            };
+            const blocked = await post({
+                action: "save",
+                payload: {
+                    ...payload,
+                    saveId: randomUUID(),
+                    setup: { changes: [removal] },
+                },
+            });
+            expect(blocked.statusCode, blocked.body).toBe(422);
             const swapped = await post({
                 action: "save",
                 payload: {
@@ -432,7 +566,7 @@ describe("published activity save", () => {
         },
     );
 
-    it("saves Gathering responses, admission and visibility together", async () => {
+    it("rejects changes to admission in a normal Gathering without applying other edits", async () => {
         const scope = await create({
             conversationType: "gathering",
             gathering: {
@@ -450,7 +584,6 @@ describe("published activity save", () => {
         });
         const setup = await readPublishedGatheringSetup(scope);
         if (setup?.kind !== "gathering") throw new Error("Missing Gathering");
-        const { fieldId } = setup.responseFormat[0];
         const saved = await post({
             action: "save",
             payload: {
@@ -458,13 +591,6 @@ describe("published activity save", () => {
                 method: "gathering",
                 saveId: randomUUID(),
                 setup: {
-                    seeds: ["First", "Second"].map((value) => ({
-                        responseSlugId: randomUUID().slice(0, 8),
-                        change: {
-                            action: "add",
-                            answers: [{ fieldId, value }],
-                        },
-                    })),
                     admission: { expected: true, allowNewResponses: false },
                     visibility: {
                         expected: "everyone",
@@ -473,17 +599,11 @@ describe("published activity save", () => {
                 },
             },
         });
-        expect(saved.statusCode, saved.body).toBe(200);
+        expect(saved.statusCode, saved.body).toBe(400);
         expect(await readPublishedGatheringSetup(scope)).toMatchObject({
-            allowNewResponses: false,
-            responseVisibility: "facilitators",
+            allowNewResponses: true,
+            responseVisibility: "everyone",
         });
-        expect(
-            await db.$count(
-                schema.gatheringResponseTable,
-                eq(schema.gatheringResponseTable.isSeed, true),
-            ),
-        ).toBe(2);
     });
 
     it("checks QV item and survey versions and rejects cross-method sections", async () => {

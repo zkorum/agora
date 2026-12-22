@@ -1,6 +1,8 @@
 import { notAutoProvisioned } from "./organizationProvisioning.js";
 import {
     conversationModerationTable,
+    comparisonAnalysisCloseTable,
+    conversationAnalysisCloseTable,
     conversationTable,
     organizationTable,
     projectOrganizationOwnershipTable,
@@ -28,16 +30,14 @@ import {
     or,
     sql,
 } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import {
-    getReplicaDatabase,
-    type ReplicaDatabase,
-} from "@/shared-backend/db.js";
+import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import {
     conversationDisplayCount,
     latestConversationDisplaySnapshot,
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
+import { servedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 
@@ -55,7 +55,6 @@ type FeedSelection =
           rankedAt: Date;
       };
 
-/** Visibility is reapplied on every page; cursors never confer access. */
 function feedVisibilityConditions({
     db,
     polisAndBwsOnly,
@@ -90,10 +89,7 @@ function feedVisibilityConditions({
                 isNull(projectOrganizationOwnershipTable.deletedAt),
                 effectiveConversationIndexing(),
                 isNull(organizationTable.deletedAt),
-                or(
-                    notAutoProvisioned(),
-                    eq(userTable.isDeleted, false),
-                ),
+                or(notAutoProvisioned(), eq(userTable.isDeleted, false)),
             ),
         );
     return and(
@@ -123,16 +119,15 @@ function feedVisibilityConditions({
 }
 
 export async function selectFeedCandidates({
-    db,
+    db: reader,
     request,
     purpose,
 }: {
-    db: PostgresJsDatabase;
+    db: ReplicaDatabase;
     request: FetchFeedRequest;
     purpose: "page" | "head";
 }): Promise<FeedSelection> {
     const limit = purpose === "page" ? FEED_PAGE_SIZE + 1 : FEED_HEAD_SIZE;
-    const reader = getReplicaDatabase(db);
     const visibility = feedVisibilityConditions({
         db: reader,
         polisAndBwsOnly: request.polisAndBwsOnly,
@@ -177,20 +172,21 @@ export async function selectFeedCandidates({
     }
 
     const rankedAt = request.cursor?.rankedAt ?? new Date();
+    const ranking = servedComparisonStatsSnapshot(reader);
     const score = conversationEngagementScore({
         createdAt: conversationTable.createdAt,
         lastReactedAt: conversationTable.lastReactedAt,
         opinionCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.itemCount,
+            rankingCount: sql<number>`coalesce(${ranking.itemCount}, ${rankingConversationConfigTable.itemCount})`,
             snapshotCount: snapshot.opinionCount,
             qvCount: qvConfigTable.itemCount,
         }),
         voteCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.voteCount,
+            rankingCount: sql<number>`coalesce(${ranking.voteCount}, ${rankingConversationConfigTable.voteCount})`,
             snapshotCount: snapshot.voteCount,
         }),
         participantCount: conversationDisplayCount({
-            rankingCount: rankingConversationConfigTable.participantCount,
+            rankingCount: sql<number>`coalesce(${ranking.participantCount}, ${rankingConversationConfigTable.participantCount})`,
             snapshotCount: snapshot.participantCount,
             qvCount:
                 sql<number>`coalesce(${qvLiveStatsTable.participantCount}, 0)`.mapWith(
@@ -208,6 +204,18 @@ export async function selectFeedCandidates({
         })
         .from(conversationTable)
         .leftJoinLateral(snapshot, sql`true`)
+        .leftJoin(
+            conversationAnalysisCloseTable,
+            currentAnalysisCloseCondition(),
+        )
+        .leftJoin(
+            comparisonAnalysisCloseTable,
+            eq(
+                comparisonAnalysisCloseTable.closeId,
+                conversationAnalysisCloseTable.id,
+            ),
+        )
+        .leftJoinLateral(ranking, sql`true`)
         .leftJoin(
             rankingConversationConfigTable,
             eq(
@@ -271,11 +279,10 @@ export function selectedFeedConversations({
     conversationIds,
     polisAndBwsOnly,
 }: {
-    db: PostgresJsDatabase;
+    db: ReplicaDatabase;
     conversationIds: number[];
     polisAndBwsOnly: boolean | undefined;
 }) {
-    // Recheck visibility during hydration as moderation/ownership may have changed.
     return and(
         inArray(conversationTable.id, conversationIds),
         feedVisibilityConditions({ db, polisAndBwsOnly }),

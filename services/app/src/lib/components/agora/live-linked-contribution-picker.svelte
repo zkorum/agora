@@ -34,6 +34,7 @@
     selection,
     requireChange = false,
     pending,
+    cancelVerification,
     onconfirm,
     oncancel,
     children,
@@ -44,6 +45,7 @@
     selection?: PublishedSelection;
     requireChange?: boolean;
     pending: boolean;
+    cancelVerification: (() => void) | undefined;
     onconfirm:
       | ((selection: PublishedSelection) => Promise<boolean | undefined>)
       | undefined;
@@ -101,7 +103,6 @@
         selectedIds: choice.selectedIds ?? [],
         closeSourceOnPublish: selection?.closeSourceOnPublish ?? false,
         previous: selection,
-        targetType,
         hasMore: query.hasNextPage,
       }),
     );
@@ -124,6 +125,7 @@
         },
     analysis: activity.analysis,
     generationCheck: children,
+    cancelVerification,
     unloadedResponseIds,
     requireChange,
     more: query.hasNextPage,

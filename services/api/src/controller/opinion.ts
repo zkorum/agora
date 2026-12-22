@@ -8,6 +8,7 @@ import {
 } from "./request.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { VoteBuffer } from "@/service/voteBuffer.js";
+import type { ValkeyRef } from "@/service/valkeyRef.js";
 import type { RealtimeSSEManager } from "@/service/realtimeSSE.js";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import type { createContentTranslationAvailabilityService } from "@/service/contentTranslationAvailability.js";
@@ -57,6 +58,7 @@ interface OpinionOptions {
         | "requireRegisteredDevice"
     >;
     voteBuffer: VoteBuffer;
+    queueValkeyRef: ValkeyRef;
     googleCloudCredentials: GoogleCloudCredentials | undefined;
     realtimeSSEManager: RealtimeSSEManager;
     enqueueTranslationWork: (workIds: number[]) => Promise<void>;
@@ -74,6 +76,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
         db,
         auth,
         voteBuffer,
+        queueValkeyRef,
         googleCloudCredentials,
         realtimeSSEManager,
         enqueueTranslationWork,
@@ -198,6 +201,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
             });
             await deleteOpinionBySlugId({
                 db,
+                valkey: queueValkeyRef.current,
                 opinionSlugId: request.body.opinionSlugId,
                 userId: deviceStatus.userId,
             });

@@ -5,10 +5,7 @@
     @click="showDialog = true"
   />
   <q-dialog v-model="showDialog" position="bottom">
-    <ZKBottomDialogContainer
-      :title="t('projectLabel')"
-      :subtitle="t('projectSelectionDescription')"
-    >
+    <ZKBottomDialogContainer :title="t('projectLabel')">
       <ZKSelect
         :model-value="getConversationProjectTargetKey(props.modelValue)"
         :options="selectOptions"

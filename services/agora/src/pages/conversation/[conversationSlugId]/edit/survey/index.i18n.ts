@@ -37,7 +37,7 @@ export interface EditSurveyTranslations {
   choiceDisplayDropdown: string;
   questionSemanticChangeLabel: string;
   questionSemanticChangeHint: string;
-  optionSemanticChangeLabel: string;
+  confirmRequired: string;
   optionSemanticChangeHint: string;
   confirmRemoveQuestionMessage: string;
   confirmRemoveOptionMessage: string;
@@ -54,7 +54,7 @@ const en: EditSurveyTranslations = {
   description:
     "Configure the survey step shown before participants can vote on or create statements.",
   surveyParticipationHint:
-    "When a survey exists, the survey step is required. Participants must pass through it before voting or creating statements, even if some or all questions are optional. Only votes from participants who complete this step are included in analysis.",
+    "Participants can skip optional questions. Only required questions affect existing votes.",
   loadError: "Failed to load survey settings.",
   validationError: "Please complete all survey questions before saving.",
   saveError: "Failed to save survey settings.",
@@ -88,7 +88,8 @@ const en: EditSurveyTranslations = {
   questionSemanticChangeLabel: "Invalidate answers to this question",
   questionSemanticChangeHint:
     "Turn this on when the new wording changes the meaning of the question.",
-  optionSemanticChangeLabel: "Invalidate answers using this option",
+  confirmRequired:
+    "Participants need valid answers for their votes to count. Saved results stay the same.",
   optionSemanticChangeHint:
     "Turn this on when the new wording changes the meaning of this option.",
   confirmRemoveQuestionMessage: "Remove this question from the survey?",
@@ -112,7 +113,7 @@ export const editSurveyTranslations: Record<
     description:
       "Konfigurieren Sie den Umfrageschritt, der angezeigt wird, bevor Teilnehmende über Aussagen abstimmen oder diese erstellen können.",
     surveyParticipationHint:
-      "Wenn eine Umfrage existiert, ist der Umfrageabschnitt erforderlich. Teilnehmende müssen ihn durchlaufen, bevor sie abstimmen oder Aussagen erstellen, auch wenn einige oder alle Fragen optional sind. Nur Stimmen von Teilnehmenden, die diesen Schritt abschließen, werden in die Analyse einbezogen.",
+      "Teilnehmende können optionale Fragen überspringen. Nur Pflichtfragen beeinflussen bisherige Stimmen.",
     loadError: "Fehler beim Laden der Umfrageeinstellungen.",
     validationError:
       "Vervollständigen Sie vor dem Speichern alle Fragen der Umfrage.",
@@ -147,7 +148,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "Antworten auf diese Frage ungültig machen",
     questionSemanticChangeHint:
       "Schalten Sie dies ein, wenn die neue Formulierung die Bedeutung der Frage ändert.",
-    optionSemanticChangeLabel: "Antworten mit dieser Option ungültig machen",
+    confirmRequired:
+      "Stimmen bleiben erhalten, zählen aber nur, wenn diese Antworten gültig sind. Gespeicherte Ergebnisse bleiben unverändert.",
     optionSemanticChangeHint:
       "Schalten Sie dies ein, wenn die neue Formulierung die Bedeutung dieser Option ändert.",
     confirmRemoveQuestionMessage: "Diese Frage aus der Umfrage entfernen?",
@@ -165,7 +167,7 @@ export const editSurveyTranslations: Record<
     description:
       "प्रतिभागियों के वोट करने या कथन बनाने से पहले दिखाए जाने वाले सर्वेक्षण चरण को कॉन्फ़िगर करें।",
     surveyParticipationHint:
-      "जब कोई सर्वेक्षण मौजूद होता है, तो सर्वेक्षण चरण आवश्यक होता है। प्रतिभागी को वोट करने या कथन बनाने से पहले इससे गुजरना होगा, भले ही कुछ या सभी प्रश्न वैकल्पिक हों। केवल उन प्रतिभागियों के मत शामिल होते हैं जो इस चरण को पूरा करते हैं।",
+      "प्रतिभागी वैकल्पिक प्रश्न छोड़ सकते हैं। पहले दिए गए वोटों पर सिर्फ़ अनिवार्य प्रश्नों का असर पड़ता है।",
     loadError: "सर्वेक्षण सेटिंग्स लोड करने में विफल।",
     validationError: "सहेजने से पहले सर्वेक्षण के सभी सवाल तैयार कर लें।",
     saveError: "सर्वेक्षण सेटिंग्स सहेजने में विफल।",
@@ -198,7 +200,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "इस प्रश्न के उत्तर अमान्य करें",
     questionSemanticChangeHint:
       "इसे तब चालू करें जब नया शब्द प्रश्न का अर्थ बदल दे।",
-    optionSemanticChangeLabel: "इस विकल्प का उपयोग करके उत्तर अमान्य करें",
+    confirmRequired:
+      "वोट सुरक्षित रहेंगे, लेकिन तभी गिने जाएँगे जब इन प्रश्नों के उत्तर मान्य हों। सहेजे गए नतीजे नहीं बदलेंगे।",
     optionSemanticChangeHint:
       "इसे तब चालू करें जब नया शब्द इस विकल्प का अर्थ बदल दे।",
     confirmRemoveQuestionMessage:
@@ -218,7 +221,7 @@ export const editSurveyTranslations: Record<
     description:
       "اضبط خطوة الاستبيان التي تظهر قبل أن يتمكن المشاركون من التصويت على العبارات أو إنشاء عبارات جديدة.",
     surveyParticipationHint:
-      "عند وجود استبيان، تكون خطوة الاستبيان مطلوبة. يجب على المشاركين المرور بها قبل التصويت أو إنشاء عبارات، حتى لو كانت بعض الأسئلة أو كلها اختيارية. تُدرج في التحليل فقط أصوات المشاركين الذين يكملون هذه الخطوة.",
+      "يمكن للمشاركين تخطي الأسئلة الاختيارية. وحدها الأسئلة الإلزامية تؤثر في الأصوات السابقة.",
     loadError: "فشل تحميل إعدادات الاستبيان.",
     validationError: "يرجى إكمال جميع أسئلة الاستبيان قبل الحفظ.",
     saveError: "فشل حفظ إعدادات الاستبيان.",
@@ -251,7 +254,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "إبطال الإجابات على هذا السؤال",
     questionSemanticChangeHint:
       "فعّل هذا إذا كانت الصياغة الجديدة تغيّر معنى السؤال.",
-    optionSemanticChangeLabel: "إبطال الإجابات التي تستخدم هذا الخيار",
+    confirmRequired:
+      "تُحفظ الأصوات، لكنها لا تُحتسب إلا إذا كانت هذه الإجابات صالحة. لن تتغير النتائج المحفوظة.",
     optionSemanticChangeHint:
       "فعّل هذا إذا كانت الصياغة الجديدة تغيّر معنى هذا الخيار.",
     confirmRemoveQuestionMessage: "إزالة هذا السؤال من الاستبيان؟",
@@ -269,7 +273,7 @@ export const editSurveyTranslations: Record<
     description:
       "Configure el paso de encuesta que aparece antes de que los participantes puedan votar sobre propuestas o crear nuevas.",
     surveyParticipationHint:
-      "Cuando existe una encuesta, el paso de encuesta es obligatorio. Los participantes deben pasar por él antes de votar o crear propuestas, aunque algunas o todas las preguntas sean opcionales. Solo los votos de participantes que completan este paso se incluyen en el análisis.",
+      "Los participantes pueden omitir las preguntas opcionales. Solo las obligatorias afectan a los votos ya emitidos.",
     loadError: "No se pudo cargar la configuración de la encuesta.",
     validationError:
       "Complete todas las preguntas de la encuesta antes de guardar.",
@@ -304,7 +308,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "Invalidar respuestas a esta pregunta",
     questionSemanticChangeHint:
       "Active esto cuando la nueva redacción cambie el significado de la pregunta.",
-    optionSemanticChangeLabel: "Invalidar respuestas que usan esta opción",
+    confirmRequired:
+      "Los votos se conservan, pero solo cuentan si estas respuestas son válidas. Los resultados guardados no cambian.",
     optionSemanticChangeHint:
       "Active esto cuando la nueva redacción cambie el significado de esta opción.",
     confirmRemoveQuestionMessage: "¿Eliminar esta pregunta de la encuesta?",
@@ -322,7 +327,7 @@ export const editSurveyTranslations: Record<
     description:
       "مرحله نظرسنجی را که پیش از رأی دادن شرکت‌کنندگان به گزاره‌ها یا ایجاد گزاره‌های جدید نمایش داده می‌شود تنظیم کنید.",
     surveyParticipationHint:
-      "وقتی نظرسنجی وجود دارد، مرحله نظرسنجی الزامی است. شرکت‌کنندگان باید پیش از رأی دادن یا ایجاد گزاره از آن عبور کنند، حتی اگر برخی یا همه پرسش‌ها اختیاری باشند. فقط رأی‌های شرکت‌کنندگانی که این مرحله را کامل می‌کنند در تحلیل وارد می‌شود.",
+      "شرکت‌کنندگان می‌توانند از پرسش‌های اختیاری بگذرند. فقط پرسش‌های الزامی بر رأی‌های قبلی اثر دارند.",
     loadError: "بارگیری تنظیمات نظرسنجی انجام نشد.",
     validationError: "پیش از ذخیره، همه پرسش‌های نظرسنجی را کامل کنید.",
     saveError: "ذخیره تنظیمات نظرسنجی انجام نشد.",
@@ -355,7 +360,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "بی‌اعتبار کردن پاسخ‌های این پرسش",
     questionSemanticChangeHint:
       "وقتی متن جدید معنی پرسش را عوض می‌کند این را فعال کنید.",
-    optionSemanticChangeLabel: "بی‌اعتبار کردن پاسخ‌های این گزینه",
+    confirmRequired:
+      "رأی‌ها حفظ می‌شوند، اما فقط وقتی شمرده می‌شوند که این پاسخ‌ها معتبر باشند. نتایج ذخیره‌شده تغییر نمی‌کنند.",
     optionSemanticChangeHint:
       "وقتی متن جدید معنی این گزینه را عوض می‌کند این را فعال کنید.",
     confirmRemoveQuestionMessage: "این پرسش از نظرسنجی حذف شود؟",
@@ -373,7 +379,7 @@ export const editSurveyTranslations: Record<
     description:
       "Configurez l'étape de questionnaire affichée avant que les participants puissent voter sur des propositions ou en créer.",
     surveyParticipationHint:
-      "Lorsqu'un questionnaire existe, l'étape de questionnaire est requise. Les participants doivent y passer avant de voter ou de créer des propositions, même si certaines questions ou toutes les questions sont facultatives. Seuls les votes des participants qui terminent cette étape sont pris en compte dans l'analyse.",
+      "Les participants peuvent passer les questions facultatives. Seules les questions obligatoires ont un effet sur les votes déjà exprimés.",
     loadError: "Impossible de charger les paramètres du questionnaire.",
     validationError:
       "Veuillez compléter toutes les questions du questionnaire avant d'enregistrer.",
@@ -408,7 +414,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "Invalider les réponses à cette question",
     questionSemanticChangeHint:
       "Activez ceci lorsque la nouvelle formulation change le sens de la question.",
-    optionSemanticChangeLabel: "Invalider les réponses utilisant cette option",
+    confirmRequired:
+      "Les votes sont conservés, mais ne comptent que si ces réponses sont toutes valides. Les résultats enregistrés restent inchangés.",
     optionSemanticChangeHint:
       "Activez ceci lorsque la nouvelle formulation change le sens de cette option.",
     confirmRemoveQuestionMessage: "Supprimer cette question du questionnaire ?",
@@ -426,7 +433,7 @@ export const editSurveyTranslations: Record<
     description:
       "הגדירו את שלב הסקר שמוצג לפני שמשתתפים יכולים להצביע על הצהרות או ליצור חדשות.",
     surveyParticipationHint:
-      "כאשר קיים סקר, שלב הסקר נדרש. המשתתפים חייבים לעבור דרכו לפני הצבעה או יצירת הצהרות, גם אם חלק מהשאלות או כולן אופציונליות. רק הצבעות של משתתפים שמשלימים את השלב הזה נכללות בניתוח.",
+      "אפשר לדלג על שאלות רשות. רק שאלות חובה משפיעות על קולות שכבר ניתנו.",
     loadError: "טעינת הגדרות הסקר נכשלה.",
     validationError: "יש להשלים את כל שאלות הסקר לפני השמירה.",
     saveError: "שמירת הגדרות הסקר נכשלה.",
@@ -456,10 +463,11 @@ export const editSurveyTranslations: Record<
     choiceDisplayAuto: "אוטומטי",
     choiceDisplayList: "רשימה",
     choiceDisplayDropdown: "תפריט נפתח עם חיפוש",
-    questionSemanticChangeLabel: "לבטל תשובות לשאלה הזו",
+    questionSemanticChangeLabel: "לפסול את כל התשובות הקיימות לשאלה הזו",
     questionSemanticChangeHint:
       "הפעילו זאת כשהניסוח החדש משנה את משמעות השאלה.",
-    optionSemanticChangeLabel: "לבטל תשובות שמשתמשות באפשרות הזו",
+    confirmRequired:
+      "הקולות יישמרו, אבל ייספרו רק אם התשובות לשאלות האלה תקפות. תוצאות שנשמרו לא ישתנו.",
     optionSemanticChangeHint:
       "הפעילו זאת כשהניסוח החדש משנה את משמעות האפשרות הזו.",
     confirmRemoveQuestionMessage: "להסיר את השאלה הזו מהסקר?",
@@ -477,7 +485,7 @@ export const editSurveyTranslations: Record<
     description:
       "参加者が意見に投票したり新しい意見を作成したりする前に表示されるアンケート手順を設定します。",
     surveyParticipationHint:
-      "アンケートがある場合、アンケート手順は必須です。一部またはすべての質問が任意でも、参加者は投票や意見の作成の前にこの手順を通る必要があります。この手順を完了した参加者の投票のみが分析に含まれます。",
+      "任意の質問はスキップできます。すでに投じた票に影響するのは必須の質問だけです。",
     loadError: "アンケート設定を読み込めませんでした。",
     validationError: "保存前にアンケートの質問をすべて完成させてください。",
     saveError: "アンケート設定を保存できませんでした。",
@@ -511,7 +519,8 @@ export const editSurveyTranslations: Record<
     questionSemanticChangeLabel: "この質問への回答を無効にする",
     questionSemanticChangeHint:
       "新しい文言が質問の意味を変える場合に有効にしてください。",
-    optionSemanticChangeLabel: "この選択肢を使う回答を無効にする",
+    confirmRequired:
+      "票は保持されますが、以下の回答がすべて有効な参加者の票だけを集計します。保存済みの結果は変わりません。",
     optionSemanticChangeHint:
       "新しい文言がこの選択肢の意味を変える場合に有効にしてください。",
     confirmRemoveQuestionMessage: "この質問をアンケートから削除しますか？",
@@ -529,7 +538,7 @@ export const editSurveyTranslations: Record<
     description:
       "Катышуучулар пикирлерге добуш берип же жаңы пикирлерди түзө алышынан мурун көрсөтүлүүчү сурамжылоо кадамын жөндөңүз.",
     surveyParticipationHint:
-      "Сурамжылоо бар болсо, сурамжылоо кадамы милдеттүү. Айрым суроолор же бардык суроолор ыктыярдуу болсо да, катышуучулар добуш берүү же пикир түзүүдөн мурун бул кадамдан өтүшү керек. Бул кадамды аяктаган катышуучулардын добуштары гана талдоого кирет.",
+      "Катышуучулар ыктыярдуу суроолорду өткөрүп жибере алышат. Мурда берилген добуштарга милдеттүү суроолор гана таасир этет.",
     loadError: "Сурамжылоонун жөндөөлөрүн жүктөө ишке ашкан жок.",
     validationError:
       "Сактоодон мурун сурамжылоонун бардык суроолорун толтуруңуз.",
@@ -565,8 +574,8 @@ export const editSurveyTranslations: Record<
       "Бул суроого берилген жоопторду жараксыз кылуу",
     questionSemanticChangeHint:
       "Жаңы текст суроонун маанисин өзгөрткөндө муну күйгүзүңүз.",
-    optionSemanticChangeLabel:
-      "Бул вариантты колдонгон жоопторду жараксыз кылуу",
+    confirmRequired:
+      "Добуштар сакталат, бирок ушул жооптор жарактуу болгондо гана эсепке алынат. Сакталган жыйынтыктар өзгөрбөйт.",
     optionSemanticChangeHint:
       "Жаңы текст бул варианттын маанисин өзгөрткөндө муну күйгүзүңүз.",
     confirmRemoveQuestionMessage: "Бул суроону сурамжылоодон өчүрөсүзбү?",
@@ -584,7 +593,7 @@ export const editSurveyTranslations: Record<
     description:
       "Настройте шаг опроса, который показывается перед тем, как участники смогут голосовать по высказываниям или создавать новые.",
     surveyParticipationHint:
-      "Если есть опрос, шаг опроса обязателен. Участники должны пройти его перед голосованием или созданием высказываний, даже если некоторые или все вопросы необязательные. В анализ включаются только голоса участников, которые завершили этот шаг.",
+      "Необязательные вопросы можно пропустить. На уже отданные голоса влияют только обязательные вопросы.",
     loadError: "Не удалось загрузить настройки опроса.",
     validationError: "Перед сохранением заполните все вопросы опроса.",
     saveError: "Не удалось сохранить настройки опроса.",
@@ -618,8 +627,8 @@ export const editSurveyTranslations: Record<
       "Сделать ответы на этот вопрос недействительными",
     questionSemanticChangeHint:
       "Включите это, если новая формулировка меняет смысл вопроса.",
-    optionSemanticChangeLabel:
-      "Сделать недействительными ответы с этим вариантом",
+    confirmRequired:
+      "Голоса сохранятся, но будут учитываться, только если эти ответы действительны. Сохранённые результаты не изменятся.",
     optionSemanticChangeHint:
       "Включите это, если новая формулировка меняет смысл этого варианта.",
     confirmRemoveQuestionMessage: "Удалить этот вопрос из опроса?",
@@ -635,8 +644,7 @@ export const editSurveyTranslations: Record<
     deleteButton: "删除问卷",
     title: "编辑问卷",
     description: "配置参与者投票或创建意见前看到的问卷步骤。",
-    surveyParticipationHint:
-      "如果存在问卷，问卷步骤为必需。即使部分或全部问题都是可选的，参与者也必须先经过它，才能投票或创建意见。只有完成此步骤的参与者投票会计入分析。",
+    surveyParticipationHint: "参与者可跳过选答题。只有必答题会影响已有投票。",
     loadError: "无法加载问卷设置。",
     validationError: "保存前请完成所有问卷问题。",
     saveError: "无法保存问卷设置。",
@@ -668,7 +676,8 @@ export const editSurveyTranslations: Record<
     choiceDisplayDropdown: "可搜索下拉菜单",
     questionSemanticChangeLabel: "使此问题的现有回答失效",
     questionSemanticChangeHint: "当新措辞改变了问题含义时开启此项。",
-    optionSemanticChangeLabel: "使使用此选项的回答失效",
+    confirmRequired:
+      "投票会保留，但只有这些题的回答都有效，才计入实时结果。已保存的结果不变。",
     optionSemanticChangeHint: "当新措辞改变了这个选项的含义时开启此项。",
     confirmRemoveQuestionMessage: "要从问卷中移除这个问题吗？",
     confirmRemoveOptionMessage: "要从问题中移除这个选项吗？",
@@ -683,8 +692,7 @@ export const editSurveyTranslations: Record<
     deleteButton: "刪除問卷",
     title: "編輯問卷",
     description: "設定參與者投票或創建意見前看到的問卷步驟。",
-    surveyParticipationHint:
-      "如果存在問卷，問卷步驟為必需。即使部分或全部問題都是可選的，參與者也必須先經過它，才能投票或創建意見。只有完成此步驟的參與者投票會計入分析。",
+    surveyParticipationHint: "參與者可略過選答題。只有必答題會影響先前的投票。",
     loadError: "無法載入問卷設定。",
     validationError: "儲存前請完成所有問卷問題。",
     saveError: "無法儲存問卷設定。",
@@ -716,7 +724,8 @@ export const editSurveyTranslations: Record<
     choiceDisplayDropdown: "可搜尋下拉選單",
     questionSemanticChangeLabel: "使這個問題的既有回答失效",
     questionSemanticChangeHint: "當新措辭改變了問題含義時開啟此項。",
-    optionSemanticChangeLabel: "使使用這個選項的回答失效",
+    confirmRequired:
+      "投票會保留，但下列各題的回答都有效時才會計入結果。已儲存的結果不變。",
     optionSemanticChangeHint: "當新措辭改變了這個選項的含義時開啟此項。",
     confirmRemoveQuestionMessage: "要從問卷中移除這個問題嗎？",
     confirmRemoveOptionMessage: "要從問題中移除這個選項嗎？",

@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
-from functools import cached_property
 from itertools import batched
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from pydantic import BaseModel, Field
-from sqlalchemy import func, insert, select
+from sqlalchemy import insert, select
 
+from agora_analysis_worker_shared.activity_survey_catalogue import fetch_active_survey_configs
 from agora_analysis_worker_shared.generated_models import (
     Conversation,
-    ProjectSurveyAnswer,
-    ProjectSurveyRevision,
     SurveyAggregateOption,
     SurveyAggregateQuestion,
     SurveyChoiceCaptureSource,
@@ -30,89 +26,29 @@ if TYPE_CHECKING:
 
     from agora_analysis_worker_shared.survey_aggregates import (
         SurveyChoiceAnswer,
+        SurveyConfigSnapshot,
         SurveyQuestionSnapshot,
     )
-
-
-class ProjectOption(BaseModel):
-    id: UUID
-    label: str
-    allows_text: bool = Field(default=False, alias="allowsText")
-
-
-class ProjectChoiceQuestion(BaseModel):
-    id: UUID
-    prompt: str
-    multiple: bool
-    required: bool
-    version: int = Field(default=1, alias="semanticVersion", gt=0)
-    protected: bool = Field(default=True, alias="isPublicAggregateSuppressionEnabled")
-    min_selections: int = Field(default=1, alias="minSelections", gt=0)
-    max_selections: int | None = Field(default=None, alias="maxSelections", gt=0)
-    options: list[ProjectOption]
-
-    @cached_property
-    def option_ids(self) -> frozenset[str]:
-        return frozenset(str(option.id) for option in self.options)
-
-    def completed(self, version: int, choices: list[str]) -> bool:
-        if self.version != version:
-            return False
-        if not choices:
-            return not self.required
-        maximum = (self.max_selections or len(self.options)) if self.multiple else 1
-        return (
-            self.min_selections <= len(choices) <= maximum
-            and len(set(choices)) == len(choices)
-            and self.option_ids.issuperset(choices)
-        )
-
-
-class ProjectDefinition(BaseModel):
-    questions: list[ProjectChoiceQuestion] = Field(min_length=1)
 
 
 @dataclass(frozen=True)
 class ProjectSurvey:
     project_id: int
-    source_version: UUID
-    revision: int
-    questions: dict[UUID, ProjectChoiceQuestion]
+    config: SurveyConfigSnapshot
+
+    @property
+    def revision(self) -> int:
+        return self.config.current_revision
 
 
 def load_project_surveys(
     session: Session, project_ids: Collection[int]
 ) -> dict[int, ProjectSurvey]:
-    if not project_ids:
-        return {}
-    revision = ProjectSurveyRevision
-    latest = (
-        select(revision.project_id, func.max(revision.revision).label("revision"))
-        .where(revision.project_id.in_(project_ids))
-        .group_by(revision.project_id)
-        .subquery()
-    )
-    result: dict[int, ProjectSurvey] = {}
-    for row in session.scalars(
-        select(revision)
-        .join(
-            latest,
-            (latest.c.project_id == revision.project_id) & (latest.c.revision == revision.revision),
-        )
-        .where(revision.definition.is_not(None))
-    ):
-        if row.definition is not None:
-            definition = ProjectDefinition.model_validate(row.definition)
-            result[row.project_id] = ProjectSurvey(
-                row.project_id,
-                row.source_version,
-                row.revision,
-                {q.id: q for q in definition.questions},
-            )
-    return result
+    configs = fetch_active_survey_configs(session, owner_ids=list(project_ids), project=True)
+    return {pid: ProjectSurvey(pid, c) for pid, c in configs.items()}
 
 
-def mapping_project_surveys(
+def project_surveys_by_conversation(
     session: Session, conversation_ids: Collection[int]
 ) -> dict[int, ProjectSurvey]:
     if not conversation_ids:
@@ -130,43 +66,13 @@ def mapping_project_surveys(
     return {cid: surveys[pid] for cid, pid in projects.items() if pid in surveys}
 
 
-def completed_project_answers(
-    session: Session, survey: ProjectSurvey, account_ids: Collection[UUID]
-) -> dict[UUID, dict[UUID, list[str]]]:
-    """Include explicit skips in completion, but not in respondent denominators."""
-    completed: dict[UUID, dict[UUID, list[str]]] = defaultdict(dict)
-    answer = ProjectSurveyAnswer
-    for accounts in batched(account_ids, 2000, strict=False):
-        rows = session.execute(
-            select(
-                answer.user_id,
-                answer.question_id,
-                answer.semantic_version,
-                answer.selected_option_ids,
-            ).where(
-                answer.project_id == survey.project_id,
-                answer.user_id.in_(accounts),
-                answer.question_id.in_(survey.questions.keys()),
-                answer.deleted_at.is_(None),
-            )
-        ).tuples()
-        for user, question_id, version, choices in rows:
-            question = survey.questions.get(question_id)
-            if question is not None and question.completed(version, choices):
-                completed[user][question_id] = choices
-    return {
-        user: answers
-        for user, answers in completed.items()
-        if len(answers) == len(survey.questions)
-    }
-
-
 @dataclass(frozen=True)
 class CatalogueOption:
     identity: int | UUID
     key: str
     order: int
     label: str
+    content_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -184,7 +90,9 @@ class CatalogueQuestion:
     options: list[CatalogueOption]
 
 
-def activity_catalogue(questions: Sequence[SurveyQuestionSnapshot]) -> list[CatalogueQuestion]:
+def survey_catalogue(
+    questions: Sequence[SurveyQuestionSnapshot], *, project: bool = False
+) -> list[CatalogueQuestion]:
     catalogue: list[CatalogueQuestion] = []
     for q in questions:
         if q.question_type != SurveyQuestionType.choice:
@@ -192,7 +100,7 @@ def activity_catalogue(questions: Sequence[SurveyQuestionSnapshot]) -> list[Cata
         minimum, maximum = q.constraints.get("minSelections"), q.constraints.get("maxSelections")
         catalogue.append(
             CatalogueQuestion(
-                q.id,
+                UUID(q.slug_id) if project else q.id,
                 q.slug_id,
                 q.display_order,
                 q.question_text,
@@ -203,31 +111,18 @@ def activity_catalogue(questions: Sequence[SurveyQuestionSnapshot]) -> list[Cata
                 maximum if isinstance(maximum, int) else None,
                 q.content_public_id,
                 [
-                    CatalogueOption(o.id, o.slug_id, o.display_order, o.option_text)
+                    CatalogueOption(
+                        UUID(o.slug_id) if project else o.id,
+                        o.slug_id,
+                        o.display_order,
+                        o.option_text,
+                        o.content_id,
+                    )
                     for o in q.options
                 ],
             )
         )
     return catalogue
-
-
-def project_catalogue(survey: ProjectSurvey) -> list[CatalogueQuestion]:
-    return [
-        CatalogueQuestion(
-            q.id,
-            str(q.id),
-            order,
-            q.prompt,
-            q.required,
-            q.protected,
-            q.version,
-            q.min_selections,
-            (q.max_selections or len(q.options)) if q.multiple else 1,
-            None,
-            [CatalogueOption(o.id, str(o.id), i, o.label) for i, o in enumerate(q.options)],
-        )
-        for order, q in enumerate(survey.questions.values())
-    ]
 
 
 @dataclass(frozen=True)
@@ -291,6 +186,7 @@ def persist_source(
                     survey_aggregate_question_id=question_ids[q.key],
                     option_order=o.order,
                     option_text=o.label,
+                    option_content_id=o.content_id,
                     **(
                         dict(project_option_id=o.identity)
                         if project

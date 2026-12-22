@@ -6,7 +6,6 @@ import { getSeedOpinionComparisonKey } from "../../../../../shared/src/seedOpini
 export type AuthoringContent = ReturnType<
   typeof draftAuthoringContentSchema.parse
 >;
-export type Answers = AuthoringContent["responses"][number]["answers"];
 
 export function isDuplicateSeedStatement({
   statements,

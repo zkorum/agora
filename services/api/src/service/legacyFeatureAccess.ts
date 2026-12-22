@@ -19,7 +19,6 @@ export function legacyConversationEditPermissions({
         canEditSurvey,
         canDeleteSurvey: canEditSurvey,
         canUseAnalysisVariantsPreference: true,
-        ...legacyTranslationAccess,
         restrictedPremiumFeatures: [],
     };
 }

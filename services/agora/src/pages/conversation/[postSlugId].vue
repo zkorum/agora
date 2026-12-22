@@ -57,6 +57,7 @@
                 "
                 :total-vote-count="displayedActionBarStats.totalVoteCount"
                 :is-loading="isActionBarLoading"
+                :counts-unavailable="checkpointStatsUnavailable"
                 :conversation-slug-id="
                   loadedConversationData.metadata.conversationSlugId
                 "
@@ -103,7 +104,7 @@
                     :editing-opinion="editingOpinion"
                     v-bind="analysisRouteProps"
                     @edit-opinion="beginEditOpinion"
-                    @analysis-live-pause-stats="setAnalysisLivePauseStats"
+                    @analysis-live-pause-stats="setAnalysisStats"
                   />
                 </KeepAlive>
               </router-view>
@@ -178,7 +179,7 @@ import {
   normalConversationRouteContext,
 } from "src/utils/router/conversationRouteContext";
 import { useConversationDisplayContent } from "src/utils/translation/useConversationDisplayContent";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted } from "vue";
 import { useRouter } from "vue-router";
 
 import {
@@ -204,9 +205,6 @@ const { resetDraft } = useNewPostDraftsStore();
 const { safeNavigateBack } = useGoBackButtonHandler();
 
 const { reveal: headerRevealed } = storeToRefs(useLayoutHeaderStore());
-const pausedAnalysisActionBarStats = ref<
-  ConversationActionBarStats | undefined
->();
 
 const conversationConfig: ConversationParentConfig = {
   analysisRouteName: "/conversation/[postSlugId]/analysis",
@@ -254,6 +252,8 @@ const { displayedTitle: displayedConversationTitle } =
 
 const {
   actionBarStats,
+  setAnalysisStats,
+  checkpointStatsUnavailable,
   isLoadingCheckpointStats,
   isLoadingCommentStats,
   refetchCommentStats,
@@ -261,7 +261,6 @@ const {
   conversationData,
   currentTab,
   routeQuery: computed(() => route.query),
-  overrideStats: pausedAnalysisActionBarStats,
 });
 
 const displayedActionBarStats = computed<ConversationActionBarStats>(() => {
@@ -296,33 +295,12 @@ function getActionBarStatsFromMetadata(): ConversationActionBarStats {
   };
 }
 
-function setAnalysisLivePauseStats(
-  stats: ConversationActionBarStats | undefined
-): void {
-  pausedAnalysisActionBarStats.value = stats;
-}
-
 function handleSameTabActionBarClick(): void {
   scrollToActionBar({ behavior: "smooth" });
   if (currentTab.value === "comment") {
     void refetchCommentStats();
   }
 }
-
-watch(
-  () => ({
-    conversationSlugId: conversationData.value?.metadata.conversationSlugId,
-    currentTab: currentTab.value,
-  }),
-  ({ conversationSlugId: nextSlugId, currentTab: nextTab }, previous) => {
-    if (
-      nextTab !== "analysis" ||
-      (previous !== undefined && nextSlugId !== previous.conversationSlugId)
-    ) {
-      pausedAnalysisActionBarStats.value = undefined;
-    }
-  }
-);
 
 function getVisualRefreshBoundaryTop(): number | undefined {
   const sentinel = sentinelElement.value;

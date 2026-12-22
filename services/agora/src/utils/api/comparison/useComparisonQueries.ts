@@ -10,7 +10,6 @@ import type {
 import type { ComparisonEngineState } from "src/shared/utils/comparisonEngine";
 import { useLanguageStore } from "src/stores/language";
 import { getRetainedConversationRankingStatsUpdate } from "src/utils/api/post/rankingStatsUpdate";
-import { updateConversationQueryCache } from "src/utils/api/post/useConversationQuery";
 import { hasPendingComparisonItemTranslations } from "src/utils/comparisonTranslation";
 import { getComparisonLoadQueryKey } from "src/utils/query/conversationQueryKeys";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
@@ -256,50 +255,11 @@ export function useComparisonSaveMutation({
 
       const slugId = toValue(conversationSlugId);
 
-      // Cancel in-flight refetches to prevent read replica stale data
-      // from overwriting our optimistic updates (same pattern as Polis useVoteMutation)
-      await queryClient.cancelQueries({ queryKey: ["conversation", slugId] });
       await queryClient.cancelQueries({
         queryKey: ["comparison-load", slugId],
       });
       if (!variables.context.isCurrent()) return;
 
-      // Compute count deltas (supports vote, undo, and redo)
-      const comparisonDelta =
-        variables.comparisons.length -
-        variables.context.previousState.comparisons.length;
-      const becameParticipant =
-        variables.context.previousState.comparisons.length === 0 &&
-        variables.comparisons.length > 0;
-      const lostParticipant =
-        variables.context.previousState.comparisons.length > 0 &&
-        variables.comparisons.length === 0;
-      const participantDelta = becameParticipant ? 1 : lostParticipant ? -1 : 0;
-
-      // Optimistically update conversation counts
-      updateConversationQueryCache({
-        queryClient,
-        conversationSlugId: slugId,
-        updateConversation: (old) => ({
-          ...old,
-          metadata: {
-            ...old.metadata,
-            voteCount: old.metadata.voteCount + comparisonDelta,
-            totalVoteCount: old.metadata.totalVoteCount + comparisonDelta,
-            ...(participantDelta !== 0
-              ? {
-                  participantCount:
-                    old.metadata.participantCount + participantDelta,
-                  totalParticipantCount:
-                    old.metadata.totalParticipantCount + participantDelta,
-                }
-              : {}),
-          },
-        }),
-      });
-
-      // Write saved state directly to cache instead of invalidating
-      // (avoids read replica lag returning stale data before buffer flushes)
       queryClient.setQueryData<ComparisonLoadResponse>(
         getComparisonLoadQueryKey({
           conversationSlugId: slugId,
@@ -318,11 +278,6 @@ export function useComparisonSaveMutation({
           perUserScores: old?.perUserScores ?? null,
         })
       );
-
-      // Note: We don't invalidate the conversation query here to avoid
-      // read replica lag overwriting the optimistic counts above.
-      // The conversation query refreshes naturally on analysis tab switch
-      // (via the route watcher in useConversationParentState).
     },
 
     onError: async (error, variables) => {

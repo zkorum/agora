@@ -6,12 +6,15 @@ import {
 } from "@/service/projectPage.js";
 import { fetchParticipantProjectDocuments } from "@/service/projectDocumentReader.js";
 import { Dto } from "@/shared/types/dto.js";
+import { fetchProjectNavigation } from "@/service/projectNavigation.js";
+import type { ValkeyRef } from "@/service/valkeyRef.js";
 import {
     getRequestDisplayLanguage,
     type RequestAuthentication,
 } from "./request.js";
 
 interface ParticipantProjectPageOptions {
+    queueValkeyRef?: ValkeyRef;
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "getOptionalReaderId">;
     baseImageServiceUrl: string;
@@ -20,7 +23,30 @@ interface ParticipantProjectPageOptions {
 
 export const participantProjectPageRoutes: FastifyPluginCallbackZod<
     ParticipantProjectPageOptions
-> = (api, { db, auth, baseImageServiceUrl, mediaOrigin }, done) => {
+> = (
+    api,
+    { db, auth, baseImageServiceUrl, mediaOrigin, queueValkeyRef },
+    done,
+) => {
+    api.post(
+        "/navigation",
+        {
+            schema: {
+                security: [{ BearerAuth: [] }, {}],
+                body: Dto.projectNavigationRequest,
+                response: { 200: Dto.projectNavigationResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await fetchProjectNavigation({
+                db,
+                readerId: await auth.getOptionalReaderId(request),
+                valkey: queueValkeyRef?.current,
+                request: request.body,
+            });
+        },
+    );
     api.post(
         "/fetch",
         {

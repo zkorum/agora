@@ -2,18 +2,14 @@ import type { PostApiV1GatheringResponsesListResponse } from "./generated/types.
 
 type ResponseRow = PostApiV1GatheringResponsesListResponse["responses"][number];
 
-type ResponseContent = Readonly<
-  Pick<ResponseRow, "responseSlugId" | "authorUsername" | "moderation"> &
+export type GatheringAnalysisResponse = Readonly<
+  Pick<
+    ResponseRow,
+    "responseSlugId" | "authorUsername" | "moderation" | "savedAt"
+  > &
     Partial<Pick<ResponseRow, "sourceVersion" | "displayContent">> & {
       answers: readonly Readonly<ResponseRow["answers"][number]>[];
     }
 >;
 
-export type GatheringParticipantResponse = ResponseContent &
-  Readonly<{ isSeed: false; savedAt: ResponseRow["savedAt"] }>;
-
-// Locally authored seeds do not have a submission timestamp.
-export type GatheringAnalysisResponse =
-  | GatheringParticipantResponse
-  | (ResponseContent &
-      Readonly<{ isSeed: true; savedAt?: ResponseRow["savedAt"] }>);
+export type GatheringParticipantResponse = GatheringAnalysisResponse;

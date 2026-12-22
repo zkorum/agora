@@ -23,7 +23,7 @@ CREATE TYPE "language_detection_provider" AS ENUM('lingua', 'google_translate');
 
 CREATE TYPE "moderation_reason_enum" AS ENUM('misleading', 'antisocial', 'illegal', 'doxing', 'sexual', 'spam', 'off_topic', 'other');
 
-CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation');
+CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation', 'follow_up_published');
 
 CREATE TYPE "organization_role" AS ENUM('admin', 'manager', 'moderator');
 
@@ -191,8 +191,9 @@ CREATE TABLE "conversation" (
 	"conversation_email_update_enabled_override" boolean,
 	"conversation_email_update_override_updated_at" timestamp(0),
 	"conversation_email_update_override_updated_by_user_id" uuid,
-	"language_settings_source" "conversation_language_settings_source" DEFAULT 'conversation_override'::"conversation_language_settings_source" NOT NULL,
+	"language_settings_source" "conversation_language_settings_source" DEFAULT 'project_inherited'::"conversation_language_settings_source" NOT NULL,
 	"is_indexed" boolean DEFAULT true NOT NULL,
+	"share_when_closed" boolean DEFAULT true NOT NULL,
 	"community_results_visibility" text,
 	"participation_mode" "participation_mode" DEFAULT 'account_required'::"participation_mode" NOT NULL,
 	"participation_mode_settings_source" text DEFAULT 'conversation_override' NOT NULL,
@@ -313,7 +314,6 @@ CREATE TABLE "gathering_response" (
 	"conversation_id" integer NOT NULL,
 	"config_id" integer NOT NULL,
 	"author_id" uuid,
-	"is_seed" boolean DEFAULT false NOT NULL,
 	"current_content_id" integer,
 	"baseline_content_id" integer,
 	"source_conversation_id" integer,
@@ -325,8 +325,7 @@ CREATE TABLE "gathering_response" (
 	"deleted_at" timestamp(3),
 	"created_at" timestamp(3) DEFAULT now() NOT NULL,
 	CONSTRAINT "gathering_response_config_id_unique" UNIQUE("config_id","id"),
-	CONSTRAINT "gathering_response_seed_author_check" CHECK ((("is_seed" = false) or (("author_id" is null)))),
-	CONSTRAINT "gathering_response_author_check" CHECK ((("is_seed" = true) or (("author_id" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "gathering_response_author_check" CHECK (((("author_id" is not null)) or (("account_hidden_at" is not null)))),
 	CONSTRAINT "gathering_response_deletion_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))),
 	CONSTRAINT "gathering_response_moderation_check" CHECK (((("moderation" is null)) or ("moderation" in ('hide', 'move')))),
 	CONSTRAINT "gathering_response_provenance_check" CHECK (((((("source_conversation_slug_id" is null)) and (("source_conversation_type" is null)) and (("baseline_content_id" is null)) and (("source_conversation_id" is null)) and (("source_response_content_id" is null)))) or (((("source_conversation_slug_id" is not null)) and (("source_conversation_type" is not null)) and ("source_conversation_type" = 'gathering') and (("baseline_content_id" is not null))))))
@@ -363,8 +362,10 @@ CREATE TABLE "notification" (
 	"user_id" uuid NOT NULL,
 	"is_read" boolean DEFAULT false NOT NULL,
 	"notification_type" "notification_type_enum" NOT NULL,
+	"follow_up_conversation_id" integer,
 	"security_key" varchar(64),
-	"created_at" timestamp(0) DEFAULT now() NOT NULL
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "notification_follow_up_target" CHECK (("notification_type"::text = 'follow_up_published') = (("follow_up_conversation_id" is not null)))
 );
 
 CREATE TABLE "opinion_content" (
@@ -600,20 +601,6 @@ CREATE TABLE "project_organization_ownership" (
 	"deleted_at" timestamp(0)
 );
 
-CREATE TABLE "project_survey_answer" (
-	"project_id" integer,
-	"user_id" uuid,
-	"question_id" uuid,
-	"semantic_version" integer NOT NULL,
-	"selected_option_ids" uuid[] NOT NULL,
-	"option_text_values" jsonb,
-	"write_in_version" uuid,
-	"deleted_at" timestamp(3),
-	CONSTRAINT "project_survey_answer_pkey" PRIMARY KEY("project_id","user_id","question_id"),
-	CONSTRAINT "project_survey_write_in_version" CHECK (("option_text_values" is null) = ("write_in_version" is null)),
-	CONSTRAINT "project_survey_answer_version_positive" CHECK ("semantic_version" > 0)
-);
-
 CREATE TABLE "qv_allocation" (
 	"version_id" uuid,
 	"conversation_id" integer NOT NULL,
@@ -820,25 +807,44 @@ CREATE TABLE "survey_answer_option" (
 CREATE TABLE "survey_answer" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_answer_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"survey_response_id" integer NOT NULL,
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
 	"survey_question_id" integer NOT NULL,
 	"answered_question_semantic_version" integer NOT NULL,
 	"deleted_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "survey_answer_id_question_unique" UNIQUE("id","survey_question_id")
+	CONSTRAINT "survey_answer_id_question_unique" UNIQUE("id","survey_question_id"),
+	CONSTRAINT "survey_answer_owner" CHECK (("project_id" is null) <> ("conversation_id" is null))
+);
+
+CREATE TABLE "survey_export_answer" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_export_answer_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"snapshot_id" integer NOT NULL,
+	"response_id" integer,
+	"answer_id" integer,
+	"question_content_id" integer,
+	"option_content_id" integer,
+	"option_selection_id" integer,
+	"write_in_version" uuid,
+	"completed" boolean NOT NULL,
+	CONSTRAINT "survey_export_answer_scrubbed_check" CHECK (((("response_id" is not null)) or (((("answer_id" is null)) and (("option_selection_id" is null))))))
 );
 
 CREATE TABLE "survey_response" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_response_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"participant_id" uuid NOT NULL,
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
 	"completed_at" timestamp(0),
 	"withdrawn_at" timestamp(0),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "survey_response_project_participant_unique" UNIQUE("project_id","participant_id"),
+	CONSTRAINT "survey_response_id_project_unique" UNIQUE("id","project_id"),
 	CONSTRAINT "survey_response_conversation_participant_unique" UNIQUE("conversation_id","participant_id"),
-	CONSTRAINT "survey_response_id_conversation_unique" UNIQUE("id","conversation_id")
+	CONSTRAINT "survey_response_id_conversation_unique" UNIQUE("id","conversation_id"),
+	CONSTRAINT "survey_response_owner" CHECK (("project_id" is null) <> ("conversation_id" is null))
 );
 
 CREATE TABLE "user_display_language" (
@@ -879,7 +885,7 @@ CREATE TABLE "user" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0),
-	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
+	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge')) and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
 	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
 );
@@ -978,7 +984,7 @@ CREATE UNIQUE INDEX "gathering_response_submission_pending_edit_unique" ON "gath
 
 CREATE UNIQUE INDEX "gathering_response_submission_pending_author_unique" ON "gathering_response_submission" ("conversation_id","author_id") WHERE "status" = 'pending';
 
-CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));
+CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "gathering_response_author_idx" ON "gathering_response" ("author_id");
 
@@ -1048,10 +1054,6 @@ CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_o
 
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
 
-CREATE INDEX "project_survey_answer_user_idx" ON "project_survey_answer" ("user_id");
-
-CREATE UNIQUE INDEX "project_survey_write_in_version_idx" ON "project_survey_answer" ("write_in_version") WHERE ("write_in_version" is not null);
-
 CREATE INDEX "qv_allocation_deleted_idx" ON "qv_allocation" ("deleted_at") WHERE ("deleted_at" is not null);
 
 CREATE INDEX "qv_calculation_claim_idx" ON "qv_calculation" ("next_attempt_at","created_at") WHERE "status" in ('queued', 'running');
@@ -1090,6 +1092,22 @@ CREATE UNIQUE INDEX "survey_answer_option_answer_option_active_uidx" ON "survey_
 
 CREATE UNIQUE INDEX "survey_answer_response_question_active_uidx" ON "survey_answer" ("survey_response_id","survey_question_id") WHERE "deleted_at" IS NULL;
 
+CREATE INDEX "survey_export_answer_snapshot_idx" ON "survey_export_answer" ("snapshot_id");
+
+CREATE INDEX "survey_export_write_in_idx" ON "survey_export_answer" ("write_in_version") WHERE ("write_in_version" is not null);
+
+CREATE INDEX "survey_export_linked_snapshot_idx" ON "survey_export_answer" ("snapshot_id") WHERE ("response_id" is not null);
+
+CREATE INDEX "survey_export_answer_response_idx" ON "survey_export_answer" ("response_id") WHERE ("response_id" is not null);
+
+CREATE INDEX "survey_export_answer_source_idx" ON "survey_export_answer" ("answer_id") WHERE ("answer_id" is not null);
+
+CREATE INDEX "survey_export_answer_selection_idx" ON "survey_export_answer" ("option_selection_id") WHERE ("option_selection_id" is not null);
+
+CREATE INDEX "survey_export_answer_question_idx" ON "survey_export_answer" ("question_content_id") WHERE ("question_content_id" is not null);
+
+CREATE INDEX "survey_export_answer_option_idx" ON "survey_export_answer" ("option_content_id") WHERE ("option_content_id" is not null);
+
 CREATE INDEX "survey_response_conversation_created_idx" ON "survey_response" ("conversation_id","created_at");
 
 CREATE INDEX "survey_response_participant_idx" ON "survey_response" ("participant_id");
@@ -1097,6 +1115,8 @@ CREATE INDEX "survey_response_participant_idx" ON "survey_response" ("participan
 CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested_at","id") WHERE ("deletion_requested_at" is not null);
 
 CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
+
+CREATE INDEX "vote_content_created_at_idx" ON "vote_content" USING brin ("created_at");
 
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 

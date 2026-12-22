@@ -1,4 +1,5 @@
-import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
+import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
+import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
 import type { Dto } from "../../../../../shared/src/types/dto.js";
 import {
   comparedBy,
@@ -13,6 +14,7 @@ interface SettingsScope {
   draft: Pick<Gathering, "draftSlugId" | "projectSlugId" | "revision">;
   settings: Settings;
   defaults: ReturnType<typeof Dto.conversationSettingsDefaults.parse>;
+  projectParticipationMode: ParticipationMode;
 }
 export type SettingsEdits = DraftEdits<SettingsScope, Partial<Settings>>;
 type Survey = Settings["surveyConfig"];
@@ -30,29 +32,43 @@ export type GatheringEdits = DraftEdits<
 >;
 type Setup = NonNullable<GatheringChange["responseSetup"]>;
 
-export function languageKey(
-  choice: Settings["language"] | GatheringChange["languageChoice"],
-) {
-  const value =
-    choice &&
-    ("multilingualSetting" in choice
-      ? choice.multilingualSetting
-      : "setting" in choice
-        ? choice.setting
-        : undefined);
-  return (
-    value &&
-    JSON.stringify([
-      value.dynamicTranslationEnabled,
-      [...value.additionalLanguageCodes].sort(),
-    ])
-  );
-}
-
 export function participationKey(value: Settings["participation"] | undefined) {
   return value?.participationModeSettingsSource === "conversation_override"
     ? value.participationMode
     : "project_inherited";
+}
+
+type EmailSettings = Pick<
+  Settings,
+  "participation" | "conversationEmailUpdateEnabledOverride"
+>;
+
+export function emailUpdateSettingsIssue({
+  current,
+  next,
+  defaults,
+  projectParticipationMode,
+}: Pick<SettingsScope, "defaults" | "projectParticipationMode"> & {
+  current: EmailSettings;
+  next: EmailSettings;
+}) {
+  const enabled =
+    next.conversationEmailUpdateEnabledOverride ?? defaults.emailUpdatesEnabled;
+  if (!enabled) return;
+  const emailChanged =
+    next.conversationEmailUpdateEnabledOverride !==
+    current.conversationEmailUpdateEnabledOverride;
+  const choice = participationKey(next.participation);
+  const mode =
+    choice === "project_inherited" ? projectParticipationMode : choice;
+  // Older activities may reach only some participants. Changing the source
+  // is a new choice even if the project currently requires the same mode.
+  if (
+    mode !== "email_verification" &&
+    (emailChanged || choice !== participationKey(current.participation))
+  )
+    return "email-verification";
+  if (!defaults.hasContactEmail) return "contact";
 }
 
 function displayOrder<T extends { displayOrder: number }>(rows: readonly T[]) {
@@ -71,6 +87,7 @@ function questionKey(q: Question) {
     q.textChangeIsSemantic ?? false,
     q.constraints.minSelections,
     q.constraints.maxSelections,
+    q.constraints.geography,
     displayOrder(q.options).map((option) => [
       option.optionSlugId,
       option.optionText,
@@ -79,7 +96,7 @@ function questionKey(q: Question) {
     ]),
   ]);
 }
-function surveyKey(value: Survey) {
+export function surveyKey(value: Survey) {
   return (
     value && JSON.stringify(displayOrder(value.questions).map(questionKey))
   );
@@ -189,6 +206,12 @@ export function surveyChanges({
   return surveyKey(selected) === surveyKey(current) ? undefined : selected;
 }
 
+export function withSharingDefault<T extends { shareWhenClosed?: boolean }>(
+  settings: T,
+) {
+  return { ...settings, shareWhenClosed: settings.shareWhenClosed ?? true };
+}
+
 export function settingsChanges({
   original: { settings: original },
   current: { settings: current, defaults },
@@ -198,23 +221,35 @@ export function settingsChanges({
 }: SettingsEdits & { decisions: Decisions }): Partial<Settings> {
   const changes: Partial<Settings> = {};
   const { keepMine, block } = decisions;
-  const field = draftFields({ original, current, mine });
+  const field = draftFields({
+    original: withSharingDefault(original),
+    current: withSharingDefault(current),
+    mine,
+  });
   if (keepMine(field({ field: "participation", normalize: participationKey })))
     changes.participation = mine.participation;
-  if (keepMine(field({ field: "language", normalize: languageKey })))
-    changes.language = mine.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = mine.isIndexed;
-  if (keepMine(field("preModerationEnabledOverride"))) {
+  if (keepMine(field("shareWhenClosed")))
+    changes.shareWhenClosed = mine.shareWhenClosed;
+  const approval = field("preModerationEnabledOverride");
+  if (
+    approval &&
+    keepMine({
+      ...approval,
+      mineUnavailable:
+        approval.original !== undefined && approval.current === undefined
+          ? "removed"
+          : undefined,
+    })
+  ) {
     if (current.preModerationEnabledOverride === undefined)
       block("unsupported");
     changes.preModerationEnabledOverride = mine.preModerationEnabledOverride;
   }
-  const email = mine.conversationEmailUpdateEnabledOverride;
   if (keepMine(field("conversationEmailUpdateEnabledOverride"))) {
     if (!defaults.canConfigureEmailUpdates) block("email-permission");
-    if ((email ?? defaults.emailUpdatesEnabled) && !defaults.hasContactEmail)
-      block("contact");
-    changes.conversationEmailUpdateEnabledOverride = email;
+    changes.conversationEmailUpdateEnabledOverride =
+      mine.conversationEmailUpdateEnabledOverride;
   }
   if (mine.surveyConfig !== undefined) {
     const values = {
@@ -228,38 +263,15 @@ export function settingsChanges({
   return changes;
 }
 
-function formatKey(format: Setup["responseFormat"]) {
+function setupKey({ responseFormat }: Setup) {
   return JSON.stringify(
-    format.map((f) => [
+    responseFormat.map((f) => [
       f.fieldId,
       f.label.trim(),
       f.required,
       f.characterLimit,
     ]),
   );
-}
-function setupKey(value: Setup) {
-  const optional = new Set(
-    value.responseFormat.filter((f) => !f.required).map((f) => f.fieldId),
-  );
-  return JSON.stringify([
-    formatKey(value.responseFormat),
-    value.seedGatheringResponses.map((answers) =>
-      // The shared answer parser fills omitted optional answers with "".
-      answers
-        .filter(
-          (answer) => answer.value !== "" || !optional.has(answer.fieldId),
-        )
-        .sort((a, b) => a.fieldId.localeCompare(b.fieldId))
-        .map((answer) => [answer.fieldId, answer.value]),
-    ),
-  ]);
-}
-function setup(change: Gathering["change"]): Setup {
-  return {
-    responseFormat: change.responseFormat,
-    seedGatheringResponses: change.seedGatheringResponses,
-  };
 }
 
 function resultsVisibility(change: Gathering["change"]) {
@@ -286,8 +298,8 @@ export function gatheringChanges({
   const field = draftFields({ original: before, current: latest, mine });
   if (mine.responseSetup !== undefined) {
     const values = {
-      original: setup(before),
-      current: setup(latest),
+      original: { responseFormat: before.responseFormat },
+      current: { responseFormat: latest.responseFormat },
       mine: mine.responseSetup,
     };
     const fields = new Set(before.responseFormat.map((field) => field.fieldId));
@@ -305,26 +317,19 @@ export function gatheringChanges({
         mineUnavailable: removed ? "removed" : undefined,
       })
     ) {
+      if (source) block("source");
       if (
-        source &&
-        formatKey(latest.responseFormat) !==
-          formatKey(mine.responseSetup.responseFormat)
+        !gatheringResponseFormat.safeParse(mine.responseSetup.responseFormat)
+          .success
       )
-        block("source");
-      try {
-        const parse = createGatheringAnswerParser(
-          mine.responseSetup.responseFormat,
-        );
-        for (const answers of mine.responseSetup.seedGatheringResponses)
-          parse(answers);
-      } catch {
         block("response-setup");
-      }
       changes.responseSetup = mine.responseSetup;
     }
   }
-  if (keepMine(field("allowNewResponses")))
+  if (keepMine(field("allowNewResponses"))) {
+    if (!source) block("source");
     changes.allowNewResponses = mine.allowNewResponses;
+  }
   if (keepMine(field("closeSourceOnPublish"))) {
     if (!source) block("source");
     changes.closeSourceOnPublish = mine.closeSourceOnPublish;
@@ -366,7 +371,5 @@ export function gatheringChanges({
     block("source");
   if (keepMine(field({ field: "participation", normalize: participationKey })))
     changes.participation = mine.participation;
-  if (keepMine(field({ field: "languageChoice", normalize: languageKey })))
-    changes.languageChoice = mine.languageChoice;
   return changes;
 }

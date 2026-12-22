@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -48,7 +48,6 @@ import {
     createProject,
     getProjectDetails,
     updateProject,
-    updateProjectLanguageSettings,
 } from "../src/service/administrator/project.js";
 import {
     getOrCreateDefaultProjectForOrganization,
@@ -127,9 +126,7 @@ describe("project and organization deletion", () => {
         // this disposable container, never the development/production database.
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -909,7 +906,45 @@ describe("project and organization deletion", () => {
         });
     });
 
+    it("rejects new manual targets even when translated text is supplied", async () => {
+        const scope = { db, userId: OWNER, googleCloudCredentials: undefined };
+        const languageSettings = {
+            dynamicTranslationEnabled: false,
+            targetLanguageCodes: ["fr"],
+        } satisfies NonNullable<UpdateProjectRequest["languageSettings"]>;
+        const contentLocalizations = [
+            {
+                languageCode: "fr",
+                projectTitle: "Ville",
+                bannerIsFullPath: false,
+            },
+        ] satisfies UpdateProjectRequest["contentLocalizations"];
+        expect(
+            Dto.createProjectRequest.safeParse({
+                projectSlug: "new-project",
+                projectTitle: "City",
+                ownerOrganizationSlugs: ["first-org"],
+                languageSettings: { ...languageSettings, dynamicTranslationEnabled: true },
+                contentLocalizations,
+            }).success,
+        ).toBe(false);
+        await expect(
+            updateProject({
+                ...scope,
+                data: {
+                    ...(await projectRequest(["first-org"])),
+                    languageSettings,
+                    contentLocalizations,
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
     it("settles manual translations without taking over a running worker's lease", async () => {
+        await db.insert(schema.projectTranslationTargetLanguageTable).values([
+            { projectId, languageCode: "de" },
+            { projectId, languageCode: "fr" },
+        ]);
         const work = schema.contentTranslationWorkTable;
         const projectContentId = first(
             await db.select().from(projectContentTable),
@@ -959,6 +994,10 @@ describe("project and organization deletion", () => {
     });
 
     it("keeps hidden text and artwork when a language returns, but allows removing visible variants", async () => {
+        await db.insert(schema.projectTranslationTargetLanguageTable).values({
+            projectId,
+            languageCode: "fr",
+        });
         const french = {
             languageCode: "fr",
             projectTitle: "Consultation",
@@ -1103,20 +1142,6 @@ describe("project and organization deletion", () => {
                 userId: OWNER,
                 data,
                 googleCloudCredentials: undefined,
-            }),
-        ).resolves.toEqual({ success: false, reason: "project_not_found" });
-        await expect(
-            updateProjectLanguageSettings({
-                db,
-                userId: OWNER,
-                googleCloudCredentials: undefined,
-                data: {
-                    projectSlug: data.projectSlug,
-                    languageSettings: {
-                        dynamicTranslationEnabled: true,
-                        targetLanguageCodes: ["fr"],
-                    },
-                },
             }),
         ).resolves.toEqual({ success: false, reason: "project_not_found" });
     });
@@ -1496,7 +1521,10 @@ describe("project and organization deletion", () => {
         await addCoOwner();
         await db
             .update(projectTable)
-            .set({ autoProvisionedForOrganizationId: organizationId })
+            .set({
+                autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
+            })
             .where(eq(projectTable.id, projectId));
         const locked = createBarrier();
         const release = createBarrier();
@@ -1558,6 +1586,7 @@ describe("project and organization deletion", () => {
             .update(projectTable)
             .set({
                 autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
                 conversationEmailUpdateDefaultEnabled: true,
             })
             .where(eq(projectTable.id, projectId));
@@ -1616,7 +1645,10 @@ describe("project and organization deletion", () => {
         await addCoOwner();
         await db
             .update(projectTable)
-            .set({ autoProvisionedForOrganizationId: organizationId })
+            .set({
+                autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
+            })
             .where(eq(projectTable.id, projectId));
         await db.insert(projectContactTable).values({
             projectId,

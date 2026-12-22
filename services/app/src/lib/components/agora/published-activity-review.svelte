@@ -3,6 +3,7 @@
   import { onDestroy, onMount, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
+  import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import {
     confirmPublishedActivitySave,
@@ -14,6 +15,7 @@
     combinePublishedReviews,
     type PublishedContributor,
     type PublishedReview,
+    removesPublishedStatements,
   } from "$logic/agora/published-activity-review.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
@@ -24,18 +26,24 @@
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import { getManagementToolbar } from "./management-toolbar.js";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import { publishedRepair } from "./published-contributions.js";
+  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let { conversationSlugId }: { conversationSlugId: string } = $props();
   const cache = useQueryClient();
   const session = getProjectManagementSession();
+  const toolbar = getManagementToolbar();
   const visit = getActivityPreviewVisit();
   const opening = untrack(() => visit.publishedReview);
   const lifetime = new AbortController();
   const active = () =>
     !lifetime.signal.aborted && !!opening && opening === visit.publishedReview;
   const register = getEditorRegistration();
-  let result = $state.raw<PublishedReview>();
+  let result = $state.raw<
+    PublishedReview | ({ kind: "repair" } & ReturnType<typeof publishedRepair>)
+  >();
   const groups = $derived.by(() => {
     if (result?.kind !== "ready") return [];
     const { summary } = result;
@@ -63,6 +71,10 @@
     ].filter((group) => group.items.length);
   });
   let busy = $state(false);
+  let confirming = $state(false);
+  const impact = $derived(
+    result?.kind === "ready" ? result.surveyImpact : undefined,
+  );
   let receipt = $state.raw<PublishedReceipt>();
   let abandoning = $state(false);
   let pendingRefresh: readonly PublishedContributor[] = [];
@@ -70,7 +82,8 @@
 
   function close() {
     if (!active() || busy) return;
-    if (abandoning) abandoning = false;
+    if (confirming) confirming = false;
+    else if (abandoning) abandoning = false;
     else if (receipt) abandoning = true;
     else visit.closeReview();
   }
@@ -118,8 +131,26 @@
 
   async function finish() {
     if (!opening || !active()) return;
-    result = { kind: "satisfied" };
     pendingRefresh = opening.parts.filter((part) => part.dirty());
+    const preferences =
+      result?.kind === "ready"
+        ? result.change.participation?.preferences?.changes
+        : undefined;
+    const setupChanged = pendingRefresh.some(
+      (part) => part.section === "setup",
+    );
+    const visibilityChanged =
+      preferences?.isIndexed !== undefined ||
+      preferences?.shareWhenClosed !== undefined;
+    if (visibilityChanged && !setupChanged) {
+      const { projectSlugId } = toolbar;
+      const { userId } = session;
+      if (projectSlugId && userId)
+        refreshDraftOverview({ cache, userId, projectSlugId });
+    }
+    if (setupChanged || visibilityChanged)
+      void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
+    result = { kind: "satisfied" };
     for (const part of pendingRefresh) part.discard();
     await refresh();
   }
@@ -178,10 +209,23 @@
     }
   }
 
+  function requestSave(event: MouseEvent) {
+    if (!active() || busy || confirming) return;
+    if (!receipt && impact?.required.length) {
+      if (event.currentTarget instanceof HTMLButtonElement)
+        event.currentTarget.focus({ preventScroll: true });
+      confirming = true;
+    } else void submit();
+  }
+
   async function submit() {
     const client = session.client;
     if (!opening || !active() || !client || busy || result?.kind !== "ready")
       return;
+    const changes = receipt
+      ? undefined
+      : { method: opening.method, ...result.change };
+    let staleSurvey = false;
     busy = true;
     try {
       const target = receipt ?? {
@@ -193,9 +237,7 @@
         client,
         signal: lifetime.signal,
         receipt: target,
-        changes: receipt
-          ? undefined
-          : { method: opening.method, ...result.change },
+        changes,
         onReadError(error) {
           receiptError = error;
           if (active()) session.reportSessionError(error);
@@ -212,11 +254,26 @@
       saveConfirmed = true;
       await finish();
     } catch (error) {
+      if (active() && hasHttpStatus(error, 422)) {
+        result = {
+          kind: "repair",
+          ...publishedRepair({
+            conversationSlugId,
+            method: opening.method,
+            cache,
+            session,
+          }),
+        };
+        return;
+      }
       if (hasHttpStatus(error, [403, 404])) await recheckManagement();
+      staleSurvey = !!changes?.survey && hasHttpStatus(error, 409);
       fail(error);
     } finally {
+      confirming = false;
       busy = false;
     }
+    if (staleSurvey) await review();
   }
 </script>
 
@@ -268,9 +325,21 @@
     closeLabel={m.workspace_dialog_close()}
     footerInset="action"
   >
+    <SurveyImpactDialog
+      scope={impact?.affectsVotes ? "activity" : "gathering"}
+      impact={confirming ? impact : undefined}
+      pending={busy}
+      disabled={!session.client}
+      oncancel={() => (confirming = false)}
+      onconfirm={submit}
+    />
     {#if result?.kind === "ready"}
       {#if receipt}
         <p role="alert">{m.published_comparison_save_unconfirmed()}</p>
+      {:else if removesPublishedStatements(result.change)}
+        <p role="alert" class="font-medium text-red-darkest">
+          {m.statement_removal_published()}
+        </p>
       {/if}
       <div class="grid min-w-0 gap-5">
         {#each groups as group (group.label)}
@@ -346,7 +415,7 @@
           </section>
         {/each}
       </div>
-    {:else if result?.kind === "blocked"}
+    {:else if result?.kind === "blocked" || result?.kind === "repair"}
       <p role="alert">{result.message}</p>
     {:else if result?.kind === "satisfied" && !busy}
       <p role="status">{m.published_comparison_saved_refresh()}</p>
@@ -365,10 +434,17 @@
           size="control"
           loading={busy}
           disabled={!session.client}
-          onclick={submit}
+          onclick={requestSave}
           >{receipt
             ? m.org_check_again()
             : m.conversation_settings_save()}</Button
+        >
+      {:else if result?.kind === "repair"}
+        <Button
+          variant="solid"
+          size="control"
+          href={result.link.href}
+          onclick={close}>{result.link.label}</Button
         >
       {:else if result?.kind === "blocked"}
         <Button variant="solid" size="control" loading={busy} onclick={review}

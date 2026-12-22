@@ -53,10 +53,35 @@ export function resolveExportNotification({
   return item && isExportNotification(item) ? item : undefined;
 }
 
+function mappingConversation(
+  title: string | undefined,
+): NotificationItemProps["conversation"] {
+  return title ? { kind: "polis", title } : undefined;
+}
+
 export function presentNotification(
   item: InboxNotification,
-): Pick<NotificationItemProps, "title" | "leading" | "detail" | "href"> {
+): Pick<
+  NotificationItemProps,
+  "title" | "linkLabel" | "leading" | "detail" | "href" | "conversation"
+> {
   switch (item.type) {
+    case "follow_up_published": {
+      const title = m.notification_follow_up_published();
+      return {
+        leading: "bell",
+        title,
+        linkLabel: item.target
+          ? `${title} ${item.target.conversationTitle}`
+          : undefined,
+        detail:
+          item.target?.conversationTitle ??
+          m.participant_conversation_not_found(),
+        href: item.target
+          ? participantConversationHref(item.target)
+          : undefined,
+      };
+    }
     case "participant_moderation":
       return {
         leading: item.restriction === "lifted" ? "circle-check" : "bell",
@@ -87,7 +112,11 @@ export function presentNotification(
       return {
         leading: { username: item.username },
         title: m.notification_new_opinion({ username: item.username }),
-        href: participantOpinionHref(item.routeTarget),
+        conversation: mappingConversation(item.conversationTitle),
+        href: participantOpinionHref({
+          ...item.routeTarget,
+          publicSlug: item.publicSlug,
+        }),
       };
     case "opinion_vote": {
       const { numVotes, isSeed } = item;
@@ -99,11 +128,15 @@ export function presentNotification(
         : m.notification_opinion_vote;
       return {
         leading: "vote",
+        conversation: mappingConversation(item.conversationTitle),
         title:
           numVotes === 1
             ? singular()
             : plural({ count: formatExactAmount(numVotes) }),
-        href: participantOpinionHref(item.routeTarget),
+        href: participantOpinionHref({
+          ...item.routeTarget,
+          publicSlug: item.publicSlug,
+        }),
       };
     }
     case "opinion_unavailable":

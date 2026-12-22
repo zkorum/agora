@@ -4,11 +4,11 @@ import type { PageRouteId, RouteId } from "$app/types";
 
 const projectRoute = "/(agora)/project/[projectAddress]" satisfies PageRouteId;
 const conversationRoute =
-  "/(agora)/conversation/[conversationSlugId]" satisfies PageRouteId;
+  "/(agora)/activity/[conversationSlugId]" satisfies PageRouteId;
 const brandedConversationRoute =
-  "/(agora)/project/[projectAddress]/conversation/[conversationSlugId]" satisfies PageRouteId;
+  "/(agora)/project/[projectAddress]/activity/[conversationSlugId]" satisfies PageRouteId;
 const embedRoute =
-  "/(agora)/conversation/[conversationSlugId]/embed" satisfies PageRouteId;
+  "/(agora)/activity/[conversationSlugId]/embed" satisfies PageRouteId;
 
 export function isEmbedRoute(id: RouteId | null) {
   return id === embedRoute;
@@ -44,7 +44,7 @@ const shelfRoutes = {
   organizations: "/(agora)/explore/organizations",
 } as const satisfies Record<string, PageRouteId>;
 export type ExploreShelf = keyof typeof shelfRoutes;
-export const exploreShelves = [
+const exploreShelves = [
   "active",
   "newest",
   "organizations",
@@ -52,7 +52,7 @@ export const exploreShelves = [
 export function shelfForRoute(id: RouteId | null) {
   return exploreShelves.find((shelf) => shelfRoutes[shelf] === id);
 }
-export type ExplorePreviewSize = 2 | 4;
+type ExplorePreviewSize = 2 | 4;
 export function newShelfPreviewSize(value: string | null): ExplorePreviewSize {
   return value === "2" ? 2 : 4;
 }

@@ -1,16 +1,5 @@
 import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
 
-export interface ActivityChangeReviewRequest {
-  rows: readonly { label: string; detail?: string }[];
-  sources: readonly LinkedConversationSource[];
-}
-
-export interface ActivityChangeReviewHandle {
-  choose: (
-    request: ActivityChangeReviewRequest,
-  ) => Promise<string[] | undefined>;
-}
-
 export function createCloseActivitySelection() {
   let opening = $state.raw<readonly string[]>([]);
   let selected = $state.raw<readonly string[]>([]);

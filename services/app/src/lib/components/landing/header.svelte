@@ -97,7 +97,7 @@
     >
       {#snippet action()}
         {#if variant !== "resources"}
-          <GradientButton href={loginHref} size="sm">
+          <GradientButton href={loginHref} size="sm" class="min-h-11">
             {m.nav_login()}
           </GradientButton>
         {/if}

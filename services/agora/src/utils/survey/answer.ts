@@ -1,11 +1,12 @@
-import { isValidSurveySelection } from "src/shared/surveyChoice";
+import {
+  isSingleChoice,
+  isValidSurveySelection,
+} from "src/shared/surveyChoice";
 import type {
   SurveyAnswerDraft,
   SurveyQuestionFormItem,
 } from "src/shared/types/zod";
 import { zodSurveyAnswerSubmission } from "src/shared/types/zod";
-
-import { isSingleSelectionChoiceQuestion } from "./config";
 
 export function getSurveyWriteIn({
   values,
@@ -30,7 +31,7 @@ export function normalizeSurveyAnswer({
   selectedMultiOptionSlugIds: readonly string[];
   optionTextValues: Readonly<Record<string, string>>;
 }): SurveyAnswerDraft | undefined {
-  const optionSlugIds = isSingleSelectionChoiceQuestion({ question })
+  const optionSlugIds = isSingleChoice(question.constraints)
     ? selectedSingleOptionSlugId === null
       ? []
       : [selectedSingleOptionSlugId]

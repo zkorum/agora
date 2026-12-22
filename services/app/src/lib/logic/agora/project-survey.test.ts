@@ -7,7 +7,7 @@ import {
 } from "../../../../../shared/src/projectSurvey.js";
 import {
   isProjectSurveyAnswerComplete,
-  retainsSurveyCompletion,
+  projectSurveyEditImpact,
 } from "./project-survey.js";
 
 const question = {
@@ -41,19 +41,23 @@ test("dropping a question or making it optional does not require another walkthr
   const removed = { ...question, id: crypto.randomUUID() };
   const previous = { questions: [{ ...question, required: true }, removed] };
   const reduced = { questions: [question] };
-  expect(retainsSurveyCompletion({ previous, next: reduced })).toBe(true);
+  expect(projectSurveyEditImpact({ previous, next: reduced })).toEqual({
+    required: [],
+    optional: [],
+    removed: [removed.prompt],
+  });
   expect(
-    retainsSurveyCompletion({
+    projectSurveyEditImpact({
       previous: reduced,
       next: { questions: [question, removed] },
     }),
-  ).toBe(false);
+  ).toEqual({ required: [], optional: [removed.prompt], removed: [] });
   expect(
-    retainsSurveyCompletion({
+    projectSurveyEditImpact({
       previous: reduced,
       next: { questions: [{ ...question, required: true }] },
     }),
-  ).toBe(false);
+  ).toEqual({ required: [question.prompt], optional: [], removed: [] });
 });
 
 test("staged option invalidation advances the question once, and reverting the wording clears it", () => {
@@ -67,16 +71,16 @@ test("staged option invalidation advances the question once, and reverting the w
           ...question,
           options: [
             ...others,
-            { ...first, label: "Running", semanticVersion: 2 },
+            { ...first, label: "Running", textChangeIsSemantic: true },
           ],
         },
       ],
     },
   });
   expect(staged.questions[0]?.semanticVersion).toBe(2);
-  expect(staged.questions[0]?.promptSemanticVersion).toBeUndefined();
-  expect(staged.questions[0]?.options.at(-1)?.semanticVersion).toBe(2);
-  expect(staged.questions[0]?.options[0]?.semanticVersion).toBeUndefined();
+  expect(staged.questions[0]?.textChangeIsSemantic).toBeUndefined();
+  expect(staged.questions[0]?.options.at(-1)?.textChangeIsSemantic).toBe(true);
+  expect(staged.questions[0]?.options[0]?.textChangeIsSemantic).toBeUndefined();
   expect(finalizeSurveyEdit({ confirmedSurvey, survey: staged })).toEqual(
     staged,
   );
@@ -87,7 +91,7 @@ test("staged option invalidation advances the question once, and reverting the w
         questions: [
           {
             ...question,
-            options: [{ ...first, semanticVersion: 2 }, ...others],
+            options: [{ ...first, textChangeIsSemantic: true }, ...others],
           },
         ],
       },
@@ -105,7 +109,11 @@ test("changing selection limits invalidates a question without a wording change"
 
 test("new questions and options start without borrowed revision history", () => {
   const [first, ...others] = question.options;
-  const replacement = { ...first, id: crypto.randomUUID(), semanticVersion: 8 };
+  const replacement = {
+    ...first,
+    id: crypto.randomUUID(),
+    textChangeIsSemantic: true,
+  };
   const [existing, added] = finalizeSurveyEdit({
     confirmedSurvey: { questions: [question] },
     survey: {
@@ -115,17 +123,17 @@ test("new questions and options start without borrowed revision history", () => 
           ...question,
           id: crypto.randomUUID(),
           semanticVersion: 9,
-          promptSemanticVersion: 6,
+          textChangeIsSemantic: true,
           options: [replacement, ...others],
         },
       ],
     },
   }).questions;
   expect(existing.semanticVersion).toBe(2);
-  expect(existing.options[0].semanticVersion).toBeUndefined();
+  expect(existing.options[0].textChangeIsSemantic).toBeUndefined();
   expect(added.semanticVersion).toBeUndefined();
-  expect(added.promptSemanticVersion).toBeUndefined();
-  expect(added.options[0].semanticVersion).toBeUndefined();
+  expect(added.textChangeIsSemantic).toBeUndefined();
+  expect(added.options[0].textChangeIsSemantic).toBeUndefined();
 });
 
 test("an optional question can be unanswered, but any answer must respect both selection limits", () => {

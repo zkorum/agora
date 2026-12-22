@@ -29,8 +29,10 @@ import {
     reconcileOpinionVoteCounters,
 } from "../src/shared-backend/conversationCounters.js";
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { guestReview } from "../src/service/guestReview.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { deleteUserAccount } from "../src/service/account.js";
+import { withdrawProjectSurveyResponse } from "../src/service/participantProjectSurvey.js";
 import type { VoteBuffer } from "../src/service/voteBuffer.js";
 import {
     createTestVoteBuffer as createVoteBuffer,
@@ -342,6 +344,37 @@ describe("vote ownership, live eligibility and closing publication", () => {
             await Promise.allSettled([blocker, changing]);
         }
     }
+
+    it("can finish Mapping publication before a project survey withdrawal revokes export links", async () => {
+        await persistVote({ userId: vote.userId, choice: "agree" });
+        const answer = schema.surveyResponseTable;
+        await db.insert(answer).values({
+            projectId: 1,
+            participantId: vote.userId,
+        });
+        const rows = await whileAccountChangeWaits({
+            change: () =>
+                withdrawProjectSurveyResponse({
+                    db,
+                    projectId: 1,
+                    userId: vote.userId,
+                    now: vote.timestamp,
+                }),
+            work: async (tx) =>
+                await tx
+                    .select({ withdrawnAt: answer.withdrawnAt })
+                    .from(answer)
+                    .where(eq(answer.participantId, vote.userId))
+                    .for("update", { noWait: true }),
+        });
+        expect(rows).toEqual([{ withdrawnAt: null }]);
+        expect(
+            first(await db.select().from(schema.polisConversationConfigTable)),
+        ).toMatchObject({
+            analysisDataGeneration: 2,
+            analysisInvalidationGeneration: 2,
+        });
+    });
 
     it("orders account hiding after conversation locks, avoiding an AI-fence deadlock with statement edits", async () => {
         await whileAccountChangeWaits({
@@ -679,6 +712,25 @@ describe("vote ownership, live eligibility and closing publication", () => {
             const destination = await persistVote({
                 userId: pair.verifiedUserId,
                 choice,
+            });
+            if (choice === "cancel") {
+                await db
+                    .update(schema.voteTable)
+                    .set({ withdrawnAt: vote.timestamp })
+                    .where(eq(schema.voteTable.id, destination.id));
+            }
+            const review = await db.transaction((tx) =>
+                guestReview({
+                    db: tx,
+                    guestUserId: pair.guestUserId,
+                    userId: pair.verifiedUserId,
+                    attemptId: randomUUID(),
+                }),
+            );
+            expect(review.counts).toContainEqual({
+                category: "votes",
+                transfer: choice === "cancel" ? 1 : 0,
+                conflict: choice === "cancel" ? 0 : 1,
             });
             const history = await db.select().from(schema.voteContentTable);
             await merge(pair);
@@ -1270,6 +1322,77 @@ describe("vote ownership, live eligibility and closing publication", () => {
         ).analysisDataGeneration;
     }
 
+    it("preserves the pre-migration generation across appends and invalidates mixed batches", async () => {
+        const buffer = createBuffer();
+        const second = randomUUID();
+        const third = randomUUID();
+        await db.insert(schema.userTable).values([
+            { id: second, username: "second" },
+            { id: third, username: "third" },
+        ]);
+        await buffer.add({ vote });
+        await buffer.flush();
+        await buffer.add({ vote: { ...vote, userId: second } });
+        await buffer.flush();
+        expect(
+            first(await db.select().from(schema.polisConversationConfigTable)),
+        ).toMatchObject({
+            analysisDataGeneration: 3,
+            analysisInvalidationGeneration: 1,
+        });
+        await buffer.add({ vote: { ...vote, userId: third } });
+        await buffer.add({ vote: { ...vote, vote: "disagree" } });
+        await buffer.flush();
+        expect(
+            first(await db.select().from(schema.polisConversationConfigTable)),
+        ).toMatchObject({
+            analysisDataGeneration: 4,
+            analysisInvalidationGeneration: 4,
+        });
+    });
+
+    it("keeps open analysis publishable across inserts and fences edits and withdrawals", async () => {
+        const buffer = createBuffer();
+        for (const [choice, generation, invalidation] of [
+            [vote.vote, 2, 1],
+            ["disagree", 3, 3],
+            ["cancel", 4, 4],
+        ] satisfies [VoteBufferInput["vote"], number, number][]) {
+            await buffer.add({ vote: { ...vote, vote: choice } });
+            await buffer.flush();
+            expect(
+                first(
+                    await db.select().from(schema.polisConversationConfigTable),
+                ),
+            ).toMatchObject({
+                analysisDataGeneration: generation,
+                analysisInvalidationGeneration: invalidation,
+            });
+        }
+    });
+
+    it("reserves a Closing generation when the open result is not ready at drain", async () => {
+        const buffer = createBuffer();
+        await db
+            .update(schema.conversationTable)
+            .set({ isClosed: true, voteBufferDrained: false })
+            .where(eq(schema.conversationTable.id, vote.conversationId));
+        await buffer.flush();
+        await buffer.flush();
+        expect(
+            first(await db.select().from(schema.conversationTable)),
+        ).toMatchObject({
+            voteBufferDrained: true,
+            closingTargetRevision: 2,
+        });
+        expect(
+            first(await db.select().from(schema.polisConversationConfigTable)),
+        ).toMatchObject({
+            analysisDataGeneration: 2,
+            analysisInvalidationGeneration: 2,
+        });
+    });
+
     it("accepts into Valkey without writing a vote and drains the cache before closing analysis", async () => {
         const buffer = createBuffer();
         await buffer.add({ vote });
@@ -1332,7 +1455,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             .set({ isClosed: true, voteBufferDrained: false })
             .where(eq(schema.conversationTable.id, vote.conversationId));
         await client.unsafe("ANALYZE conversation");
-        const query = buildClosingVoteDrainQuery(db).toSQL();
+        const query = buildClosingVoteDrainQuery({ db }).toSQL();
         const parameters = z
             .array(z.union([z.string(), z.number(), z.boolean()]))
             .parse(query.params);
@@ -1350,7 +1473,7 @@ describe("vote ownership, live eligibility and closing publication", () => {
             plan,
         );
         expect(plan).toContain("conversation_vote_buffer_drain_idx");
-        expect(await buildClosingVoteDrainQuery(db)).toHaveLength(1);
+        expect(await buildClosingVoteDrainQuery({ db })).toHaveLength(1);
     });
 
     it("keeps the vote-source lookup indexed with 100,000 stored votes", async () => {

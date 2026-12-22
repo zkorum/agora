@@ -1,19 +1,10 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
 
-  import * as m from "#lib/paraglide/messages.js";
-  import {
-    getProjectBodyStatus,
-    projectBodyCharacterLimit,
-  } from "$logic/agora/project-rich-text.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
-  import Field from "$ui/shared/field.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import { getProjectBodyStatus } from "$logic/agora/project-rich-text.js";
 
   import { MAX_LENGTH_CONVERSATION_TITLE } from "../../../../../shared/src/shared.js";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import { getPublishedSettingsOpening } from "./published-preview-settings.svelte.js";
 
   interface Change {
@@ -65,35 +56,10 @@
 </script>
 
 <div class="grid min-w-0 gap-3">
-  <Field
-    label={m.conversation_settings_name()}
-    bind:value={name}
-    readonly={disabled}
-    inputProps={{
-      maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-      required: true,
-      dir: "auto",
-    }}
-    error={!name.trim() ? m.conversation_settings_name_required() : undefined}
-  />
-  <RichTextEditor
-    label={m.conversation_settings_description()}
-    value={body}
-    onValueChange={(value: string) => {
-      body = value;
-    }}
+  <ConversationDetailFields
+    bind:title={name}
+    bind:descriptionHtml={body}
+    {status}
     {disabled}
-    placeholder={m.conversation_settings_add_description()}
-    invalidMessage={status.failure === "html_too_long"
-      ? m.project_body_html_too_long()
-      : status.failure
-        ? m.conversation_settings_description_too_long({
-            limit: formatExactAmount(projectBodyCharacterLimit),
-          })
-        : undefined}
-    countLabel={formatCharacterCount({
-      count: status.characterCount,
-      limit: projectBodyCharacterLimit,
-    })}
   />
 </div>

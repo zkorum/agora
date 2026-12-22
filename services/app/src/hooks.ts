@@ -7,7 +7,7 @@ export const reroute: Reroute = (request) => {
   // Published Vue frames also used /feed and nested onboarding/analysis
   // paths. Resume on the ballot; admission is always resolved afresh.
   return path.replace(
-    /^\/(?:feed\/)?(conversation\/[A-Za-z0-9_-]+\/embed)(?:\/(?:analysis|onboarding(?:\/.*)?))?\/?$/,
+    /^\/(?:feed\/)?(activity\/[A-Za-z0-9_-]+\/embed)(?:\/(?:analysis|onboarding(?:\/.*)?))?\/?$/,
     "/$1",
   );
 };

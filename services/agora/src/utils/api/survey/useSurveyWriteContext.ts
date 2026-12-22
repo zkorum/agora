@@ -28,7 +28,7 @@ import {
 interface SurveyWriteContext {
   readonly conversationSlugId: string;
   readonly source: SurveyWriteSource | undefined;
-  readonly projectOnlyId: number | undefined;
+  readonly withdrawalProjectId: number | undefined;
   readonly viewerScope: ViewerQueryScope;
   readonly isViewerCurrent: () => boolean;
   readonly isScreenCurrent: () => boolean;
@@ -73,9 +73,13 @@ export function useSurveyWriteContext(
     toValue(conversationSlugId),
   ]);
 
-  function capture(): SurveyWriteContext {
-    // A write can finish after its screen unmounts. Keep ownership tracking alive
-    // until it settles, while independently suppressing obsolete screen actions.
+  function capture({
+    withdrawalProjectId,
+    reviewToken,
+  }: {
+    withdrawalProjectId?: number;
+    reviewToken?: string;
+  }): SurveyWriteContext {
     const operation = effectScope(true);
     const isSameViewer =
       operation.run(() => useParticipationViewerLifetime(auth).capture()) ??
@@ -93,11 +97,11 @@ export function useSurveyWriteContext(
       conversationSlugId: slugId,
       source: form && {
         surveyConfigId: form.surveyConfigId,
+        reviewToken,
+        currentRevision: form.currentRevision,
         projectSurvey: form.projectSurvey,
       },
-      projectOnlyId: form?.questions.every((q) => q.scope === "project")
-        ? form.projectSurvey?.projectId
-        : undefined,
+      withdrawalProjectId,
       viewerScope: viewerScope.value,
       isViewerCurrent: () => ownsCache && isSameViewer(),
       isScreenCurrent: () => isScreenCurrent() && isSessionCurrent(),
@@ -194,16 +198,19 @@ export function useSurveyWriteContext(
           }),
         });
       } else if (response.success && "savedQuestion" in response) {
-        applySurveyAnswer({ ...cache, response });
+        applySurveyAnswer({
+          ...cache,
+          response,
+          reviewedToken: context.source?.reviewToken,
+        });
       }
     }
     if (
       response.success &&
       ("savedQuestion" in response
         ? response.savedQuestion.scope === "project"
-        : context.projectOnlyId !== undefined)
+        : context.withdrawalProjectId !== undefined)
     ) {
-      // Status-only caches don't carry a project id. Refresh other activities for this viewer.
       const filters = {
         predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
           queryKey[1] !== context.conversationSlugId &&

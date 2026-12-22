@@ -65,10 +65,6 @@ class EntityIdMapper:
         """Return all integer IDs in order."""
         return list(range(self.size))
 
-    def all_str_ids(self) -> list[str]:
-        """Return all string slugIds in order."""
-        return [self._int_to_str[i] for i in range(self.size)]
-
 
 # ---------------------------------------------------------------------------
 # Mapping functions

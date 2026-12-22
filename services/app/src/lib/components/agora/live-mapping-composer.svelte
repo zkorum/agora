@@ -14,10 +14,14 @@
     postApiV1PrioritizationComparisonsStatementsCreate,
   } from "#lib/api/generated/sdk.gen.js";
   import type { MappingOpinion } from "#lib/api/mapping-vote.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import { readUncachedOutcome } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
+  import { readStatementDraft } from "$state/agora/participant-statement-draft.js";
   import { getStatementDraftSession } from "$state/agora/statement-draft-session.svelte.js";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
@@ -27,6 +31,7 @@
   import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import type {
+    ParticipantStatementControls,
     StatementAdmission,
     StatementComposerHandle,
   } from "./view-types.js";
@@ -71,32 +76,87 @@
   let editing = $state.raw<MappingOpinion>();
   let writer = $state<string>();
   let notice = $state<string>();
-  let opening = $state(false);
+  let opening = $state<"pending" | "checking">();
   let gateOpen = $state(false);
   let registeringGuest = $state(false);
   const isCurrent = () => !lifetime.signal.aborted && writer === viewerId;
-  const canPublish = () =>
-    isCurrent() && !closed && enabled && access.canContribute;
+  const canSubmit = $derived(
+    enabled && access.canContribute && !!entry && !!session.client,
+  );
+  const canPublish = () => isCurrent() && !closed && canSubmit;
   const currentViewer = () => viewerId;
   const ownEditor = $derived(
     writer === viewerId || gateOpen || registeringGuest,
   );
 
+  function savedDraftExists() {
+    const owner = drafts.identity;
+    if (
+      session.identityStatus !== "ready" ||
+      typeof owner !== "object" ||
+      (owner.kind === "user" ? owner.userId : undefined) !== viewerId
+    )
+      return false;
+    try {
+      return !!readStatementDraft({
+        owner,
+        conversationId: conversationSlugId,
+      });
+    } catch {
+      // Storage is optional. The editor reports a failed restore on open.
+      return false;
+    }
+  }
+
+  let hasDraft = $derived(savedDraftExists());
+  function refreshDraft() {
+    hasDraft = savedDraftExists();
+  }
+  onDestroy(
+    drafts.onMerge((draft) => {
+      if (draft.conversationId === conversationSlugId) refreshDraft();
+      if (gateOpen && writer === draft.guestUserId)
+        composer?.acceptMergedDraft(draft);
+    }),
+  );
+
+  export function addControl(): ParticipantStatementControls["add"] {
+    if (!hasDraft && (!enabled || (closed && method === "comparisons")))
+      return undefined;
+    return {
+      resume: hasDraft,
+      disabled: !hasDraft && (closed || !canSubmit),
+      busy: opening === "checking",
+      open: (opener) => void begin(opener),
+    };
+  }
+
   function focusFallback() {
+    if (hasDraft) {
+      const resume = document.querySelector<HTMLElement>(
+        "[data-resume-statement]",
+      );
+      if (resume) return resume;
+    }
     return document.querySelector<HTMLElement>("[data-statement-return]");
   }
 
   export function isOpen() {
-    return opening || !!composer?.isOpen();
+    return opening !== undefined || !!composer?.isOpen();
   }
   export async function begin(opener: HTMLElement, opinion?: MappingOpinion) {
-    if (closed || !enabled || !access.canContribute || !entry || isOpen())
-      return;
-    opening = true;
+    if (isOpen()) return;
+    const resume = !opinion && hasDraft;
+    if (!resume && (closed || !canSubmit)) return;
+    opening = "pending";
     try {
-      if (!opinion) {
+      if (!opinion && !resume && entry) {
         const result = await entry.requestParticipation({
           action: "contribute",
+          allowRecentReady: true,
+          oncheckingchange: (checking) => {
+            opening = checking ? "checking" : "pending";
+          },
           opener,
           focusFallback,
         });
@@ -107,9 +167,15 @@
       notice = undefined;
       writer = viewerId;
       await tick();
-      if (canPublish()) composer?.begin();
+      if (!isCurrent()) return;
+      if (resume) {
+        // Another tab may have discarded the draft since the button appeared.
+        refreshDraft();
+        if (!hasDraft) return;
+      } else if (!canPublish()) return;
+      composer?.begin();
     } finally {
-      opening = false;
+      opening = undefined;
     }
   }
 
@@ -310,6 +376,7 @@
           });
         if (!current()) return;
         if (!data.success) {
+          forgetParticipationStatus({ cache, conversationSlugId });
           refresh();
           notice = m.participant_statement_failed();
           return false;
@@ -338,6 +405,7 @@
         });
       if (!current()) return;
       if (!data.success) {
+        forgetParticipationStatus({ cache, conversationSlugId });
         refresh();
         notice =
           data.reason === "conversation_closed"
@@ -355,6 +423,7 @@
       if (!current()) return;
       session.reportSessionError(error);
       if (!isUncertainWrite(error)) {
+        forgetParticipationStatus({ cache, conversationSlugId });
         if (access.reportRestriction(error)) return;
         notice = participantRestrictionNotice(error);
         if (!notice) refresh();
@@ -372,9 +441,12 @@
   }
 </script>
 
+<svelte:window onstorage={refreshDraft} />
+
 {#if ownEditor}
   <ParticipantStatementComposer
     bind:this={composer}
+    ondraftchange={refreshDraft}
     {method}
     original={editing?.opinion}
     draftScope={typeof drafts.identity === "object"
@@ -394,7 +466,7 @@
     {closed}
     notice={access.notice ?? notice}
     {approvalRequired}
-    canSubmit={access.canContribute && enabled && !!entry && !!session.client}
+    {canSubmit}
     onsubmit={submit}
   />
 {/if}

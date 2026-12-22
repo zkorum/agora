@@ -41,9 +41,11 @@
   } from "$logic/agora/linked-conversation.js";
   import { getPrioritizingDraftEdits } from "$state/agora/prioritizing-draft-edits.svelte.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import LinkedConversationNext from "$ui/agora/linked-conversation-next.svelte";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
+  import WorkspaceCreateButton from "$ui/agora/workspace-create-button.svelte";
   import Button from "$ui/shared/button.svelte";
   import { getDialogHistory } from "$ui/shared/dialog-views.js";
   import SelectionCard from "$ui/shared/selection-card.svelte";
@@ -86,7 +88,9 @@
   let generationCheck = $state.raw<MappingGenerationVerifier>();
   const getPrioritizingScope = getPrioritizingDraftEdits();
   const cache = useQueryClient();
-  let shortcut = $state.raw<LinkedConversationPickerOpening>();
+  let initialType = $state<DraftType>();
+  let initialSourceId = $state<string>();
+  let pickerOpener: HTMLElement | undefined;
   let dismissed = $state(false);
   const next = $derived(
     anchorId && catalog
@@ -153,6 +157,8 @@
   let operation = $state<DraftType | "checking">();
   const busy = $derived(operation !== undefined);
   const creating = $derived(operation === "checking" ? undefined : operation);
+  const amendment = $derived(sourceConversationSlugId !== undefined);
+  const recovery = $derived(pending !== undefined && !creating);
   let failed = $state(false);
   let generationLimited = $state(false);
   let missing = $state(false);
@@ -181,13 +187,35 @@
   async function restoreFocus() {
     await tick();
     if (active() && !busy && document.activeElement === document.body)
-      createButton?.focus({ preventScroll: true });
+      createButton?.focus({ preventScroll: !recovery });
+  }
+  export function canOpenPicker() {
+    return !busy && !pending && !disabled && !pickerOpen && !navigating.type;
+  }
+  export function openPicker({
+    targetType,
+    sourceId,
+    opener,
+  }: {
+    targetType?: DraftType;
+    sourceId?: string;
+    opener?: HTMLElement;
+  } = {}) {
+    if (!canOpenPicker()) return;
+    initialType = targetType;
+    initialSourceId = sourceId;
+    pickerOpener =
+      opener ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : undefined);
+    pickerOpen = true;
   }
   function setPickerOpen(open: boolean) {
     pickerOpen = open;
     if (!open) {
-      shortcut?.opener.focus({ preventScroll: true });
-      shortcut = undefined;
+      pickerOpener?.focus({ preventScroll: true });
+      pickerOpener = undefined;
       void restoreFocus();
     }
   }
@@ -345,10 +373,9 @@
     if (busy || pending || disabled || navigating.type) return;
     const source = catalog?.find((row) => row.id === input.option.sourceId);
     if (!source) return;
-    shortcut = input;
     const target = input.option.targetType;
     if (target === "prioritizing") {
-      pickerOpen = true;
+      openPicker({ ...input.option, opener: input.opener });
     } else if (source.status === "draft") {
       void create(target, { kind: "draft", draftSlugId: source.slugId });
     } else if (target === "gathering") {
@@ -362,6 +389,7 @@
       });
     } else {
       generationLimited = false;
+      pickerOpener = input.opener;
       mappingSource = source;
     }
   }
@@ -412,6 +440,9 @@
           disabled={disabled || (creating !== type && (busy || !!pending))}
           onclick={() => void create(type)}
         >
+          {#snippet illustration()}
+            <ConversationIllustration kind={type} />
+          {/snippet}
           {#snippet heading()}<ConversationBadge kind={type} />{/snippet}
           {conversationKinds[type].shortDescription()}
         </SelectionCard>
@@ -430,33 +461,45 @@
     ondismiss={dismiss}
   />
 {/if}
-{#if (!anchorId && !shortcuts) || (!creating && (pending !== undefined || failed))}
+{#if !anchorId && !shortcuts && !amendment && !recovery}
+  <WorkspaceCreateButton
+    bind:ref={createButton}
+    label={m.project_detail_new_conversation()}
+    mobile={{ label: m.project_detail_new_conversation_short(), docked: true }}
+    icon="mobile-only"
+    size="md"
+    {disabled}
+    loading={busy && !pickerOpen}
+    onclick={() => {
+      openPicker();
+    }}
+  />
+{/if}
+{#if amendment || recovery || failed}
   <div class="flex flex-wrap items-center gap-3">
-    {#if !busy && (pending !== undefined || failed)}<p role="status"
+    {#if !busy && (recovery || failed)}<p role="status"
         >{missing
           ? m.project_draft_not_found()
           : pending
             ? m.mapping_draft_unconfirmed()
             : m.authoring_action_failed()}</p
       >{/if}
-    {#if (!anchorId && !shortcuts) || pending}<Button
+    {#if amendment || recovery}<Button
         bind:ref={createButton}
         variant="solid"
         {disabled}
         loading={busy && !pickerOpen}
         onclick={async () => {
-          if (pending) {
+          if (recovery) {
             await submit();
             await restoreFocus();
-          } else if (sourceConversationSlugId) {
+          } else {
             await create("gathering");
-          } else pickerOpen = true;
+          }
         }}
-        >{pending && !creating
+        >{recovery
           ? m.project_create_check_again()
-          : sourceConversationSlugId
-            ? m.linked_conversation_project_create_amendment()
-            : m.project_detail_new_conversation()}</Button
+          : m.linked_conversation_project_create_amendment()}</Button
       >
     {/if}
     {#if missing}<Button
@@ -475,8 +518,8 @@
     direction={getTextDirection()}
     loadingSources={sourcesQuery.isPending && !catalog}
     {sources}
-    initialSourceId={shortcut?.option.sourceId}
-    initialType={shortcut ? "prioritizing" : undefined}
+    {initialSourceId}
+    {initialType}
     submit={create}
     {picker}
     retrySources={showReadRetry(sourcesQuery)
@@ -494,8 +537,8 @@
     (selection) => create("polis", { kind: "published", selection }),
     () => {
       mappingSource = undefined;
-      shortcut?.opener.focus({ preventScroll: true });
-      shortcut = undefined;
+      pickerOpener?.focus({ preventScroll: true });
+      pickerOpener = undefined;
     },
   )}
 {/if}
@@ -513,6 +556,7 @@
     {onconfirm}
     {oncancel}
     pending={busy}
+    cancelVerification={generationCheck?.getCancel()}
   >
     {#if targetType === "polis" && generationLimited}
       <p class="w-full" role="alert"

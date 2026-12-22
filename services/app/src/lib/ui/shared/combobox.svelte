@@ -1,6 +1,6 @@
 <script lang="ts" generics="Item extends SelectItem">
   import { Combobox } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
@@ -28,9 +28,16 @@
     triggerRef = $bindable(null),
     contentRef = $bindable(null),
     ...props
-  }: ComboboxProps<Item> = $props();
+  }: ComboboxProps<Item> & {
+    paging?: {
+      busy: boolean;
+      error: string | undefined;
+      load: () => void;
+    };
+  } = $props();
 
   const uid = $props.id();
+  const pageActionId = `${uid}-load`;
   const selectionKey = $derived(JSON.stringify(value));
   // Tracking selection contents resets draft overrides, including on undo, without copying state in an effect.
   let searchDraft: { selection: string | undefined; text?: string } = $derived({
@@ -47,6 +54,8 @@
   const id = $derived(inputProps.id ?? uid);
   const dir = $derived(props.dir ?? contentProps.dir ?? "ltr");
   const items = $derived([...props.items]);
+  const pinned = $derived(props.pinLast ? items.at(-1) : undefined);
+  const searchable = $derived(pinned ? items.slice(0, -1) : items);
   const rootItems = $derived(
     items.map((item) => ({
       value: item.value,
@@ -181,6 +190,64 @@
   function focusInput(): void {
     inputRef?.focus({ preventScroll: true });
   }
+
+  function pageKey(
+    event: Parameters<NonNullable<Combobox.InputProps["onkeydown"]>>[0],
+  ) {
+    inputProps.onkeydown?.(event);
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.key !== "Enter" ||
+      !props.paging ||
+      event.currentTarget.getAttribute("aria-activedescendant") !== pageActionId
+    )
+      return;
+    event.preventDefault();
+    if (!props.paging.busy) props.paging.load();
+  }
+
+  function observePage(marker: HTMLElement) {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const page = props.paging;
+        if (
+          entry.isIntersecting &&
+          marker.isConnected &&
+          open &&
+          page &&
+          !page.busy &&
+          !page.error
+        )
+          page.load();
+      },
+      { root: marker.parentElement, rootMargin: "0px 0px 96px" },
+    );
+    observer.observe(marker);
+    return () => {
+      observer.disconnect();
+    };
+  }
+
+  $effect.pre(() => {
+    if (
+      !open ||
+      !searchable.length ||
+      inputRef?.getAttribute("aria-activedescendant") !== pageActionId
+    )
+      return;
+    const last =
+      document.getElementById(pageActionId)?.parentElement
+        ?.previousElementSibling;
+    if (last?.getAttribute("role") === "option") void highlightNextResult(last);
+  });
+
+  async function highlightNextResult(last: Element) {
+    await tick();
+    const next = last.nextElementSibling;
+    if (last.isConnected && next?.getAttribute("role") === "option")
+      next.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }));
+  }
 </script>
 
 {#snippet control()}
@@ -203,6 +270,10 @@
       {@attach anchor}
       class={[
         selectionClasses.control,
+        `
+          focus-within:border-primary-base focus-within:ring-2
+          focus-within:ring-primary-light focus-within:outline-hidden
+        `,
         variant === "field"
           ? selectionClasses.fieldControl
           : selectionClasses.compactControl,
@@ -235,6 +306,7 @@
         aria-invalid={props.error ? "true" : inputProps["aria-invalid"]}
         aria-required={inputProps["aria-required"] ?? rootProps.required}
         oninput={search}
+        onkeydown={pageKey}
         onclick={activate}
         onfocus={focus}
       >
@@ -325,32 +397,88 @@
           {props.status.message}
         </p>
       {:else}
-        <SearchableOptionList {items} mode="external" query={query ?? ""}>
-          {#snippet viewport(options: Snippet)}
-            <Combobox.Viewport class={selectionClasses.viewport}
-              >{@render options()}</Combobox.Viewport
-            >
-          {/snippet}
-          {#snippet option(item: Item)}
-            {#snippet customLabel()}{@render props.itemLabel?.(item)}{/snippet}
-            <Combobox.Item
-              value={item.value}
-              label={item.label}
-              disabled={selectionDisabled || item.disabled}
-              aria-disabled={selectionDisabled || item.disabled === true
-                ? true
-                : undefined}
-              class={selectionClasses.option}
-            >
-              {#snippet children({ selected })}
-                <SelectionOption
-                  label={item.label}
-                  description={item.description}
-                  {selected}
-                  children={props.itemLabel ? customLabel : undefined}
-                />
-              {/snippet}
-            </Combobox.Item>
+        {#snippet option(item: Item)}
+          {#snippet customLabel()}{@render props.itemLabel?.(item)}{/snippet}
+          <Combobox.Item
+            value={item.value}
+            label={item.label}
+            disabled={selectionDisabled || item.disabled}
+            aria-disabled={selectionDisabled || item.disabled === true
+              ? true
+              : undefined}
+            class={selectionClasses.option}
+          >
+            {#snippet children({ selected })}
+              <SelectionOption
+                label={item.label}
+                description={item.description}
+                {selected}
+                children={props.itemLabel ? customLabel : undefined}
+              />
+            {/snippet}
+          </Combobox.Item>
+        {/snippet}
+        <SearchableOptionList
+          items={searchable}
+          mode="external"
+          query={query ?? ""}
+          {option}
+        >
+          {#snippet viewport(options: Snippet, hasResults: boolean)}
+            {#if pinned && !hasResults && !props.paging}
+              {@render options()}
+            {:else}
+              <Combobox.Viewport class={selectionClasses.viewport}>
+                {#if hasResults || !props.paging}
+                  {@render options()}
+                {/if}
+                {#if props.paging}
+                  {@const paging = props.paging}
+                  {@const label = paging.busy
+                    ? m.selector_loading()
+                    : paging.error
+                      ? m.auth_retry()
+                      : m.selector_load_more()}
+                  <div
+                    {@attach !paging.busy && !paging.error
+                      ? observePage
+                      : undefined}
+                  >
+                    {#if paging.error}
+                      <p role="alert" class={selectionClasses.status}
+                        >{paging.error}</p
+                      >
+                    {/if}
+                    {#key searchable.length}
+                      <Combobox.Item
+                        id={pageActionId}
+                        value={pageActionId}
+                        {label}
+                        aria-label={label}
+                        aria-disabled={paging.busy}
+                        class={[
+                          selectionClasses.option,
+                          "justify-center font-medium text-primary-dark",
+                        ]}
+                        onpointerup={(event: PointerEvent) => {
+                          event.preventDefault();
+                        }}
+                        onclick={() => {
+                          if (!paging.busy) paging.load();
+                        }}
+                      >
+                        <span role="status">{label}</span>
+                      </Combobox.Item>
+                    {/key}
+                  </div>
+                {/if}
+              </Combobox.Viewport>
+            {/if}
+            {#if pinned}
+              <div class="mt-1 shrink-0 border-t border-sky-lighter pt-1">
+                {@render option(pinned)}
+              </div>
+            {/if}
           {/snippet}
         </SearchableOptionList>
       {/if}

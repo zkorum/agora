@@ -89,7 +89,10 @@ rsync -a --delete --delete-excluded \
     --include='/deletionProvenance.ts' \
     --include='/deletionRestoreJournal.ts' \
     --include='/dependencyDiagnostics.ts' \
+    --include='/logger.ts' \
     --include='/logPrivacy.ts' \
+    --include='/participantVisits.ts' \
+    --include='/valkey.ts' \
     --include='/processFailure.ts' \
     --include='/managedImageStorage.ts' \
     --include='/qvAccountLifecycle.ts' \

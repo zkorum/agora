@@ -259,9 +259,6 @@ importers:
       esm-module-alias:
         specifier: ^2.2.1
         version: 2.2.1
-      extract-first-json:
-        specifier: ^2.0.2
-        version: 2.0.2
       fast-csv:
         specifier: ^5.0.5
         version: 5.0.5
@@ -289,9 +286,6 @@ importers:
       linkifyjs:
         specifier: ^4.3.2
         version: 4.3.2
-      localforage:
-        specifier: ^1.10.0
-        version: 1.10.0
       marked:
         specifier: ^17.0.6
         version: 17.0.6
@@ -2442,10 +2436,6 @@ packages:
   extend@3.0.2:
     resolution: {integrity: sha512-fjquC59cD7CyW6urNXK0FBufkZcoiGG80wTuPujX590cB5Ttln20E2UB4S/WARVqhXffZl2LNgS+gQdPIIim/g==}
 
-  extract-first-json@2.0.2:
-    resolution: {integrity: sha512-QApuPo1dfpndAkUgD6co4VVM9lQczlzHPEBE6afDA4BwXvqSRqp/vYRBEo1yLJ91cOa0Z566+UDpCo+6Gq52LQ==}
-    engines: {node: ^14.13.1 || >=16.0.0}
-
   fast-copy@4.2.0:
     resolution: {integrity: sha512-WSlnvPXaMdUjFdgxPkovE4e5aslybVod4TNKrEKKyoA8GoHZzbDLlhDXZOvqjtFgjtOHd9TYCstkUcGXy1+SEA==}
 
@@ -2710,9 +2700,6 @@ packages:
     resolution: {integrity: sha512-Hs59xBNfUIunMFgWAbGX5cq6893IbWg4KnrjbYwX3tx0ztorVgTDA6B2sxf8ejHJ4wz8BqGUMYlnzNBer5NvGg==}
     engines: {node: '>= 4'}
 
-  immediate@3.0.6:
-    resolution: {integrity: sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ==}
-
   imurmurhash@0.1.4:
     resolution: {integrity: sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA==}
     engines: {node: '>=0.8.19'}
@@ -2750,10 +2737,6 @@ packages:
 
   is-unsafe@2.0.2:
     resolution: {integrity: sha512-HgbIHPBH0KHHCcjLfGsCvhtPTVxjaAZlXjwdz7/GQC40SjSe4sfQsar8J5VFo8JOSbarkpV0OLG95bbaNd9aAQ==}
-
-  is-zod@1.0.0:
-    resolution: {integrity: sha512-4oD+C0gj1bQN7fhc4NNELdnIUSzpHQfQiwWjl3V42/J7JZMhRyzKzvbjl+EyWm5Khj+KfsNw9hhQDPLoZBWJIg==}
-    engines: {node: ^14.13.1 || >=16.0.0}
 
   is-zod@2.0.1:
     resolution: {integrity: sha512-+f5BLc3/yyshxWwc3RLUKlFBoSHcieG3SEoBhI+cqAmgPhuNvWLCAba3utaB5eOlnO/U2gIsC7nnjS+lQnOzNg==}
@@ -2830,9 +2813,6 @@ packages:
 
   libphonenumber-js@1.12.41:
     resolution: {integrity: sha512-lsmMmGXBxXIK/VMLEj0kL6MtUs1kBGj1nTCzi6zgQoG1DEwqwt2DQyHxcLykceIxAnfE3hya7NuIh6PpC6S3fA==}
-
-  lie@3.1.1:
-    resolution: {integrity: sha512-RiNhHysUjhrDQntfYSfY4MU24coXXdEOgw9WGcKHNeEwffDYbF//u87M1EWaMGzuFoSbqW0C9C6lEEhDOAswfw==}
 
   light-my-request@6.6.0:
     resolution: {integrity: sha512-CHYbu8RtboSIoVsHZ6Ye4cj4Aw/yg2oAFimlF7mNvfDV192LR7nDiKtSIfCuLT7KokPSTn/9kfVLm5OGN0A28A==}
@@ -2927,9 +2907,6 @@ packages:
 
   linkifyjs@4.3.2:
     resolution: {integrity: sha512-NT1CJtq3hHIreOianA8aSXn6Cw0JzYOuDQbOrSPe7gqFnCpKP++MQe3ODgO3oh2GJFORkAAdqredOa60z63GbA==}
-
-  localforage@1.10.0:
-    resolution: {integrity: sha512-14/H1aX7hzBBmmh7sGPd+AOMkkIrHM3Z1PAyGgZigA1H1p5O5ANnMyWzvpAETtG68/dC4pC0ncy3+PPGzXZHPg==}
 
   locate-path@6.0.0:
     resolution: {integrity: sha512-iPZK6eYjbxRu3uB4/WZ3EsEIMJFMqAoopl3R+zuq0UjcAm/MO6KCweDgPfP3elTztoKP3KtnVHxTn2NHBSDVUw==}
@@ -3159,10 +3136,6 @@ packages:
   package-json-from-dist@1.0.1:
     resolution: {integrity: sha512-UEZIS3/by4OC8vL3P2dTXRETpebLI2NiI5vIrjaD/5UtrkFX/tNbwjTSRAGC/+7CAo2pIcBaRgWmcBBHcsaCIw==}
 
-  parse-json-object@3.0.1:
-    resolution: {integrity: sha512-AmlodydoVEwH8XYRh42HTbNhz5L2JsswSC0hIsRK5TTpaBQuKw81hy+Qg7EvADaVOBNs29AySV2RWEl/6HDGqw==}
-    engines: {node: ^14.13.1 || >=16.0.0}
-
   parse-json-object@4.0.0:
     resolution: {integrity: sha512-VI3XxH6YSeSGQIsluuWDVj93WLKsjqzwUScH/U+vqyb4nh++wkdJLLeGvJ0Lkdu4S6BFPunuDOu5B1dlJIZ/Ng==}
     engines: {bun: ^1.3.0, node: ^24.0.0 || ^26.0.0}
@@ -3370,10 +3343,6 @@ packages:
   real-require@0.2.0:
     resolution: {integrity: sha512-57frrGM/OCTLqLOAh0mhVA9VBMHd+9U7Zb2THMGdBUoZVOtGbJzjxsYGDJ3A9AYYCP4hn6y1TVbaOfzWtm5GFg==}
     engines: {node: '>= 12.13.0'}
-
-  reduce-first@2.0.0:
-    resolution: {integrity: sha512-Z2QkpBmbXCUFXTuNVJqMK0IVAiakhT5lcaq3CEyxcZPQTMRPAAvPuS4RTbavaVmR5OO7GFEzpsuFMvPqU4wlIg==}
-    engines: {node: ^14.13.1 || >=16.0.0}
 
   require-directory@2.1.1:
     resolution: {integrity: sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q==}
@@ -3678,10 +3647,6 @@ packages:
   type-is@2.0.1:
     resolution: {integrity: sha512-OZs6gsjF4vMp32qrCbiVSkrFmXtG/AZhY3t0iAMrMBiAZyV9oALtXO8hsrHbMXF9x6L3grlFuwW2oAz7cav+Gw==}
     engines: {node: '>= 0.6'}
-
-  types-json@4.0.1:
-    resolution: {integrity: sha512-9+AppL1qvC55sW478UnNxTzoaB4m7atMQ5jTNih35BWrNcdNtBZELfferS0ON8jypALgTVeVehaFsVJCPM4dgw==}
-    engines: {node: ^14.13.1 || >=16.0.0}
 
   types-json@5.0.0:
     resolution: {integrity: sha512-GvDIrtqPMgV4UxpS0VS4jQpPNw26stQofCtAjTEYODykwn86L/PBk8sxujUSeCc4sjFwgDhWiVaaufu2re7HZg==}
@@ -6352,11 +6317,6 @@ snapshots:
 
   extend@3.0.2: {}
 
-  extract-first-json@2.0.2:
-    dependencies:
-      parse-json-object: 3.0.1
-      reduce-first: 2.0.0
-
   fast-copy@4.2.0: {}
 
   fast-csv@5.0.5:
@@ -6682,8 +6642,6 @@ snapshots:
 
   ignore@7.0.5: {}
 
-  immediate@3.0.6: {}
-
   imurmurhash@0.1.4: {}
 
   inherits@2.0.4: {}
@@ -6707,10 +6665,6 @@ snapshots:
   is-stream@2.0.1: {}
 
   is-unsafe@2.0.2: {}
-
-  is-zod@1.0.0:
-    dependencies:
-      zod: 3.25.76
 
   is-zod@2.0.1:
     dependencies:
@@ -6802,10 +6756,6 @@ snapshots:
 
   libphonenumber-js@1.12.41: {}
 
-  lie@3.1.1:
-    dependencies:
-      immediate: 3.0.6
-
   light-my-request@6.6.0:
     dependencies:
       cookie: 1.1.1
@@ -6874,10 +6824,6 @@ snapshots:
       linkifyjs: 4.3.2
 
   linkifyjs@4.3.2: {}
-
-  localforage@1.10.0:
-    dependencies:
-      lie: 3.1.1
 
   locate-path@6.0.0:
     dependencies:
@@ -7065,11 +7011,6 @@ snapshots:
       p-limit: 3.1.0
 
   package-json-from-dist@1.0.1: {}
-
-  parse-json-object@3.0.1:
-    dependencies:
-      is-zod: 1.0.0
-      types-json: 4.0.1
 
   parse-json-object@4.0.0:
     dependencies:
@@ -7298,8 +7239,6 @@ snapshots:
       minimatch: 5.1.9
 
   real-require@0.2.0: {}
-
-  reduce-first@2.0.0: {}
 
   require-directory@2.1.1: {}
 
@@ -7696,11 +7635,6 @@ snapshots:
       content-type: 1.0.5
       media-typer: 1.1.0
       mime-types: 3.0.2
-
-  types-json@4.0.1:
-    dependencies:
-      is-zod: 1.0.0
-      zod: 3.25.76
 
   types-json@5.0.0:
     dependencies:

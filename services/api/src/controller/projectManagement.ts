@@ -26,7 +26,7 @@ interface ProjectManagementOptions {
     discard: Parameters<typeof confirmWorkspaceDeletion>[0]["discard"];
     projectWrite: Pick<
         ReturnType<typeof createProjectWriteService>,
-        "createManaged" | "saveSettings" | "saveDefaults"
+        "createManaged" | "saveSettings"
     >;
 }
 
@@ -157,22 +157,6 @@ export const projectManagementRoutes: FastifyPluginCallbackZod<
         },
         async (request) =>
             await projectWrite.saveSettings({
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            }),
-    );
-
-    api.post(
-        "/settings/defaults/save",
-        {
-            schema: {
-                tags: ["project"],
-                body: Dto.saveManagedProjectDefaultsRequest,
-                response: { 200: Dto.saveManagedProjectDefaultsResponse },
-            },
-        },
-        async (request) =>
-            await projectWrite.saveDefaults({
                 userId: await auth.requireAuthenticatedUserId(request),
                 request: request.body,
             }),

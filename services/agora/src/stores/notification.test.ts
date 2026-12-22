@@ -7,14 +7,16 @@ import type {
 } from "src/shared/types/zod";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { fetchNotifications } = vi.hoisted(() => ({
+const { fetchNotifications, markNotificationsAsRead } = vi.hoisted(() => ({
   fetchNotifications: vi.fn(),
+  markNotificationsAsRead: vi.fn(),
 }));
 
 vi.mock("src/utils/api/notification/notification", () => ({
-  useNotificationApi: () => ({ fetchNotifications }),
+  useNotificationApi: () => ({ fetchNotifications, markNotificationsAsRead }),
 }));
 
+import { useAuthenticationStore } from "./authentication";
 import { useNotificationStore } from "./notification";
 
 function notification({
@@ -69,7 +71,9 @@ function deferredResponse(): {
 describe("notification store request ordering", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
+    useAuthenticationStore().setLoginStatus({ isKnown: true, userId: "guest" });
     fetchNotifications.mockReset();
+    markNotificationsAsRead.mockReset().mockResolvedValue(true);
   });
 
   it("keeps the security reminder unread when ordinary notifications are cleared", async () => {
@@ -87,8 +91,10 @@ describe("notification store request ordering", () => {
     await store.refreshNotificationData();
 
     expect(store.numNewNotifications).toBe(2);
-    store.clearBadgeCount();
-    store.markNotificationAsRead("security");
+    await store.markVisibleNotificationsRead(() => true);
+    expect(markNotificationsAsRead).toHaveBeenCalledWith(
+      expect.objectContaining({ notificationSlugIds: ["ordinary"] })
+    );
     expect(store.numNewNotifications).toBe(1);
     expect(store.stickyNotificationList[0]?.isRead).toBe(false);
 
@@ -120,7 +126,11 @@ describe("notification store request ordering", () => {
           createdAt: "2026-07-21T12:01:00Z",
           isRead: true,
         }),
-        notification({ slugId: "http", createdAt: "2026-07-21T12:00:00Z" }),
+        notification({
+          slugId: "http",
+          createdAt: "2026-07-21T12:00:00Z",
+          isRead: true,
+        }),
       ],
     });
     await refreshPromise;
@@ -147,7 +157,7 @@ describe("notification store request ordering", () => {
     const pendingRefresh = deferredResponse();
     fetchNotifications.mockReturnValueOnce(pendingRefresh.promise);
     const refreshPromise = store.refreshNotificationData();
-    store.markNotificationAsRead("existing");
+    await store.markVisibleNotificationsRead(() => true);
     pendingRefresh.resolve({
       numNewNotifications: 1,
       stickyNotificationList: [],
@@ -158,6 +168,41 @@ describe("notification store request ordering", () => {
     await refreshPromise;
 
     expect(store.notificationList[0]?.isRead).toBe(true);
+  });
+
+  it("only clears confirmed IDs when a new alert arrives during a write", async () => {
+    const store = useNotificationStore();
+    const pending = Promise.withResolvers<boolean>();
+    markNotificationsAsRead.mockReturnValueOnce(pending.promise);
+    store.addNewNotification(
+      notification({ slugId: "old", createdAt: "2026-07-21T12:00:00Z" })
+    );
+    const write = store.markVisibleNotificationsRead(() => true);
+    store.addNewNotification(
+      notification({ slugId: "new", createdAt: "2026-07-21T12:01:00Z" })
+    );
+    markNotificationsAsRead.mockResolvedValueOnce(false);
+    await store.markVisibleNotificationsRead(() => true);
+    expect(markNotificationsAsRead).toHaveBeenLastCalledWith(
+      expect.objectContaining({ notificationSlugIds: ["new"] })
+    );
+    pending.resolve(true);
+    await write;
+    expect(store.unreadNotificationSlugIds).toEqual(["new"]);
+    expect(store.numNewNotifications).toBe(1);
+  });
+
+  it("ignores an earlier account's successful write", async () => {
+    const store = useNotificationStore();
+    const item = notification({
+      slugId: "existing",
+      createdAt: "2026-07-21T12:00:00Z",
+    });
+    store.addNewNotification(item);
+    const write = store.markVisibleNotificationsRead(() => true);
+    useAuthenticationStore().setLoginStatus({ isKnown: true, userId: "other" });
+    await write;
+    expect(store.numNewNotifications).toBe(1);
   });
 
   it("merges pagination with a notification received in flight", async () => {

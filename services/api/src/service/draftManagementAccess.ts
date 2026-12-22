@@ -6,6 +6,7 @@ import {
     conversationDraftTable as draftTable,
     conversationTable,
     projectTable,
+    projectPublicSlugTable,
     projectContentTable,
     organizationTable,
     organizationMembershipTable,
@@ -31,6 +32,8 @@ export async function resolveManagementProject({
         .select({
             projectId: projectTable.id,
             projectSlugId: projectTable.slugId,
+            publicSlug: projectPublicSlugTable.slug,
+            directoryVisibility: projectTable.directoryVisibility,
             projectSlug: projectTable.slug,
             projectTitle: projectTable.title,
             projectContentId: projectContentTable.id,
@@ -42,6 +45,10 @@ export async function resolveManagementProject({
             ).mapWith(Boolean),
         })
         .from(projectTable)
+        .leftJoin(projectPublicSlugTable, and(
+            eq(projectPublicSlugTable.projectId, projectTable.id),
+            eq(projectPublicSlugTable.isCurrent, true),
+        ))
         .leftJoin(
             projectContentTable,
             and(

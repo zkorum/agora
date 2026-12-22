@@ -6,6 +6,7 @@ import {
 } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { api } from "src/utils/api/client";
+import { STANDARD_TIMEOUT_MS } from "src/utils/api/common";
 import {
   buildAuthorizationHeader,
   buildUcanForRequestWithDid,
@@ -42,6 +43,7 @@ async function requestDeviceLoginStatus({
     undefined,
     api
   ).apiV1AuthCheckLoginStatusPost({
+    timeout: STANDARD_TIMEOUT_MS,
     headers: {
       ...buildAuthorizationHeader(encodedUcan),
     },

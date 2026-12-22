@@ -31,13 +31,11 @@ export type ConversationPage = Omit<
 
 export type InitialConversationPage =
   | { kind: "loaded"; conversation: ConversationPage; updatedAt: number }
-  | { kind: "standalone"; updatedAt: number }
   | { kind: "failed" }
   | { kind: "client-navigation" };
 
 export type ConversationPageRead =
   | { kind: "available"; conversation: ConversationPage }
-  | { kind: "standalone" }
   | { kind: "unavailable" }
   | { kind: "initial-failure" };
 
@@ -95,11 +93,6 @@ export async function fetchConversationPage({
         ...options,
         body: { conversationSlugId, publicSlug },
       });
-      if (result.kind === "standalone") {
-        if (result.conversationSlugId !== conversationSlugId)
-          throw new ApiRequestError({ kind: "invalid-response" });
-        return { kind: "standalone" };
-      }
       data = result.conversation;
       if (data.publicProjectSlug !== publicSlug)
         throw new ApiRequestError({ kind: "invalid-response" });
@@ -164,9 +157,7 @@ export function conversationPageQueryOptions({
         locale,
         signal,
       });
-      if (result.kind === "unavailable" || result.kind === "standalone") {
-        // A denied link is unavailable in every language. Replace the cached
-        // data in the same turn as cancellation, before older callers resume.
+      if (result.kind === "unavailable") {
         throwIfAborted(signal);
         const otherLocales = {
           queryKey: addressKey,

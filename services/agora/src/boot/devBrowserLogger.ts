@@ -108,8 +108,8 @@ export default defineBoot(({ router }) => {
       category: "navigation",
       message: "route_change",
       metadata: {
-        from: redactEmailUpdateRecipientActionPaths(from.fullPath),
-        to: redactEmailUpdateRecipientActionPaths(to.fullPath),
+        from: redactEmailUpdateRecipientActionPaths(from.path),
+        to: redactEmailUpdateRecipientActionPaths(to.path),
       },
     });
   });

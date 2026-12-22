@@ -22,7 +22,7 @@ import { readGatheringTranslations } from "./gatheringTranslationDisplay.js";
 
 type WindowRow = Pick<
     typeof response.$inferSelect,
-    "id" | "slugId" | "isSeed" | "currentContentId" | "baselineContentId"
+    "id" | "slugId" | "currentContentId" | "baselineContentId"
 > & { authorUsername: string | null };
 
 export function publicGatheringPageVersion({
@@ -55,7 +55,6 @@ export function publicGatheringPageVersion({
             JSON.stringify([
                 row.id,
                 row.slugId,
-                row.isSeed,
                 row.authorUsername,
                 version(row.currentContentId),
                 version(row.baselineContentId),
@@ -109,7 +108,6 @@ export async function checkPublicGatheringWindow({
                     .select({
                         id: response.id,
                         slugId: response.slugId,
-                        isSeed: response.isSeed,
                         currentContentId: response.currentContentId,
                         baselineContentId: response.baselineContentId,
                         authorUsername: userTable.username,

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
   import * as m from "#lib/paraglide/messages.js";
   import type {
     PolisAnalysisSnapshot,
@@ -8,23 +6,23 @@
     PolisOpinion,
     PolisOutcome,
   } from "$logic/agora/polis-analysis.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import MappingOutcomeDivider from "$ui/agora/mapping-outcome-divider.svelte";
 
   import AnalysisList from "../analysis-list.svelte";
+  import type { OpenAnalysisOpinion } from "../view-types.js";
   import OpinionResult from "./opinion-result.svelte";
   import VoteLegend from "./vote-legend.svelte";
 
   let {
-    participant,
-    readOpinion,
+    onopen,
     snapshot,
     opinionsById,
     candidate,
     outcome,
     summary,
   }: {
-    participant: boolean;
-    readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
+    onopen: OpenAnalysisOpinion;
     snapshot: Pick<PolisAnalysisSnapshot, "participantCount">;
     opinionsById: ReadonlyMap<string, PolisOpinion>;
     candidate: Pick<PolisGroupCandidate, "groups" | "outcomes"> | undefined;
@@ -94,17 +92,18 @@
     <div class="grid min-w-0 gap-2">
       <VoteLegend />
       {#each visible as { opinion, rank }, index (opinion.id)}
-        {#if index === firstLower}
-          <MappingOutcomeDivider />
-        {/if}
-        <OpinionResult
-          {participant}
-          {readOpinion}
-          {opinion}
-          {rank}
-          {groups}
-          total={snapshot.participantCount}
-        />
+        <div class="grid min-w-0 gap-2" animate:reorderResult in:revealResult>
+          {#if index === firstLower}
+            <MappingOutcomeDivider />
+          {/if}
+          <OpinionResult
+            {onopen}
+            {opinion}
+            {rank}
+            {groups}
+            total={snapshot.participantCount}
+          />
+        </div>
       {/each}
     </div>
   {/snippet}

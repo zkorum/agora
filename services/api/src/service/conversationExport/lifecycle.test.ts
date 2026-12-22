@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { eq, TransactionRollbackError } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "../../../tests/pushTestSchema.js";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { drizzle as drizzleNodePostgres } from "drizzle-orm/node-postgres";
@@ -89,19 +89,12 @@ describe("export lifecycle with a stale replica", () => {
             const client = postgres(connection);
             clients.push(client);
             const database = drizzle({ client });
-            // Generate the real schema in a disposable database, including its constraints.
-            // Drizzle Kit's push API expects node-postgres's result.rows shape.
             const pool = new Pool({ ...connection, user: connection.username });
             try {
-                const migration = await pushSchema(
-                    schema,
-                    drizzleNodePostgres({ client: pool }),
-                );
-                await migration.apply();
-                // Install the historical hooks against their original columns,
-                // then replace the hooks as the production cutover does.
+                await pushTestSchema(drizzleNodePostgres({ client: pool }));
                 await pool.query(`
-                    ALTER TABLE survey_question_option ADD COLUMN allows_text boolean DEFAULT false;
+                    CREATE TABLE project_survey_revision (project_id integer);
+                    CREATE TABLE project_survey_answer (write_in_version uuid);
                     ALTER TABLE survey_answer ADD COLUMN text_value_html text, ADD COLUMN text_value_plain_text text;
                     ALTER TABLE survey_answer_option ADD COLUMN text_value_plain_text text;
                 `);
@@ -110,6 +103,7 @@ describe("export lifecycle with a stale replica", () => {
                     "V0118.2__export_ai_label_visibility.sql",
                     "V0120.9__retain_served_export_inputs.sql",
                     "V0123.3__retire_survey_text_trigger_dependencies.sql",
+                    "V0134.1__revoke_survey_write_ins.sql",
                 ]) {
                     await pool.query(
                         await readFile(
@@ -122,10 +116,19 @@ describe("export lifecycle with a stale replica", () => {
                     );
                 }
                 await pool.query(`
-                    ALTER TABLE survey_question_option DROP COLUMN allows_text;
+                    DROP TABLE project_survey_revision, project_survey_answer;
                     ALTER TABLE survey_answer DROP COLUMN text_value_html, DROP COLUMN text_value_plain_text;
                     ALTER TABLE survey_answer_option DROP COLUMN text_value_plain_text;
                 `);
+                await pool.query(
+                    await readFile(
+                        new URL(
+                            "../../../database/flyway/V0140.2__retire_project_survey_triggers.sql",
+                            import.meta.url,
+                        ),
+                        "utf8",
+                    ),
+                );
             } finally {
                 await pool.end();
             }

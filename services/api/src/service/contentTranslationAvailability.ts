@@ -2,25 +2,35 @@ import { httpErrors } from "@fastify/sensible";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
-    conversationContentTable,
-    conversationTable,
-    conversationTranslationTargetLanguageTable,
     projectContentTable,
     projectTable,
-    projectTranslationTargetLanguageTable,
+    projectTranslationTargetLanguageTable as target,
 } from "@/shared-backend/schema.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import type { ConversationMultilingualSetting } from "@/shared/types/zod.js";
 import { getLanguagePreferences, readSpokenLanguages } from "./language.js";
-import { getProjectLanguageSettings } from "./projectAccess.js";
-import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
+import { effectiveMultilingualSetting } from "./conversationMultilingual.js";
+import { readConversationTranslationPolicy } from "./conversationTranslationPolicy.js";
 import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
+    projectTranslationPolicyFromSource,
     isTranslationAllowedForTarget,
-    normalizeInheritedConversationMultilingualSettings,
-    sourceLanguageToDisplayLanguage,
+    type TranslationTargetLanguagePolicy,
 } from "./translationLanguageSetting.js";
+
+function availability({
+    policy,
+    targetLanguageCode,
+}: {
+    policy: TranslationTargetLanguagePolicy;
+    targetLanguageCode: SupportedDisplayLanguageCodes;
+}) {
+    return {
+        isAllowed: isTranslationAllowedForTarget({
+            policy,
+            targetLanguageCode,
+        }),
+        multilingualSetting: effectiveMultilingualSetting(policy),
+    };
+}
 
 export function createContentTranslationAvailabilityService(
     db: PostgresJsDatabase,
@@ -36,131 +46,31 @@ export function createContentTranslationAvailabilityService(
         targetLanguageCode: SupportedDisplayLanguageCodes;
         expectedProjectId?: number;
     }) {
-        const rows = await database
-            .select({
-                dynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
-                languageSettingsSource:
-                    conversationTable.languageSettingsSource,
-                projectId: conversationTable.projectId,
-                sourceLanguageCode: conversationContentTable.sourceLanguageCode,
-                targetLanguageCode:
-                    conversationTranslationTargetLanguageTable.languageCode,
-            })
-            .from(conversationTable)
-            .innerJoin(
-                conversationContentTable,
-                eq(
-                    conversationContentTable.id,
-                    conversationTable.currentContentId,
-                ),
-            )
-            .innerJoin(
-                projectTable,
-                eq(projectTable.id, conversationTable.projectId),
-            )
-            .leftJoin(
-                conversationTranslationTargetLanguageTable,
-                and(
-                    eq(
-                        conversationTranslationTargetLanguageTable.conversationId,
-                        conversationTable.id,
-                    ),
-                    isNull(
-                        conversationTranslationTargetLanguageTable.deletedAt,
-                    ),
-                ),
-            )
-            .where(
-                and(
-                    eq(conversationTable.slugId, conversationSlugId),
-                    expectedProjectId === undefined
-                        ? undefined
-                        : eq(conversationTable.projectId, expectedProjectId),
-                    eq(conversationTable.isImporting, false),
-                    isNull(conversationTable.deletedAt),
-                    isNull(projectTable.deletedAt),
-                ),
-            )
-            .orderBy(asc(conversationTranslationTargetLanguageTable.id));
-        const firstRow = rows.at(0);
-        if (firstRow === undefined) {
-            throw httpErrors.notFound("Content translation subject not found");
-        }
-
-        const inheritedLanguageSettings =
-            firstRow.languageSettingsSource === "project_inherited"
-                ? await getProjectLanguageSettings({
-                      db: database,
-                      projectId: firstRow.projectId,
-                  })
-                : undefined;
-        const multilingualSetting: ConversationMultilingualSetting =
-            inheritedLanguageSettings !== undefined
-                ? normalizeInheritedConversationMultilingualSettings({
-                      languageSettings: inheritedLanguageSettings,
-                  })
-                : {
-                      dynamicTranslationEnabled:
-                          firstRow.dynamicTranslationEnabled,
-                      additionalLanguageCodes: rows.flatMap((row) =>
-                          row.targetLanguageCode === null
-                              ? []
-                              : [row.targetLanguageCode],
-                      ),
-                  };
-        const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage({
-            sourceLanguageCode: firstRow.sourceLanguageCode,
+        const current = await readConversationTranslationPolicy({
+            tx: database,
+            conversationSlugId,
+            expectedProjectId,
         });
-        const policy =
-            inheritedLanguageSettings !== undefined
-                ? getProjectTranslationTargetLanguagePolicy({
-                      languageSettings: inheritedLanguageSettings,
-                  })
-                : getConversationOverrideTranslationTargetLanguagePolicy({
-                      multilingualSettings: {
-                          dynamicTranslationEnabled:
-                              multilingualSetting.dynamicTranslationEnabled,
-                          additionalLanguageCodes:
-                              multilingualSetting.additionalLanguageCodes.filter(
-                                  (languageCode) =>
-                                      languageCode !==
-                                      detectedTargetLanguageCode,
-                              ),
-                      },
-                      detectedTargetLanguageCode,
-                  });
-        return {
-            isAllowed: isTranslationAllowedForTarget({
-                policy,
-                targetLanguageCode,
-            }),
-            multilingualSetting,
-        };
+        if (!current)
+            throw httpErrors.notFound("Content translation subject not found");
+        return availability({ policy: current.policy, targetLanguageCode });
     }
 
     async function getContentTranslationAvailabilityForProject({
         database = db,
         projectSlug,
         targetLanguageCode,
-        conversationSlugId,
     }: {
         database?: PostgresJsDatabase;
         projectSlug: string;
         targetLanguageCode: SupportedDisplayLanguageCodes;
-        conversationSlugId?: string;
-    }): Promise<{
-        isAllowed: boolean;
-        multilingualSetting: ConversationMultilingualSetting;
-    }> {
+    }) {
         const rows = await database
             .select({
-                projectId: projectTable.id,
                 dynamicTranslationEnabled:
                     projectTable.dynamicTranslationEnabled,
                 sourceLanguageCode: projectContentTable.sourceLanguageCode,
-                targetLanguageCode:
-                    projectTranslationTargetLanguageTable.languageCode,
+                targetLanguageCode: target.languageCode,
             })
             .from(projectTable)
             .innerJoin(
@@ -168,13 +78,10 @@ export function createContentTranslationAvailabilityService(
                 eq(projectContentTable.id, projectTable.currentContentId),
             )
             .leftJoin(
-                projectTranslationTargetLanguageTable,
+                target,
                 and(
-                    eq(
-                        projectTranslationTargetLanguageTable.projectId,
-                        projectTable.id,
-                    ),
-                    isNull(projectTranslationTargetLanguageTable.deletedAt),
+                    eq(target.projectId, projectTable.id),
+                    isNull(target.deletedAt),
                 ),
             )
             .where(
@@ -184,51 +91,17 @@ export function createContentTranslationAvailabilityService(
                     isNull(projectContentTable.deletedAt),
                 ),
             )
-            .orderBy(asc(projectTranslationTargetLanguageTable.id));
+            .orderBy(asc(target.id));
         const firstRow = rows.at(0);
-        if (firstRow === undefined) {
+        if (!firstRow)
             throw httpErrors.notFound("Content translation subject not found");
-        }
-
-        const multilingualSetting: ConversationMultilingualSetting = {
-            dynamicTranslationEnabled: firstRow.dynamicTranslationEnabled,
-            additionalLanguageCodes: rows.flatMap((row) =>
+        const policy = projectTranslationPolicyFromSource({
+            ...firstRow,
+            targetLanguageCodes: rows.flatMap((row) =>
                 row.targetLanguageCode === null ? [] : [row.targetLanguageCode],
             ),
-        };
-        const policy = getProjectTranslationTargetLanguagePolicy({
-            languageSettings: {
-                dynamicTranslationEnabled: firstRow.dynamicTranslationEnabled,
-                defaultLanguageCode:
-                    sourceLanguageToDisplayLanguage({
-                        sourceLanguageCode: firstRow.sourceLanguageCode,
-                    }) ?? getImplicitDefaultDisplayLanguage(),
-                targetLanguageCodes:
-                    multilingualSetting.additionalLanguageCodes,
-            },
         });
-        const isAllowed = isTranslationAllowedForTarget({
-            policy,
-            targetLanguageCode,
-        });
-        if (
-            isAllowed ||
-            conversationSlugId === undefined ||
-            !firstRow.dynamicTranslationEnabled
-        ) {
-            return { isAllowed, multilingualSetting };
-        }
-
-        const conversationAvailability =
-            await getContentTranslationAvailabilityForConversation({
-                database,
-                conversationSlugId,
-                targetLanguageCode,
-                expectedProjectId: firstRow.projectId,
-            });
-        return conversationAvailability.isAllowed
-            ? conversationAvailability
-            : { isAllowed: false, multilingualSetting };
+        return availability({ policy, targetLanguageCode });
     }
 
     async function getPreferredContentTranslationAvailabilityForConversation({
@@ -268,8 +141,6 @@ export function createContentTranslationAvailabilityService(
                 displayLanguage: headerDisplayLanguage,
                 spokenLanguages: [headerDisplayLanguage],
             };
-        // Localized Svelte URLs choose the display language independently of
-        // the saved Vue preference. Reading a report must not change either.
         if (displayLanguageSource === "request")
             return {
                 displayLanguage: headerDisplayLanguage,

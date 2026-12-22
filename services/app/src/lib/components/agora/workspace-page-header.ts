@@ -5,12 +5,23 @@ import type { WorkspacePageIdentity } from "$ui/agora/view-types.js";
 
 export interface WorkspaceHeading extends WorkspacePageIdentity {
   parentTitle?: string;
+  parentHref?: string;
+  embeddedActivityHref?: string;
 }
 
 const [getWorkspaceTitleObserver, setWorkspaceTitleObserver] =
   createContext<(page: WorkspaceHeading) => Attachment<HTMLElement>>();
 
 export { getWorkspaceTitleObserver };
+
+export function provideEmbeddedActivityHref(setHref: (href?: string) => void) {
+  setWorkspaceTitleObserver((identity) => () => {
+    setHref(identity.embeddedActivityHref);
+    return () => {
+      setHref();
+    };
+  });
+}
 
 export function provideWorkspaceTitleObserver({
   getPane,

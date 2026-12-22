@@ -5159,7 +5159,9 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                 }),
                 numVotes: z.int().gte(1).lte(9007199254740991),
                 message: z.string(),
-                isSeed: z.boolean()
+                isSeed: z.boolean(),
+                conversationTitle: z.string().optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5172,7 +5174,9 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     opinionSlugId: z.string().max(10)
                 }),
                 username: z.string(),
-                message: z.string()
+                message: z.string(),
+                conversationTitle: z.string().optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5184,7 +5188,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     conversationSlugId: z.string().max(10),
                     exportSlugId: z.string().max(10)
                 }),
-                conversationTitle: z.string()
+                conversationTitle: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5196,7 +5201,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     conversationSlugId: z.string().max(10),
                     exportSlugId: z.string().max(10)
                 }),
-                conversationTitle: z.string()
+                conversationTitle: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5215,7 +5221,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     'server_restart',
                     'snapshot_deleted',
                     'snapshot_incomplete'
-                ]).optional()
+                ]).optional(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5228,7 +5235,8 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     exportSlugId: z.string().max(10)
                 }),
                 conversationTitle: z.string(),
-                cancellationReason: z.string()
+                cancellationReason: z.string(),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
             }),
             z.object({
                 slugId: z.string().max(10),
@@ -5296,6 +5304,17 @@ export const zPostApiV1NotificationInboxResponse = z.object({
             explanation: z.string()
         }),
         z.object({
+            type: z.enum(['follow_up_published']),
+            slugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            isRead: z.boolean(),
+            target: z.object({
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+                conversationSlugId: z.string().max(10),
+                conversationTitle: z.string()
+            }).optional()
+        }),
+        z.object({
             type: z.enum(['contribution_decision']),
             slugId: z.string().max(10),
             createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
@@ -5307,6 +5326,7 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     'moved',
                     'restored'
                 ]),
+                publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
                 conversationSlugId: z.string().max(10),
                 conversationTitle: z.string()
             }).optional()
@@ -5345,11 +5365,11 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
     next: z.int().lte(9007199254740991).optional(),
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             projectAddress: z.union([
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             title: z.string(),
             conversationCount: z.number(),
             participated: z.boolean(),
@@ -5358,6 +5378,7 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
             visitedAt: z.number()
         }), z.object({
             kind: z.enum(['activity']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             conversationType: z.enum([
@@ -5376,7 +5397,6 @@ export const zPostApiV1ParticipantHistoryListResponse = z.object({
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             projectTitle: z.string().optional(),
             description: z.string().optional(),
             visitedAt: z.number()
@@ -5390,11 +5410,11 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
     next: z.int().lte(9007199254740991).optional(),
     visits: z.array(z.union([z.object({
             kind: z.enum(['project']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             projectAddress: z.union([
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             title: z.string(),
             conversationCount: z.number(),
             participated: z.boolean(),
@@ -5403,6 +5423,7 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
             visitedAt: z.number()
         }), z.object({
             kind: z.enum(['activity']),
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             conversationType: z.enum([
@@ -5421,7 +5442,6 @@ export const zPostApiV1ParticipantHistoryResolveResponse = z.object({
                 z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
                 z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
             ]).optional(),
-            invitationExpiresAt: z.int().lte(9007199254740991).optional(),
             projectTitle: z.string().optional(),
             description: z.string().optional(),
             visitedAt: z.number()
@@ -8342,7 +8362,8 @@ export const zPostApiV1ContentTranslationRequestResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -8674,7 +8695,8 @@ export const zPostApiV1ContentTranslationRequestResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -8684,7 +8706,8 @@ export const zPostApiV1ContentTranslationRequestResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -9010,7 +9033,8 @@ export const zPostApiV1ContentTranslationRequestResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -9020,7 +9044,8 @@ export const zPostApiV1ContentTranslationRequestResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -10460,7 +10485,10 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10485,6 +10513,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),
@@ -10513,7 +10542,10 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10538,6 +10570,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),
@@ -10571,7 +10604,10 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
                 bodyPlainText: z.string().optional()
             }).optional()
         }).optional(),
-        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+        publicSlug: z.union([
+            z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+            z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+        ]),
         title: z.string(),
         description: z.string().optional(),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -10596,10 +10632,21 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
             displayName: z.string(),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
             organizationSlugId: z.string().optional(),
+            websiteUrl: z.url().optional(),
             imageUrl: z.string().optional()
         }))
     })),
     next: z.string().max(4096).regex(/^[A-Za-z0-9_-]+$/).optional()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ProjectParticipantPageNavigationResponse = z.object({
+    matches: z.array(z.object({
+        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+    }))
 });
 
 /**
@@ -10678,7 +10725,8 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
                 'pairwise',
                 'qv'
             ]),
-            isIndexed: z.literal(false)
+            isIndexed: z.literal(false),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
         })])),
     nextCursor: z.object({
         position: z.int().gte(0).lte(9007199254740991),
@@ -10686,6 +10734,9 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
     }).optional(),
     project: z.object({
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         subtitle: z.string().optional(),
         bodyHtml: z.string().optional(),
@@ -10771,6 +10822,8 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
             organizationSlugId: z.string().optional()
         })),
         conversationCount: z.int().gte(0).lte(9007199254740991),
+        participationCount: z.int().gte(0).lte(9007199254740991),
+        voteCount: z.int().gte(0).lte(9007199254740991),
         documentCount: z.int().lte(9007199254740991).optional()
     })
 });
@@ -10904,7 +10957,8 @@ export const zPostApiV1ProjectParticipantPageConversationsFetchResponse = z.obje
                 'pairwise',
                 'qv'
             ]),
-            isIndexed: z.literal(false)
+            isIndexed: z.literal(false),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
         })])),
     nextCursor: z.object({
         position: z.int().gte(0).lte(9007199254740991),
@@ -10915,146 +10969,155 @@ export const zPostApiV1ProjectParticipantPageConversationsFetchResponse = z.obje
 /**
  * Default Response
  */
-export const zPostApiV1ConversationPageBrandedResponse = z.union([
-    z.object({
-        kind: z.enum(['branded']),
-        conversation: z.object({
-            participationRestriction: z.enum(['contributions', 'all']).optional(),
-            preModerationEnabled: z.boolean(),
-            participantStatements: z.union([
-                z.object({
-                    supported: z.literal(true),
-                    enabled: z.boolean()
-                }),
-                z.object({
-                    supported: z.literal(false)
-                })
+export const zPostApiV1ConversationPageBrandedResponse = z.object({
+    kind: z.enum(['branded']),
+    conversation: z.object({
+        participationRestriction: z.enum(['contributions', 'all']).optional(),
+        preModerationEnabled: z.boolean(),
+        participantStatements: z.union([
+            z.object({
+                supported: z.literal(true),
+                enabled: z.boolean()
+            }),
+            z.object({
+                supported: z.literal(false)
+            })
+        ]),
+        translation: z.object({
+            sourceVersion: z.union([
+                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                z.string().regex(/^[a-f0-9]{64}$/)
             ]),
-            translation: z.object({
-                sourceVersion: z.union([
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    z.string().regex(/^[a-f0-9]{64}$/)
-                ]),
-                mode: z.enum(['original', 'translated']),
-                status: z.enum([
-                    'not_requested',
-                    'pending',
-                    'running',
-                    'failed',
-                    'completed'
-                ]),
-                alternate: z.object({
-                    title: z.string(),
-                    subtitle: z.string().optional(),
-                    bodyHtml: z.string().optional(),
-                    bodyPlainText: z.string().optional()
-                }).optional()
-            }).optional(),
+            mode: z.enum(['original', 'translated']),
+            status: z.enum([
+                'not_requested',
+                'pending',
+                'running',
+                'failed',
+                'completed'
+            ]),
+            alternate: z.object({
+                title: z.string(),
+                subtitle: z.string().optional(),
+                bodyHtml: z.string().optional(),
+                bodyPlainText: z.string().optional()
+            }).optional()
+        }).optional(),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
+        presentation: z.union([
+            z.object({
+                conversationType: z.enum(['polis']),
+                votingPresentation: z.enum(['list', 'one_at_a_time'])
+            }),
+            z.object({
+                conversationType: z.enum(['prioritizing']),
+                prioritizationType: z.enum(['comparisons']),
+                comparisonMethod: z.enum(['bws', 'pairwise'])
+            }),
+            z.object({
+                conversationType: z.enum(['prioritizing']),
+                prioritizationType: z.enum(['qv']),
+                creditPricing: z.enum(['quadratic']),
+                allowOpposition: z.boolean()
+            }),
+            z.object({
+                conversationType: z.enum(['gathering'])
+            })
+        ]),
+        isClosed: z.boolean(),
+        linkedConversation: z.object({
+            conversationType: z.enum(['gathering', 'polis']),
+            title: z.string().optional(),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
+        }).optional(),
+        followUpConversations: z.array(z.object({
+            conversationType: z.enum([
+                'gathering',
+                'polis',
+                'prioritizing'
+            ]),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-            presentation: z.union([
-                z.object({
-                    conversationType: z.enum(['polis']),
-                    votingPresentation: z.enum(['list', 'one_at_a_time'])
+            title: z.string()
+        })).optional(),
+        projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
+        projectTitle: z.string().optional(),
+        publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        bannerImageUrl: z.url().optional(),
+        bannerGradient: z.enum([
+            'sky',
+            'mint',
+            'lilac',
+            'peach',
+            'rose',
+            'sunshine'
+        ]).optional(),
+        displayContent: z.union([
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum(['available']),
+                mode: z.enum(['original']),
+                content: z.object({
+                    title: z.string().min(1).max(150),
+                    body: z.string().max(60000).optional()
                 }),
-                z.object({
-                    conversationType: z.enum(['prioritizing']),
-                    prioritizationType: z.enum(['comparisons']),
-                    comparisonMethod: z.enum(['bws', 'pairwise'])
-                }),
-                z.object({
-                    conversationType: z.enum(['prioritizing']),
-                    prioritizationType: z.enum(['qv']),
-                    creditPricing: z.enum(['quadratic']),
-                    allowOpposition: z.boolean()
-                }),
-                z.object({
-                    conversationType: z.enum(['gathering'])
-                })
-            ]),
-            isClosed: z.boolean(),
-            projectTitle: z.string().optional(),
-            publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
-            bannerImageUrl: z.url().optional(),
-            bannerGradient: z.enum([
-                'sky',
-                'mint',
-                'lilac',
-                'peach',
-                'rose',
-                'sunshine'
-            ]).optional(),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        title: z.string().min(1).max(150),
-                        body: z.string().max(60000).optional()
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        title: z.string(),
-                        body: z.string().optional()
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                translationControl: z.object({
                     status: z.enum([
                         'not_requested',
                         'pending',
                         'running',
-                        'failed'
+                        'failed',
+                        'completed'
                     ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ])
-        })
-    }),
-    z.object({
-        kind: z.enum(['standalone']),
-        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            }),
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum(['available']),
+                mode: z.enum(['translated']),
+                content: z.object({
+                    title: z.string(),
+                    body: z.string().optional()
+                }),
+                translationControl: z.object({
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed',
+                        'completed'
+                    ]),
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            }),
+            z.object({
+                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                status: z.enum([
+                    'not_requested',
+                    'pending',
+                    'running',
+                    'failed'
+                ]),
+                translationControl: z.object({
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed',
+                        'completed'
+                    ]),
+                    sourceLanguageLabel: z.string().min(1).optional(),
+                    alternateMode: z.enum(['original', 'translated']),
+                    canRequestAlternate: z.boolean()
+                }).nullable()
+            })
+        ])
     })
-]);
+});
 
 /**
  * Default Response
@@ -11113,6 +11176,21 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
         })
     ]),
     isClosed: z.boolean(),
+    linkedConversation: z.object({
+        conversationType: z.enum(['gathering', 'polis']),
+        title: z.string().optional(),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/).optional()
+    }).optional(),
+    followUpConversations: z.array(z.object({
+        conversationType: z.enum([
+            'gathering',
+            'polis',
+            'prioritizing'
+        ]),
+        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
+        title: z.string()
+    })).optional(),
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
     projectTitle: z.string().optional(),
     publicProjectSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
     bannerImageUrl: z.url().optional(),
@@ -11189,16 +11267,6 @@ export const zPostApiV1ConversationPageFetchResponse = z.object({
             }).nullable()
         })
     ])
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationProjectMatchResponse = z.object({
-    matches: z.array(z.object({
-        conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
-        projectInvitationAddress: z.string().regex(/^p_[A-Za-z0-9_-]{7}$/)
-    }))
 });
 
 /**
@@ -18603,7 +18671,6 @@ export const zPostApiV1ConversationManagementModerationFeedResponse = z.object({
             responses: z.array(z.object({
                 responseSlugId: z.string().max(10),
                 sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                isSeed: z.boolean(),
                 isOwn: z.boolean(),
                 authorUsername: z.string().optional(),
                 moderation: z.enum(['hide', 'move']).optional(),
@@ -19269,23 +19336,47 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 'auto'
             ]),
             resolvedGroupCount: z.int().gte(2).lte(6).nullable(),
-            options: z.array(z.object({
-                view: z.enum([
-                    '2',
-                    '3',
-                    '4',
-                    '5',
-                    '6',
-                    'facilitator_preference',
-                    'auto'
-                ]),
-                status: z.enum([
-                    'recommended',
-                    'available',
-                    'discouraged',
-                    'unavailable'
-                ])
-            }))
+            options: z.array(z.union([
+                z.object({
+                    view: z.enum(['facilitator_preference', 'auto']),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged',
+                        'unavailable'
+                    ]),
+                    groupCount: z.int().gte(2).lte(6).nullable()
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum(['unavailable'])
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged'
+                    ]),
+                    scores: z.object({
+                        overall: z.int().gte(0).lte(100),
+                        clarity: z.int().gte(0).lte(100).nullable(),
+                        balance: z.int().gte(0).lte(100).nullable()
+                    })
+                })
+            ]))
         }),
         servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),
@@ -19566,23 +19657,47 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 'auto'
             ]),
             resolvedGroupCount: z.int().gte(2).lte(6).nullable(),
-            options: z.array(z.object({
-                view: z.enum([
-                    '2',
-                    '3',
-                    '4',
-                    '5',
-                    '6',
-                    'facilitator_preference',
-                    'auto'
-                ]),
-                status: z.enum([
-                    'recommended',
-                    'available',
-                    'discouraged',
-                    'unavailable'
-                ])
-            }))
+            options: z.array(z.union([
+                z.object({
+                    view: z.enum(['facilitator_preference', 'auto']),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged',
+                        'unavailable'
+                    ]),
+                    groupCount: z.int().gte(2).lte(6).nullable()
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum(['unavailable'])
+                }),
+                z.object({
+                    view: z.enum([
+                        '2',
+                        '3',
+                        '4',
+                        '5',
+                        '6'
+                    ]),
+                    status: z.enum([
+                        'recommended',
+                        'available',
+                        'discouraged'
+                    ]),
+                    scores: z.object({
+                        overall: z.int().gte(0).lte(100),
+                        clarity: z.int().gte(0).lte(100).nullable(),
+                        balance: z.int().gte(0).lte(100).nullable()
+                    })
+                })
+            ]))
         }),
         servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),
@@ -20875,7 +20990,6 @@ export const zPostApiV1GatheringResponsesListResponse = z.object({
     responses: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -21173,7 +21287,6 @@ export const zPostApiV1ConversationManagementGatheringResultsVisibilitySaveRespo
 export const zPostApiV1GatheringResponsesReadResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21335,7 +21448,6 @@ export const zPostApiV1GatheringResponsesReadResponse = z.object({
 export const zPostApiV1GatheringResponsesHistoryResponse = z.array(z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21498,7 +21610,6 @@ export const zPostApiV1ConversationParticipantGatheringReadResponse = z.object({
     response: z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -21663,7 +21774,6 @@ export const zPostApiV1ConversationParticipantGatheringReadResponse = z.object({
 export const zPostApiV1ConversationParticipantGatheringSaveResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -21825,7 +21935,6 @@ export const zPostApiV1ConversationParticipantGatheringSaveResponse = z.object({
 export const zPostApiV1GatheringResponsesSaveResponse = z.object({
     responseSlugId: z.string().max(10),
     sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-    isSeed: z.boolean(),
     isOwn: z.boolean(),
     authorUsername: z.string().optional(),
     moderation: z.enum(['hide', 'move']).optional(),
@@ -22485,6 +22594,7 @@ export const zPostApiV1RankingBwsResultsResponse = z.object({
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
+    rankingStatsSnapshotId: z.int().lte(9007199254740991).optional(),
     closedAnalysisSelection: z.union([
         z.object({
             closeId: z.int().lte(9007199254740991),
@@ -22612,6 +22722,7 @@ export const zPostApiV1PrioritizationComparisonsResultsResponse = z.object({
             displayContent: z.null().nullable(),
             externalUrl: z.null().nullable()
         })])),
+    rankingStatsSnapshotId: z.int().lte(9007199254740991).optional(),
     closedAnalysisSelection: z.union([
         z.object({
             closeId: z.int().lte(9007199254740991),
@@ -22647,6 +22758,7 @@ export const zPostApiV1PrioritizationComparisonsResultsResponse = z.object({
  */
 export const zPostApiV1RankingBwsStatsCheckpointsResponse = z.array(z.object({
     rankingStatsSnapshotId: z.int().lte(9007199254740991),
+    hasSurvey: z.boolean().optional(),
     createdAt: z.iso.datetime({ offset: true }),
     itemCount: z.int().gte(0).lte(9007199254740991),
     voteCount: z.int().gte(0).lte(9007199254740991),
@@ -22677,6 +22789,7 @@ export const zPostApiV1RankingBwsStatsCheckpointsResponse = z.array(z.object({
  */
 export const zPostApiV1PrioritizationComparisonsStatsCheckpointsResponse = z.array(z.object({
     rankingStatsSnapshotId: z.int().lte(9007199254740991),
+    hasSurvey: z.boolean().optional(),
     createdAt: z.iso.datetime({ offset: true }),
     itemCount: z.int().gte(0).lte(9007199254740991),
     voteCount: z.int().gte(0).lte(9007199254740991),
@@ -22830,6 +22943,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),
+            surveyFrame: z.string().optional(),
             counts: z.object({
                 itemCount: z.int().gte(0).lte(9007199254740991),
                 comparisonCount: z.int().gte(0).lte(9007199254740991),
@@ -22970,6 +23084,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
                     displayContent: z.null().nullable(),
                     externalUrl: z.null().nullable()
                 })])),
+            surveyFrame: z.string().optional(),
             counts: z.object({
                 itemCount: z.int().gte(0).lte(9007199254740991),
                 comparisonCount: z.int().gte(0).lte(9007199254740991),
@@ -24469,15 +24584,131 @@ export const zPostApiV1PrioritizationComparisonsStatementsCreateResponse = z.uni
 /**
  * Default Response
  */
+export const zPostApiV1SurveyGeographySearchResponse = z.object({
+    edition: z.string().regex(/^[a-f0-9]{64}$/),
+    coverage: z.array(z.object({
+        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+        name: z.string().min(1).max(200),
+        level: z.enum([
+            'region',
+            'country',
+            'subdivision',
+            'district',
+            'municipality'
+        ]),
+        ancestors: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(4)
+    })),
+    levels: z.array(z.enum([
+        'region',
+        'country',
+        'subdivision',
+        'district',
+        'municipality'
+    ])),
+    areas: z.array(z.object({
+        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+        name: z.string().min(1).max(200),
+        level: z.enum([
+            'region',
+            'country',
+            'subdivision',
+            'district',
+            'municipality'
+        ]),
+        ancestors: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(4)
+    })),
+    nextOffset: z.int().lte(9007199254740991).optional(),
+    defaultLevel: z.enum([
+        'region',
+        'country',
+        'subdivision',
+        'district',
+        'municipality'
+    ]),
+    mappings: z.array(z.object({
+        area: z.object({
+            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+            name: z.string().min(1).max(200),
+            level: z.enum([
+                'region',
+                'country',
+                'subdivision',
+                'district',
+                'municipality'
+            ]),
+            ancestors: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(4)
+        }),
+        levels: z.array(z.enum([
+            'region',
+            'country',
+            'subdivision',
+            'district',
+            'municipality'
+        ])),
+        level: z.enum([
+            'region',
+            'country',
+            'subdivision',
+            'district',
+            'municipality'
+        ]),
+        adapted: z.boolean()
+    })),
+    configuration: z.object({
+        edition: z.string().regex(/^[a-f0-9]{64}$/),
+        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+        level: z.enum([
+            'region',
+            'country',
+            'subdivision',
+            'district',
+            'municipality'
+        ]),
+        resolved: z.array(z.object({
+            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+            level: z.enum([
+                'region',
+                'country',
+                'subdivision',
+                'district',
+                'municipality'
+            ])
+        })).max(500).optional(),
+        overrides: z.array(z.object({
+            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+            level: z.enum([
+                'region',
+                'country',
+                'subdivision',
+                'district',
+                'municipality'
+            ])
+        })).max(500).optional(),
+        outside: z.boolean(),
+        outsideLabel: z.string().min(1).max(200).optional()
+    }).optional()
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1SurveyFormFetchResponse = z.union([
     z.object({
         success: z.literal(true),
         surveyConfigId: z.int().gte(0).lte(9007199254740991),
+        reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         projectSurvey: z.object({
             projectId: z.int().lte(9007199254740991),
             revision: z.int().lte(9007199254740991)
         }).optional(),
-        currentRevision: z.int().lte(9007199254740991),
+        currentRevision: z.union([
+            z.object({
+                assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                projectRevision: z.int().gte(0).lte(9007199254740991),
+                activityRevision: z.int().gte(0).lte(9007199254740991)
+            }),
+            z.int().lte(9007199254740991)
+        ]),
         questions: z.array(z.object({
             questionSlugId: z.union([
                 z.string().max(10),
@@ -24489,7 +24720,41 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
             textChangeIsSemantic: z.boolean().optional(),
             questionType: z.enum(['choice']),
             constraints: z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 type: z.enum(['choice']),
+                multiple: z.literal(true).optional(),
                 minSelections: z.int().gte(1).lte(9007199254740991),
                 maxSelections: z.int().gte(1).lte(9007199254740991).optional()
             }),
@@ -24502,18 +24767,23 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
             options: z.array(z.object({
                 optionSlugId: z.union([
                     z.string().max(10),
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
                 allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
-            })).min(2),
+            })),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
                 optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                optionSlugIds: z.array(z.union([
+                    z.string().max(10),
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                ]))
             }).optional(),
             isPassed: z.boolean(),
             isMissingRequired: z.boolean(),
@@ -24531,7 +24801,8 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -24558,7 +24829,8 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -24623,7 +24895,14 @@ export const zPostApiV1SurveyFormFetchResponse = z.union([
 export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.union([
     z.object({
         success: z.literal(true),
-        currentRevision: z.int().lte(9007199254740991),
+        currentRevision: z.union([
+            z.object({
+                assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                projectRevision: z.int().gte(0).lte(9007199254740991),
+                activityRevision: z.int().gte(0).lte(9007199254740991)
+            }),
+            z.int().lte(9007199254740991)
+        ]),
         surveyGate: z.object({
             hasSurvey: z.boolean(),
             canParticipate: z.boolean(),
@@ -24649,7 +24928,41 @@ export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.u
             textChangeIsSemantic: z.boolean().optional(),
             questionType: z.enum(['choice']),
             constraints: z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 type: z.enum(['choice']),
+                multiple: z.literal(true).optional(),
                 minSelections: z.int().gte(1).lte(9007199254740991),
                 maxSelections: z.int().gte(1).lte(9007199254740991).optional()
             }),
@@ -24662,18 +24975,23 @@ export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.u
             options: z.array(z.object({
                 optionSlugId: z.union([
                     z.string().max(10),
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
                 allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
-            })).min(2),
+            })),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
                 optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                optionSlugIds: z.array(z.union([
+                    z.string().max(10),
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                ]))
             }).optional(),
             isPassed: z.boolean(),
             isMissingRequired: z.boolean(),
@@ -24691,7 +25009,8 @@ export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.u
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -24718,7 +25037,8 @@ export const zPostApiV1ConversationParticipantOnboardingSurveyReadResponse = z.u
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -25006,8 +25326,16 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
             ])
         }),
         justCompleted: z.boolean(),
+        reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         surveyConfigId: z.int().gte(0).lte(9007199254740991),
-        currentRevision: z.int().lte(9007199254740991),
+        currentRevision: z.union([
+            z.object({
+                assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                projectRevision: z.int().gte(0).lte(9007199254740991),
+                activityRevision: z.int().gte(0).lte(9007199254740991)
+            }),
+            z.int().lte(9007199254740991)
+        ]),
         savedQuestion: z.object({
             questionSlugId: z.union([
                 z.string().max(10),
@@ -25019,7 +25347,41 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
             textChangeIsSemantic: z.boolean().optional(),
             questionType: z.enum(['choice']),
             constraints: z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 type: z.enum(['choice']),
+                multiple: z.literal(true).optional(),
                 minSelections: z.int().gte(1).lte(9007199254740991),
                 maxSelections: z.int().gte(1).lte(9007199254740991).optional()
             }),
@@ -25032,18 +25394,23 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
             options: z.array(z.object({
                 optionSlugId: z.union([
                     z.string().max(10),
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                 ]),
                 optionText: z.string().min(1).max(200),
                 allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
-            })).min(2),
+            })),
             scope: z.enum(['project', 'activity']).optional(),
             currentAnswer: z.object({
                 questionType: z.enum(['choice']),
                 optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                optionSlugIds: z.array(z.union([
+                    z.string().max(10),
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                ]))
             }).optional(),
             isPassed: z.boolean(),
             isMissingRequired: z.boolean(),
@@ -25073,11 +25440,19 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                 form: z.object({
                     success: z.literal(true),
                     surveyConfigId: z.int().gte(0).lte(9007199254740991),
+                    reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
                     projectSurvey: z.object({
                         projectId: z.int().lte(9007199254740991),
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
-                    currentRevision: z.int().lte(9007199254740991),
+                    currentRevision: z.union([
+                        z.object({
+                            assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                            projectRevision: z.int().gte(0).lte(9007199254740991),
+                            activityRevision: z.int().gte(0).lte(9007199254740991)
+                        }),
+                        z.int().lte(9007199254740991)
+                    ]),
                     questions: z.array(z.object({
                         questionSlugId: z.union([
                             z.string().max(10),
@@ -25089,7 +25464,41 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         textChangeIsSemantic: z.boolean().optional(),
                         questionType: z.enum(['choice']),
                         constraints: z.object({
+                            geography: z.object({
+                                edition: z.string().regex(/^[a-f0-9]{64}$/),
+                                coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ]),
+                                resolved: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                overrides: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                outside: z.boolean(),
+                                outsideLabel: z.string().min(1).max(200).optional()
+                            }).optional(),
                             type: z.enum(['choice']),
+                            multiple: z.literal(true).optional(),
                             minSelections: z.int().gte(1).lte(9007199254740991),
                             maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                         }),
@@ -25102,18 +25511,23 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
                             allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
+                        })),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
                             optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                            optionSlugIds: z.array(z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                            ]))
                         }).optional(),
                         isPassed: z.boolean(),
                         isMissingRequired: z.boolean(),
@@ -25131,7 +25545,8 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string().min(1).max(200)
                                     }))
@@ -25158,7 +25573,8 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string()
                                     }))
@@ -25433,11 +25849,19 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                 form: z.object({
                     success: z.literal(true),
                     surveyConfigId: z.int().gte(0).lte(9007199254740991),
+                    reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
                     projectSurvey: z.object({
                         projectId: z.int().lte(9007199254740991),
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
-                    currentRevision: z.int().lte(9007199254740991),
+                    currentRevision: z.union([
+                        z.object({
+                            assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                            projectRevision: z.int().gte(0).lte(9007199254740991),
+                            activityRevision: z.int().gte(0).lte(9007199254740991)
+                        }),
+                        z.int().lte(9007199254740991)
+                    ]),
                     questions: z.array(z.object({
                         questionSlugId: z.union([
                             z.string().max(10),
@@ -25449,7 +25873,41 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         textChangeIsSemantic: z.boolean().optional(),
                         questionType: z.enum(['choice']),
                         constraints: z.object({
+                            geography: z.object({
+                                edition: z.string().regex(/^[a-f0-9]{64}$/),
+                                coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ]),
+                                resolved: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                overrides: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                outside: z.boolean(),
+                                outsideLabel: z.string().min(1).max(200).optional()
+                            }).optional(),
                             type: z.enum(['choice']),
+                            multiple: z.literal(true).optional(),
                             minSelections: z.int().gte(1).lte(9007199254740991),
                             maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                         }),
@@ -25462,18 +25920,23 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
                             allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
+                        })),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
                             optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                            optionSlugIds: z.array(z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                            ]))
                         }).optional(),
                         isPassed: z.boolean(),
                         isMissingRequired: z.boolean(),
@@ -25491,7 +25954,8 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string().min(1).max(200)
                                     }))
@@ -25518,7 +25982,8 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string()
                                     }))
@@ -25613,6 +26078,7 @@ export const zPostApiV1SurveyAnswerSaveResponse = z.union([
  */
 export const zPostApiV1ConversationParticipantOnboardingSurveySaveResponse = z.object({
     saved: z.boolean(),
+    reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     participationStatus: z.union([
         z.object({
             status: z.enum(['ready'])
@@ -25728,11 +26194,19 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                     form: z.object({
                         success: z.literal(true),
                         surveyConfigId: z.int().gte(0).lte(9007199254740991),
+                        reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
                         projectSurvey: z.object({
                             projectId: z.int().lte(9007199254740991),
                             revision: z.int().lte(9007199254740991)
                         }).optional(),
-                        currentRevision: z.int().lte(9007199254740991),
+                        currentRevision: z.union([
+                            z.object({
+                                assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                                projectRevision: z.int().gte(0).lte(9007199254740991),
+                                activityRevision: z.int().gte(0).lte(9007199254740991)
+                            }),
+                            z.int().lte(9007199254740991)
+                        ]),
                         questions: z.array(z.object({
                             questionSlugId: z.union([
                                 z.string().max(10),
@@ -25744,7 +26218,41 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                             textChangeIsSemantic: z.boolean().optional(),
                             questionType: z.enum(['choice']),
                             constraints: z.object({
+                                geography: z.object({
+                                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ]),
+                                    resolved: z.array(z.object({
+                                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                        level: z.enum([
+                                            'region',
+                                            'country',
+                                            'subdivision',
+                                            'district',
+                                            'municipality'
+                                        ])
+                                    })).max(500).optional(),
+                                    overrides: z.array(z.object({
+                                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                        level: z.enum([
+                                            'region',
+                                            'country',
+                                            'subdivision',
+                                            'district',
+                                            'municipality'
+                                        ])
+                                    })).max(500).optional(),
+                                    outside: z.boolean(),
+                                    outsideLabel: z.string().min(1).max(200).optional()
+                                }).optional(),
                                 type: z.enum(['choice']),
+                                multiple: z.literal(true).optional(),
                                 minSelections: z.int().gte(1).lte(9007199254740991),
                                 maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                             }),
@@ -25757,18 +26265,23 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                             options: z.array(z.object({
                                 optionSlugId: z.union([
                                     z.string().max(10),
-                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                 ]),
                                 optionText: z.string().min(1).max(200),
                                 allowsText: z.boolean().optional(),
                                 displayOrder: z.int().gte(0).lte(9007199254740991),
                                 textChangeIsSemantic: z.boolean().optional()
-                            })).min(2),
+                            })),
                             scope: z.enum(['project', 'activity']).optional(),
                             currentAnswer: z.object({
                                 questionType: z.enum(['choice']),
                                 optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                                optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                                optionSlugIds: z.array(z.union([
+                                    z.string().max(10),
+                                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                                ]))
                             }).optional(),
                             isPassed: z.boolean(),
                             isMissingRequired: z.boolean(),
@@ -25786,7 +26299,8 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                                         options: z.array(z.object({
                                             optionSlugId: z.union([
                                                 z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                             ]),
                                             optionText: z.string().min(1).max(200)
                                         }))
@@ -25813,7 +26327,8 @@ export const zPostApiV1ProjectSurveyResponseWithdrawResponse = z.union([
                                         options: z.array(z.object({
                                             optionSlugId: z.union([
                                                 z.string().max(10),
-                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                             ]),
                                             optionText: z.string()
                                         }))
@@ -26041,11 +26556,19 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                 form: z.object({
                     success: z.literal(true),
                     surveyConfigId: z.int().gte(0).lte(9007199254740991),
+                    reviewToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
                     projectSurvey: z.object({
                         projectId: z.int().lte(9007199254740991),
                         revision: z.int().lte(9007199254740991)
                     }).optional(),
-                    currentRevision: z.int().lte(9007199254740991),
+                    currentRevision: z.union([
+                        z.object({
+                            assignmentRevision: z.int().gte(0).lte(9007199254740991),
+                            projectRevision: z.int().gte(0).lte(9007199254740991),
+                            activityRevision: z.int().gte(0).lte(9007199254740991)
+                        }),
+                        z.int().lte(9007199254740991)
+                    ]),
                     questions: z.array(z.object({
                         questionSlugId: z.union([
                             z.string().max(10),
@@ -26057,7 +26580,41 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                         textChangeIsSemantic: z.boolean().optional(),
                         questionType: z.enum(['choice']),
                         constraints: z.object({
+                            geography: z.object({
+                                edition: z.string().regex(/^[a-f0-9]{64}$/),
+                                coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ]),
+                                resolved: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                overrides: z.array(z.object({
+                                    code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                    level: z.enum([
+                                        'region',
+                                        'country',
+                                        'subdivision',
+                                        'district',
+                                        'municipality'
+                                    ])
+                                })).max(500).optional(),
+                                outside: z.boolean(),
+                                outsideLabel: z.string().min(1).max(200).optional()
+                            }).optional(),
                             type: z.enum(['choice']),
+                            multiple: z.literal(true).optional(),
                             minSelections: z.int().gte(1).lte(9007199254740991),
                             maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                         }),
@@ -26070,18 +26627,23 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200),
                             allowsText: z.boolean().optional(),
                             displayOrder: z.int().gte(0).lte(9007199254740991),
                             textChangeIsSemantic: z.boolean().optional()
-                        })).min(2),
+                        })),
                         scope: z.enum(['project', 'activity']).optional(),
                         currentAnswer: z.object({
                             questionType: z.enum(['choice']),
                             optionTextValues: z.record(z.string(), z.string().max(500)).optional(),
-                            optionSlugIds: z.array(z.union([z.string().max(10), z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)]))
+                            optionSlugIds: z.array(z.union([
+                                z.string().max(10),
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
+                            ]))
                         }).optional(),
                         isPassed: z.boolean(),
                         isMissingRequired: z.boolean(),
@@ -26099,7 +26661,8 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string().min(1).max(200)
                                     }))
@@ -26126,7 +26689,8 @@ export const zPostApiV1SurveyResponseWithdrawResponse = z.union([
                                     options: z.array(z.object({
                                         optionSlugId: z.union([
                                             z.string().max(10),
-                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                                         ]),
                                         optionText: z.string()
                                     }))
@@ -26356,7 +26920,19 @@ export const zPostApiV1ConversationParticipantSurveyReportResponse = z.union([
             percentage: z.number().gte(0).lte(100).optional(),
             isSuppressed: z.boolean(),
             isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-            suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional()
+            suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional(),
+            geographicPath: z.array(z.object({
+                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                name: z.string().min(1).max(200),
+                level: z.enum([
+                    'region',
+                    'country',
+                    'subdivision',
+                    'district',
+                    'municipality'
+                ]),
+                ancestors: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(4)
+            })).optional()
         })),
         questionDisplayContents: z.array(z.object({
             questionSlugId: z.union([
@@ -26368,7 +26944,8 @@ export const zPostApiV1ConversationParticipantSurveyReportResponse = z.union([
                 options: z.array(z.object({
                     optionSlugId: z.union([
                         z.string().max(10),
-                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                        z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                     ]),
                     optionText: z.string().min(1).max(200)
                 }))
@@ -26383,7 +26960,8 @@ export const zPostApiV1ConversationParticipantSurveyReportResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -26410,7 +26988,8 @@ export const zPostApiV1ConversationParticipantSurveyReportResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -26493,7 +27072,19 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
             percentage: z.number().gte(0).lte(100).optional(),
             isSuppressed: z.boolean(),
             isPublicAggregateSuppressionEnabled: z.boolean().default(false),
-            suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional()
+            suppressionReason: z.enum(['count_below_threshold', 'cluster_deductive_disclosure']).optional(),
+            geographicPath: z.array(z.object({
+                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                name: z.string().min(1).max(200),
+                level: z.enum([
+                    'region',
+                    'country',
+                    'subdivision',
+                    'district',
+                    'municipality'
+                ]),
+                ancestors: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(4)
+            })).optional()
         })),
         questionDisplayContents: z.array(z.object({
             questionSlugId: z.union([
@@ -26505,7 +27096,8 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
                 options: z.array(z.object({
                     optionSlugId: z.union([
                         z.string().max(10),
-                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                        z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                        z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                     ]),
                     optionText: z.string().min(1).max(200)
                 }))
@@ -26520,7 +27112,8 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string().min(1).max(200)
                         }))
@@ -26547,7 +27140,8 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
                         options: z.array(z.object({
                             optionSlugId: z.union([
                                 z.string().max(10),
-                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                                z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                                z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                             ]),
                             optionText: z.string()
                         }))
@@ -26597,6 +27191,20 @@ export const zPostApiV1ConversationManagementSurveyReportResponse = z.union([
  */
 export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
     hasSurvey: z.boolean(),
+    comparisonFrame: z.object({
+        rankingStatsSnapshotId: z.int().lte(9007199254740991),
+        counters: z.object({
+            opinionCount: z.int().gte(0).lte(9007199254740991),
+            voteCount: z.int().gte(0).lte(9007199254740991),
+            participantCount: z.int().gte(0).lte(9007199254740991),
+            totalOpinionCount: z.int().gte(0).lte(9007199254740991),
+            totalVoteCount: z.int().gte(0).lte(9007199254740991),
+            totalParticipantCount: z.int().gte(0).lte(9007199254740991),
+            moderatedOpinionCount: z.int().gte(0).lte(9007199254740991),
+            hiddenOpinionCount: z.int().gte(0).lte(9007199254740991),
+            isClosed: z.boolean()
+        })
+    }).optional(),
     accessLevel: z.enum(['public', 'owner']),
     suppressionThreshold: z.int().lte(9007199254740991),
     suppressedRows: z.array(z.object({
@@ -26664,7 +27272,8 @@ export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
             options: z.array(z.object({
                 optionSlugId: z.union([
                     z.string().max(10),
-                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                    z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                 ]),
                 optionText: z.string().min(1).max(200)
             }))
@@ -26679,7 +27288,8 @@ export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.union([
                             z.string().max(10),
-                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                         ]),
                         optionText: z.string().min(1).max(200)
                     }))
@@ -26706,7 +27316,8 @@ export const zPostApiV1SurveyResultsAggregatedResponse = z.object({
                     options: z.array(z.object({
                         optionSlugId: z.union([
                             z.string().max(10),
-                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
+                            z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                            z.string().regex(/^geo:(?:[A-Za-z0-9._:-]{1,64}|!)$/)
                         ]),
                         optionText: z.string()
                     }))
@@ -26778,33 +27389,99 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
     projectSurvey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(false),
                 minSelections: z.literal(1).default(1),
                 maxSelections: z.literal(1).optional()
             }), z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991).default(1),
                 maxSelections: z.int().lte(9007199254740991).optional()
@@ -26819,7 +27496,41 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
             textChangeIsSemantic: z.boolean().optional(),
             questionType: z.enum(['choice']),
             constraints: z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 type: z.enum(['choice']),
+                multiple: z.literal(true).optional(),
                 minSelections: z.int().gte(1).lte(9007199254740991),
                 maxSelections: z.int().gte(1).lte(9007199254740991).optional()
             }),
@@ -26835,7 +27546,7 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
                 allowsText: z.boolean().optional(),
                 displayOrder: z.int().gte(0).lte(9007199254740991),
                 textChangeIsSemantic: z.boolean().optional()
-            })).min(2)
+            }))
         }))
     }).nullable(),
     semanticVersions: z.record(z.string(), z.int().lte(9007199254740991)),
@@ -26852,53 +27563,105 @@ export const zPostApiV1ConversationManagementSurveyGetResponse = z.object({
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementSurveySaveResponse = z.object({
-    success: z.literal(true)
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvSurveySaveResponse = z.object({
-    success: z.literal(true)
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ProjectSurveyFetchResponse = z.object({
     projectId: z.int().lte(9007199254740991),
     revision: z.int().gte(0).lte(9007199254740991),
     survey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(false),
                 minSelections: z.literal(1).default(1),
                 maxSelections: z.literal(1).optional()
             }), z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991).default(1),
                 maxSelections: z.int().lte(9007199254740991).optional()
@@ -26915,33 +27678,99 @@ export const zPostApiV1ProjectSurveySaveResponse = z.object({
     survey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(false),
                 minSelections: z.literal(1).default(1),
                 maxSelections: z.literal(1).optional()
             }), z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991).default(1),
                 maxSelections: z.int().lte(9007199254740991).optional()
@@ -27200,6 +28029,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
+                communityResultsVisibility: z.enum(['while_closed', 'facilitators_only']),
                 conversationTitle: z.string().max(150),
                 conversationBody: z.string().max(16384).optional(),
                 allowOpposition: z.boolean(),
@@ -27219,25 +28049,8 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -27245,6 +28058,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -27260,32 +28074,6 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                     ])
                 })
             ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
             surveyConfig: z.object({
                 questions: z.array(z.object({
                     questionSlugId: z.string().max(10).optional(),
@@ -27295,7 +28083,41 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -27311,7 +28133,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullable()
         }),
@@ -27333,6 +28155,39 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -27342,6 +28197,39 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                     })),
                     multiple: z.literal(false)
                 }), z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -27452,19 +28340,13 @@ export const zPostApiV1ConversationDraftSettingsSaveResponse = z.object({
 /**
  * Default Response
  */
-export const zPostApiV1ConversationDraftQvSettingsSaveResponse = z.object({
-    revision: z.int().gte(0).lte(9007199254740991)
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationDraftQvSaveResponse = z.object({
     draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
+        communityResultsVisibility: z.enum(['while_closed', 'facilitators_only']),
         conversationTitle: z.string().max(150),
         conversationBody: z.string().max(16384).optional(),
         allowOpposition: z.boolean(),
@@ -27491,6 +28373,11 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
             revision: z.int().gte(0).lte(9007199254740991),
             draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
             change: z.object({
+                communityResultsVisibility: z.enum([
+                    'everyone',
+                    'while_closed',
+                    'facilitators_only'
+                ]),
                 preModerationEnabledOverride: z.boolean().nullish(),
                 conversationTitle: z.string().max(150),
                 conversationBody: z.string().max(16384).optional(),
@@ -27506,25 +28393,8 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -27532,6 +28402,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -27547,32 +28418,6 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                     ])
                 })
             ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
             surveyConfig: z.object({
                 questions: z.array(z.object({
                     questionSlugId: z.string().max(10).optional(),
@@ -27582,7 +28427,41 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -27598,7 +28477,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullable()
         }),
@@ -27622,6 +28501,39 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -27631,6 +28543,39 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                     })),
                     multiple: z.literal(false)
                 }), z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -27731,6 +28676,11 @@ export const zPostApiV1ConversationDraftComparisonsSaveResponse = z.object({
     revision: z.int().gte(0).lte(9007199254740991),
     draftSeedItemSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
     change: z.object({
+        communityResultsVisibility: z.enum([
+            'everyone',
+            'while_closed',
+            'facilitators_only'
+        ]),
         preModerationEnabledOverride: z.boolean().nullish(),
         conversationTitle: z.string().max(150),
         conversationBody: z.string().max(16384).optional(),
@@ -27767,10 +28717,6 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     required: z.boolean(),
                     characterLimit: z.int().gte(1).lte(5000)
                 })).max(6),
-                seedGatheringResponses: z.array(z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6)).max(1000),
                 allowNewResponses: z.boolean(),
                 responseVisibility: z.enum(['everyone', 'facilitators']),
                 communityResultsVisibility: z.enum([
@@ -27792,55 +28738,12 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                             'guest'
                         ])
                     })
-                ]),
-                languageChoice: z.union([
-                    z.object({
-                        source: z.enum(['project_inherited'])
-                    }),
-                    z.object({
-                        source: z.enum(['conversation_override']),
-                        setting: z.object({
-                            additionalLanguageCodes: z.array(z.enum([
-                                'en',
-                                'ar',
-                                'zh-Hans',
-                                'zh-Hant',
-                                'fr',
-                                'de',
-                                'he',
-                                'hi',
-                                'ja',
-                                'ky',
-                                'fa',
-                                'ru',
-                                'es'
-                            ])).max(2),
-                            dynamicTranslationEnabled: z.boolean()
-                        })
-                    })
                 ])
             })
         }),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -27848,6 +28751,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -27863,32 +28767,6 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     ])
                 })
             ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
             surveyConfig: z.object({
                 questions: z.array(z.object({
                     questionSlugId: z.string().max(10).optional(),
@@ -27898,7 +28776,41 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -27914,7 +28826,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullable()
         }),
@@ -27927,6 +28839,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
             'guest'
         ]),
         amendmentSource: z.object({
+            eligibleResponseCount: z.int().gte(0).lte(9007199254740991),
             conversationSlugId: z.string().max(10),
             title: z.string(),
             responseVisibility: z.enum(['everyone', 'facilitators'])
@@ -27949,6 +28862,39 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -27958,6 +28904,39 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                     })),
                     multiple: z.literal(false)
                 }), z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -28008,10 +28987,6 @@ export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
             required: z.boolean(),
             characterLimit: z.int().gte(1).lte(5000)
         })).max(6),
-        seedGatheringResponses: z.array(z.array(z.object({
-            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            value: z.string().max(10000)
-        })).max(6)).max(1000),
         allowNewResponses: z.boolean(),
         responseVisibility: z.enum(['everyone', 'facilitators']),
         communityResultsVisibility: z.enum([
@@ -28032,32 +29007,6 @@ export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
                     'email_verification',
                     'guest'
                 ])
-            })
-        ]),
-        languageChoice: z.union([
-            z.object({
-                source: z.enum(['project_inherited'])
-            }),
-            z.object({
-                source: z.enum(['conversation_override']),
-                setting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
             })
         ])
     })
@@ -28152,6 +29101,15 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         kind: z.enum(['draft']),
         draft: z.object({
             draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            votingPresentation: z.enum(['list', 'one_at_a_time']),
+            allowParticipantStatements: z.boolean(),
+            aiLabelingEnabled: z.boolean(),
+            preferredOpinionGroupCount: z.int().gte(2).lte(6).nullable(),
+            communityResultsVisibility: z.enum([
+                'everyone',
+                'while_closed',
+                'facilitators_only'
+            ]),
             preModerationEnabledOverride: z.boolean().nullish(),
             projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             revision: z.int().gte(0).lte(9007199254740991),
@@ -28169,25 +29127,8 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
             'guest'
         ]),
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -28195,6 +29136,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         settings: z.object({
             preModerationEnabledOverride: z.boolean().nullish(),
             isIndexed: z.boolean(),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             participation: z.union([
                 z.object({
@@ -28210,32 +29152,6 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
                     ])
                 })
             ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
             surveyConfig: z.object({
                 questions: z.array(z.object({
                     questionSlugId: z.string().max(10).optional(),
@@ -28245,7 +29161,41 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28261,7 +29211,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullable()
         }),
@@ -28301,6 +29251,39 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
         ]),
         emailUpdatesEnabled: z.boolean(),
         activitySurvey: z.array(z.union([z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -28310,6 +29293,39 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
                 })),
                 multiple: z.literal(false)
             }), z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -28335,6 +29351,39 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
             preModerationEnabled: z.boolean(),
             emailUpdatesEnabled: z.boolean(),
             survey: z.array(z.union([z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -28344,6 +29393,39 @@ export const zPostApiV1ConversationDraftMappingPreviewResponse = z.union([
                     })),
                     multiple: z.literal(false)
                 }), z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     prompt: z.string(),
                     required: z.boolean(),
                     isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -28423,6 +29505,15 @@ export const zPostApiV1ConversationDraftMappingPublishResponse = z.union([
  */
 export const zPostApiV1ConversationDraftMappingSaveResponse = z.object({
     draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    votingPresentation: z.enum(['list', 'one_at_a_time']),
+    allowParticipantStatements: z.boolean(),
+    aiLabelingEnabled: z.boolean(),
+    preferredOpinionGroupCount: z.int().gte(2).lte(6).nullable(),
+    communityResultsVisibility: z.enum([
+        'everyone',
+        'while_closed',
+        'facilitators_only'
+    ]),
     preModerationEnabledOverride: z.boolean().nullish(),
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     revision: z.int().gte(0).lte(9007199254740991),
@@ -28453,8 +29544,8 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28462,24 +29553,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -28490,7 +29563,41 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28506,7 +29613,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -28514,18 +29621,14 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -28535,19 +29638,15 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28555,24 +29654,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -28584,7 +29665,41 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28600,7 +29715,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['polis']),
@@ -28613,8 +29728,8 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28622,24 +29737,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -28650,7 +29747,41 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28666,7 +29797,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -28676,8 +29807,8 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28685,24 +29816,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -28714,7 +29827,41 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28730,7 +29877,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -28747,8 +29894,8 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28756,24 +29903,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -28784,7 +29913,41 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28800,7 +29963,7 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -28886,8 +30049,8 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28895,24 +30058,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -28923,7 +30068,41 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -28939,7 +30118,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -28947,18 +30126,14 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -28968,19 +30143,15 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -28988,24 +30159,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -29017,7 +30170,41 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29033,7 +30220,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['polis']),
@@ -29046,8 +30233,8 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29055,24 +30242,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29083,7 +30252,41 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29099,7 +30302,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -29109,8 +30312,8 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29118,24 +30321,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -29147,7 +30332,41 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29163,7 +30382,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -29180,8 +30399,8 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29189,24 +30408,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29217,7 +30418,41 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29233,7 +30468,7 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -29530,8 +30765,8 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29539,24 +30774,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29567,7 +30784,41 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29583,7 +30834,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -29591,18 +30842,14 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -29612,19 +30859,15 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29632,24 +30875,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -29661,7 +30886,41 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29677,7 +30936,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['polis']),
@@ -29690,8 +30949,8 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29699,24 +30958,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29727,7 +30968,41 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29743,7 +31018,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -29753,8 +31028,8 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29762,24 +31037,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -29791,7 +31048,41 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29807,7 +31098,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -29824,8 +31115,8 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29833,24 +31124,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29861,7 +31134,41 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -29877,7 +31184,7 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -29963,8 +31270,8 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -29972,24 +31279,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30000,7 +31289,41 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30016,7 +31339,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -30024,18 +31347,14 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -30045,19 +31364,15 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30065,24 +31380,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30094,7 +31391,41 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30110,7 +31441,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['polis']),
@@ -30123,8 +31454,8 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30132,24 +31463,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30160,7 +31473,41 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30176,7 +31523,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -30186,8 +31533,8 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30195,24 +31542,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30224,7 +31553,41 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30240,7 +31603,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -30257,8 +31620,8 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30266,24 +31629,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30294,7 +31639,41 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30310,7 +31689,7 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -30396,8 +31775,8 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30405,24 +31784,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30433,7 +31794,41 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30449,7 +31844,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -30457,18 +31852,14 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
             gathering: z.union([
                 z.object({
                     gatheringMode: z.enum(['new']),
-                    allowNewResponses: z.boolean().optional().default(true),
+                    allowNewResponses: z.literal(true).optional().default(true),
                     responseVisibility: z.enum(['everyone', 'facilitators']).optional(),
                     responseFormat: z.array(z.object({
                         fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                         label: z.string().max(200).optional(),
                         required: z.boolean().optional(),
                         characterLimit: z.int().gte(1).lte(5000).optional()
-                    })).max(6).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(6).optional()
                 }),
                 z.object({
                     gatheringMode: z.enum(['amend']),
@@ -30478,19 +31869,15 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     selectedResponses: z.array(z.object({
                         responseSlugId: z.string().max(10),
                         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/)
-                    })).max(1000).optional(),
-                    seedGatheringResponses: z.array(z.array(z.object({
-                        fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        value: z.string().max(10000)
-                    })).max(6)).max(1000).optional().default([])
+                    })).max(1000).optional()
                 })
             ]).optional()
         }),
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30498,24 +31885,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30527,7 +31896,41 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30543,7 +31946,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['polis']),
@@ -30556,8 +31959,8 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30565,24 +31968,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30593,7 +31978,41 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30609,7 +32028,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             preModerationEnabledOverride: z.boolean().nullish(),
@@ -30619,8 +32038,8 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30628,24 +32047,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30657,7 +32058,41 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30673,7 +32108,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -30690,8 +32125,8 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
                 'account_required',
                 'strong_verification',
@@ -30699,24 +32134,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30727,7 +32144,41 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                     textChangeIsSemantic: z.boolean().optional(),
                     questionType: z.enum(['choice']),
                     constraints: z.object({
+                        geography: z.object({
+                            edition: z.string().regex(/^[a-f0-9]{64}$/),
+                            coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ]),
+                            resolved: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            overrides: z.array(z.object({
+                                code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                                level: z.enum([
+                                    'region',
+                                    'country',
+                                    'subdivision',
+                                    'district',
+                                    'municipality'
+                                ])
+                            })).max(500).optional(),
+                            outside: z.boolean(),
+                            outsideLabel: z.string().min(1).max(200).optional()
+                        }).optional(),
                         type: z.enum(['choice']),
+                        multiple: z.literal(true).optional(),
                         minSelections: z.int().gte(1).lte(9007199254740991),
                         maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                     }),
@@ -30743,7 +32194,7 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                         allowsText: z.boolean().optional(),
                         displayOrder: z.int().gte(0).lte(9007199254740991),
                         textChangeIsSemantic: z.boolean().optional()
-                    })).min(2)
+                    }))
                 }))
             }).nullish(),
             conversationType: z.enum(['prioritizing']),
@@ -30978,6 +32429,39 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
         preModerationEnabled: z.boolean(),
         emailUpdatesEnabled: z.boolean(),
         survey: z.array(z.union([z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -30987,6 +32471,39 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
                 })),
                 multiple: z.literal(false)
             }), z.object({
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean(),
@@ -31012,56 +32529,14 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
     emailUpdatesEnabled: z.boolean(),
     participation: z.object({
         defaults: z.object({
+            preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
         }),
         preferences: z.object({
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
+            shareWhenClosed: z.boolean().optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             isIndexed: z.boolean()
         }),
@@ -31110,20 +32585,6 @@ export const zPostApiV1ConversationManagementActivitySaveResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ConversationManagementActivityOutcomeResponse = z.object({
-    saved: z.boolean()
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingSetupSaveResponse = z.object({
-    kind: z.enum(['saved'])
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingSetupConfirmResponse = z.object({
     saved: z.boolean()
 });
 
@@ -31420,77 +32881,6 @@ export const zPostApiV1ConversationSeedGenerateResponse = z.union([
         generationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         confident: z.literal(false),
         tip: z.string().min(1)
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingTitleSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementComparisonsContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementGatheringContentSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        conversationTitle: z.string().min(1).max(150)
-    }),
-    z.object({
-        kind: z.enum(['locked'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementComparisonsSetupSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved'])
-    }),
-    z.object({
-        kind: z.enum(['rejected']),
-        reason: z.enum([
-            'changed',
-            'ranked',
-            'not_allowed',
-            'invalid_content',
-            'duplicate'
-        ])
     })
 ]);
 
@@ -32375,6 +33765,8 @@ export const zPostApiV1ProjectManagementCreateResponse = z.object({
  */
 export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    canConfigureEmailUpdates: z.boolean(),
+    contactRemovalBlocked: z.boolean(),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32415,33 +33807,99 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
     survey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(false),
                 minSelections: z.literal(1).default(1),
                 maxSelections: z.literal(1).optional()
             }), z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991).default(1),
                 maxSelections: z.int().lte(9007199254740991).optional()
@@ -32455,6 +33913,8 @@ export const zPostApiV1ProjectManagementSettingsGetResponse = z.object({
  */
 export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
     projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    canConfigureEmailUpdates: z.boolean(),
+    contactRemovalBlocked: z.boolean(),
     preModerationEnabled: z.boolean(),
     projectTitle: z.string().min(1).max(150),
     body: z.string(),
@@ -32495,33 +33955,99 @@ export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
     survey: z.object({
         questions: z.array(z.union([z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(false),
                 minSelections: z.literal(1).default(1),
                 maxSelections: z.literal(1).optional()
             }), z.object({
                 id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                geography: z.object({
+                    edition: z.string().regex(/^[a-f0-9]{64}$/),
+                    coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                    level: z.enum([
+                        'region',
+                        'country',
+                        'subdivision',
+                        'district',
+                        'municipality'
+                    ]),
+                    resolved: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    overrides: z.array(z.object({
+                        code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ])
+                    })).max(500).optional(),
+                    outside: z.boolean(),
+                    outsideLabel: z.string().min(1).max(200).optional()
+                }).optional(),
                 prompt: z.string().min(1).max(500),
                 semanticVersion: z.int().lte(9007199254740991).optional(),
-                promptSemanticVersion: z.int().lte(9007199254740991).optional(),
+                textChangeIsSemantic: z.boolean().optional(),
                 required: z.boolean(),
                 isPublicAggregateSuppressionEnabled: z.boolean().default(true),
                 options: z.array(z.object({
                     id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
                     label: z.string().min(1).max(200),
                     allowsText: z.boolean().optional(),
-                    semanticVersion: z.int().lte(9007199254740991).optional()
-                })).min(2),
+                    textChangeIsSemantic: z.boolean().optional()
+                })),
                 multiple: z.literal(true),
                 minSelections: z.int().lte(9007199254740991).default(1),
                 maxSelections: z.int().lte(9007199254740991).optional()
@@ -32529,95 +34055,6 @@ export const zPostApiV1ProjectManagementSettingsSaveResponse = z.object({
     }).optional(),
     surveyQuestionSlugIds: z.record(z.string(), z.string().regex(/^[A-Za-z0-9_-]{8}$/))
 });
-
-/**
- * Default Response
- */
-export const zPostApiV1ProjectManagementSettingsDefaultsSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        settings: z.object({
-            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
-            preModerationEnabled: z.boolean(),
-            projectTitle: z.string().min(1).max(150),
-            body: z.string(),
-            editToken: z.string().regex(/^[a-f0-9]{64}$/),
-            languageSettings: z.object({
-                dynamicTranslationEnabled: z.boolean(),
-                targetLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(3)
-            }),
-            participationMode: z.enum([
-                'account_required',
-                'strong_verification',
-                'email_verification',
-                'guest'
-            ]),
-            emailUpdatesEnabled: z.boolean(),
-            contact: z.object({
-                email: z.email().max(254).regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/).optional(),
-                firstName: z.string().min(1).max(65).optional(),
-                lastName: z.string().min(1).max(65).optional(),
-                roleLabel: z.string().min(1).max(150).optional(),
-                websiteUrl: z.url().optional()
-            }).optional(),
-            surveyRevision: z.int().gte(0).lte(9007199254740991),
-            survey: z.object({
-                questions: z.array(z.union([z.object({
-                        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        prompt: z.string().min(1).max(500),
-                        semanticVersion: z.int().lte(9007199254740991).optional(),
-                        promptSemanticVersion: z.int().lte(9007199254740991).optional(),
-                        required: z.boolean(),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(true),
-                        options: z.array(z.object({
-                            id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            label: z.string().min(1).max(200),
-                            allowsText: z.boolean().optional(),
-                            semanticVersion: z.int().lte(9007199254740991).optional()
-                        })).min(2),
-                        multiple: z.literal(false),
-                        minSelections: z.literal(1).default(1),
-                        maxSelections: z.literal(1).optional()
-                    }), z.object({
-                        id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        prompt: z.string().min(1).max(500),
-                        semanticVersion: z.int().lte(9007199254740991).optional(),
-                        promptSemanticVersion: z.int().lte(9007199254740991).optional(),
-                        required: z.boolean(),
-                        isPublicAggregateSuppressionEnabled: z.boolean().default(true),
-                        options: z.array(z.object({
-                            id: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            label: z.string().min(1).max(200),
-                            allowsText: z.boolean().optional(),
-                            semanticVersion: z.int().lte(9007199254740991).optional()
-                        })).min(2),
-                        multiple: z.literal(true),
-                        minSelections: z.int().lte(9007199254740991).default(1),
-                        maxSelections: z.int().lte(9007199254740991).optional()
-                    })])).min(1)
-            }).optional(),
-            surveyQuestionSlugIds: z.record(z.string(), z.string().regex(/^[A-Za-z0-9_-]{8}$/))
-        })
-    }),
-    z.object({
-        kind: z.enum(['blocked']),
-        reason: z.enum(['email_updates'])
-    })
-]);
 
 /**
  * Default Response
@@ -32704,172 +34141,16 @@ export const zPostApiV1ConversationManagementMappingResultPreferenceGetResponse 
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementMappingResultPreferenceSaveResponse = z.object({
-    version: z.object({
-        lifecycleVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isClosed: z.boolean(),
-        scope: z.enum(['future', 'current_and_future']),
-        defaultInputMode: z.enum(['closing', 'live']),
-        selectionRevision: z.int().gte(0).lte(9007199254740991).optional()
-    }),
-    isLocked: z.boolean(),
-    currentResult: z.object({
-        status: z.enum([
-            'ready',
-            'pending',
-            'failed'
-        ]),
-        servedInputMode: z.enum(['closing', 'live']),
-        requestedInputMode: z.enum(['closing', 'live'])
-    }).optional()
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.object({
     defaults: z.object({
+        preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
-        language: z.object({
-            additionalLanguageCodes: z.array(z.enum([
-                'en',
-                'ar',
-                'zh-Hans',
-                'zh-Hant',
-                'fr',
-                'de',
-                'he',
-                'hi',
-                'ja',
-                'ky',
-                'fa',
-                'ru',
-                'es'
-            ])).max(2),
-            dynamicTranslationEnabled: z.boolean()
-        }),
         emailUpdatesEnabled: z.boolean(),
         hasContactEmail: z.boolean(),
         canConfigureEmailUpdates: z.boolean()
     }),
     preferences: z.object({
-        language: z.union([
-            z.object({
-                languageSettingsSource: z.enum(['project_inherited'])
-            }),
-            z.object({
-                languageSettingsSource: z.enum(['conversation_override']),
-                multilingualSetting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
-            })
-        ]),
-        conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
-        isIndexed: z.boolean()
-    }),
-    preModeration: z.object({
-        projectDefault: z.boolean(),
-        override: z.boolean().nullable()
-    }).optional(),
-    choice: z.union([
-        z.object({
-            participationModeSettingsSource: z.enum(['project_inherited'])
-        }),
-        z.object({
-            participationModeSettingsSource: z.enum(['conversation_override']),
-            participationMode: z.enum([
-                'account_required',
-                'strong_verification',
-                'email_verification',
-                'guest'
-            ])
-        })
-    ]),
-    effectiveParticipationMode: z.enum([
-        'account_required',
-        'strong_verification',
-        'email_verification',
-        'guest'
-    ]),
-    projectParticipationMode: z.enum([
-        'account_required',
-        'strong_verification',
-        'email_verification',
-        'guest'
-    ]),
-    isLocked: z.boolean()
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementParticipationModeSaveResponse = z.object({
-    defaults: z.object({
-        directoryVisibility: z.enum(['listed', 'unlisted']),
-        language: z.object({
-            additionalLanguageCodes: z.array(z.enum([
-                'en',
-                'ar',
-                'zh-Hans',
-                'zh-Hant',
-                'fr',
-                'de',
-                'he',
-                'hi',
-                'ja',
-                'ky',
-                'fa',
-                'ru',
-                'es'
-            ])).max(2),
-            dynamicTranslationEnabled: z.boolean()
-        }),
-        emailUpdatesEnabled: z.boolean(),
-        hasContactEmail: z.boolean(),
-        canConfigureEmailUpdates: z.boolean()
-    }),
-    preferences: z.object({
-        language: z.union([
-            z.object({
-                languageSettingsSource: z.enum(['project_inherited'])
-            }),
-            z.object({
-                languageSettingsSource: z.enum(['conversation_override']),
-                multilingualSetting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
-            })
-        ]),
+        shareWhenClosed: z.boolean().optional(),
         conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
         isIndexed: z.boolean()
     }),
@@ -33116,7 +34397,41 @@ export const zPostApiV1ConversationManagementQvSetupResponse = z.union([
                 textChangeIsSemantic: z.boolean().optional(),
                 questionType: z.enum(['choice']),
                 constraints: z.object({
+                    geography: z.object({
+                        edition: z.string().regex(/^[a-f0-9]{64}$/),
+                        coverage: z.array(z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/)).max(250),
+                        level: z.enum([
+                            'region',
+                            'country',
+                            'subdivision',
+                            'district',
+                            'municipality'
+                        ]),
+                        resolved: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        overrides: z.array(z.object({
+                            code: z.string().regex(/^[A-Za-z0-9._:-]{1,64}$/),
+                            level: z.enum([
+                                'region',
+                                'country',
+                                'subdivision',
+                                'district',
+                                'municipality'
+                            ])
+                        })).max(500).optional(),
+                        outside: z.boolean(),
+                        outsideLabel: z.string().min(1).max(200).optional()
+                    }).optional(),
                     type: z.enum(['choice']),
+                    multiple: z.literal(true).optional(),
                     minSelections: z.int().gte(1).lte(9007199254740991),
                     maxSelections: z.int().gte(1).lte(9007199254740991).optional()
                 }),
@@ -33132,52 +34447,11 @@ export const zPostApiV1ConversationManagementQvSetupResponse = z.union([
                     allowsText: z.boolean().optional(),
                     displayOrder: z.int().gte(0).lte(9007199254740991),
                     textChangeIsSemantic: z.boolean().optional()
-                })).min(2)
+                }))
             }))
         }).nullable()
     }),
     z.enum(['other'])
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementQvItemsSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['saved']),
-        itemSet: z.object({
-            revision: z.int().gte(0).lte(9007199254740991),
-            editing: z.union([
-                z.object({
-                    allowed: z.literal(true)
-                }),
-                z.object({
-                    allowed: z.literal(false),
-                    reason: z.enum([
-                        'participation_started',
-                        'closed',
-                        'not_allowed'
-                    ])
-                })
-            ]),
-            items: z.array(z.object({
-                slugId: z.string().max(10),
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                content: z.string()
-            }))
-        })
-    }),
-    z.object({
-        kind: z.enum(['rejected']),
-        reason: z.enum([
-            'closed',
-            'participation_started',
-            'version_conflict',
-            'not_found',
-            'invalid_changes',
-            'not_allowed'
-        ])
-    })
 ]);
 
 /**
@@ -33189,7 +34463,6 @@ export const zPostApiV1GatheringMyResponseResponse = z.union([
         response: z.object({
             responseSlugId: z.string().max(10),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
             isOwn: z.boolean(),
             authorUsername: z.string().optional(),
             moderation: z.enum(['hide', 'move']).optional(),
@@ -33353,354 +34626,6 @@ export const zPostApiV1GatheringMyResponseResponse = z.union([
 /**
  * Default Response
  */
-export const zPostApiV1ConversationManagementGatheringSeedReadResponse = z.union([
-    z.object({
-        kind: z.enum(['seed']),
-        response: z.object({
-            responseSlugId: z.string().max(10),
-            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
-            isOwn: z.boolean(),
-            authorUsername: z.string().optional(),
-            moderation: z.enum(['hide', 'move']).optional(),
-            answers: z.array(z.object({
-                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                value: z.string().max(10000)
-            })).max(6),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum([
-                        'not_requested',
-                        'pending',
-                        'running',
-                        'failed'
-                    ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ]),
-            savedAt: z.iso.datetime({ offset: true }),
-            baseline: z.object({
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                answers: z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed'
-                        ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            }).optional()
-        })
-    }),
-    z.object({
-        kind: z.enum(['removed']),
-        responseSlugId: z.string().max(10)
-    }),
-    z.object({
-        kind: z.enum(['missing'])
-    })
-]);
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementGatheringSeedSaveResponse = z.union([
-    z.object({
-        kind: z.enum(['seed']),
-        response: z.object({
-            responseSlugId: z.string().max(10),
-            sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-            isSeed: z.boolean(),
-            isOwn: z.boolean(),
-            authorUsername: z.string().optional(),
-            moderation: z.enum(['hide', 'move']).optional(),
-            answers: z.array(z.object({
-                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                value: z.string().max(10000)
-            })).max(6),
-            displayContent: z.union([
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['original']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum(['available']),
-                    mode: z.enum(['translated']),
-                    content: z.object({
-                        answers: z.array(z.object({
-                            fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                            value: z.string()
-                        }))
-                    }),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                }),
-                z.object({
-                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    status: z.enum([
-                        'not_requested',
-                        'pending',
-                        'running',
-                        'failed'
-                    ]),
-                    translationControl: z.object({
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed',
-                            'completed'
-                        ]),
-                        sourceLanguageLabel: z.string().min(1).optional(),
-                        alternateMode: z.enum(['original', 'translated']),
-                        canRequestAlternate: z.boolean()
-                    }).nullable()
-                })
-            ]),
-            savedAt: z.iso.datetime({ offset: true }),
-            baseline: z.object({
-                sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                answers: z.array(z.object({
-                    fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                    value: z.string().max(10000)
-                })).max(6),
-                displayContent: z.union([
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['original']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum(['available']),
-                        mode: z.enum(['translated']),
-                        content: z.object({
-                            answers: z.array(z.object({
-                                fieldId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                                value: z.string()
-                            }))
-                        }),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    }),
-                    z.object({
-                        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-                        status: z.enum([
-                            'not_requested',
-                            'pending',
-                            'running',
-                            'failed'
-                        ]),
-                        translationControl: z.object({
-                            status: z.enum([
-                                'not_requested',
-                                'pending',
-                                'running',
-                                'failed',
-                                'completed'
-                            ]),
-                            sourceLanguageLabel: z.string().min(1).optional(),
-                            alternateMode: z.enum(['original', 'translated']),
-                            canRequestAlternate: z.boolean()
-                        }).nullable()
-                    })
-                ])
-            }).optional()
-        })
-    }),
-    z.object({
-        kind: z.enum(['removed']),
-        responseSlugId: z.string().max(10)
-    }),
-    z.object({
-        kind: z.enum(['missing'])
-    })
-]);
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationManagementGatheringResponsesResponse = z.object({
     conversationTitle: z.string(),
     responseFormat: z.array(z.object({
@@ -33716,7 +34641,6 @@ export const zPostApiV1ConversationManagementGatheringResponsesResponse = z.obje
     responses: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -33883,7 +34807,6 @@ export const zPostApiV1ConversationManagementGatheringResponseHistoryResponse = 
     versions: z.array(z.object({
         responseSlugId: z.string().max(10),
         sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isSeed: z.boolean(),
         isOwn: z.boolean(),
         authorUsername: z.string().optional(),
         moderation: z.enum(['hide', 'move']).optional(),
@@ -34132,6 +35055,8 @@ export const zPostApiV1ConversationManagementMappingSetupResponse = z.object({
 export const zPostApiV1ProjectManagementNavigationResponse = z.union([
     z.object({
         access: z.enum(['managing']),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         conversations: z.array(z.union([z.object({
                 title: z.string(),
@@ -34159,12 +35084,16 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
                     'bws',
                     'qv'
                 ]).optional(),
+                isIndexed: z.boolean().optional(),
+                shareWhenClosed: z.boolean().optional(),
                 status: z.enum(['open', 'closed']),
                 conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
             })]))
     }),
     z.object({
         access: z.enum(['moderating']),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
         title: z.string(),
         conversations: z.array(z.object({
             title: z.string(),
@@ -34178,6 +35107,8 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
                 'bws',
                 'qv'
             ]).optional(),
+            isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             status: z.enum(['open', 'closed']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
         }))
@@ -34188,6 +35119,8 @@ export const zPostApiV1ProjectManagementNavigationResponse = z.union([
  * Default Response
  */
 export const zPostApiV1ProjectManagementOverviewResponse = z.object({
+    publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+    directoryVisibility: z.enum(['listed', 'unlisted']).optional(),
     title: z.string(),
     translation: z.object({
         sourceVersion: z.union([
@@ -34237,6 +35170,8 @@ export const zPostApiV1ProjectManagementOverviewResponse = z.object({
                 'bws',
                 'qv'
             ]).optional(),
+            isIndexed: z.boolean().optional(),
+            shareWhenClosed: z.boolean().optional(),
             status: z.enum(['open', 'closed']),
             conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/),
             pendingSubmissionCount: z.int().gte(0).lte(9007199254740991).optional()
@@ -34681,7 +35616,10 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
                     bodyPlainText: z.string().optional()
                 }).optional()
             }).optional(),
-            publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+            publicSlug: z.union([
+                z.string().regex(/^p_[A-Za-z0-9_-]{7}$/),
+                z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+            ]),
             title: z.string(),
             description: z.string().optional(),
             sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
@@ -34706,6 +35644,7 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
                 organizationSlugId: z.string().optional(),
+                websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
         })),
@@ -34934,6 +35873,29 @@ export const zPostApiV1OrganizationMembershipsListResponse = z.object({
         }).optional()
     }))
 });
+
+/**
+ * Default Response
+ */
+export const zPostApiV1OrganizationMembershipsStatusResponse = z.union([
+    z.object({
+        status: z.enum(['active']),
+        role: z.enum([
+            'admin',
+            'manager',
+            'moderator'
+        ])
+    }),
+    z.object({
+        status: z.enum(['organization_deleted'])
+    }),
+    z.object({
+        status: z.enum(['membership_ended'])
+    }),
+    z.object({
+        status: z.enum(['unavailable'])
+    })
+]);
 
 /**
  * Default Response

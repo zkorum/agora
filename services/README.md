@@ -43,9 +43,7 @@ uv run --no-project --python '>=3.13' python scripts/test_check_database_loops.p
 
 ## Background workers
 
-The table lists runnable code, not a deployment manifest. Check the
-[production Compose configuration](../scripts/infra/docker-compose-production.yml)
-and service-specific rollout requirements before deploying.
+Run these commands from the repository root after [database setup](api/README.md#starting-or-creating-the-database).
 
 | Worker | Responsibility | Development |
 | --- | --- | --- |
@@ -115,7 +113,7 @@ their normal development targets, which may call external providers.
 | [shared](shared/README.md) | Common types, Zod schemas, constants and utilities. Svelte imports source directly. Vue, API, email updates and load testing receive copies; deletion receives a subset. |
 | [shared-app-api](shared-app-api/README.md) | Svelte imports selected UCAN and phone contracts directly. Vue and the API receive copies. |
 | [shared-backend](shared-backend/README.md) | The API receives the full Drizzle schema and backend utilities. Email updates, deletion and load testing receive selected files. |
-| [shared-analysis-worker](shared-analysis-worker/README.md) | Python models, analysis, provider and retry helpers used by math-updater and description workers. |
+| [shared-analysis-worker](shared-analysis-worker/README.md) | Python models, survey publication, analysis, provider and retry helpers shared by numerical and description workers. |
 | [shared-language](shared-language/README.md) | Local Python package for Lingua and Google language detection, used by import and analysis code. |
 
 ### Code generation
@@ -170,10 +168,8 @@ with `uv sync --locked`. Keep certifi at 2026.10.19 or newer for the October
 bundle for gRPC; explicit `GRPC_DEFAULT_SSL_ROOTS_FILE_PATH` overrides must
 point to an updated bundle too.
 
-See [worker image builds](../README.md#building-worker-images) for cache options.
-For the scoring worker's GPU image, use `make image-buildx-gpu GPU_TAG=YOUR_TAG`
-and `make image-push-gpu GPU_TAG=YOUR_TAG`. Add `NO_CACHE=1` to the build for
-a fresh install. Rebuild, publish and restart after trust-store updates.
+For a GPU scoring image, add `--build-arg 'PIP_INSTALL_TARGET=.[gpu]'` to
+the [Buildx command](../README.md#building-worker-images) and use a separate tag.
 
 ### Development logs
 

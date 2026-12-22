@@ -10,6 +10,7 @@ import {
 import {
     activitySaveReceiptTable,
     conversationTable,
+    mappingSetupSaveTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -24,7 +25,6 @@ import {
 import { withSeedOpinionChangeRollback } from "./conversationSeedOpinionChanges.js";
 import {
     applyGatheringAdmission,
-    applyManagedGatheringSeed,
     manageGatheringResultsVisibility,
 } from "./gathering.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
@@ -44,6 +44,7 @@ import {
 import { normalizeQvItemUpdate } from "./qvItems.js";
 import {
     buildSurveyAnalysisRefreshContext,
+    prepareActivitySurveyLanguage,
     scheduleConversationAnalysisForSurveyChange,
     wakeScheduledConversationAnalysisForSurveyChange,
 } from "./survey.js";
@@ -63,9 +64,11 @@ export async function publishedActivitySaveOutcome({
     request: { conversationSlugId, saveId },
 }: Scope & { request: z.infer<typeof Dto.publishedActivitySaveOutcome> }) {
     const primary = getPrimaryDatabase(db);
-    // Resolve access and the exact receipt in the same primary snapshot.
     const rows = await primary
-        .select({ saveId: activitySaveReceiptTable.saveId })
+        .select({
+            saveId: activitySaveReceiptTable.saveId,
+            legacyMappingSaveId: mappingSetupSaveTable.saveId,
+        })
         .from(conversationTable)
         .innerJoin(
             projectTable,
@@ -82,6 +85,14 @@ export async function publishedActivitySaveOutcome({
                 eq(activitySaveReceiptTable.saveId, saveId),
             ),
         )
+        .leftJoin(
+            mappingSetupSaveTable,
+            and(
+                eq(mappingSetupSaveTable.conversationId, conversationTable.id),
+                eq(mappingSetupSaveTable.userId, userId),
+                eq(mappingSetupSaveTable.saveId, saveId),
+            ),
+        )
         .where(
             managedPublishedActivity({
                 db: primary,
@@ -91,7 +102,7 @@ export async function publishedActivitySaveOutcome({
         );
     const row = rows.at(0);
     if (!row) throw httpErrors.notFound();
-    return { saved: row.saveId !== null };
+    return { saved: row.saveId !== null || row.legacyMappingSaveId !== null };
 }
 
 async function applySetup({
@@ -117,7 +128,6 @@ async function applySetup({
             ...content,
             body: conversationBody,
         });
-        if (result.kind !== "saved") throw httpErrors.forbidden();
         workIds.push(...result.workIds);
     }
 
@@ -170,19 +180,7 @@ async function applySetup({
             break;
         }
         case "gathering": {
-            const { admission, seeds, visibility } = request.setup ?? {};
-            const seen = new Set<string>();
-            for (const seed of seeds ?? []) {
-                if (seen.has(seed.responseSlugId))
-                    throw httpErrors.conflict("Duplicate seed");
-                seen.add(seed.responseSlugId);
-                const result = await applyManagedGatheringSeed({
-                    tx: db,
-                    userId,
-                    request: { conversationSlugId, ...seed },
-                });
-                if (result.kind === "seed") workIds.push(...result.workIds);
-            }
+            const { admission, visibility } = request.setup ?? {};
             if (admission) {
                 const conversation = await lockGatheringConversation({
                     tx: db,
@@ -238,16 +236,27 @@ export async function savePublishedActivity({
     scheduleTranslations: (ids: number[]) => Promise<void>;
 }) {
     const { conversationSlugId, saveId, participation, survey } = request;
+    const changesContent =
+        request.method === "polis"
+            ? request.setup?.conversationTitle !== undefined ||
+              request.setup?.description !== undefined
+            : request.setup?.content !== undefined;
+    const preparedLanguage =
+        survey && !changesContent
+            ? await prepareActivitySurveyLanguage({
+                  db,
+                  userId,
+                  conversationSlugId,
+                  surveyConfig: survey.surveyConfig,
+              })
+            : undefined;
     const result = await withSeedOpinionChangeRollback({
         operation: () =>
             getPrimaryDatabase(db).transaction(async (tx) => {
                 const scope = { db: tx, userId, conversationSlugId };
                 const lockedProjectId = await lockPublishedActivity({
                     ...scope,
-                    changesEmailOverride:
-                        participation?.preferences?.changes
-                            .conversationEmailUpdateEnabledOverride !==
-                        undefined,
+                    changesParticipation: participation !== undefined,
                 });
                 // Recheck membership, moderation, project and method after any lock wait.
                 const { activity } = await loadSurveyActivity(scope);
@@ -267,15 +276,13 @@ export async function savePublishedActivity({
                     saveId,
                     conversationId: activity.conversationId,
                 });
-                const workIds: number[] = [];
                 if (participation) {
-                    const applied = await applyPublishedParticipationSettings({
+                    await applyPublishedParticipationSettings({
                         db: tx,
                         userId,
                         lockedProjectId,
                         request: { conversationSlugId, ...participation },
                     });
-                    workIds.push(...applied.workIds);
                 }
                 const setup = await applySetup({
                     db: tx,
@@ -283,12 +290,13 @@ export async function savePublishedActivity({
                     request,
                     voteBuffer,
                 });
-                workIds.push(...setup.workIds);
+                const { workIds } = setup;
                 let refresh = setup.refresh;
                 if (survey) {
                     const applied = await applyPublishedActivitySurvey({
                         ...scope,
                         survey,
+                        preparedLanguage,
                         now: new Date(),
                     });
                     workIds.push(...applied.workIds);

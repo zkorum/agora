@@ -2,7 +2,6 @@ import { DefaultApiAxiosParamCreator, DefaultApiFactory } from "src/api";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import type {
-  ConversationLanguageSettingsSource,
   CreateNewConversationRequest,
   CreateNewConversationResponse,
   GetConversationCreateProjectOptionsResponse,
@@ -20,7 +19,6 @@ import type {
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
 import type {
-  ConversationMultilingualSetting,
   FeedSortAlgorithm,
   ParticipationMode,
   PreferredOpinionGroupCount,
@@ -216,11 +214,9 @@ export function useBackendPostApi() {
   interface ImportConversationProps {
     polisUrl: string;
     projectSlug?: string;
-    languageSettingsSource: ConversationLanguageSettingsSource;
     postAsOrganizationSlug: string;
     isIndexed: boolean;
     participationMode: ParticipationMode;
-    multilingualSetting: ConversationMultilingualSetting;
     aiLabelingEnabled: boolean;
     preferredOpinionGroupCount: PreferredOpinionGroupCount;
   }
@@ -234,11 +230,9 @@ export function useBackendPostApi() {
     commentsFile: File;
     votesFile: File;
     projectSlug?: string;
-    languageSettingsSource: ConversationLanguageSettingsSource;
     postAsOrganizationSlug: string;
     isIndexed: boolean;
     participationMode: ParticipationMode;
-    multilingualSetting: ConversationMultilingualSetting;
     aiLabelingEnabled: boolean;
     preferredOpinionGroupCount: PreferredOpinionGroupCount;
   }
@@ -253,16 +247,10 @@ export function useBackendPostApi() {
     formData.append(CSV_UPLOAD_FIELD_NAMES.COMMENTS_FILE, params.commentsFile);
     formData.append(CSV_UPLOAD_FIELD_NAMES.VOTES_FILE, params.votesFile);
 
-    // Add metadata
     formData.append("projectSlug", params.projectSlug ?? "");
-    formData.append("languageSettingsSource", params.languageSettingsSource);
     formData.append("postAsOrganization", params.postAsOrganizationSlug);
     formData.append("isIndexed", String(params.isIndexed));
     formData.append("participationMode", params.participationMode);
-    formData.append(
-      "multilingualSetting",
-      JSON.stringify(params.multilingualSetting)
-    );
     formData.append("aiLabelingEnabled", String(params.aiLabelingEnabled));
     formData.append(
       "preferredOpinionGroupCount",
@@ -301,11 +289,9 @@ export function useBackendPostApi() {
   async function importConversation({
     polisUrl,
     projectSlug,
-    languageSettingsSource,
     postAsOrganizationSlug,
     isIndexed,
     participationMode,
-    multilingualSetting,
     aiLabelingEnabled,
     preferredOpinionGroupCount,
   }: ImportConversationProps): Promise<ImportConversationApiResponse> {
@@ -313,11 +299,9 @@ export function useBackendPostApi() {
       const params = Dto.importConversationRequest.parse({
         polisUrl,
         projectSlug,
-        languageSettingsSource,
         postAsOrganization: postAsOrganizationSlug,
         isIndexed,
         participationMode,
-        multilingualSetting,
         aiLabelingEnabled,
         preferredOpinionGroupCount,
       } satisfies z.input<typeof Dto.importConversationRequest>);

@@ -124,6 +124,7 @@ import type { LinkType, RarimoStatusAttributes } from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { api } from "src/utils/api/client";
 import { useCommonApi } from "src/utils/api/common";
+import { getErrorLogContext } from "src/utils/api/errorLog";
 import { getAuthenticationStartKeyAction } from "src/utils/auth/authKeyAction";
 import { buildAuthorizationHeader } from "src/utils/crypto/ucan/operation";
 import { useNotify } from "src/utils/ui/notify";
@@ -263,7 +264,10 @@ async function generateVerificationLink() {
     }
   } catch (e) {
     if (isUnmounted || !requestGate.isCurrent(requestId)) return;
-    console.error("Error while fetching Rarimo verification link", e);
+    console.error(
+      "Error while fetching Rarimo verification link",
+      getErrorLogContext(e)
+    );
     showNotifyMessage(t("unexpectedError"));
     verificationLinkGenerationFailed.value = true;
   } finally {
@@ -314,7 +318,7 @@ async function copyVerificationLink() {
     await copyToClipboard(verificationLink.value);
     showCopiedToClipboard();
   } catch (error) {
-    console.error("Failed to copy to clipboard:", error);
+    console.error("Failed to copy to clipboard", getErrorLogContext(error));
     showNotifyMessage(t("couldNotCopy"));
   }
 }
@@ -380,7 +384,7 @@ async function isDeviceLoggedIn() {
     }
   } catch (e) {
     if (isUnmounted || !requestGate.isCurrent(requestId)) return;
-    console.error("Error while verifying proof", e);
+    console.error("Error while verifying proof", getErrorLogContext(e));
     terminateFlow();
     qrcodeVerificationStatus.value = "failed_verification";
   } finally {

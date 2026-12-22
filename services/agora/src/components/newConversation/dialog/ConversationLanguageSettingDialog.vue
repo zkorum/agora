@@ -1,9 +1,6 @@
 <template>
   <q-dialog v-model="showDialog" position="bottom">
-    <ZKBottomDialogContainer
-      :title="t('languagesTitle')"
-      :subtitle="overviewSubtitle"
-    >
+    <ZKBottomDialogContainer :title="t('languagesTitle')">
       <div class="language-settings-list">
         <ConversationLanguageSettingsRow
           :title="t('languagesTitle')"
@@ -20,7 +17,7 @@
           :value="undefined"
           :description="t('dynamicTranslationDescription')"
           :icon="undefined"
-          :disabled="!canChangeDynamicTranslation"
+          :disabled="!canChangeDynamicTranslation || requiresDynamicTranslation"
           :clickable="false"
         >
           <template #actions>
@@ -31,6 +28,7 @@
             />
             <q-toggle
               v-else
+              :disable="requiresDynamicTranslation"
               :model-value="multilingualSetting.dynamicTranslationEnabled"
               @update:model-value="setDynamicTranslation"
             />
@@ -43,7 +41,7 @@
   <ConversationAdditionalLanguagesDialog
     v-model:show-dialog="showLanguagePickerDialog"
     v-model:multilingual-setting="multilingualSetting"
-    :can-edit-languages="canUseDynamicTranslation"
+    :can-add-languages="canAddLanguages"
     :show-auto-language="showAutoLanguage"
     :auto-language-caption="autoLanguageCaption"
     :detected-language-code="props.detectedLanguageCode"
@@ -83,6 +81,7 @@ import ConversationLanguageSettingsRow from "./ConversationLanguageSettingsRow.v
 const props = withDefaults(
   defineProps<{
     canUseDynamicTranslation: boolean;
+    legacyManualLanguageCodes: readonly SupportedDisplayLanguageCodes[];
     showAutoLanguage?: boolean;
     detectedLanguageCode?: SupportedDisplayLanguageCodes | null;
     detectedSourceLanguageCode?: SupportedSpokenLanguageCodes | null;
@@ -111,15 +110,27 @@ const { t, locale } =
 const $q = useQuasar();
 
 const showLanguagePickerDialog = ref(false);
+const canAddLanguages = computed(
+  () =>
+    props.canUseDynamicTranslation &&
+    multilingualSetting.value.dynamicTranslationEnabled
+);
 const canManageLanguages = computed(
   () =>
-    props.canUseDynamicTranslation ||
+    canAddLanguages.value ||
     multilingualSetting.value.additionalLanguageCodes.length > 0
 );
 const canChangeDynamicTranslation = computed(
   () =>
     props.canUseDynamicTranslation ||
     multilingualSetting.value.dynamicTranslationEnabled
+);
+const requiresDynamicTranslation = computed(
+  () =>
+    multilingualSetting.value.dynamicTranslationEnabled &&
+    multilingualSetting.value.additionalLanguageCodes.some(
+      (code) => !props.legacyManualLanguageCodes.includes(code)
+    )
 );
 
 const additionalLanguagesValue = computed(() => {
@@ -130,8 +141,6 @@ const additionalLanguagesValue = computed(() => {
 
   return additionalLanguageLabels.join(", ");
 });
-
-const overviewSubtitle = computed(() => t("languagesDescription"));
 
 const forwardIcon = computed(() =>
   $q.lang.rtl ? "mdi-chevron-left" : "mdi-chevron-right"
@@ -274,9 +283,8 @@ function openAdditionalLanguagesPage(): void {
 }
 
 function setDynamicTranslation(value: boolean): void {
-  if (value && !props.canUseDynamicTranslation) {
-    return;
-  }
+  if (value && !props.canUseDynamicTranslation) return;
+  if (!value && requiresDynamicTranslation.value) return;
 
   multilingualSetting.value = setConversationDynamicTranslation({
     setting: multilingualSetting.value,

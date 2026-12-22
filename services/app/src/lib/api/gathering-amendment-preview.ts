@@ -106,10 +106,9 @@ export function gatheringAmendmentPreviewOptions({
               }
             }
             const responses: GatheringAnalysisResponse[] = ordered.map(
-              ({ answers, savedAt, isSeed }, index) => ({
+              ({ answers, savedAt }, index) => ({
                 answers,
                 savedAt,
-                isSeed,
                 responseSlugId: `source-response-${index}`,
               }),
             );

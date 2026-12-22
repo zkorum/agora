@@ -1,9 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
 
   import type { OpinionVoteBreakdown } from "./view-types.js";
 
@@ -14,10 +12,12 @@
   };
   let {
     voteBreakdown,
+    opinionSlugId,
     compact = false,
     aligned = false,
   }: {
     voteBreakdown: readonly OpinionVoteBreakdown[];
+    opinionSlugId?: string;
     compact?: boolean;
     aligned?: boolean;
   } = $props();
@@ -56,9 +56,11 @@
         ><i class={["size-1.5 rounded-full", colors[vote.choice]]}
         ></i>{vote.label}</span
       ><span
-        >{aligned ? formatExactAmount(vote.count) : formatAmount(vote.count)} ({formatExactAmount(
-          vote.percentage,
-        )}%)</span
+        ><AnimatedAmount
+          amount={vote.count}
+          exact={aligned}
+          scope={opinionSlugId}
+        /> ({formatExactAmount(vote.percentage)}%)</span
       >
     </li>{/each}
 </ul>

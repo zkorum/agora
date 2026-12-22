@@ -25,6 +25,7 @@ const handleVueError = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({
   optional: false,
   completed: false,
+  requiresConfirmation: false,
   hasNextQuestion: false,
   surveyRemoved: false,
   surveyRefreshing: false,
@@ -116,6 +117,7 @@ vi.mock("src/utils/translation/useSurveyQuestionDisplayContent", () => ({
     translationMode: ref("original"),
   }),
 }));
+vi.mock("src/components/ui-library/SpaLink.vue", () => ({ default: "a" }));
 vi.mock("src/components/editor/Editor.vue", () => ({
   default: defineComponent(() => () => null),
 }));
@@ -183,11 +185,15 @@ function createQuestion(): Extract<
       { optionSlugId: "bicycle", optionText: "Bicycle", displayOrder: 0 },
     ],
     isPassed: false,
-    isStale: false,
-    currentAnswer: state.completed
-      ? { questionType: "choice", optionSlugIds: ["bicycle"] }
-      : undefined,
-    isMissingRequired: !state.optional && !state.completed,
+    isStale: state.requiresConfirmation,
+    answeredQuestionSemanticVersion:
+      state.completed || state.requiresConfirmation ? 1 : undefined,
+    currentAnswer:
+      state.completed || (state.requiresConfirmation && !state.optional)
+        ? { questionType: "choice", optionSlugIds: ["bicycle"] }
+        : undefined,
+    isMissingRequired:
+      !state.optional && !state.completed && !state.requiresConfirmation,
     isCurrentAnswerValid: state.completed,
     currentSemanticVersion: 1,
     displayContent: {
@@ -248,6 +254,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   state.optional = false;
   state.completed = false;
+  state.requiresConfirmation = false;
   state.hasNextQuestion = false;
   state.surveyRemoved = false;
   state.surveyRefreshing = false;
@@ -272,6 +279,7 @@ function mountQuestion(): HTMLElement {
   const queryClient = new QueryClient();
   clients.push(queryClient);
   app.use(VueQueryPlugin, { queryClient });
+  app.component("QBanner", (_, { slots }) => h("div", slots.default?.()));
   app.component("QChip", (props: { label: string }) => h("span", props.label));
   apps.push(app);
   app.mount(target);
@@ -504,6 +512,27 @@ describe("questionnaire completion", () => {
       "failedToSaveAnswerMessage"
     );
   });
+
+  it.each([
+    { optional: true, answer: null },
+    {
+      optional: false,
+      answer: { questionType: "choice", optionSlugIds: ["bicycle"] },
+    },
+  ])(
+    "confirms the last remaining answer after withdrawal (optional: $optional)",
+    async ({ optional, answer }) => {
+      state.optional = optional;
+      state.requiresConfirmation = true;
+      const target = mountQuestion();
+      await clickButton({ target, label: "Next" });
+
+      expect(saveAnswer).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ answer })
+      );
+      expect(exitToConversation).toHaveBeenCalledAfter(saveAnswer);
+    }
+  );
 
   it("returns from an already saved final answer without another write or summary screen", async () => {
     state.completed = true;

@@ -27,6 +27,7 @@ const env = z
   .parse(process.env);
 const intervalSeconds = env.DELETION_WORKER_INTERVAL_SECONDS;
 const client = postgres(env.DELETION_WORKER_CONNECTION_STRING, {
+  onnotice: () => undefined,
   max: 1,
   connect_timeout: 10,
   connection: { statement_timeout: 30000, lock_timeout: 5000 },
@@ -49,7 +50,8 @@ try {
         intervalSeconds,
         force: mode === "run-once",
       });
-      if (outcome.status === "failed") reportCleanupFailure({ job: "survey" });
+      if (outcome.status === "failed")
+        reportCleanupFailure({ job: "survey", error: outcome.error });
       if (mode === "run-once") {
         process.exitCode = {
           done: 0,

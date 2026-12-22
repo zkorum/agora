@@ -1,0 +1,5 @@
+ALTER TABLE "project" ADD COLUMN "legacy_vue_default_for_organization_id" integer;--> statement-breakpoint
+DROP INDEX "project_active_default_organization_unique";--> statement-breakpoint
+CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("legacy_vue_default_for_organization_id") WHERE ("deleted_at" is null);--> statement-breakpoint
+ALTER TABLE "project" ADD CONSTRAINT "project_1vVrmIsGIAkq_fkey" FOREIGN KEY ("legacy_vue_default_for_organization_id") REFERENCES "organization"("id");--> statement-breakpoint
+ALTER TABLE "project" ADD CONSTRAINT "project_vue_default_matches_origin" CHECK (((("legacy_vue_default_for_organization_id" is null)) or (((("auto_provisioned_for_organization_id" is not null)) and ("legacy_vue_default_for_organization_id" = "auto_provisioned_for_organization_id")))));

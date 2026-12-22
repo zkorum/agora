@@ -19,11 +19,9 @@
   let {
     selectedMethod,
     dir,
-    nested = false,
   }: {
     selectedMethod: PrioritizationMethod | undefined;
     dir: "ltr" | "rtl";
-    nested?: boolean;
   } = $props();
   const id = $props.id();
   const methods = $derived(prioritizationMethodChoices());
@@ -36,11 +34,8 @@
       }),
     ),
   );
-  let nestedOpen = $state(false);
   const open = $derived(
-    nested
-      ? nestedOpen
-      : page.state.prioritizationGuidePath === page.url.pathname,
+    page.state.prioritizationGuidePath === page.url.pathname,
   );
   let opening = false;
   // Browser Back clears the visit without calling the dialog's close handler.
@@ -67,11 +62,6 @@
   let backButton = $state.raw<HTMLElement | null>(null);
 
   async function setOpen(next: boolean) {
-    // Inside the create dialog, keep its selected method and navigation guard mounted.
-    if (nested) {
-      nestedOpen = next;
-      return;
-    }
     if (!next) {
       if (practice && !practice.closing) {
         practice.closing = true;
@@ -166,9 +156,13 @@
           <Icon name={method.icon} size={20} />
           <span class="min-w-0 flex-1 wrap-anywhere">
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span id={labelId} class="font-semibold text-ink-dark"
-                >{method.label}</span
-              >
+              <span id={labelId} class="font-semibold text-ink-dark">
+                {method.value === "pairwise"
+                  ? m.authoring_pair_short()
+                  : method.value === "bws"
+                    ? m.authoring_best_short()
+                    : method.label}
+              </span>
               {#if current}
                 <span
                   id={`${labelId}-status`}
@@ -187,7 +181,7 @@
                 ? m.authoring_pair_help()
                 : method.value === "bws"
                   ? m.authoring_best_help()
-                  : method.description}
+                  : m.authoring_qv_guide()}
             </span>
           </span>
           <Icon name="chevronForward" size={16} />

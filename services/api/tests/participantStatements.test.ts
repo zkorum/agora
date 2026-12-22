@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
@@ -48,7 +48,17 @@ import { conversationParticipationPolicy } from "../src/service/preModerationPol
 import { createConversationViewSnapshotsFromCurrentState } from "../src/service/conversationViewSnapshot.js";
 import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import { readParticipantFeedback } from "../src/service/participantFeedback.js";
-import { getInbox } from "../src/service/notification.js";
+import {
+    getInbox,
+    getNotifications,
+    markNotificationsAsRead,
+} from "../src/service/notification.js";
+import {
+    fetchModerationReportByPostSlugId,
+    moderateByPostSlugId,
+    withdrawModerationReportByPostSlugId,
+} from "../src/service/moderation.js";
+import { notifyLinkedConversationParticipants } from "../src/service/followUpNotification.js";
 import { readNotificationDecision } from "../src/service/notificationDecision.js";
 import {
     readReviews,
@@ -88,9 +98,7 @@ describe("participant statement policy", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -217,12 +225,16 @@ describe("participant statement policy", () => {
                     ? ("polis" as const)
                     : ("comparisons" as const),
         };
-        const submit = () =>
+        const submit = ({
+            statementBody = "<p>Improve public transit</p>",
+            author = didWrite,
+        } = {}) =>
             createComparisonStatement({
                 ...context,
+                didWrite: author,
                 request: {
                     conversationSlugId: conversation.slugId,
-                    statementBody: "<p>Improve public transit</p>",
+                    statementBody,
                 },
                 googleCloudCredentials: undefined,
                 valkey: undefined,
@@ -241,10 +253,6 @@ describe("participant statement policy", () => {
                     conversationTitle: content.title,
                     isIndexed: true,
                     participationMode: "guest",
-                    multilingualSetting: {
-                        additionalLanguageCodes: [],
-                        dynamicTranslationEnabled: false,
-                    },
                     conversationTypeConfig:
                         family === "polis"
                             ? {
@@ -298,6 +306,59 @@ describe("participant statement policy", () => {
             );
         },
     );
+
+    it("notifies each linked activity participant once and hides a deleted destination", async () => {
+        const source = await fixture("polis");
+        const other = await fixture("polis");
+        const target = await fixture("bws");
+        const polisConfigId = source.conversation.polisConfigId;
+        if (polisConfigId === null)
+            throw new Error("Missing Mapping configuration");
+        await db.insert(schema.opinionSubmissionTable).values(
+            [source.userId, other.userId, other.userId].map((authorId) => ({
+                conversationId: source.conversation.id,
+                polisConfigId,
+                authorId,
+                slugId: randomUUID().replaceAll("-", "").slice(0, 22),
+                content: "<p>Suggestion</p>",
+            })),
+        );
+        await db.transaction(async (tx) => {
+            await notifyLinkedConversationParticipants({
+                tx,
+                sourceConversationId: source.conversation.id,
+                targetConversationId: target.conversation.id,
+            });
+        });
+        const inbox = async (userId: string) =>
+            Dto.fetchInboxResponse.parse(
+                await getInbox({ db, userId, lastSlugId: undefined }),
+            ).notificationList;
+        const expected = [
+            {
+                type: "follow_up_published",
+                isRead: false,
+                target: { conversationSlugId: target.conversation.slugId },
+            },
+        ];
+        expect(await inbox(source.userId)).toMatchObject(expected);
+        expect(await inbox(other.userId)).toMatchObject(expected);
+        expect(await inbox(target.userId)).toEqual([]);
+        await db.transaction((tx) =>
+            mergeGuestIntoVerifiedUser({
+                db: tx,
+                guestUserId: source.userId,
+                verifiedUserId: other.userId,
+                now: new Date(),
+            }),
+        );
+        expect(await inbox(other.userId)).toMatchObject(expected);
+        await db
+            .update(schema.conversationTable)
+            .set({ deletedAt: new Date(), currentContentId: null })
+            .where(eq(schema.conversationTable.id, target.conversation.id));
+        expect(await inbox(other.userId)).toMatchObject([{ target: undefined }]);
+    });
 
     it("searches beyond the first review page and continues past a withdrawn anchor", async () => {
         const author = await fixture("polis");
@@ -1093,7 +1154,7 @@ describe("participant statement policy", () => {
         ).toMatchObject([{ scope: "project", restriction: "all" }]);
     });
 
-    async function publishedSeed() {
+    async function publishedSeed(preModerationEnabledOverride = true) {
         const f = await fixture("polis");
         await db.insert(schema.organizationMembershipTable).values({
             userId: f.userId,
@@ -1102,7 +1163,7 @@ describe("participant statement policy", () => {
         });
         await db
             .update(schema.conversationTable)
-            .set({ preModerationEnabledOverride: true })
+            .set({ preModerationEnabledOverride })
             .where(eq(schema.conversationTable.id, f.conversation.id));
         const seed = await postNewOpinion({
             db,
@@ -1121,6 +1182,156 @@ describe("participant statement policy", () => {
         });
         return { f, seed };
     }
+
+    it("keeps one active conversation lock across concurrent decisions and rejects a restricted moderator", async () => {
+        const { userId, conversation } = await fixture("polis");
+        const target = { db, postSlugId: conversation.slugId };
+        const lock = () => moderateByPostSlugId({
+            ...target,
+            userId,
+            moderationAction: "lock",
+            moderationReason: "spam",
+            moderationExplanation: "Repeated spam",
+        });
+        await db.update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, userId));
+        await Promise.all([lock(), lock()]);
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("moderated");
+        await withdrawModerationReportByPostSlugId(target);
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("unmoderated");
+        await lock();
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            .where(eq(schema.userTable.id, userId));
+        await expect(lock()).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("leaves hidden and newly arrived alerts unread after a legacy read", async () => {
+        const visible = await publishedSeed();
+        const hidden = await publishedSeed();
+        const { userId } = await fixture("polis");
+        const alerts = { db, userId, lastSlugId: undefined };
+        async function notify({ f, seed }: typeof visible) {
+            const opinion = first(
+                await db
+                    .select({ id: schema.opinionTable.id })
+                    .from(schema.opinionTable)
+                    .where(eq(schema.opinionTable.slugId, seed.opinionSlugId)),
+            );
+            const notice = first(
+                await db
+                    .insert(schema.notificationTable)
+                    .values({
+                        userId,
+                        slugId: randomUUID().slice(0, 8),
+                        notificationType: "new_opinion",
+                    })
+                    .returning({ id: schema.notificationTable.id }),
+            );
+            await db.insert(schema.notificationNewOpinionTable).values({
+                notificationId: notice.id,
+                conversationId: f.conversation.id,
+                opinionId: opinion.id,
+                authorId: f.userId,
+            });
+            return opinion.id;
+        }
+        await notify(visible);
+        const opinionId = await notify(hidden);
+        const returned = (await getNotifications(alerts)).notificationList;
+        expect(returned).toHaveLength(2);
+        const notificationSlugIds = returned.map((item) => item.slugId);
+        await markNotificationsAsRead({
+            db,
+            userId: visible.f.userId,
+            scope: "legacy",
+            notificationSlugIds,
+        });
+        await db.insert(schema.opinionModerationTable).values({
+            opinionId,
+            moderationAction: "hide",
+            moderationReason: "off_topic",
+        });
+        expect((await getNotifications(alerts)).notificationList).toMatchObject([
+            { routeTarget: { opinionSlugId: visible.seed.opinionSlugId }, isRead: false },
+        ]);
+        await notify(await publishedSeed());
+        await markNotificationsAsRead({
+            db,
+            userId,
+            scope: "legacy",
+            notificationSlugIds,
+        });
+        expect((await getNotifications(alerts)).notificationList).toMatchObject([
+            { isRead: false },
+            { isRead: true },
+        ]);
+        const [missed, unavailable, older] = (await getInbox(alerts))
+            .notificationList;
+        expect(missed).toMatchObject({ isRead: false });
+        expect(unavailable).toEqual({
+            type: "opinion_unavailable",
+            slugId: expect.any(String),
+            createdAt: expect.any(String),
+            isRead: false,
+        });
+        expect(older).toMatchObject({
+            routeTarget: { opinionSlugId: visible.seed.opinionSlugId },
+            isRead: true,
+        });
+        await markNotificationsAsRead({ db, userId, scope: "inbox" });
+        expect(
+            (await getInbox(alerts)).notificationList.every(
+                (item) => item.isRead,
+            ),
+        ).toBe(true);
+    });
+
+    it("keeps facilitator misconduct reports out of facilitator review", async () => {
+        const { f, seed } = await publishedSeed();
+        const { userId } = await fixture("polis");
+        const conversationSlugId = f.conversation.slugId;
+        const report = {
+            db,
+            userId,
+            presentation: {
+                displayLanguage: "en",
+                baseImageServiceUrl: "",
+                mediaOrigin: "",
+            },
+        } as const;
+        const request = {
+            reason: "facilitator_misconduct",
+            explanation: "Concern about a moderation decision",
+            reportSlugId: randomUUID(),
+        } as const;
+        await expect(
+            submitReport({
+                ...report,
+                request: {
+                    ...request,
+                    target: {
+                        kind: "opinion",
+                        conversationSlugId,
+                        opinionSlugId: seed.opinionSlugId,
+                        sourceVersion:
+                            seed.displayedOpinionItem.displayContent
+                                .sourceVersion,
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        const receipt = await submitReport({
+            ...report,
+            request: {
+                ...request,
+                target: { kind: "conversation", conversationSlugId },
+            },
+        });
+        expect(receipt.siteStatus).toBe("received");
+        expect(receipt.facilitatorStatus).toBeUndefined();
+    });
 
     it("keeps the reporter private and leaves later reports and Agora review open after dismissal", async () => {
         const { f, seed } = await publishedSeed();
@@ -1432,6 +1643,10 @@ describe("participant statement policy", () => {
         const other = await fixture("polis");
         await f.edit({ expectedEnabled: false, enabled: true });
         expect(await f.submit()).toMatchObject({ success: true });
+        expect(await f.submit({
+            statementBody: "<p>Add bike lanes</p>",
+            author: other.context.didWrite,
+        })).toMatchObject({ success: true });
         await f.edit({ expectedEnabled: true, enabled: false });
         await db
             .update(schema.conversationTable)
@@ -1562,9 +1777,11 @@ describe("participant statement policy", () => {
                         ),
                     ),
             ).not.toHaveLength(0);
-            expect(
-                await f.edit({ expectedEnabled: true, enabled: false }),
-            ).toMatchObject({ success: true });
+            await expect(f.edit({ expectedEnabled: true, enabled: false }))
+                .rejects.toMatchObject({ statusCode: 422 });
+            expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
+            expect(await f.edit({ expectedEnabled: true, enabled: false }))
+                .toMatchObject({ success: true });
             expect(await f.submit()).toEqual({
                 success: false,
                 reason: "participant_statements_disabled",
@@ -1579,7 +1796,7 @@ describe("participant statement policy", () => {
                             f.conversation.id,
                         ),
                     ),
-            ).toHaveLength(1);
+            ).toHaveLength(2);
         },
     );
 
@@ -1662,7 +1879,7 @@ describe("participant statement policy", () => {
     });
 
     it("lets an admitted write finish before disabling and rejects later writes", async () => {
-        const f = await fixture("polis");
+        const { f } = await publishedSeed(false);
         const entered = barrier();
         const release = barrier();
         const submission = withParticipantStatementAdmission({
@@ -1749,7 +1966,7 @@ describe("participant statement policy", () => {
 
     it("enforces policy and family through the real opinion-creation service without buffering a vote", async () => {
         const voteBuffer = createVoteBufferMock();
-        const f = await fixture("polis");
+        const { f } = await publishedSeed(false);
         await f.edit({ expectedEnabled: true, enabled: false });
         const result = await postNewOpinion({
             ...f.context,
@@ -1783,7 +2000,7 @@ describe("participant statement policy", () => {
                 .where(
                     eq(schema.opinionTable.conversationId, f.conversation.id),
                 ),
-        ).toHaveLength(0);
+        ).toMatchObject([{ isSeed: true }]);
         await f.edit({ expectedEnabled: false, enabled: true });
         const accepted = await postNewOpinion({
             ...f.context,
@@ -1807,7 +2024,7 @@ describe("participant statement policy", () => {
                 .where(
                     eq(schema.opinionTable.conversationId, f.conversation.id),
                 ),
-        ).toHaveLength(1);
+        ).toHaveLength(2);
     });
 
     it("rolls unknown guest registration back when creation is disabled", async () => {
@@ -1851,6 +2068,8 @@ describe("participant statement policy", () => {
     it("rechecks policy after provider work without leaving a rejected guest account", async () => {
         const f = await fixture("pairwise");
         await f.edit({ expectedEnabled: false, enabled: true });
+        expect(await f.submit()).toMatchObject({ success: true });
+        expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
         const entered = barrier();
         const release = barrier();
         vi.spyOn(
@@ -1895,7 +2114,7 @@ describe("participant statement policy", () => {
                         f.conversation.id,
                     ),
                 ),
-        ).toHaveLength(0);
+        ).toHaveLength(2);
     });
 
     it("does not let a deleted account submit or re-register its existing device", async () => {

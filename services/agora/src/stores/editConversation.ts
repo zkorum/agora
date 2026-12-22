@@ -17,7 +17,6 @@ import {
   projectConversationTypeConfig,
 } from "src/shared/utils/conversationTypeConfig";
 import { useAuthenticationStore } from "src/stores/authentication";
-import { areConversationMultilingualSettingsEqual } from "src/utils/translation/conversationMultilingualSetting";
 import { computed, ref, watch } from "vue";
 
 export type EditableConversation = Extract<
@@ -92,11 +91,10 @@ export function createEditConversationForm(
     title: original.conversationTitle,
     content: original.conversationBody ?? "",
     conversationTypeConfig: original.conversationTypeConfig,
-    multilingualSetting: original.multilingualSetting,
-    selectedProjectSlug: original.projectLanguageProject?.projectSlug,
-    inheritProjectLanguages:
-      original.languageSettingsSource === "project_inherited" &&
-      original.projectLanguageProject !== undefined,
+    selectedProjectSlug:
+      original.projectTarget.kind === "project"
+        ? original.projectTarget.projectSlug
+        : undefined,
     isPrivate: !original.isIndexed,
     participationMode: original.participationMode,
     aiLabelingEnabled: original.aiLabelingEnabled,
@@ -115,29 +113,16 @@ export function buildEditConversationRequest(
     emailOverride,
     originalEmailOverride,
   } = details;
-  const inherited =
-    projectTarget.kind === "project" && form.inheritProjectLanguages;
-  // An auto-provisioned project appears as “No project” in Vue. Its hidden
-  // inheritance is not a request to detach on the next save.
-  const originallyInherited =
-    original.languageSettingsSource === "project_inherited" &&
-    original.projectLanguageProject !== undefined;
   const participationChanged =
     form.participationMode !== original.participationMode;
   return {
     conversationSlugId: original.conversationSlugId,
+    expectedSourceVersion: original.sourceVersion,
     editIntent: {
       isIndexed: !form.isPrivate !== original.isIndexed,
       title: form.title !== original.conversationTitle,
       body: form.content !== (original.conversationBody ?? ""),
       participationMode: participationChanged,
-      languages:
-        inherited !== originallyInherited ||
-        (!inherited &&
-          !areConversationMultilingualSettingsEqual({
-            left: form.multilingualSetting,
-            right: original.multilingualSetting,
-          })),
     },
     participantStatementsChange:
       original.participantStatements.supported &&
@@ -158,7 +143,6 @@ export function buildEditConversationRequest(
             target: projectTarget,
           },
     conversationTitle: form.title,
-    // A seed-only update must preserve an absent body rather than create a content revision.
     conversationBody:
       form.content === "" && original.conversationBody === undefined
         ? undefined
@@ -168,16 +152,6 @@ export function buildEditConversationRequest(
     participationModeSettingsSource: participationChanged
       ? "conversation_override"
       : undefined,
-    multilingualSetting: {
-      dynamicTranslationEnabled:
-        form.multilingualSetting.dynamicTranslationEnabled,
-      additionalLanguageCodes: [
-        ...form.multilingualSetting.additionalLanguageCodes,
-      ].sort(),
-    },
-    languageSettingsSource: inherited
-      ? "project_inherited"
-      : "conversation_override",
     conversationTypeConfig:
       form.conversationTypeConfig.conversationType === "polis"
         ? {

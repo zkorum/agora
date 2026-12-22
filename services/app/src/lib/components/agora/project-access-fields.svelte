@@ -24,31 +24,24 @@
 
   let {
     id,
-    layout,
     direction,
     disabled,
     authentication = $bindable(),
     emailUpdates = $bindable(),
     contactEmail = $bindable(),
-    showContactEmail,
-    contactEmailRequired,
     contactEmailError,
     emailTypeMismatch = $bindable(false),
   }: {
     id: string;
-    layout: "creation" | "settings";
     direction: "ltr" | "rtl";
     disabled: boolean;
     authentication: Authentication;
     emailUpdates: EmailUpdates;
     contactEmail: string;
-    showContactEmail: boolean;
-    contactEmailRequired: boolean;
     contactEmailError?: string;
     emailTypeMismatch?: boolean;
   } = $props();
 
-  const heading = $derived(layout === "creation" ? "h2" : "h3");
   const emailLabels = $derived(projectEmailUpdatesLabels());
   let confirmEmailSwitch = $state(false);
   let emailTrigger = $state.raw<HTMLElement | null>(null);
@@ -93,17 +86,14 @@
 
 <section
   id={`${id}-authentication`}
-  aria-label={layout === "creation"
-    ? m.project_create_authentication()
-    : undefined}
+  aria-label={m.project_create_authentication()}
   tabindex="-1"
-  class={[
-    "flex shrink-0 scroll-mt-3 flex-col gap-6",
-    layout === "creation" && "border-t border-sky-lighter pt-7",
-  ]}
+  class="
+    flex shrink-0 scroll-mt-3 flex-col gap-6 border-t border-sky-lighter pt-7
+  "
 >
   <ParticipationModeField
-    {heading}
+    heading="h2"
     dir={direction}
     value={authentication}
     onchange={changeAuthentication}
@@ -112,26 +102,17 @@
 </section>
 <section
   id={`${id}-email`}
-  aria-label={layout === "creation"
-    ? m.project_create_email_updates()
-    : undefined}
+  aria-label={m.project_create_email_updates()}
   tabindex="-1"
-  class={[
-    `
-      flex shrink-0 scroll-mt-3 flex-col gap-2
-      sm:gap-6
-    `,
-    layout === "creation" && "border-t border-sky-lighter pt-7",
-  ]}
+  class="
+    flex shrink-0 scroll-mt-3 flex-col gap-2 border-t border-sky-lighter pt-7
+    sm:gap-6
+  "
 >
   <div class="flex flex-col gap-1">
-    <svelte:element
-      this={heading}
-      class={[
-        "m-0 font-semibold text-ink-darker",
-        heading === "h2" ? "text-lg" : "text-base",
-      ]}>{m.project_create_email_updates()}</svelte:element
-    >
+    <h2 class="m-0 text-lg font-semibold text-ink-darker">
+      {m.project_create_email_updates()}
+    </h2>
     <p
       class="m-0 text-base text-ink-light"
       id={`${id}-email-updates-description`}
@@ -163,7 +144,7 @@
       {/if}
     {/snippet}
   </Select>
-  {#if emailUpdates === "ask" || showContactEmail}
+  {#if emailUpdates === "ask"}
     <Field
       label={m.project_create_contact_email()}
       error={contactEmailError}
@@ -178,7 +159,7 @@
             emailTypeMismatch = event.currentTarget.validity.typeMismatch;
         },
         autocomplete: "off",
-        required: contactEmailRequired,
+        required: true,
         disabled,
       }}
     />

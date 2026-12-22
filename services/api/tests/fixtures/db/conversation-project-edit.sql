@@ -91,6 +91,9 @@ CREATE TABLE "conversation_draft" (
 	"published_conversation_id" integer UNIQUE,
 	CONSTRAINT "conversation_draft_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
 	CONSTRAINT "conversation_draft_revision_check" CHECK ("revision" >= 0),
+	CONSTRAINT "conversation_draft_single_source_check" CHECK (((("content"->>'sourceDraftSlugId' is null)) or (("content"->>'linkedConversation' is null)))),
+	CONSTRAINT "conversation_draft_visibility_check" CHECK ("content"->>'communityResultsVisibility' in ('everyone', 'while_closed', 'facilitators_only')),
+	CONSTRAINT "conversation_draft_qv_visibility_check" CHECK (NOT ("content" @> '{"prioritizationType":"qv","communityResultsVisibility":"everyone"}'::jsonb)),
 	CONSTRAINT "conversation_draft_published_link_check" CHECK (((("published_conversation_id" is null)) or (("published_at" is not null)))),
 	CONSTRAINT "conversation_draft_terminal_state_check" CHECK (((("deleted_at" is null)) or (("published_at" is null))))
 );
@@ -193,6 +196,12 @@ CREATE TABLE "conversation_email_update" (
 	CONSTRAINT "conversation_email_update_review_test_email_canonical_check" CHECK ("review_test_email_snapshot" IS NULL OR (length(btrim("review_test_email_snapshot")) > 0 AND "review_test_email_snapshot" = lower(btrim("review_test_email_snapshot"))))
 );
 
+CREATE TABLE "conversation_export_disclosure" (
+	"conversation_id" integer PRIMARY KEY,
+	"revision" bigint DEFAULT 0 NOT NULL,
+	"prune_after" timestamp
+);
+
 CREATE TABLE "conversation_link" (
 	"target_conversation_id" integer PRIMARY KEY,
 	"source_conversation_id" integer,
@@ -231,8 +240,9 @@ CREATE TABLE "conversation" (
 	"conversation_email_update_enabled_override" boolean,
 	"conversation_email_update_override_updated_at" timestamp(0),
 	"conversation_email_update_override_updated_by_user_id" uuid,
-	"language_settings_source" "conversation_language_settings_source" DEFAULT 'conversation_override'::"conversation_language_settings_source" NOT NULL,
+	"language_settings_source" "conversation_language_settings_source" DEFAULT 'project_inherited'::"conversation_language_settings_source" NOT NULL,
 	"is_indexed" boolean DEFAULT true NOT NULL,
+	"share_when_closed" boolean DEFAULT true NOT NULL,
 	"community_results_visibility" text,
 	"participation_mode" "participation_mode" DEFAULT 'account_required'::"participation_mode" NOT NULL,
 	"participation_mode_settings_source" text DEFAULT 'conversation_override' NOT NULL,
@@ -261,14 +271,6 @@ CREATE TABLE "conversation" (
 	CONSTRAINT "conversation_closing_state_check" CHECK (("is_closed" OR ("closing_target_revision" IS NULL AND "closed_finalized_at" IS NULL)) AND ("closed_finalized_at" IS NULL OR "closing_target_revision" IS NOT NULL)),
 	CONSTRAINT "conversation_subtype_config_check" CHECK ((((("conversation_type" = 'gathering') and (("gathering_config_id" is not null)) and (("polis_config_id" is null)) and (("ranking_config_id" is null)) and (("credit_voting_config_id" is null)) and (("prioritization_type" is null)))) or (((("gathering_config_id" is null)) and ((((("conversation_type" = 'polis') and (("polis_config_id" is not null)) and (("ranking_config_id" is null)) and (("credit_voting_config_id" is null)) and (("prioritization_type" is null)))) or ((("conversation_type" = 'prioritizing') and (("polis_config_id" is null)) and (("prioritization_type" is not null)) and ((((("prioritization_type" = 'comparisons') and (("ranking_config_id" is not null)) and (("credit_voting_config_id" is null)))) or ((("prioritization_type" = 'qv') and (("credit_voting_config_id" is not null)) and (("ranking_config_id" is null)))))))))))))),
 	CONSTRAINT "conversation_email_update_override_audit_check" CHECK (((("conversation_email_update_override_updated_by_user_id" is null)) or (("conversation_email_update_override_updated_at" is not null))))
-);
-
-CREATE TABLE "conversation_translation_target_language" (
-	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_translation_target_language_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-	"conversation_id" integer NOT NULL,
-	"language_code" "display_language_code" NOT NULL,
-	"created_at" timestamp(0) DEFAULT now() NOT NULL,
-	"deleted_at" timestamp(0)
 );
 
 CREATE TABLE "opinion_content" (
@@ -418,11 +420,14 @@ CREATE TABLE "polis_conversation_config" (
 	"ai_labeling_enabled" boolean DEFAULT true NOT NULL,
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
+	"analysis_invalidation_generation" integer,
 	"preferred_opinion_group_count" integer,
 	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
+	CONSTRAINT "polis_analysis_invalidation_generation_check" CHECK ((("analysis_invalidation_generation" >= 0) and ("analysis_invalidation_generation" <= "analysis_data_generation"))),
+	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2),
+	CONSTRAINT "polis_preferred_opinion_group_count_max_check" CHECK ("preferred_opinion_group_count" <= 6)
 );
 
 CREATE TABLE "premium_feature_entitlement" (
@@ -497,16 +502,6 @@ CREATE TABLE "project_public_slug" (
 	CONSTRAINT "project_public_slug_format" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
 );
 
-CREATE TABLE "project_survey_revision" (
-	"project_id" integer,
-	"revision" integer,
-	"definition" jsonb,
-	"source_version" uuid DEFAULT gen_random_uuid() NOT NULL,
-	"created_at" timestamp(3) DEFAULT now() NOT NULL,
-	CONSTRAINT "project_survey_revision_pkey" PRIMARY KEY("project_id","revision"),
-	CONSTRAINT "project_survey_revision_positive" CHECK ("revision" > 0)
-);
-
 CREATE TABLE "project" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
@@ -514,6 +509,7 @@ CREATE TABLE "project" (
 	"title" varchar(150) NOT NULL,
 	"directory_visibility" "directory_visibility" NOT NULL,
 	"auto_provisioned_for_organization_id" integer,
+	"legacy_vue_default_for_organization_id" integer,
 	"current_content_id" integer UNIQUE,
 	"dynamic_translation_enabled" boolean DEFAULT false NOT NULL,
 	"pre_moderation_enabled" boolean DEFAULT false NOT NULL,
@@ -525,6 +521,7 @@ CREATE TABLE "project" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0),
 	CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
+	CONSTRAINT "project_vue_default_matches_origin" CHECK (((("legacy_vue_default_for_organization_id" is null)) or (((("auto_provisioned_for_organization_id" is not null)) and ("legacy_vue_default_for_organization_id" = "auto_provisioned_for_organization_id"))))),
 	CONSTRAINT "project_email_update_default_audit_check" CHECK (((("conversation_email_update_default_updated_by_user_id" is null)) or (("conversation_email_update_default_updated_at" is not null))))
 );
 
@@ -634,13 +631,16 @@ CREATE TABLE "realtime_event_outbox_topic" (
 
 CREATE TABLE "survey_config" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_config_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
 	"current_revision" integer DEFAULT 1 NOT NULL,
 	"is_optional" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0),
-	CONSTRAINT "survey_config_id_conversation_unique" UNIQUE("id","conversation_id")
+	CONSTRAINT "survey_config_id_project_unique" UNIQUE("id","project_id"),
+	CONSTRAINT "survey_config_id_conversation_unique" UNIQUE("id","conversation_id"),
+	CONSTRAINT "survey_config_owner" CHECK (("project_id" is null) <> ("conversation_id" is null))
 );
 
 CREATE TABLE "survey_question_content" (
@@ -657,6 +657,21 @@ CREATE TABLE "survey_question_content" (
 	CONSTRAINT "survey_question_content_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
 );
 
+CREATE TABLE "survey_question_content_translation" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_content_translation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"survey_question_content_id" integer NOT NULL,
+	"display_language_code" "display_language_code" NOT NULL,
+	"translated_question_text" text NOT NULL,
+	"source_language_code" "spoken_language_code",
+	"source_raw_language_code" varchar(35),
+	"source_language_provider" "language_detection_provider",
+	"source_language_confidence" real,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "survey_question_content_translation_unique" UNIQUE("survey_question_content_id","display_language_code"),
+	CONSTRAINT "survey_question_content_translation_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
+);
+
 CREATE TABLE "survey_question_option_content" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_option_content_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,
@@ -670,13 +685,29 @@ CREATE TABLE "survey_question_option_content" (
 	CONSTRAINT "survey_question_option_content_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
 );
 
+CREATE TABLE "survey_question_option_content_translation" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_option_content_translation_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"survey_question_option_content_id" integer NOT NULL,
+	"display_language_code" "display_language_code" NOT NULL,
+	"translated_option_text" text NOT NULL,
+	"source_language_code" "spoken_language_code",
+	"source_raw_language_code" varchar(35),
+	"source_language_provider" "language_detection_provider",
+	"source_language_confidence" real,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "survey_question_option_content_translation_unique" UNIQUE("survey_question_option_content_id","display_language_code"),
+	CONSTRAINT "survey_question_option_content_translation_source_metadata_check" CHECK ((("source_language_provider" IS NULL AND "source_raw_language_code" IS NULL) OR ("source_language_provider" IS NOT NULL AND "source_raw_language_code" IS NOT NULL)))
+);
+
 CREATE TABLE "survey_question_option" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_option_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
+	"project_option_id" uuid,
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"allows_text" boolean DEFAULT false NOT NULL,
-	"display_order" smallint NOT NULL,
+	"display_order" integer NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "survey_question_option_id_question_unique" UNIQUE("id","survey_question_id")
@@ -686,7 +717,9 @@ CREATE TABLE "survey_question" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(8) NOT NULL UNIQUE,
 	"survey_config_id" integer NOT NULL,
-	"conversation_id" integer NOT NULL,
+	"conversation_id" integer,
+	"project_id" integer,
+	"project_question_id" uuid,
 	"question_type" "survey_question_type" NOT NULL,
 	"choice_display" "survey_choice_display" DEFAULT 'auto'::"survey_choice_display" NOT NULL,
 	"current_content_id" integer UNIQUE,
@@ -696,7 +729,10 @@ CREATE TABLE "survey_question" (
 	"is_public_aggregate_suppression_enabled" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "survey_question_id_conversation_unique" UNIQUE("id","conversation_id")
+	CONSTRAINT "survey_question_id_project_unique" UNIQUE("id","project_id"),
+	CONSTRAINT "survey_question_project_identity_key" UNIQUE("project_id","project_question_id"),
+	CONSTRAINT "survey_question_id_conversation_unique" UNIQUE("id","conversation_id"),
+	CONSTRAINT "survey_question_owner" CHECK (((("project_id" is null) <> ("conversation_id" is null)) and (("project_id" is null) = ("project_question_id" is null))))
 );
 
 CREATE TABLE "user" (
@@ -720,7 +756,7 @@ CREATE TABLE "user" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0),
-	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
+	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge')) and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
 	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
 );
@@ -753,6 +789,8 @@ CREATE UNIQUE INDEX "conversation_email_update_safety_facilitator_active_unique"
 
 CREATE INDEX "conversation_email_update_creator_created_idx" ON "conversation_email_update" ("created_by_user_id","created_at");
 
+CREATE INDEX "export_disclosure_prune_idx" ON "conversation_export_disclosure" ("prune_after") WHERE ("prune_after" is not null);
+
 CREATE INDEX "conversation_link_source_idx" ON "conversation_link" ("source_conversation_id") WHERE ("source_conversation_id" is not null);
 
 CREATE UNIQUE INDEX "conversation_moderation_active_conversation_unique" ON "conversation_moderation" ("conversation_id") WHERE ("deleted_at" is null);
@@ -768,8 +806,6 @@ CREATE INDEX "conversation_vote_buffer_drain_idx" ON "conversation" ("id") WHERE
 CREATE INDEX "conversation_project_id_idx" ON "conversation" ("project_id");
 
 CREATE INDEX "conversation_project_timeline_idx" ON "conversation" ("project_id","is_importing","created_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);
-
-CREATE UNIQUE INDEX "conversation_translation_target_language_active_unique" ON "conversation_translation_target_language" ("conversation_id","language_code") WHERE ("deleted_at" is null);
 
 CREATE UNIQUE INDEX "opinion_moderation_active_opinion_unique" ON "opinion_moderation" ("opinion_id") WHERE ("deleted_at" is null);
 
@@ -815,7 +851,7 @@ CREATE UNIQUE INDEX "project_public_slug_one_current_per_project" ON "project_pu
 
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("deleted_at" is null);
 
-CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("auto_provisioned_for_organization_id") WHERE ("deleted_at" is null);
+CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("legacy_vue_default_for_organization_id") WHERE ("deleted_at" is null);
 
 CREATE UNIQUE INDEX "project_translation_target_language_active_unique" ON "project_translation_target_language" ("project_id","language_code") WHERE ("deleted_at" is null);
 
@@ -835,9 +871,15 @@ CREATE INDEX "realtime_event_outbox_ranking_replay_idx" ON "realtime_event_outbo
 
 CREATE INDEX "realtime_event_outbox_topic_replay_idx" ON "realtime_event_outbox_topic" ("topic","event_id");
 
+CREATE UNIQUE INDEX "survey_config_active_project_uidx" ON "survey_config" ("project_id") WHERE ((("project_id" is not null)) and (("deleted_at" is null)));
+
+CREATE INDEX "survey_config_project_history_idx" ON "survey_config" ("project_id","id") WHERE ("project_id" is not null);
+
 CREATE INDEX "survey_config_conversation_history_idx" ON "survey_config" ("conversation_id","id");
 
 CREATE UNIQUE INDEX "survey_config_active_conversation_uidx" ON "survey_config" ("conversation_id") WHERE "deleted_at" IS NULL;
+
+CREATE UNIQUE INDEX "survey_question_option_project_identity_uidx" ON "survey_question_option" ("survey_question_id","project_option_id") WHERE ("project_option_id" is not null);
 
 CREATE UNIQUE INDEX "survey_question_option_active_question_display_order_uidx" ON "survey_question_option" ("survey_question_id","display_order") WHERE "current_content_id" IS NOT NULL;
 

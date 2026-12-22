@@ -1,10 +1,6 @@
-import { build, encode } from "@ucans/ucans";
 import { fromString } from "uint8arrays/from-string";
 import { z } from "zod";
-import {
-    httpMethodToAbility,
-    httpPathnameToResourcePointer,
-} from "../../../shared-app-api/src/ucan/ucan.ts";
+import { algorithm, buildUcan } from "../utils/credentials.ts";
 import type { Plan } from "./plan.ts";
 
 interface Request {
@@ -27,7 +23,6 @@ export const deviceKey = z.object({
     did: z.string().startsWith("did:key:"),
     pkcs8: z.string().min(1),
 });
-export const algorithm = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" };
 export type Post = <T>(
     operation: string,
     body: object,
@@ -52,19 +47,6 @@ export async function participantClient({
         false,
         ["sign"],
     );
-    const issuer = {
-        did: () => key.did,
-        jwtAlg: "RS256",
-        async sign(message: Uint8Array) {
-            return new Uint8Array(
-                await crypto.subtle.sign(
-                    algorithm,
-                    signingKey,
-                    new Uint8Array(message),
-                ),
-            );
-        },
-    };
     return async (operation, body, validator, access) => {
         const path = `/api/v1/${operation}`;
         const request = {
@@ -75,20 +57,13 @@ export async function participantClient({
         if (access === "public")
             return validator.parse(await transport(request));
         const start = Date.now();
-        const authorization = `Bearer ${encode(
-            await build({
-                issuer,
-                audience: `did:web:localhost%3A${String(port)}`,
-                lifetimeInSeconds: 30,
-                addNonce: true,
-                capabilities: [
-                    {
-                        with: httpPathnameToResourcePointer(path),
-                        can: httpMethodToAbility("POST"),
-                    },
-                ],
-            }),
-        )}`;
+        const authorization = `Bearer ${await buildUcan({
+            did: key.did,
+            signingKey,
+            pathname: path,
+            method: "POST",
+            backendDid: `did:web:localhost%3A${String(port)}`,
+        })}`;
         signed?.(Date.now() - start);
         const result = await transport({ ...request, authorization });
         if (result === lostReply) throw lostReply;

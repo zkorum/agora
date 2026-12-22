@@ -17,7 +17,7 @@ export async function wakeTranslationWorker({
         logApiError({
             logger: log,
             level: "error",
-            event: { event: "application_error" },
+            event: { event: "dependency_failed", failure: "translationWakeup" },
             error,
         });
     }

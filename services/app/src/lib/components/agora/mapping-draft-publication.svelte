@@ -66,6 +66,7 @@
   let target = $state.raw<{
     draftSlugId: string;
     projectSlugId: string;
+    revision: number;
   }>();
   const draftKey = $derived(
     method === "gathering"
@@ -74,7 +75,6 @@
         ? mappingDraftKey
         : prioritizingDraftKey,
   );
-  const sameDraft = $derived(target?.draftSlugId === result.draft.draftSlugId);
   const title = $derived(
     "change" in result.draft
       ? result.draft.change.conversationTitle
@@ -92,6 +92,11 @@
     | "still-draft"
     | "rejected"
   >("review");
+  const staleReview = $derived(
+    stage === "review" &&
+      (target?.draftSlugId !== result.draft.draftSlugId ||
+        target.revision !== result.draft.revision),
+  );
   let reason = $state("");
   let owner = $state<string>();
   let opener = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
@@ -123,8 +128,8 @@
     )
       return;
     if (stage !== "unknown") {
-      const { draftSlugId, projectSlugId } = result.draft;
-      target = { draftSlugId, projectSlugId };
+      const { draftSlugId, projectSlugId, revision } = result.draft;
+      target = { draftSlugId, projectSlugId, revision };
       owner =
         result.publicationOwners?.length === 1
           ? result.publicationOwners[0]?.organizationSlugId
@@ -244,7 +249,7 @@
       preview?.dirty ||
       !open ||
       navigating.type ||
-      !sameDraft ||
+      staleReview ||
       !ownerAvailable ||
       stage !== "review"
     )
@@ -265,6 +270,7 @@
         body: {
           draftSlugId: target.draftSlugId,
           organizationSlugId: owner,
+          expectedRevision: target.revision,
         },
       });
       if (!active(attempt, userId)) return;
@@ -288,7 +294,11 @@
           reason = m.authoring_item_too_large();
           break;
         case "draft":
-          reason = m.authoring_check_content();
+          reason = failure.fields.includes(
+            "conversationEmailUpdateEnabledOverride",
+          )
+            ? m.email_updates_require_verification()
+            : m.authoring_check_content();
           break;
       }
       stage = "rejected";
@@ -359,7 +369,7 @@
 >
   <div class="grid gap-3">
     <strong dir="auto">{title}</strong>
-    {#if stage === "review" && (owners.length > 1 || !ownerAvailable)}
+    {#if stage === "review" && !staleReview && (owners.length > 1 || !ownerAvailable)}
       <Select
         type="single"
         bind:value={owner}
@@ -381,7 +391,9 @@
             ? m.mapping_publish_still_draft()
             : stage === "rejected"
               ? reason
-              : ""}</p
+              : staleReview
+                ? m.mapping_publish_conflict()
+                : ""}</p
     >
   </div>
 </EditorDialog>
@@ -391,19 +403,18 @@
     disabled={stage === "publishing"}
     onclick={requestClose}
   >
-    {stage === "review"
+    {stage === "review" && !staleReview
       ? m.project_create_cancel()
-      : stage === "still-draft" || stage === "rejected"
+      : staleReview || stage === "still-draft" || stage === "rejected"
         ? m.mapping_publish_back()
         : m.workspace_dialog_close()}
   </Button>
-  {#if stage !== "still-draft" && stage !== "rejected"}
+  {#if !staleReview && stage !== "still-draft" && stage !== "rejected"}
     <Button
       variant="solid"
       class={stage === "checking" || stage === "unknown" ? "min-w-36" : ""}
       loading={stage === "publishing" || stage === "checking"}
-      disabled={stage === "review" &&
-        (!ownerAvailable || disabled || !sameDraft)}
+      disabled={stage === "review" && (!ownerAvailable || disabled)}
       onclick={stage === "unknown" ? check : publish}
     >
       {stage === "publishing"

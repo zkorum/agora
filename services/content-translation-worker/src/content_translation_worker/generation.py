@@ -14,10 +14,6 @@ from content_translation_worker.models import (
     OpinionSource,
     OpinionTranslationBundle,
     ProjectSource,
-    ProjectSurveyOption,
-    ProjectSurveyQuestionSource,
-    ProjectSurveyTranslation,
-    ProjectSurveyTranslationBundle,
     ProjectTranslation,
     ProjectTranslationBundle,
     RankingItemSource,
@@ -164,25 +160,6 @@ def generate_translation_bundle(
                     title=titles[language],
                     subtitle=subtitles[0][language] if subtitles else None,
                     body=bodies[language],
-                )
-                for language in languages
-            ),
-        )
-
-    if isinstance(source, ProjectSurveyQuestionSource):
-        prompts, *labels = plain_fields(
-            [(source.prompt, None), *((option.label, None) for option in source.options)]
-        )
-        return ProjectSurveyTranslationBundle(
-            source=source,
-            translations=tuple(
-                ProjectSurveyTranslation(
-                    language=language,
-                    prompt=prompts[language].translated_text,
-                    options=tuple(
-                        ProjectSurveyOption(id=option.id, label=results[language].translated_text)
-                        for option, results in zip(source.options, labels, strict=True)
-                    ),
                 )
                 for language in languages
             ),

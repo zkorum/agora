@@ -1,5 +1,5 @@
 // Used only against fresh, disposable test containers by cross-service tests.
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../src/shared-backend/schema.js";
@@ -10,8 +10,7 @@ if (connectionString === undefined)
 const pool = new Pool({ connectionString });
 try {
     const db = drizzle({ client: pool });
-    const exported = await pushSchema(schema, db);
-    await exported.apply();
+    await pushTestSchema(db);
     if (process.argv[3] === "import-lifecycle") {
         const [analysisSpec] = await db
             .insert(schema.analysisSpecTable)

@@ -8,7 +8,6 @@ import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.j
 import {
     and,
     asc,
-    desc,
     eq,
     exists,
     gt,
@@ -29,15 +28,12 @@ import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
     opinionContentTable,
     opinionContentTranslationTable,
     opinionModerationTable,
     opinionTable,
     projectContentTable,
     projectContentTranslationTable,
-    projectSurveyQuestionTranslationTable,
-    projectSurveyRevisionTable,
     projectTable,
     rankingItemContentTable,
     rankingItemContentTranslationTable,
@@ -52,7 +48,9 @@ import {
     qvInputSnapshotTable,
     surveyConfigTable,
     surveyQuestionContentTable,
+    surveyQuestionContentTranslationTable,
     surveyQuestionOptionContentTable,
+    surveyQuestionOptionContentTranslationTable,
     surveyQuestionOptionTable,
     surveyQuestionTable,
     userTable,
@@ -96,14 +94,11 @@ import {
     getSurveyQuestionOptionContentIds,
 } from "./surveyQuestionTranslation.js";
 import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
     getProjectTranslationTargetLanguagePolicy,
-    sourceLanguageToDisplayLanguage,
     shouldTranslateContent,
     type TranslationTargetLanguagePolicy,
 } from "./translationLanguageSetting.js";
 import { getProjectLanguageSettings } from "./projectAccess.js";
-import type { ProjectSurvey } from "@/shared/projectSurvey.js";
 import { projectTranslationRevision } from "./readingTranslation.js";
 import { gatheringTranslationBatches } from "./gatheringTranslationSources.js";
 import {
@@ -223,8 +218,6 @@ export interface ConversationContentSource {
     conversationId: number;
     conversationSlugId: string;
     projectId: number;
-    languageSettingsSource: "conversation_override" | "project_inherited";
-    dynamicTranslationEnabled: boolean;
     contentId: number;
     publicId: string;
     title: string;
@@ -308,14 +301,6 @@ export interface ProjectContentSource {
 
 export type TranslationWorkInput =
     | {
-          conversationId: null;
-          sourceKind: "project_survey_question";
-          projectId: number;
-          projectSurveyRevision: number;
-          projectSurveyQuestionId: string;
-          targetLanguageCode: SupportedDisplayLanguageCodes;
-      }
-    | {
           conversationId: number;
           sourceKind: "gathering_field";
           gatheringFieldId: string;
@@ -346,7 +331,7 @@ export type TranslationWorkInput =
           targetLanguageCode: SupportedDisplayLanguageCodes;
       }
     | {
-          conversationId: number;
+          conversationId: number | null;
           sourceKind: "survey_question";
           surveyQuestionContentId: number;
           surveyQuestionOptionContentIds: number[];
@@ -374,7 +359,6 @@ function getContentTranslationQueueMode(
 
 function getTranslationWorkLogFields(input: TranslationWorkInput) {
     if (
-        input.sourceKind === "project_survey_question" ||
         input.sourceKind === "gathering_field" ||
         input.sourceKind === "gathering_response"
     ) {
@@ -419,19 +403,6 @@ function getTranslationWorkLogFields(input: TranslationWorkInput) {
 }
 
 function getTranslationWorkSourceWhere(input: TranslationWorkInput) {
-    if (input.sourceKind === "project_survey_question") {
-        return and(
-            eq(contentTranslationWorkTable.projectId, input.projectId),
-            eq(
-                contentTranslationWorkTable.projectSurveyRevision,
-                input.projectSurveyRevision,
-            ),
-            eq(
-                contentTranslationWorkTable.projectSurveyQuestionId,
-                input.projectSurveyQuestionId,
-            ),
-        );
-    }
     if (input.sourceKind === "gathering_field") {
         return eq(
             contentTranslationWorkTable.gatheringFieldId,
@@ -606,14 +577,9 @@ function translationWorkInsertValues({
     now: Date;
     priority: ContentTranslationQueuePriority;
 }) {
-    const shared =
-        input.sourceKind === "project_survey_question" ? input : undefined;
     return {
         conversationId: input.conversationId,
         sourceKind: input.sourceKind,
-        projectId: shared?.projectId,
-        projectSurveyRevision: shared?.projectSurveyRevision,
-        projectSurveyQuestionId: shared?.projectSurveyQuestionId,
         conversationContentId:
             input.sourceKind === "conversation" ? input.sourceContentId : null,
         projectContentId:
@@ -998,9 +964,6 @@ export async function fetchConversationSource({
             conversationSlugId: conversationTable.slugId,
             conversationType: conversationTable.conversationType,
             projectId: conversationTable.projectId,
-            languageSettingsSource: conversationTable.languageSettingsSource,
-            dynamicTranslationEnabled:
-                conversationTable.dynamicTranslationEnabled,
             contentId: conversationContentTable.id,
             publicId: conversationContentTable.publicId,
             title: conversationContentTable.title,
@@ -1130,104 +1093,6 @@ async function fetchOpinionSource({
         )
         .limit(1);
     return rows.at(0) ?? undefined;
-}
-
-async function fetchSurveyQuestionSource({
-    db,
-    conversationSlugId,
-    questionSlugId,
-}: {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-    questionSlugId: string;
-}): Promise<SurveyQuestionContentSource | undefined> {
-    const questionRows = await db
-        .select({
-            conversationId: conversationTable.id,
-            conversationSlugId: conversationTable.slugId,
-            questionSlugId: surveyQuestionTable.slugId,
-            questionId: surveyQuestionTable.id,
-            contentId: surveyQuestionContentTable.id,
-            publicId: surveyQuestionContentTable.publicId,
-            questionText: surveyQuestionContentTable.questionText,
-            sourceLanguageCode: surveyQuestionContentTable.sourceLanguageCode,
-            sourceRawLanguageCode:
-                surveyQuestionContentTable.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                surveyQuestionContentTable.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                surveyQuestionContentTable.sourceLanguageConfidence,
-        })
-        .from(surveyQuestionTable)
-        .innerJoin(
-            surveyConfigTable,
-            and(
-                eq(surveyConfigTable.id, surveyQuestionTable.surveyConfigId),
-                isNull(surveyConfigTable.deletedAt),
-            ),
-        )
-        .innerJoin(
-            conversationTable,
-            eq(conversationTable.id, surveyQuestionTable.conversationId),
-        )
-        .innerJoin(
-            surveyQuestionContentTable,
-            eq(
-                surveyQuestionContentTable.id,
-                surveyQuestionTable.currentContentId,
-            ),
-        )
-        .where(
-            and(
-                eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNull(conversationTable.deletedAt),
-                isNotNull(conversationTable.currentContentId),
-                eq(surveyQuestionTable.slugId, questionSlugId),
-                isNotNull(surveyQuestionTable.currentContentId),
-            ),
-        )
-        .limit(1);
-    const question = questionRows.at(0);
-    if (question === undefined) {
-        return undefined;
-    }
-
-    const options = await db
-        .select({
-            optionSlugId: surveyQuestionOptionTable.slugId,
-            contentId: surveyQuestionOptionContentTable.id,
-            publicId: surveyQuestionOptionContentTable.publicId,
-            optionText: surveyQuestionOptionContentTable.optionText,
-            sourceLanguageCode:
-                surveyQuestionOptionContentTable.sourceLanguageCode,
-            sourceRawLanguageCode:
-                surveyQuestionOptionContentTable.sourceRawLanguageCode,
-            sourceLanguageProvider:
-                surveyQuestionOptionContentTable.sourceLanguageProvider,
-            sourceLanguageConfidence:
-                surveyQuestionOptionContentTable.sourceLanguageConfidence,
-        })
-        .from(surveyQuestionOptionTable)
-        .innerJoin(
-            surveyQuestionOptionContentTable,
-            eq(
-                surveyQuestionOptionContentTable.id,
-                surveyQuestionOptionTable.currentContentId,
-            ),
-        )
-        .where(
-            and(
-                eq(
-                    surveyQuestionOptionTable.surveyQuestionId,
-                    question.questionId,
-                ),
-                isNotNull(surveyQuestionOptionTable.currentContentId),
-            ),
-        )
-        .orderBy(asc(surveyQuestionOptionTable.displayOrder));
-
-    return { ...question, options };
 }
 
 async function fetchRankingItemSource({
@@ -1491,101 +1356,21 @@ function shouldTranslateSurveyQuestionSource({
     );
 }
 
-async function fetchMaterializedConversationTargetLanguageCodes({
-    db,
-    conversationSlugId,
-}: {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-}): Promise<SupportedDisplayLanguageCodes[]> {
-    const rows = await db
-        .select({
-            languageCode:
-                conversationTranslationTargetLanguageTable.languageCode,
-        })
-        .from(conversationTranslationTargetLanguageTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTranslationTargetLanguageTable.conversationId,
-                conversationTable.id,
-            ),
-        )
-        .where(
-            and(
-                eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-                eq(conversationTable.dynamicTranslationEnabled, true),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            ),
-        )
-        .orderBy(asc(conversationTranslationTargetLanguageTable.id));
-
-    return rows.map((row) => row.languageCode);
-}
-
 export async function resolveConversationTranslationTargetLanguagePolicy({
     db,
     source,
 }: {
     db: PostgresDatabase;
-    source: Pick<
-        ConversationContentSource,
-        | "conversationSlugId"
-        | "projectId"
-        | "languageSettingsSource"
-        | "dynamicTranslationEnabled"
-        | "sourceLanguageCode"
-    >;
+    source: Pick<ConversationContentSource, "projectId">;
 }): Promise<TranslationTargetLanguagePolicy> {
-    if (source.languageSettingsSource === "project_inherited") {
-        return getProjectTranslationTargetLanguagePolicy({
-            languageSettings: await getProjectLanguageSettings({
-                db,
-                projectId: source.projectId,
-            }),
-        });
-    }
-
-    return overrideTargetPolicy({
-        source,
-        languages: await fetchMaterializedConversationTargetLanguageCodes({
+    return getProjectTranslationTargetLanguagePolicy({
+        languageSettings: await getProjectLanguageSettings({
             db,
-            conversationSlugId: source.conversationSlugId,
+            projectId: source.projectId,
         }),
     });
 }
 
-function overrideTargetPolicy({
-    source,
-    languages,
-}: {
-    source: Pick<
-        ConversationContentSource,
-        "dynamicTranslationEnabled" | "sourceLanguageCode"
-    >;
-    languages: SupportedDisplayLanguageCodes[];
-}) {
-    const materializedTargetLanguageCodes = Array.from(
-        new Set(languages),
-    ).slice(0, 3);
-    const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage({
-        sourceLanguageCode: source.sourceLanguageCode,
-    });
-    return getConversationOverrideTranslationTargetLanguagePolicy({
-        multilingualSettings: {
-            dynamicTranslationEnabled: source.dynamicTranslationEnabled,
-            additionalLanguageCodes: materializedTargetLanguageCodes.filter(
-                (languageCode) => languageCode !== detectedTargetLanguageCode,
-            ),
-        },
-        detectedTargetLanguageCode,
-    });
-}
-
-// On a definition edit, prepare the union of eligible contexts. This union
-// is only a work list: readers always apply their own activity/project policy.
 export async function projectSurveyTranslationTargets({
     db,
     projectId,
@@ -1593,134 +1378,140 @@ export async function projectSurveyTranslationTargets({
     db: PostgresDatabase;
     projectId: number;
 }) {
-    const project = getProjectTranslationTargetLanguagePolicy({
-        languageSettings: await getProjectLanguageSettings({ db, projectId }),
+    const policy = await resolveConversationTranslationTargetLanguagePolicy({
+        db,
+        source: { projectId },
     });
-    const targets = new Set(
-        project.dynamicTranslationEnabled
-            ? project.effectiveTargetLanguageCodes
-            : [],
-    );
-    const language = conversationTranslationTargetLanguageTable;
-    const rows = await db
-        .select({
-            id: conversationTable.id,
-            sourceLanguageCode: conversationContentTable.sourceLanguageCode,
-            dynamicTranslationEnabled:
-                conversationTable.dynamicTranslationEnabled,
-            languageCode: language.languageCode,
-        })
-        .from(conversationTable)
-        .innerJoin(
-            conversationContentTable,
-            eq(conversationContentTable.id, conversationTable.currentContentId),
-        )
-        .leftJoin(
-            language,
-            and(
-                eq(language.conversationId, conversationTable.id),
-                isNull(language.deletedAt),
-            ),
-        )
-        .where(
-            and(
-                eq(conversationTable.projectId, projectId),
-                eq(
-                    conversationTable.languageSettingsSource,
-                    "conversation_override",
-                ),
-                eq(conversationTable.dynamicTranslationEnabled, true),
-                eq(conversationTable.isImporting, false),
-                isNull(conversationTable.deletedAt),
-            ),
-        )
-        .orderBy(asc(conversationTable.id), asc(language.id));
-    const overrides = new Map<
-        number,
-        Parameters<typeof overrideTargetPolicy>[0]
-    >();
-    for (const row of rows) {
-        const activity = overrides.get(row.id) ?? {
-            source: row,
-            languages: [],
-        };
-        if (row.languageCode !== null)
-            activity.languages.push(row.languageCode);
-        overrides.set(row.id, activity);
-    }
-    for (const activity of overrides.values()) {
-        const policy = overrideTargetPolicy(activity);
-        for (const code of policy.effectiveTargetLanguageCodes)
-            targets.add(code);
-    }
-    return [...targets];
+    return policy.effectiveTargetLanguageCodes;
 }
 
 export async function scheduleProjectSurveyTranslations({
     db,
     projectId,
-    current: saved,
     targetLanguageCodes,
     now,
 }: {
     db: PostgresDatabase;
     projectId: number;
-    current?: { revision: number; definition: ProjectSurvey };
     targetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
     now: Date;
 }) {
     if (!targetLanguageCodes.length) return [];
-    const revisions = projectSurveyRevisionTable;
-    const current =
-        saved ??
-        (
-            await db
-                .select({
-                    revision: revisions.revision,
-                    definition: revisions.definition,
-                })
-                .from(revisions)
-                .where(eq(revisions.projectId, projectId))
-                .orderBy(desc(revisions.revision))
-                .limit(1)
-        ).at(0);
-    if (!current?.definition) return [];
-    const output = projectSurveyQuestionTranslationTable;
-    const translations = await db
+    const prompt = surveyQuestionContentTranslationTable;
+    const label = surveyQuestionOptionContentTranslationTable;
+    const rows = await db
         .select({
-            questionId: output.questionId,
-            language: output.displayLanguageCode,
+            question: surveyQuestionContentTable.id,
+            questionLanguage: surveyQuestionContentTable.sourceLanguageCode,
+            option: surveyQuestionOptionContentTable.id,
+            optionLanguage: surveyQuestionOptionContentTable.sourceLanguageCode,
+            target: prompt.displayLanguageCode,
+            promptLanguage: prompt.sourceLanguageCode,
+            translatedOption: label.surveyQuestionOptionContentId,
+            labelLanguage: label.sourceLanguageCode,
         })
-        .from(output)
+        .from(surveyConfigTable)
+        .innerJoin(
+            surveyQuestionTable,
+            eq(surveyQuestionTable.surveyConfigId, surveyConfigTable.id),
+        )
+        .innerJoin(
+            surveyQuestionContentTable,
+            eq(
+                surveyQuestionContentTable.id,
+                surveyQuestionTable.currentContentId,
+            ),
+        )
+        .leftJoin(
+            surveyQuestionOptionTable,
+            and(
+                eq(
+                    surveyQuestionOptionTable.surveyQuestionId,
+                    surveyQuestionTable.id,
+                ),
+                sql`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is null`,
+            ),
+        )
+        .leftJoin(
+            surveyQuestionOptionContentTable,
+            eq(
+                surveyQuestionOptionContentTable.id,
+                surveyQuestionOptionTable.currentContentId,
+            ),
+        )
+        .leftJoin(
+            prompt,
+            and(
+                eq(
+                    prompt.surveyQuestionContentId,
+                    surveyQuestionContentTable.id,
+                ),
+                inArray(prompt.displayLanguageCode, targetLanguageCodes),
+            ),
+        )
+        .leftJoin(
+            label,
+            and(
+                eq(
+                    label.surveyQuestionOptionContentId,
+                    surveyQuestionOptionContentTable.id,
+                ),
+                eq(label.displayLanguageCode, prompt.displayLanguageCode),
+            ),
+        )
         .where(
             and(
-                eq(output.projectId, projectId),
-                eq(output.revision, current.revision),
-                inArray(output.displayLanguageCode, targetLanguageCodes),
-                isNull(output.deletedAt),
+                eq(surveyConfigTable.projectId, projectId),
+                isNull(surveyConfigTable.deletedAt),
             ),
+        )
+        .orderBy(surveyQuestionOptionContentTable.id);
+    const questions = new Map<
+        number,
+        {
+            options: Set<number>;
+            fresh: Map<SupportedDisplayLanguageCodes, boolean>;
+        }
+    >();
+    for (const row of rows) {
+        const { question, option, target } = row;
+        const bundle = questions.get(question) ?? {
+            options: new Set<number>(),
+            fresh: new Map<SupportedDisplayLanguageCodes, boolean>(),
+        };
+        questions.set(question, bundle);
+        if (option !== null) bundle.options.add(option);
+        if (target === null || bundle.fresh.get(target) === false) continue;
+        bundle.fresh.set(
+            target,
+            translationSourceMatchesCurrentSource({
+                currentSourceLanguageCode: row.questionLanguage,
+                translationSourceLanguageCode: row.promptLanguage,
+            }) &&
+                (option === null ||
+                    (row.translatedOption !== null &&
+                        translationSourceMatchesCurrentSource({
+                            currentSourceLanguageCode: row.optionLanguage,
+                            translationSourceLanguageCode: row.labelLanguage,
+                        }))),
         );
-    const available = new Set(
-        translations.map(
-            ({ questionId, language }) => `${questionId}:${language}`,
-        ),
-    );
+    }
     return await createEagerTranslationWorkBatch({
         db,
         now,
-        inputs: current.definition.questions.flatMap(({ id }) =>
-            targetLanguageCodes
-                .filter((code) => !available.has(`${id}:${code}`))
-                .map(
-                    (targetLanguageCode): TranslationWorkInput => ({
-                        conversationId: null,
-                        sourceKind: "project_survey_question",
-                        projectId,
-                        projectSurveyRevision: current.revision,
-                        projectSurveyQuestionId: id,
-                        targetLanguageCode,
-                    }),
-                ),
+        inputs: [...questions].flatMap(
+            ([surveyQuestionContentId, { options, fresh }]) =>
+                targetLanguageCodes
+                    .filter((target) => !fresh.get(target))
+                    .map(
+                        (targetLanguageCode): TranslationWorkInput => ({
+                            sourceKind: "survey_question",
+                            conversationId: null,
+                            surveyQuestionContentId,
+                            surveyQuestionOptionContentIds: [...options],
+                            targetLanguageCode,
+                        }),
+                    ),
         ),
     });
 }
@@ -1868,6 +1659,11 @@ export async function fetchCurrentSurveyQuestionSources(
     params:
         | {
               db: PostgresDatabase;
+              conversationSlugId: string;
+              questionSlugId: string;
+          }
+        | {
+              db: PostgresDatabase;
               conversationId: number;
               conversationSlugId: string;
           }
@@ -1879,7 +1675,7 @@ export async function fetchCurrentSurveyQuestionSources(
     const { db } = params;
     const rows = await db
         .select({
-            conversationId: surveyQuestionTable.conversationId,
+            conversationId: conversationTable.id,
             conversationSlugId: conversationTable.slugId,
             questionSlugId: surveyQuestionTable.slugId,
             questionId: surveyQuestionTable.id,
@@ -1927,9 +1723,12 @@ export async function fetchCurrentSurveyQuestionSources(
         )
         .leftJoin(
             surveyQuestionOptionTable,
-            eq(
-                surveyQuestionOptionTable.surveyQuestionId,
-                surveyQuestionTable.id,
+            and(
+                sql`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is null`,
+                eq(
+                    surveyQuestionOptionTable.surveyQuestionId,
+                    surveyQuestionTable.id,
+                ),
             ),
         )
         .leftJoin(
@@ -1947,19 +1746,21 @@ export async function fetchCurrentSurveyQuestionSources(
                           params.conversationIds,
                       )
                     : and(
-                          eq(
-                              surveyQuestionTable.conversationId,
-                              params.conversationId,
-                          ),
+                          "questionSlugId" in params
+                              ? eq(
+                                    surveyQuestionTable.slugId,
+                                    params.questionSlugId,
+                                )
+                              : eq(
+                                    surveyQuestionTable.conversationId,
+                                    params.conversationId,
+                                ),
                           eq(
                               conversationTable.slugId,
                               params.conversationSlugId,
                           ),
                       ),
-                eq(conversationTable.isImporting, false),
-                isNull(conversationTable.deletedAt),
-                isNotNull(conversationTable.currentContentId),
-                isNotNull(surveyQuestionTable.currentContentId),
+                readableAnalysisConversationCondition(db),
             ),
         )
         .orderBy(
@@ -2006,67 +1807,6 @@ export async function fetchCurrentSurveyQuestionSources(
         }
     }
     return [...sources.values()];
-}
-
-export async function createEagerContentTranslationWorkForConversation({
-    db,
-    conversationSlugId,
-    now,
-    log,
-}: {
-    db: PostgresDatabase;
-    conversationSlugId: string;
-    now: Date;
-    log: Pick<BaseLogger, "info" | "error">;
-}): Promise<number[]> {
-    const conversationSource = await fetchConversationSource({
-        db,
-        conversationSlugId,
-    });
-    if (conversationSource === undefined) {
-        log.info(
-            { conversationSlugId },
-            "[ContentTranslation] Skipped eager scheduling: conversation source not found",
-        );
-        return [];
-    }
-    const targetLanguagePolicy =
-        await resolveConversationTranslationTargetLanguagePolicy({
-            db,
-            source: conversationSource,
-        });
-    if (
-        !targetLanguagePolicy.dynamicTranslationEnabled ||
-        !targetLanguagePolicy.effectiveTargetLanguageCodes.length
-    )
-        return [];
-    const surveySources = await fetchCurrentSurveyQuestionSources({
-        db,
-        conversationId: conversationSource.conversationId,
-        conversationSlugId,
-    });
-    const seedOpinionSources =
-        conversationSource.conversationType === "polis"
-            ? await fetchSeedOpinionSources({
-                  db,
-                  conversationId: conversationSource.conversationId,
-                  conversationSlugId,
-              })
-            : [];
-
-    return await createEagerContentTranslationWorkForKnownConversation({
-        db,
-        conversationSource,
-        targetLanguagePolicy,
-        surveySources,
-        seedOpinionSources,
-        rankingItemSources:
-            conversationSource.conversationType === "prioritizing"
-                ? "current_seeds"
-                : [],
-        now,
-        log,
-    });
 }
 
 export async function createEagerContentTranslationWorkForOpinion({
@@ -2497,7 +2237,6 @@ export async function scheduleInheritedConversationTranslations({
                 tx: db,
                 conversationIds: gatheringIds,
                 targetLanguageCodes,
-                scope: { kind: "conversation" },
             })) {
                 workIds.push(
                     ...(await createEagerTranslationWorkBatch({
@@ -2523,61 +2262,9 @@ export async function createEagerContentTranslationWorkForKnownConversation({
     log,
 }: ScheduleEagerKnownConversationContentTranslationParams): Promise<number[]> {
     const conversationSlugId = conversationSource.conversationSlugId;
-    if (!targetLanguagePolicy.dynamicTranslationEnabled) {
-        log.info(
-            {
-                conversationSlugId,
-                conversationId: conversationSource.conversationId,
-                languageSettingsSource:
-                    conversationSource.languageSettingsSource,
-            },
-            "[ContentTranslation] Skipped eager scheduling: dynamic translation disabled",
-        );
-        return [];
-    }
     const targetLanguageCodes =
         targetLanguagePolicy.effectiveTargetLanguageCodes;
-    if (targetLanguageCodes.length === 0) {
-        log.info(
-            {
-                conversationSlugId,
-                conversationId: conversationSource.conversationId,
-                languageSettingsSource:
-                    conversationSource.languageSettingsSource,
-                sourceLanguageCode: conversationSource.sourceLanguageCode,
-                sourceRawLanguageCode: conversationSource.sourceRawLanguageCode,
-                detectedTargetLanguageCode:
-                    targetLanguagePolicy.detectedTargetLanguageCode,
-                manualTargetLanguageCodes:
-                    targetLanguagePolicy.manualTargetLanguageCodes,
-            },
-            "[ContentTranslation] Skipped eager scheduling: no target languages",
-        );
-        return [];
-    }
-
-    log.info(
-        {
-            conversationSlugId,
-            conversationId: conversationSource.conversationId,
-            projectId: conversationSource.projectId,
-            languageSettingsSource: conversationSource.languageSettingsSource,
-            sourceLanguageCode: conversationSource.sourceLanguageCode,
-            sourceRawLanguageCode: conversationSource.sourceRawLanguageCode,
-            detectedTargetLanguageCode:
-                targetLanguagePolicy.detectedTargetLanguageCode,
-            manualTargetLanguageCodes:
-                targetLanguagePolicy.manualTargetLanguageCodes,
-            effectiveTargetLanguageCodes: targetLanguageCodes,
-            surveyQuestionCount: surveySources.length,
-            seedOpinionCount: seedOpinionSources.length,
-            rankingItemCount:
-                rankingItemSources === "current_seeds"
-                    ? undefined
-                    : rankingItemSources.length,
-        },
-        "[ContentTranslation] Scheduling eager conversation content translations",
-    );
+    if (targetLanguageCodes.length === 0) return [];
 
     const workIds = await scheduleProjectSurveyTranslations({
         db,
@@ -3405,11 +3092,12 @@ export async function requestSurveyQuestionContentTranslation({
     log,
     beforeQueueTranslationWork,
 }: RequestSurveyQuestionContentTranslationParams) {
-    const source = await fetchSurveyQuestionSource({
+    const sources = await fetchCurrentSurveyQuestionSources({
         db,
         conversationSlugId,
         questionSlugId,
     });
+    const source = sources.at(0);
     if (
         !source ||
         (sourceVersion !== undefined && source.publicId !== sourceVersion)

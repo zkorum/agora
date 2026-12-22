@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
@@ -6,12 +6,15 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    conversationContentTable,
+    conversationLinkTable,
     conversationTable,
     mediaAssetTable,
     projectContentTable,
     projectPublicSlugTable,
     projectTable,
 } from "@/shared-backend/schema.js";
+import { toUnionUndefined } from "@/shared/shared.js";
 import {
     conversationLinkSlugIdSchema,
     projectInvitationPrefix,
@@ -21,7 +24,10 @@ import {
 import type { Dto } from "@/shared/types/dto.js";
 import type { z } from "zod";
 import { hasProjectCapability } from "./projectAccess.js";
-import { claimProjectAddress } from "./projectAddress.js";
+import {
+    claimProjectAddress,
+    releaseProjectAddress,
+} from "./projectAddress.js";
 import {
     activeProjectContent,
     publishedConversation,
@@ -35,7 +41,8 @@ import {
 type ProjectPublicationChange =
     | { kind: "publish"; publicSlug?: string }
     | { kind: "unpublish" }
-    | { kind: "rename"; publicSlug: string; expectedPublicSlug: string };
+    | { kind: "rename"; publicSlug: string; expectedPublicSlug?: string }
+    | { kind: "remove"; expectedPublicSlug: string };
 
 type ProjectPublicationResult =
     | {
@@ -49,13 +56,11 @@ type ProjectPublicationResult =
               | "forbidden"
               | "project_not_found"
               | "invalid_slug"
-              | "slug_required"
               | "slug_taken"
               | "slug_changed";
       };
 
 const shareableProject = isNull(projectTable.deletedAt);
-const listedProject = eq(projectTable.directoryVisibility, "listed");
 const currentSlug = and(
     eq(projectPublicSlugTable.projectId, projectTable.id),
     eq(projectPublicSlugTable.isCurrent, true),
@@ -180,10 +185,11 @@ export async function changeProjectPublication({
     change: ProjectPublicationChange;
 }): Promise<ProjectPublicationResult> {
     if (
-        (change.kind !== "unpublish" &&
+        ("publicSlug" in change &&
             change.publicSlug !== undefined &&
             !publicProjectSlugSchema.safeParse(change.publicSlug).success) ||
-        (change.kind === "rename" &&
+        ("expectedPublicSlug" in change &&
+            change.expectedPublicSlug !== undefined &&
             !publicProjectSlugSchema.safeParse(change.expectedPublicSlug)
                 .success)
     ) {
@@ -219,32 +225,38 @@ export async function changeProjectPublication({
                 return { success: false, reason: "project_not_found" };
 
             const previousSlug = project.publicSlug ?? undefined;
+            const editingAddress =
+                change.kind === "rename" || change.kind === "remove";
+            if (
+                editingAddress &&
+                change.expectedPublicSlug !== previousSlug &&
+                !(
+                    change.kind === "rename" &&
+                    change.publicSlug === previousSlug
+                )
+            )
+                return { success: false, reason: "slug_changed" };
             const publicSlug =
-                change.kind === "unpublish"
-                    ? previousSlug
-                    : (change.publicSlug ?? previousSlug);
-            if (change.kind !== "unpublish" && publicSlug === undefined)
-                return { success: false, reason: "slug_required" };
+                change.kind === "remove"
+                    ? undefined
+                    : "publicSlug" in change
+                      ? (change.publicSlug ?? previousSlug)
+                      : previousSlug;
+            if (change.kind === "remove")
+                await releaseProjectAddress({ tx, projectId });
             if (publicSlug !== undefined && publicSlug !== previousSlug) {
-                if (
-                    (change.kind === "rename" &&
-                        change.expectedPublicSlug !== previousSlug) ||
-                    (change.kind === "publish" && previousSlug !== undefined)
-                ) {
+                if (change.kind === "publish" && previousSlug !== undefined) {
                     return { success: false, reason: "slug_changed" };
                 }
-                if (
-                    !(await claimProjectAddress({ tx, projectId, publicSlug }))
-                )
+                if (!(await claimProjectAddress({ tx, projectId, publicSlug })))
                     return { success: false, reason: "slug_taken" };
             }
 
-            const directoryVisibility =
-                change.kind === "rename"
-                    ? project.directoryVisibility
-                    : change.kind === "publish"
-                      ? "listed"
-                      : "unlisted";
+            const directoryVisibility = editingAddress
+                ? project.directoryVisibility
+                : change.kind === "publish"
+                  ? "listed"
+                  : "unlisted";
             if (directoryVisibility !== project.directoryVisibility) {
                 await tx
                     .update(projectTable)
@@ -265,7 +277,7 @@ export async function resolveProjectLink({
     reference: string;
     expectedIdentity?: string;
 }): Promise<
-    | { kind: "invitation"; projectId: number }
+    | { kind: "invitation"; projectId: number; publicSlug?: string }
     | { kind: "public"; projectId: number; publicSlug: string }
     | undefined
 > {
@@ -276,13 +288,31 @@ export async function resolveProjectLink({
         );
         if (!slugId.success) return undefined;
         const rows = await writer
-            .select({ projectId: projectTable.id })
+            .select({
+                projectId: projectTable.id,
+                publicSlug: projectPublicSlugTable.slug,
+            })
             .from(projectTable)
             .innerJoin(projectContentTable, activeProjectContent)
-            .where(and(shareableProject, eq(projectTable.slugId, slugId.data)))
+            .leftJoin(projectPublicSlugTable, currentSlug)
+            .where(
+                and(
+                    shareableProject,
+                    eq(projectTable.slugId, slugId.data),
+                    expectedIdentity === undefined
+                        ? undefined
+                        : eq(projectContentTable.publicId, expectedIdentity),
+                ),
+            )
             .limit(1);
         const project = rows.at(0);
-        return project && { kind: "invitation", projectId: project.projectId };
+        return (
+            project && {
+                kind: "invitation",
+                projectId: project.projectId,
+                publicSlug: toUnionUndefined(project.publicSlug),
+            }
+        );
     }
 
     const publicSlug = publicProjectSlugSchema.safeParse(reference);
@@ -295,7 +325,6 @@ export async function resolveProjectLink({
         .where(
             and(
                 shareableProject,
-                listedProject,
                 eq(projectPublicSlugTable.slug, publicSlug.data),
                 expectedIdentity === undefined
                     ? undefined
@@ -327,7 +356,6 @@ export async function resolveConversationLink({
     publicSlug?: string;
 }): Promise<
     | { kind: "standalone" | "branded"; conversation: ConversationLink }
-    | { kind: "fallback"; conversationSlugId: string }
     | undefined
 > {
     const conversation = await fetchConversationLink({
@@ -337,9 +365,7 @@ export async function resolveConversationLink({
     });
     if (conversation === undefined) return undefined;
     if (publicSlug === undefined) return { kind: "standalone", conversation };
-    return conversation.publicSlug === publicSlug
-        ? { kind: "branded", conversation }
-        : { kind: "fallback", conversationSlugId };
+    return { kind: "branded", conversation };
 }
 
 export async function fetchConversationLink({
@@ -362,25 +388,35 @@ export async function fetchConversationLink({
     const belongsToRequestedProject =
         publicSlug === undefined
             ? undefined
-            : exists(
-                  writer
-                      .select({ slug: projectPublicSlugTable.slug })
-                      .from(projectPublicSlugTable)
-                      .where(
-                          and(
-                              eq(
-                                  projectPublicSlugTable.projectId,
-                                  projectTable.id,
-                              ),
-                              eq(projectPublicSlugTable.slug, publicSlug),
-                          ),
-                      ),
-              );
+            : eq(projectPublicSlugTable.slug, publicSlug);
+    const source = writer
+        .select({
+            id: conversationTable.id,
+            projectId: conversationTable.projectId,
+            title: conversationContentTable.title,
+            slugId: conversationTable.slugId,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(
+            conversationContentTable,
+            eq(conversationContentTable.id, conversationTable.currentContentId),
+        )
+        .where(publishedConversation)
+        .as("linked_source");
     const rows = await writer
         .select({
             conversationSlugId: conversationTable.slugId,
             conversationId: conversationTable.id,
             conversationType: conversationTable.conversationType,
+            sourceType: conversationLinkTable.sourceTypeAtPublish,
+            sourceTitle: source.title,
+            sourceSlugId: source.slugId,
+            projectSlugId: projectTable.slugId,
+            projectTitle: projectTable.title,
             isClosed: conversationTable.isClosed,
             publicSlug: projectPublicSlugTable.slug,
             projectId: projectTable.id,
@@ -400,7 +436,21 @@ export async function fetchConversationLink({
             mediaAssetTable,
             eq(mediaAssetTable.id, projectContentTable.bannerMediaAssetId),
         )
-        .leftJoin(projectPublicSlugTable, and(currentSlug, listedProject))
+        .leftJoin(projectPublicSlugTable, currentSlug)
+        .leftJoin(
+            conversationLinkTable,
+            eq(
+                conversationLinkTable.targetConversationId,
+                conversationTable.id,
+            ),
+        )
+        .leftJoin(
+            source,
+            and(
+                eq(source.id, conversationLinkTable.sourceConversationId),
+                eq(source.projectId, projectTable.id),
+            ),
+        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
@@ -409,42 +459,19 @@ export async function fetchConversationLink({
             ),
         )
         .limit(1);
-    return rows.at(0);
-}
-
-export async function matchConversationProjects({
-    db,
-    request,
-}: {
-    db: PostgresJsDatabase;
-    request: z.infer<typeof Dto.matchConversationProjectsRequest>;
-}): Promise<z.infer<typeof Dto.matchConversationProjectsResponse>> {
-    const projectSlugIds = request.projectInvitationAddresses.map((address) =>
-        address.slice(projectInvitationPrefix.length),
-    );
-    const rows = await getPrimaryDatabase(db)
-        .select({
-            conversationSlugId: conversationTable.slugId,
-            projectSlugId: projectTable.slugId,
-        })
-        .from(conversationTable)
-        .innerJoin(
-            projectTable,
-            eq(projectTable.id, conversationTable.projectId),
-        )
-        .innerJoin(projectContentTable, activeProjectContent)
-        .where(
-            and(
-                publishedConversation,
-                shareableProject,
-                inArray(conversationTable.slugId, request.conversationSlugIds),
-                inArray(projectTable.slugId, projectSlugIds),
-            ),
-        );
+    const row = rows.at(0);
+    if (!row) return undefined;
+    const { sourceType, sourceTitle, sourceSlugId, ...link } = row;
     return {
-        matches: rows.map(({ conversationSlugId, projectSlugId }) => ({
-            conversationSlugId,
-            projectInvitationAddress: `${projectInvitationPrefix}${projectSlugId}`,
-        })),
+        ...link,
+        linkedConversation:
+            sourceSlugId &&
+            (sourceType === "gathering" || sourceType === "polis")
+                ? {
+                      conversationType: sourceType,
+                      title: toUnionUndefined(sourceTitle),
+                      conversationSlugId: sourceSlugId,
+                  }
+                : undefined,
     };
 }

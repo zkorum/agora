@@ -40,7 +40,7 @@ export async function logConversationBodyLimitCompatibility({
             );
 
         log.info(
-            { legacyConversationBodiesOverNewHtmlLimit: rows.at(0)?.count ?? 0 },
+            { count: rows.at(0)?.count ?? 0 },
             "[ConversationLimits] Legacy conversation body compatibility check",
         );
     } catch (error) {

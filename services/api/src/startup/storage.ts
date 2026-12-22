@@ -1,5 +1,6 @@
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import { config, log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import * as projectDocumentService from "@/service/projectDocument.js";
 import * as conversationExportService from "@/service/conversationExport/index.js";
 import { validateS3Access } from "@/service/s3.js";
@@ -30,7 +31,15 @@ export async function configureStorage({
             stopExportCleanup =
                 conversationExportService.startExportCleanup(db);
         } catch (error) {
-            log.error(error, "[API] Failed to validate S3 access");
+            logApiError({
+                logger: log,
+                level: "error",
+                event: {
+                    event: "dependency_failed",
+                    failure: "exportValidation",
+                },
+                error,
+            });
             throw new Error("Cannot initialize API storage");
         }
     }
@@ -40,24 +49,28 @@ export async function configureStorage({
     const hasProjectDocumentRegion =
         config.PROJECT_DOCUMENTS_AWS_S3_REGION !== undefined;
     let projectDocumentCleanupInterval: NodeJS.Timeout | undefined;
-    let projectDocumentCleanupInProgress = false;
+    let projectDocumentCleanup: Promise<void> | undefined;
+
+    async function cleanupProjectDocuments(): Promise<void> {
+        try {
+            await projectDocumentService.cleanupProjectDocumentStorage({ db });
+        } catch (error: unknown) {
+            logApiError({
+                logger: log,
+                level: "error",
+                event: {
+                    event: "application_error",
+                    failure: "documentCleanup",
+                },
+                error,
+            });
+        } finally {
+            projectDocumentCleanup = undefined;
+        }
+    }
 
     function runProjectDocumentCleanup(): void {
-        if (projectDocumentCleanupInProgress) {
-            return;
-        }
-        projectDocumentCleanupInProgress = true;
-        void (async () => {
-            try {
-                await projectDocumentService.cleanupProjectDocumentStorage({
-                    db,
-                });
-            } catch (error: unknown) {
-                log.error(error, "[ProjectDocument] Storage cleanup failed");
-            } finally {
-                projectDocumentCleanupInProgress = false;
-            }
-        })();
+        projectDocumentCleanup ??= cleanupProjectDocuments();
     }
     if (hasProjectDocumentBucket !== hasProjectDocumentRegion) {
         log.error(
@@ -81,16 +94,21 @@ export async function configureStorage({
             );
             projectDocumentCleanupInterval.unref();
         } catch (error: unknown) {
-            log.error(
+            logApiError({
+                logger: log,
+                level: "error",
+                event: {
+                    event: "dependency_failed",
+                    failure: "documentValidation",
+                },
                 error,
-                "[API] Failed to validate project document storage",
-            );
+            });
             throw new Error("Cannot initialize API storage");
         }
     }
 
     server.addHook("onClose", async () => {
         clearInterval(projectDocumentCleanupInterval);
-        await stopExportCleanup?.();
+        await Promise.all([projectDocumentCleanup, stopExportCleanup?.()]);
     });
 }

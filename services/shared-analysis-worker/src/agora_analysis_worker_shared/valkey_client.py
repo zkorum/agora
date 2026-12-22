@@ -32,20 +32,15 @@ def format_queue_lag_ms(
     return f"min={min(lag_values)} avg={average_lag_ms:.1f} max={max(lag_values)}"
 
 
-def _enqueue_conversation(
-    vk: Valkey, *, queue_key: str, conversation_id: int, enqueued_at_ms: int
+def enqueue_conversations(
+    vk: Valkey, *, conversation_ids: Sequence[int], enqueued_at_ms: int
 ) -> None:
-    vk.zadd(queue_key, {str(conversation_id): enqueued_at_ms}, nx=True)
-
-
-def enqueue_conversation(
-    vk: Valkey, *, conversation_id: int, enqueued_at_ms: int
-) -> None:
-    _enqueue_conversation(
-        vk,
-        queue_key=ANALYSIS_DIRTY_KEY,
-        conversation_id=conversation_id,
-        enqueued_at_ms=enqueued_at_ms,
+    if not conversation_ids:
+        return
+    vk.zadd(
+        ANALYSIS_DIRTY_KEY,
+        {str(conversation_id): enqueued_at_ms for conversation_id in conversation_ids},
+        nx=True,
     )
 
 

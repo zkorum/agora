@@ -1,4 +1,7 @@
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import {
     deviceTable,
     realtimeEventOutboxTable,
@@ -483,6 +486,18 @@ export type HardAuthSessionTransition =
     | { type: "guest_merge" }
     | { type: "new_device"; userAgent: string }
     | { type: "reauthentication" };
+
+export async function lockDeviceCreation({
+    tx,
+    didWrite,
+}: {
+    tx: PostgresTransaction;
+    didWrite: string;
+}) {
+    await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-device:${didWrite}`}::text, 0))`,
+    );
+}
 
 async function startSessionWithinTransaction({
     db,

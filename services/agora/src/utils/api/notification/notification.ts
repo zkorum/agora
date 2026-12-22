@@ -47,31 +47,45 @@ export function useNotificationApi() {
     return notificationResponseSchema.parse(response.data);
   }
 
-  async function markAllNotificationsAsRead() {
+  async function markNotificationsAsRead({
+    notificationSlugIds,
+    isCurrent,
+  }: {
+    notificationSlugIds: string[];
+    isCurrent: () => boolean;
+  }): Promise<boolean> {
+    const params = { notificationSlugIds };
     try {
       const { url, options } =
-        await DefaultApiAxiosParamCreator().apiV1NotificationMarkAllReadPost();
+        await DefaultApiAxiosParamCreator().apiV1NotificationMarkReadPost(
+          params
+        );
+      if (!isCurrent()) return false;
       const encodedUcan = await buildEncodedUcan(url, options);
+      if (!isCurrent()) return false;
       await DefaultApiFactory(
         undefined,
         undefined,
         api
-      ).apiV1NotificationMarkAllReadPost({
+      ).apiV1NotificationMarkReadPost(params, {
         headers: {
           ...buildAuthorizationHeader(encodedUcan),
         },
       });
+      return true;
     } catch (error) {
+      if (!isCurrent()) return false;
       console.error(
         "Failed to mark notifications as read",
         getErrorLogContext(error)
       );
       showNotifyMessage(t("failedToMarkNotificationsRead"));
+      return false;
     }
   }
 
   return {
     fetchNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
   };
 }

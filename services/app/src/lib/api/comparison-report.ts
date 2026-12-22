@@ -3,6 +3,7 @@ import { queryOptions, skipToken } from "@tanstack/svelte-query";
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import {
   type ActivityReportScope,
+  otherReportFrames,
   reportRefetchInterval,
 } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
@@ -57,12 +58,6 @@ export function comparisonReportOptions({
     queryFn:
       enabled && client && (!scope.getUserId || userId)
         ? async ({ signal, client: cache, queryKey }) => {
-            const otherReportReads = {
-              queryKey: resource,
-              predicate: (query: { queryKey: readonly unknown[] }) =>
-                query.queryKey[4] !== queryKey[4] ||
-                query.queryKey[5] !== queryKey[5],
-            };
             try {
               const { data } = await read({
                 client,
@@ -75,6 +70,10 @@ export function comparisonReportOptions({
               if (userId !== scope.getUserId?.())
                 throw new SessionChangedError();
               if (data.kind === "restricted") {
+                const otherReportReads = otherReportFrames({
+                  queryKey,
+                  restricted: true,
+                });
                 if (audience === "participant")
                   retireParticipantSurvey({ cache, conversationSlugId });
                 await cache.cancelQueries(otherReportReads);
@@ -86,12 +85,19 @@ export function comparisonReportOptions({
               if (signal.aborted || userId !== scope.getUserId?.()) throw error;
               scope.onSessionError?.(error);
               // A missing checkpoint does not revoke the current report.
-              if (hasHttpStatus(error, 404) && checkpointSlugId)
+              if (
+                checkpointSlugId !== undefined &&
+                hasHttpStatus(error, [400, 404])
+              )
                 return { kind: "missing-checkpoint" } as const;
               if (!hasHttpStatus(error, [401, 403, 404])) throw error;
               if (audience === "participant")
                 retireParticipantSurvey({ cache, conversationSlugId });
               const unavailable = { kind: "unavailable" } as const;
+              const otherReportReads = otherReportFrames({
+                queryKey,
+                restricted: false,
+              });
               await cache.cancelQueries(otherReportReads);
               throwIfAborted(signal);
               cache.setQueriesData(otherReportReads, unavailable);

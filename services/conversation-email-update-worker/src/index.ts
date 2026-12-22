@@ -139,16 +139,23 @@ try {
         },
         onListen: worker.wake,
     });
-    await worker.run();
+    if (shutdownPromise === undefined) await worker.run();
     if (shutdownPromise !== undefined) await shutdownPromise;
 } finally {
-    process.removeListener("SIGINT", handleSigint);
-    process.removeListener("SIGTERM", handleSigterm);
-    if (forceShutdownTimer !== undefined) clearTimeout(forceShutdownTimer);
     try {
-        history?.close();
-        await provider?.close?.();
+        try {
+            history?.close();
+        } finally {
+            await provider?.close?.();
+        }
     } finally {
-        await database.close();
+        try {
+            await database.close();
+        } finally {
+            process.removeListener("SIGINT", handleSigint);
+            process.removeListener("SIGTERM", handleSigterm);
+            if (forceShutdownTimer !== undefined)
+                clearTimeout(forceShutdownTimer);
+        }
     }
 }

@@ -20,7 +20,6 @@ import {
   opinionSubmissionTable,
   prioritizationItemSubmissionTable,
   opinionTable as opinion,
-  projectSurveyAnswerTable as projectAnswer,
   qvAllocationTable as allocation,
   qvResponseCommandTable as command,
   qvResponseTable as ballot,
@@ -99,25 +98,15 @@ async function eraseSurveys({ db, userId, limit }: Page) {
     .where(eq(survey.participantId, userId))
     .orderBy(survey.id)
     .limit(limit);
-  if (!rows.length) {
-    const [row] = await db
-      .select({ id: projectAnswer.projectId })
-      .from(projectAnswer)
-      .where(eq(projectAnswer.userId, userId))
-      .limit(1);
-    if (!row) return false;
-    await db
-      .delete(projectAnswer)
-      .where(and(eq(projectAnswer.userId, userId), eq(projectAnswer.projectId, row.id)));
-    return true;
-  }
-  await lockSources({ db, ids: rows.map((r) => r.scope) });
+  if (!rows.length) return false;
+  await lockSources({
+    db,
+    ids: rows.flatMap((r) => (r.scope === null ? [] : [r.scope])),
+  });
   const ids = rows.map((r) => r.id);
-  // The aggregate and choice capture own saved numbers. Never cascade from
-  // a private response into the export-only rows for those reports.
   const detached = await db
     .update(exported)
-    .set({ responseId: null, answerId: null, optionSelectionId: null })
+    .set({ responseId: null, answerId: null, optionSelectionId: null, writeInVersion: null })
     .where(
       inArray(
         exported.id,
@@ -153,7 +142,7 @@ async function eraseGathering({ db, userId, limit }: Page) {
   const rows = await db
     .select({ id: response.id, scope: response.conversationId })
     .from(response)
-    .where(and(eq(response.authorId, userId), eq(response.isSeed, false)))
+    .where(eq(response.authorId, userId))
     .orderBy(response.id)
     .limit(limit);
   if (!rows.length) return false;

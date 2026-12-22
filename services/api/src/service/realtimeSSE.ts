@@ -330,7 +330,7 @@ export class RealtimeSSEManager {
 
         this.anonymousConnections.add(reply);
         reply.sse.onClose(() => {
-            this.disconnectAnonymous(reply);
+            this.disconnect(reply);
         });
 
         await this.sendInitialConnectionEvents({
@@ -378,13 +378,6 @@ export class RealtimeSSEManager {
         if (!this.writers.has(reply)) return;
         this.disconnect(reply);
         this.closeStream(reply);
-    }
-
-    /**
-     * Unregister an anonymous SSE connection
-     */
-    public disconnectAnonymous(reply: FastifyReply): void {
-        this.disconnect(reply);
     }
 
     private removeWriter(reply: FastifyReply): void {
@@ -693,7 +686,7 @@ export class RealtimeSSEManager {
         } catch (error: unknown) {
             logApiError({
                 logger: log,
-                event: { event: "application_error" },
+                event: { event: "application_error", failure: "streamClose" },
                 error,
                 level: "error",
             });

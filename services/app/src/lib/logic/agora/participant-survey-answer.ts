@@ -10,6 +10,7 @@ export const surveyOptionTextLimit = MAX_LENGTH_SURVEY_WRITE_IN;
 
 export interface ParticipantSurveyAnswer {
   selected: string[];
+  geographicLabel?: string;
   optionTextValues: Record<string, string>;
 }
 
@@ -26,16 +27,20 @@ export function surveyOptionText({
 export function surveyAnswerDraft({
   question,
   selected,
+  geographicLabel,
   optionTextValues = {},
 }: {
   question: ProjectSurveyQuestion;
   selected: string[];
+  geographicLabel?: string;
   optionTextValues?: Record<string, string>;
 }): ParticipantSurveyAnswer {
   const selectedIds = new Set(selected);
   return {
-    // Unknown choices must fail validation, never silently become a skip.
     selected: [...selected],
+    ...(question.geography?.resolved && selected.length && geographicLabel
+      ? { geographicLabel }
+      : {}),
     optionTextValues: Object.fromEntries(
       question.options
         .filter(
@@ -73,10 +78,12 @@ export function surveyAnswerIssue({
 
 export function savedSurveyAnswer({
   selected,
+  geographicLabel,
   optionTextValues,
 }: ParticipantSurveyAnswer): ParticipantSurveyAnswer {
   return {
     selected: [...selected],
+    ...(geographicLabel ? { geographicLabel } : {}),
     optionTextValues: Object.fromEntries(
       Object.entries(optionTextValues)
         .map(([id, value]): [string, string] => [id, value.trim()])

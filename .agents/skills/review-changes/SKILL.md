@@ -46,6 +46,8 @@ service's README.
 3. **Clean code.** Give each decision one owner. Reuse an existing function
    when its semantics fit. Remove pass-through helpers, parallel types, mirrored
    state, and speculative options when callers are clearer without them.
+   Apply the [no-comments rule](../../../AGENTS.md#no-code-comments): fix
+   what made the changed logic need an explanation, then remove the comment.
 4. **Security and privacy.** Follow the requesting identity to the resource
    being read or mutated. Parsing proves shape, not permission. Check what the
    changed path exposes in responses, logs, and account-scoped caches.
@@ -53,10 +55,9 @@ service's README.
    identify hot paths. Tune only where a representative baseline shows a cost
    worth fixing. Compare the same workload before and after; don't claim a
    speedup you couldn't measure.
-6. **Dead code.** Remove what the change made obsolete, including stale comments
-   and tests for retired behavior. Zero text references don't prove a route,
-   export, or queue handler is dead. Check registrations and supported consumers;
-   edit canonical sources and regenerate their outputs.
+6. **Dead code.** Remove what the change made obsolete, including tests for
+   retired behavior. Zero text references don't prove a route, export, or
+   queue handler is dead. Check registrations and supported consumers.
 7. **Domain names.** Read the [glossary](../../../GLOSSARY.md) and check
    identifiers, fixtures, stories and flow-specific i18n keys against its
    headings. Check translated values against the UI wording. For example,
@@ -86,10 +87,14 @@ Trace the caller and check the actual cost or risk before deciding:
 Even when no Markdown changed, ask what someone using a fresh checkout or
 upgrading an existing deployment must do differently. Check only affected paths.
 
-- Search for old and new commands, settings and paths in READMEs, guides,
-  runbooks and examples. Apply the [documentation rules](../../../AGENTS.md#documentation):
-  fix omissions and contradictions at the source, replace duplicate explanations
-  with links and repair incoming links when moving or removing sections.
+- Apply the [documentation rules](../../../AGENTS.md#documentation) to every
+  changed Markdown file. What task would become harder if the new text were
+  removed? Compare it with existing guides, scripts, code and environment
+  examples. Remove redundant material, including unnecessary standalone files.
+  Preserve unique prerequisites, safety warnings and recovery steps.
+- Search for stale commands, settings, paths and incoming links. Check that
+  build and push examples use the right working directory and Docker context
+  without assuming access to the project's production infrastructure.
 - For changes to settings, defaults or validation, check that affected examples
   are tracked and still valid. Trace values from the launcher or deployment
   manifest to the consuming code.
@@ -114,9 +119,16 @@ upgrading an existing deployment must do differently. Check only affected paths.
   Compose existing `$ui/` controls; style with Tailwind v4 utilities and shared
   tokens. If features duplicate an interaction, put it in the shared control
   and check its keyboard and focus behavior. Keep Bits UI inside its wrappers.
-- **PostgreSQL:** Replica lag is a correctness question even on a cold path.
-  Follow the repository's [database routing guidance](../../../AGENTS.md):
-  use the primary or current transaction for
+- **Shared and generated code:** Trace generated files to their canonical
+  sources. For shared code, start in `services/shared*/src/`.
+  Follow the [generation workflow](../../../AGENTS.md#shared-code-and-schema-generation)
+  and verify that regenerating the affected outputs reproduces the diff.
+  Fix discrepancies in the canonical source or generator.
+- **PostgreSQL:** Check that application queries use Drizzle in TypeScript and
+  SQLAlchemy in Python workers. For raw SQL, verify why the ORM cannot express
+  the operation, how parameters are bound and how results are typed.
+  Check [database routing](../../../AGENTS.md#database-queries-and-routing)
+  even on infrequent paths. Use the primary or current transaction for
   authorization and freshness; use replicas for lag-tolerant display reads.
   Prefer `.returning()` or known values to a read after a write. On a hot path,
   count round trips and rows/columns fetched versus consumed. Compare per-row
@@ -165,7 +177,7 @@ worker back to what the user sees. Check only the cases the change can affect:
   fail the refresh: Retry must repeat only the read. Verify the resulting
   state and number of writes.
 - **API and workers:** Can a fresh, authorized read confirm the
-  [exact operation](../../../services/api/FEATURES.md#activity-save-receipts)
+  [exact operation](../../../services/app/README.md#recovering-uncertain-writes)
   after a concurrent edit? Can the client distinguish denial, throttling and
   outages, respect `Retry-After` and read job status after a missed event?
   Check duplicate delivery and a worker restart after a side effect but

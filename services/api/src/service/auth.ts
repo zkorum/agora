@@ -63,6 +63,7 @@ import {
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import parsePhoneNumberFromString, {
     type CountryCode,
+    type PhoneNumber,
 } from "libphonenumber-js/max";
 import { config, log } from "@/app.js";
 import { PEPPER_VERSION, toUnionUndefined } from "@/shared/shared.js";
@@ -77,6 +78,7 @@ import { sendOtpEmail } from "./email.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
     type HardAuthSessionTransition,
+    lockDeviceCreation,
     startHardAuthSession,
 } from "./authSession.js";
 import { ensureAddEmailSecurityNotification } from "./notification.js";
@@ -441,9 +443,7 @@ async function finalizeVerifiedPhoneOtp({
                 },
             });
         }
-        if (resultOtp.authType === "register") {
-            await lockRegistrationDevice({ tx, didWrite });
-        }
+        await lockOtpDevice({ tx, didWrite, type: resultOtp.authType });
         const deviceStatus = await authUtilService.getDeviceStatus({
             db: tx,
             didWrite,
@@ -468,18 +468,7 @@ async function finalizeVerifiedPhoneOtp({
                 authResult.type === "merge"
             )
         ) {
-            const currentUserId =
-                authResult.type === "merge"
-                    ? authResult.toUserId
-                    : authResult.userId;
             log.error(
-                {
-                    didWrite,
-                    storedType: resultOtp.authType,
-                    currentType: authResult.type,
-                    storedUserId: resultOtp.userId,
-                    currentUserId,
-                },
                 "[Phone] Authentication type changed during OTP flow - rejecting for safety",
             );
             return { success: false, reason: "verification_failed" };
@@ -492,11 +481,6 @@ async function finalizeVerifiedPhoneOtp({
                     : authResult.userId;
             if (resultOtp.userId !== currentUserId) {
                 log.error(
-                    {
-                        didWrite,
-                        storedUserId: resultOtp.userId,
-                        currentUserId,
-                    },
                     "[Phone] User ID changed during OTP flow - rejecting for safety",
                 );
                 return { success: false, reason: "verification_failed" };
@@ -628,9 +612,7 @@ async function finalizeVerifiedEmailOtp({
                 },
             });
         }
-        if (resultOtp.authType === "register") {
-            await lockRegistrationDevice({ tx, didWrite });
-        }
+        await lockOtpDevice({ tx, didWrite, type: resultOtp.authType });
         const deviceStatus = await authUtilService.getDeviceStatus({
             db: tx,
             didWrite,
@@ -653,18 +635,7 @@ async function finalizeVerifiedEmailOtp({
                 authResult.type === "merge"
             )
         ) {
-            const currentUserId =
-                authResult.type === "merge"
-                    ? authResult.toUserId
-                    : authResult.userId;
             log.error(
-                {
-                    didWrite,
-                    storedType: resultOtp.authType,
-                    currentType: authResult.type,
-                    storedUserId: resultOtp.userId,
-                    currentUserId,
-                },
                 "[Email] Authentication type changed during OTP flow - rejecting for safety",
             );
             return { success: false, reason: "verification_failed" };
@@ -677,11 +648,6 @@ async function finalizeVerifiedEmailOtp({
                     : authResult.userId;
             if (resultOtp.userId !== currentUserId) {
                 log.error(
-                    {
-                        didWrite,
-                        storedUserId: resultOtp.userId,
-                        currentUserId,
-                    },
                     "[Email] User ID changed during OTP flow - rejecting for safety",
                 );
                 return { success: false, reason: "verification_failed" };
@@ -910,15 +876,18 @@ async function insertInitialLanguagePreferencesForNewUser({
     });
 }
 
-// The first guest action can complete after the code was sent. Serialize
-// upgrades on the actual device owner before classifying its credentials.
-async function lockRegistrationDevice({
+async function lockOtpDevice({
     tx,
     didWrite,
+    type,
 }: {
     tx: PostgresTransaction;
     didWrite: string;
+    type: AuthenticateType;
 }) {
+    if (type !== "register" && type !== "login_new_device") return;
+    await lockDeviceCreation({ tx, didWrite });
+    if (type !== "register") return;
     await tx
         .select({ id: userTable.id })
         .from(userTable)
@@ -992,24 +961,14 @@ interface UpdateAuthAttemptCodeProps {
     minutesBeforeSmsCodeExpiry: number;
     didWrite: string;
     now: Date;
-    authenticateRequestBody: AuthenticateRequestBody;
+    phoneNumber: PhoneNumber;
     throttleSmsSecondsInterval: number;
     phoneHash: string;
     delivery: PhoneOtpDelivery;
 }
 
-interface InsertAuthAttemptCodeProps {
-    db: PostgresDatabase;
-    type: AuthenticateType;
-    userId: string;
-    minutesBeforeSmsCodeExpiry: number;
-    didWrite: string;
-    now: Date;
+interface InsertAuthAttemptCodeProps extends UpdateAuthAttemptCodeProps {
     userAgent: string;
-    authenticateRequestBody: AuthenticateRequestBody;
-    throttleSmsSecondsInterval: number;
-    phoneHash: string;
-    delivery: PhoneOtpDelivery;
 }
 
 interface SendOtpPhoneNumberProps {
@@ -1185,7 +1144,6 @@ async function registerOrLoginWithPhoneNumber(
             .limit(1);
         if (existingPhone.length > 0) {
             log.warn(
-                { userId },
                 "[Phone] User already has an active phone credential",
             );
             return { success: false, reason: "already_has_credential" };
@@ -1367,6 +1325,7 @@ export async function getOrRegisterGuestUserId({
     const userId = generateUUID();
     try {
         return await getPrimaryDatabase(db).transaction(async (tx) => {
+            await lockDeviceCreation({ tx, didWrite });
             const username = await generateUnusedRandomUsername({ db: tx });
             await tx.insert(userTable).values({
                 username,
@@ -1506,17 +1465,11 @@ async function authenticateAttemptWithoutTimingProtection({
     if (!canonicalPhone.success) {
         return canonicalPhone.response;
     }
-    if (
-        config.AGORA_SIMULATION_ID &&
-        !isWorkshopDestination(canonicalPhone.phoneNumber)
-    )
+    const { phoneNumber } = canonicalPhone;
+    if (config.AGORA_SIMULATION_ID && !isWorkshopDestination(phoneNumber.number))
         return { success: false, reason: "invalid_phone_number" };
-    const canonicalRequestBody = {
-        ...authenticateRequestBody,
-        phoneNumber: canonicalPhone.phoneNumber,
-    };
     const requestedPhoneHash = await generatePhoneHash({
-        phoneNumber: canonicalRequestBody.phoneNumber,
+        phoneNumber: phoneNumber.number,
         peppers,
         pepperVersion: PEPPER_VERSION,
     });
@@ -1550,7 +1503,8 @@ async function authenticateAttemptWithoutTimingProtection({
             didWrite,
             now,
             userAgent,
-            authenticateRequestBody: canonicalRequestBody,
+            phoneNumber,
+            isRequestingNewCode: authenticateRequestBody.isRequestingNewCode,
             minutesBeforeCodeExpiry: minutesBeforeSmsCodeExpiry,
             throttleSecondsInterval: throttleSmsSecondsInterval,
             phoneHash: requestedPhoneHash,
@@ -1563,39 +1517,23 @@ async function authenticateAttemptWithoutTimingProtection({
         })
         .from(authAttemptPhoneTable)
         .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-    if (resultHasAttempted.length === 0) {
-        return await insertAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            userAgent,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
-    }
-
-    const currentAttempt = resultHasAttempted[0];
-
-    if (canonicalRequestBody.isRequestingNewCode) {
-        // if user wants to regenerate new code, do it (if possible according to throttling rules)
-        return await updateAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
-    } else if (
+    const attempt = {
+        db: primaryDb,
+        type,
+        userId,
+        minutesBeforeSmsCodeExpiry,
+        didWrite,
+        now,
+        phoneNumber,
+        throttleSmsSecondsInterval,
+        phoneHash: requestedPhoneHash,
+        delivery: phoneAuth.delivery,
+    };
+    const currentAttempt = resultHasAttempted.at(0);
+    if (currentAttempt === undefined)
+        return await insertAuthAttemptCode({ ...attempt, userAgent });
+    if (
+        !authenticateRequestBody.isRequestingNewCode &&
         currentAttempt.codeExpiry > now &&
         currentAttempt.phoneHash === requestedPhoneHash
     ) {
@@ -1609,23 +1547,8 @@ async function authenticateAttemptWithoutTimingProtection({
                 throttleSecondsInterval: throttleSmsSecondsInterval,
             }),
         };
-    } else {
-        // Existing live attempts are only reusable for the same destination.
-        // If the user changes the identifier mid-flow, rotate the attempt instead
-        // of returning success for a stale OTP tied to a different destination.
-        return await updateAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
     }
+    return await updateAuthAttemptCode(attempt);
 }
 
 async function sendOtpPhoneNumber({
@@ -1668,7 +1591,7 @@ async function sendOtpPhoneNumberWithoutDisclosingFailure(
         logApiError({
             logger: log,
             level: "error",
-            event: { event: "application_error" },
+            event: { event: "application_error", failure: "phoneDispatch" },
             error,
         });
     }
@@ -1705,7 +1628,7 @@ async function checkOtpPhoneNumber({
         logApiError({
             logger: log,
             level: "error",
-            event: { event: "application_error" },
+            event: { event: "dependency_failed", failure: "phoneVerification" },
             error,
         });
         return false;
@@ -1719,7 +1642,7 @@ interface GeneratePhoneHashProps {
 }
 
 type CanonicalPhoneNumberResult =
-    | { success: true; phoneNumber: string }
+    | { success: true; phoneNumber: PhoneNumber }
     | { success: false; response: AuthenticateResponse };
 
 function canonicalizeSupportedPhoneNumber({
@@ -1740,17 +1663,12 @@ function canonicalizeSupportedPhoneNumber({
         };
     }
     if (!isPhoneNumberTypeSupported(parsedPhoneNumber.getType())) {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                parsedPhoneNumber.getType(),
-            )}`,
-        );
         return {
             success: false,
             response: { success: false, reason: "restricted_phone_type" },
         };
     }
-    return { success: true, phoneNumber: parsedPhoneNumber.number };
+    return { success: true, phoneNumber: parsedPhoneNumber };
 }
 
 async function generatePhoneHash({
@@ -2064,7 +1982,7 @@ async function insertAuthAttemptCode({
     didWrite,
     now,
     userAgent,
-    authenticateRequestBody,
+    phoneNumber,
     throttleSmsSecondsInterval,
     phoneHash,
     delivery,
@@ -2081,43 +1999,12 @@ async function insertAuthAttemptCode({
     const oneTimeCode =
         delivery.type === "local"
             ? (localPhoneCode({
-                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  phoneNumber: phoneNumber.number,
                   delivery,
               }) ?? generateOneTimeCode())
             : generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(codeExpiry.getMinutes() + minutesBeforeSmsCodeExpiry);
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        {
-            defaultCallingCode: authenticateRequestBody.defaultCallingCode,
-        },
-    );
-    if (!phoneNumber?.isValid()) {
-        log.warn("Refused authentication request due to invalid phone number");
-        return {
-            success: false,
-            reason: "invalid_phone_number",
-        };
-    }
-    if (isPhoneNumberTypeSupported(phoneNumber.getType())) {
-        log.info(
-            // TODO: consider moving this to DEBUG logging level
-            `Phone number accepted because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-    } else {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-        return {
-            success: false,
-            reason: "restricted_phone_type",
-        };
-    }
     const phoneCountryCode = phoneNumber.country;
     const countryCallingCode = phoneNumber.countryCallingCode;
     const lastTwoDigits = phoneNumber.number.slice(-2);
@@ -2169,7 +2056,8 @@ async function upsertSyntheticPhoneAuthAttempt({
     didWrite,
     now,
     userAgent,
-    authenticateRequestBody,
+    phoneNumber,
+    isRequestingNewCode,
     minutesBeforeCodeExpiry,
     throttleSecondsInterval,
     phoneHash,
@@ -2180,7 +2068,8 @@ async function upsertSyntheticPhoneAuthAttempt({
     didWrite: string;
     now: Date;
     userAgent: string;
-    authenticateRequestBody: AuthenticateRequestBody;
+    phoneNumber: PhoneNumber;
+    isRequestingNewCode: boolean;
     minutesBeforeCodeExpiry: number;
     throttleSecondsInterval: number;
     phoneHash: string;
@@ -2196,7 +2085,7 @@ async function upsertSyntheticPhoneAuthAttempt({
         .limit(1);
     const currentAttempt = currentAttempts.at(0);
     if (
-        !authenticateRequestBody.isRequestingNewCode &&
+        !isRequestingNewCode &&
         currentAttempt?.isSynthetic &&
         currentAttempt.phoneHash === phoneHash &&
         currentAttempt.codeExpiry > now
@@ -2223,13 +2112,6 @@ async function upsertSyntheticPhoneAuthAttempt({
         return buildPhoneAuthenticateThrottledResponse(throttleUntil);
     }
 
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        { defaultCallingCode: authenticateRequestBody.defaultCallingCode },
-    );
-    if (!phoneNumber?.isValid()) {
-        return { success: false, reason: "invalid_phone_number" };
-    }
     const possibleCountries = phoneNumber.getPossibleCountries();
     const phoneCountryCode = phoneNumber.country ?? possibleCountries[0];
     const codeExpiry = new Date(now);
@@ -2274,7 +2156,7 @@ async function updateAuthAttemptCode({
     minutesBeforeSmsCodeExpiry,
     didWrite,
     now,
-    authenticateRequestBody,
+    phoneNumber,
     throttleSmsSecondsInterval,
     phoneHash,
     delivery,
@@ -2297,30 +2179,6 @@ async function updateAuthAttemptCode({
         .from(authAttemptPhoneTable)
         .where(eq(authAttemptPhoneTable.didWrite, didWrite))
         .limit(1);
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        {
-            defaultCallingCode: authenticateRequestBody.defaultCallingCode,
-        },
-    );
-    if (!phoneNumber?.isValid()) {
-        log.warn("Refused authentication request due to invalid phone number");
-        return {
-            success: false,
-            reason: "invalid_phone_number",
-        };
-    }
-    if (!isPhoneNumberTypeSupported(phoneNumber.getType())) {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-        return {
-            success: false,
-            reason: "restricted_phone_type",
-        };
-    }
     const phoneCountryCode = phoneNumber.country;
     const countryCallingCode = phoneNumber.countryCallingCode;
     const lastTwoDigits = phoneNumber.number.slice(-2);
@@ -2378,7 +2236,7 @@ async function updateAuthAttemptCode({
     const oneTimeCode =
         delivery.type === "local"
             ? (localPhoneCode({
-                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  phoneNumber: phoneNumber.number,
                   delivery,
               }) ?? generateOneTimeCode())
             : generateOneTimeCode();
@@ -2549,6 +2407,7 @@ export async function authenticateEmailAttempt({
 
     const resultHasAttempted = await primaryDb
         .select({
+            code: authAttemptEmailTable.code,
             codeExpiry: authAttemptEmailTable.codeExpiry,
             lastOtpSentAt: authAttemptEmailTable.lastOtpSentAt,
             email: authAttemptEmailTable.email,
@@ -2577,52 +2436,35 @@ export async function authenticateEmailAttempt({
     const currentAttempt = resultHasAttempted[0];
     const isSameEmailAttempt = currentAttempt.email === canonicalEmail;
 
-    if (isRequestingNewCode) {
-        // user wants to regenerate new code (if possible according to throttling)
-        return await updateEmailAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeEmailCodeExpiry,
-            didWrite,
-            now,
-            email: canonicalEmail,
-            axiosReacher,
-            throttleEmailSecondsInterval,
-            doUseTestCode,
-            testCode,
-            languageCode: headerLanguageCode,
-        });
-    } else if (currentAttempt.codeExpiry > now && isSameEmailAttempt) {
-        // code hasn't expired
-        const nextCodeSoonestTime = currentAttempt.lastOtpSentAt;
-        nextCodeSoonestTime.setSeconds(
-            nextCodeSoonestTime.getSeconds() + throttleEmailSecondsInterval,
-        );
+    if (
+        !isRequestingNewCode &&
+        currentAttempt.codeExpiry > now &&
+        isSameEmailAttempt
+    ) {
         return {
             success: true,
             codeExpiry: currentAttempt.codeExpiry,
-            nextCodeSoonestTime: nextCodeSoonestTime,
+            nextCodeSoonestTime: buildNextCodeSoonestTime({
+                now: currentAttempt.lastOtpSentAt,
+                throttleSecondsInterval: throttleEmailSecondsInterval,
+            }),
         };
-    } else {
-        // Existing live attempts are only reusable for the same destination.
-        // If the identifier changes mid-flow, update the attempt instead of
-        // returning success for an OTP tied to the previous address.
-        return await updateEmailAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeEmailCodeExpiry,
-            didWrite,
-            now,
-            email: canonicalEmail,
-            axiosReacher,
-            throttleEmailSecondsInterval,
-            doUseTestCode,
-            testCode,
-            languageCode: headerLanguageCode,
-        });
     }
+    return await updateEmailAuthAttemptCode({
+        currentAttempt,
+        db: primaryDb,
+        type,
+        userId,
+        minutesBeforeEmailCodeExpiry,
+        didWrite,
+        now,
+        email: canonicalEmail,
+        axiosReacher,
+        throttleEmailSecondsInterval,
+        doUseTestCode,
+        testCode,
+        languageCode: headerLanguageCode,
+    });
 }
 
 interface InsertEmailAuthAttemptCodeProps {
@@ -2697,21 +2539,27 @@ async function insertEmailAuthAttemptCode({
             expires: codeExpiry,
         });
     }
-    await db.insert(authAttemptEmailTable).values({
-        didWrite: didWrite,
-        type: type,
-        email: canonicalEmail,
-        userId: userId,
-        userAgent: userAgent,
-        code: oneTimeCode,
-        emailReachability: emailReachability,
-        codeExpiry: codeExpiry,
-        lastOtpSentAt: now,
-    });
+    const inserted = await db
+        .insert(authAttemptEmailTable)
+        .values({
+            didWrite: didWrite,
+            type: type,
+            email: canonicalEmail,
+            userId: userId,
+            userAgent: userAgent,
+            code: oneTimeCode,
+            emailReachability: emailReachability,
+            codeExpiry: codeExpiry,
+            lastOtpSentAt: now,
+        })
+        .onConflictDoNothing({ target: authAttemptEmailTable.didWrite })
+        .returning({ didWrite: authAttemptEmailTable.didWrite });
     const nextCodeSoonestTime = buildNextCodeSoonestTime({
         now,
         throttleSecondsInterval: throttleEmailSecondsInterval,
     });
+    if (!inserted.length)
+        return buildEmailAuthenticateThrottledResponse(nextCodeSoonestTime);
     return {
         success: true,
         codeExpiry: codeExpiry,
@@ -2720,6 +2568,10 @@ async function insertEmailAuthAttemptCode({
 }
 
 interface UpdateEmailAuthAttemptCodeProps {
+    currentAttempt: Pick<
+        typeof authAttemptEmailTable.$inferSelect,
+        "email" | "code" | "codeExpiry" | "lastOtpSentAt"
+    >;
     db: PostgresDatabase;
     type: AuthenticateType;
     userId: string;
@@ -2735,6 +2587,7 @@ interface UpdateEmailAuthAttemptCodeProps {
 }
 
 async function updateEmailAuthAttemptCode({
+    currentAttempt,
     db,
     type,
     userId,
@@ -2749,22 +2602,23 @@ async function updateEmailAuthAttemptCode({
     languageCode,
 }: UpdateEmailAuthAttemptCodeProps): Promise<AuthenticateEmailResponse> {
     const canonicalEmail = normalizeEmail(email);
-    const currentAttempt = await db
-        .select({
-            email: authAttemptEmailTable.email,
-            code: authAttemptEmailTable.code,
-            codeExpiry: authAttemptEmailTable.codeExpiry,
-        })
-        .from(authAttemptEmailTable)
-        .where(eq(authAttemptEmailTable.didWrite, didWrite))
-        .limit(1);
+    const unchangedAttempt = and(
+        eq(authAttemptEmailTable.didWrite, didWrite),
+        eq(authAttemptEmailTable.email, currentAttempt.email),
+        eq(authAttemptEmailTable.code, currentAttempt.code),
+        eq(authAttemptEmailTable.codeExpiry, currentAttempt.codeExpiry),
+        eq(authAttemptEmailTable.lastOtpSentAt, currentAttempt.lastOtpSentAt),
+    );
+    const nextCodeSoonestTime = buildNextCodeSoonestTime({
+        now,
+        throttleSecondsInterval: throttleEmailSecondsInterval,
+    });
 
     const mustSendActualEmail = config.NODE_ENV === "production";
 
     const canReuseExistingCode =
-        currentAttempt.length > 0 &&
-        currentAttempt[0].email === canonicalEmail &&
-        currentAttempt[0].codeExpiry.getTime() > now.getTime();
+        currentAttempt.email === canonicalEmail &&
+        currentAttempt.codeExpiry > now;
 
     if (canReuseExistingCode) {
         const throttleUntil = await reserveEmailOtpSend({
@@ -2779,17 +2633,17 @@ async function updateEmailAuthAttemptCode({
         if (mustSendActualEmail) {
             await sendOtpEmail({
                 email: canonicalEmail,
-                otp: currentAttempt[0].code,
+                otp: currentAttempt.code,
                 languageCode,
             });
         } else {
             deliverLocalCode({
                 destination: canonicalEmail,
-                code: currentAttempt[0].code,
-                expires: currentAttempt[0].codeExpiry,
+                code: currentAttempt.code,
+                expires: currentAttempt.codeExpiry,
             });
         }
-        await db
+        const updated = await db
             .update(authAttemptEmailTable)
             .set({
                 userId: userId,
@@ -2798,14 +2652,14 @@ async function updateEmailAuthAttemptCode({
                 lastOtpSentAt: now,
                 updatedAt: now,
             })
-            .where(eq(authAttemptEmailTable.didWrite, didWrite));
+            .where(unchangedAttempt)
+            .returning({ didWrite: authAttemptEmailTable.didWrite });
+        if (!updated.length)
+            return buildEmailAuthenticateThrottledResponse(nextCodeSoonestTime);
         return {
             success: true,
-            codeExpiry: currentAttempt[0].codeExpiry,
-            nextCodeSoonestTime: buildNextCodeSoonestTime({
-                now,
-                throttleSecondsInterval: throttleEmailSecondsInterval,
-            }),
+            codeExpiry: currentAttempt.codeExpiry,
+            nextCodeSoonestTime,
         };
     }
 
@@ -2849,7 +2703,7 @@ async function updateEmailAuthAttemptCode({
             expires: codeExpiry,
         });
     }
-    await db
+    const updated = await db
         .update(authAttemptEmailTable)
         .set({
             userId: userId,
@@ -2862,11 +2716,10 @@ async function updateEmailAuthAttemptCode({
             lastOtpSentAt: now,
             updatedAt: now,
         })
-        .where(eq(authAttemptEmailTable.didWrite, didWrite));
-    const nextCodeSoonestTime = buildNextCodeSoonestTime({
-        now,
-        throttleSecondsInterval: throttleEmailSecondsInterval,
-    });
+        .where(unchangedAttempt)
+        .returning({ didWrite: authAttemptEmailTable.didWrite });
+    if (!updated.length)
+        return buildEmailAuthenticateThrottledResponse(nextCodeSoonestTime);
     return {
         success: true,
         codeExpiry: codeExpiry,
@@ -3024,7 +2877,6 @@ async function registerOrLoginWithEmail(
             .limit(1);
         if (existingEmail.length > 0) {
             log.warn(
-                { userId },
                 "[Email] User already has an active email credential",
             );
             return { success: false, reason: "already_has_credential" };

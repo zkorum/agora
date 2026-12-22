@@ -1,10 +1,14 @@
 import {
+    eraseAccountVisits,
     visitIndex,
     visitKey,
+    visitWriteToken,
 } from "../src/shared-backend/participantVisits.js";
 import { GlideClient } from "@valkey/valkey-glide";
 import { randomUUID } from "node:crypto";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
+import { fetchProjectNavigation } from "../src/service/projectNavigation.js";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { eq } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -38,7 +42,7 @@ beforeAll(async () => {
     };
     const pool = new Pool(connection);
     try {
-        await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+        await pushTestSchema(drizzlePg({ client: pool }));
     } finally {
         await pool.end();
     }
@@ -74,10 +78,45 @@ const it = test.extend<{ valkey: GlideClient }>({
     },
 });
 
+async function createVisitor() {
+    const userId = randomUUID();
+    await db.insert(schema.userTable).values({ id: userId, username: userId.slice(0, 20) });
+    return userId;
+}
+
+it("erases recent account visits even when the index is incomplete and preserves other accounts", async ({
+    valkey,
+}) => {
+    const userId = await createVisitor();
+    const otherId = await createVisitor();
+    const destination = { kind: "activity", conversationSlugId: "sample" } as const;
+    for (const id of [userId, otherId]) {
+        await recordParticipantVisit({ db, userId: id, valkey, destination });
+    }
+    await recordParticipantVisit({
+        db,
+        userId,
+        valkey,
+        destination: { kind: "project", projectId: 1, projectAddress: "riverside" },
+    });
+    const activity = visitKey({ userId, destination: "activity:sample" });
+    const project = visitKey({ userId, destination: "project:1" });
+    await valkey.zrem(visitIndex(userId), [activity]);
+    expect(await valkey.ttl(activity)).toBeGreaterThan(15 * 86_400);
+    const renewLease = async () => {};
+    await eraseAccountVisits({ valkey, userId, renewLease });
+    await eraseAccountVisits({ valkey, userId, renewLease });
+    expect(await valkey.exists([visitIndex(userId), activity, project])).toBe(0);
+    expect(await valkey.zcard(visitIndex(otherId))).toBe(1);
+    expect(await listParticipantVisits({ db, valkey, userId: otherId })).toMatchObject({
+        visits: [destination],
+    });
+});
+
 it("expires each private visit independently, even when other visits are refreshed", async ({
     valkey,
 }) => {
-    const owner = { db, valkey, userId: "visitor" };
+    const owner = { db, valkey, userId: await createVisitor() };
     const project = {
         kind: "project",
         projectId: 1,
@@ -118,7 +157,7 @@ it("expires each private visit independently, even when other visits are refresh
 it("pages beyond fifty destinations without eviction and keeps the cursor stable on refresh", async ({
     valkey,
 }) => {
-    const owner = { db, valkey, userId: "visitor" };
+    const owner = { db, valkey, userId: await createVisitor() };
     const projects = Array.from({ length: 85 }, (_, i) => ({
         kind: "project" as const,
         projectId: i + 1,
@@ -217,6 +256,68 @@ async function createMappingVisit({
         conversationContentId: content.id,
     };
 }
+
+it("rejects a delayed visit and stale authorizations after account cleanup", async ({ valkey }) => {
+    const slugId = "late0001";
+    const { owner, userId, parent } = await createMappingVisit({ valkey, slugId });
+    const activity = { kind: "activity", conversationSlugId: slugId } as const;
+    const invoke = valkey.invokeScript.bind(valkey);
+    vi.spyOn(valkey, "invokeScript").mockImplementationOnce(async (script, options) => {
+        const now = new Date();
+        await db.update(schema.userTable).set({
+            isDeleted: true,
+            deletedAt: now,
+            deletionReason: "account_deletion",
+            deletionRequestedAt: now,
+        }).where(eq(schema.userTable.id, userId));
+        await eraseAccountVisits({ valkey, userId, renewLease: async () => {} });
+        expect(await valkey.exists([visitWriteToken(userId)])).toBe(0);
+        return await invoke(script, options);
+    });
+    expect(await saveAccountVisit({ ...owner, target: activity })).toEqual({ confirmed: false });
+    expect(await saveAccountVisit({ ...owner, target: activity })).toEqual({ confirmed: false });
+    expect(await saveAccountVisit({
+        ...owner,
+        target: { kind: "project", projectAddress: `p_${parent.slugId}` },
+    })).toEqual({ confirmed: false });
+    expect(await valkey.exists([
+        visitIndex(userId),
+        visitKey({ userId, destination: `activity:${slugId}` }),
+        visitKey({ userId, destination: `project:${String(parent.id)}` }),
+    ])).toBe(0);
+    const ttl = await valkey.ttl(visitWriteToken(userId));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(30);
+});
+
+it("opens a card for its visitor until expiry and independently for an active contributor", async ({ valkey }) => {
+    const slugId = "visited";
+    const { userId, parent, sourceVersion, conversationId, polisConfigId } =
+        await createMappingVisit({ valkey, slugId });
+    const navigate = async (readerId: string) =>
+        (await fetchProjectNavigation({
+            db,
+            readerId,
+            valkey,
+            request: {
+                projectAddress: `p_${parent.slugId}`,
+                expectedIdentity: sourceVersion,
+                conversationSlugIds: [],
+            },
+        })).matches.map((row) => row.conversationSlugId);
+    expect(await navigate(randomUUID())).toEqual([]);
+    expect(await navigate(userId)).toEqual([slugId]);
+    await valkey.expire(visitKey({ userId, destination: `activity:${slugId}` }), 0);
+    expect(await navigate(userId)).toEqual([]);
+    await db.insert(schema.opinionSubmissionTable).values({
+        authorId: userId,
+        conversationId,
+        polisConfigId,
+        slugId: "abcdefghijklmnopqrstu2",
+        content: "Extend the walking trail",
+    });
+    expect(await navigate(userId)).toEqual([slugId]);
+});
 
 it("distinguishes a pending statement from rejection, seeds and moderation of published content", async ({
     valkey,
@@ -323,23 +424,16 @@ it("does not record a cached public overview against a new address holder", asyn
     ]);
 }, 60_000);
 
-it("keeps project survey answers and invitation links scoped to a real overview visit", async ({
+it("keeps survey history scoped to project visits while activity links always include the parent", async ({
     valkey,
 }) => {
     const { read, owner, userId, projectId, parent } = await createMappingVisit(
         { valkey, slugId: "park123" },
     );
     const questionId = randomUUID();
-    await db
-        .insert(schema.projectSurveyQuestionIdentityTable)
-        .values({ projectId, questionId });
-    await db.insert(schema.projectSurveyAnswerTable).values({
-        projectId,
-        userId,
-        questionId,
-        semanticVersion: 1,
-        selectedOptionIds: [],
-    });
+    const choice=randomUUID();
+    const respond=await seedProjectSurvey({db,projectId,questions:[{id:questionId,options:[{id:choice,label:"A"},{id:randomUUID(),label:"B"}]}]});
+    const previous=await respond({userId,questionId});
     const invitation = `p_${parent.slugId}`;
     const openOverview = async () =>
         await saveAccountVisit({
@@ -354,31 +448,21 @@ it("keeps project survey answers and invitation links scoped to a real overview 
             kind: "activity",
             participated: false,
             projectAddress: invitation,
-            invitationExpiresAt: opened[0].visitedAt + 30 * 86_400_000,
         },
     ]);
     await valkey.expire(
         visitKey({ userId, destination: `project:${String(projectId)}` }),
         0,
     );
-    await valkey.expire(
-        visitKey({ userId, destination: `invitation:${String(projectId)}` }),
-        0,
-    );
-    await db
-        .update(schema.projectSurveyAnswerTable)
-        .set({ selectedOptionIds: [randomUUID()] })
-        .where(eq(schema.projectSurveyAnswerTable.userId, userId));
+    await respond({userId,questionId,choice,previous});
     expect(await read()).toMatchObject([
-        { kind: "activity", participated: false, projectAddress: undefined },
+        { kind: "activity", participated: false, projectAddress: invitation },
     ]);
     await openOverview();
     expect(await read()).toMatchObject([
         { kind: "project", participated: true },
         { kind: "activity", participated: false, projectAddress: invitation },
     ]);
-    // A public revisit outlives the older invitation. Share the public
-    // address while listed and retain the independent proof for unlisting.
     await db.insert(schema.projectPublicSlugTable).values({
         projectId,
         slug: "park-public",
@@ -401,15 +485,15 @@ it("keeps project survey answers and invitation links scoped to a real overview 
         .set({ directoryVisibility: "unlisted" })
         .where(eq(schema.projectTable.id, projectId));
     expect(await read()).toMatchObject([
-        { kind: "project", projectAddress: invitation },
-        { kind: "activity", projectAddress: invitation },
+        { kind: "project", projectAddress: "park-public" },
+        { kind: "activity", projectAddress: "park-public" },
     ]);
 }, 60_000);
 
 it("removes visits to deleted projects and activities without erasing a concurrent refresh", async ({
     valkey,
 }) => {
-    const owner = { db, valkey, userId: "visitor" };
+    const owner = { db, valkey, userId: await createVisitor() };
     const deletedAt = new Date();
     const projects = await db
         .insert(schema.projectTable)

@@ -1,5 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
 import { readSpokenLanguages } from "./language.js";
+import { legacyVueNoProject } from "./organizationProvisioning.js";
 import {
     projectTranslationRevision,
     readingTranslationControl,
@@ -29,7 +30,6 @@ import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
     contentTranslationWorkTable,
     mediaAssetTable,
     organizationLocalizationTable,
@@ -60,7 +60,6 @@ import type {
     FetchProjectConversationPageResponse,
     FetchProjectPageRequest,
     FetchProjectPageResponse,
-    ConversationLanguageSettingsSource,
     ProjectPageActivity,
     ProjectPageActivityCursor,
     ProjectPageAttribution,
@@ -105,8 +104,7 @@ import {
 } from "./projectLanguage.js";
 import { resolvePreferredContentLanguage } from "./contentLanguagePreference.js";
 import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
+    projectTranslationPolicyFromSource,
     isConfiguredTranslationTargetLanguage,
     isTranslationAllowedForTarget,
     shouldTranslateContent,
@@ -140,6 +138,8 @@ interface ProjectShellPayload {
 }
 
 interface ProjectBaseRow {
+    projectSlugId: string;
+    directoryVisibility: "listed" | "unlisted";
     projectId: number;
     projectContentId: number;
     projectContentPublicId: string;
@@ -200,6 +200,8 @@ export interface ResolvedProjectContent {
 }
 
 interface ProjectActivityRow {
+    shareWhenClosed: boolean;
+    discoveryEnabled: boolean;
     conversationId: number;
     conversationContentId: number;
     conversationContentPublicId: string;
@@ -215,8 +217,6 @@ interface ProjectActivityRow {
     bodyPlainText: string | null;
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     sourceRawLanguageCode: string | null;
-    languageSettingsSource: ConversationLanguageSettingsSource;
-    dynamicTranslationEnabled: boolean;
 }
 
 interface ProjectActivityContentTranslationRow {
@@ -345,6 +345,8 @@ async function fetchProjectBase({
     const rows = await db
         .select({
             projectId: projectTable.id,
+            projectSlugId: projectTable.slugId,
+            directoryVisibility: projectTable.directoryVisibility,
             projectContentId: projectContentTable.id,
             projectContentPublicId: projectContentTable.publicId,
             projectSlug: projectTable.slug,
@@ -388,9 +390,11 @@ async function fetchProjectBase({
 async function fetchProjectBasesByConversationSlug({
     db,
     conversationSlugIds,
+    legacyVue,
 }: {
     db: PostgresJsDatabase;
     conversationSlugIds: readonly string[];
+    legacyVue: boolean;
 }) {
     const uniqueConversationSlugIds = Array.from(new Set(conversationSlugIds));
     if (uniqueConversationSlugIds.length === 0) {
@@ -401,6 +405,9 @@ async function fetchProjectBasesByConversationSlug({
         .select({
             conversationSlugId: conversationTable.slugId,
             projectId: projectTable.id,
+            ...(legacyVue
+                ? { isLegacyVueProject: legacyVueNoProject().mapWith(Boolean) }
+                : {}),
             projectContentId: projectContentTable.id,
             projectContentPublicId: projectContentTable.publicId,
             projectSlug: projectTable.slug,
@@ -419,14 +426,13 @@ async function fetchProjectBasesByConversationSlug({
             projectTable,
             eq(projectTable.id, conversationTable.projectId),
         )
-        .innerJoin(
+        .leftJoin(
             projectContentTable,
             eq(projectContentTable.id, projectTable.currentContentId),
         )
         .where(
             and(
                 inArray(conversationTable.slugId, uniqueConversationSlugIds),
-                isNull(projectTable.autoProvisionedForOrganizationId),
                 isNull(projectTable.deletedAt),
                 isNull(projectContentTable.deletedAt),
             ),
@@ -519,14 +525,9 @@ function getProjectContentTranslationPolicy({
     >;
     additionalLanguageCodes: readonly SupportedDisplayLanguageCodes[];
 }): TranslationTargetLanguagePolicy {
-    return getProjectTranslationTargetLanguagePolicy({
-        languageSettings: {
-            dynamicTranslationEnabled: project.dynamicTranslationEnabled,
-            defaultLanguageCode: getProjectDefaultDisplayLanguage({
-                sourceLanguageCode: project.sourceLanguageCode,
-            }),
-            targetLanguageCodes: additionalLanguageCodes,
-        },
+    return projectTranslationPolicyFromSource({
+        ...project,
+        targetLanguageCodes: additionalLanguageCodes,
     });
 }
 
@@ -1290,6 +1291,8 @@ function selectProjectActivityRows(db: PostgresJsDatabase) {
             conversationContentPublicId: conversationContentTable.publicId,
             slugId: conversationTable.slugId,
             isIndexed: effectiveConversationIndexing(),
+            discoveryEnabled: conversationTable.isIndexed,
+            shareWhenClosed: conversationTable.shareWhenClosed,
             isClosed: conversationTable.isClosed,
             createdAt: conversationTable.createdAt,
             isEdited: conversationTable.isEdited,
@@ -1301,9 +1304,6 @@ function selectProjectActivityRows(db: PostgresJsDatabase) {
             sourceLanguageCode: conversationContentTable.sourceLanguageCode,
             sourceRawLanguageCode:
                 conversationContentTable.sourceRawLanguageCode,
-            dynamicTranslationEnabled:
-                conversationTable.dynamicTranslationEnabled,
-            languageSettingsSource: conversationTable.languageSettingsSource,
         })
         .from(conversationTable)
         .innerJoin(
@@ -1321,48 +1321,6 @@ function selectProjectActivityRows(db: PostgresJsDatabase) {
                 conversationTable.rankingConfigId,
             ),
         );
-}
-
-async function fetchConversationTargetLanguagesByConversationId({
-    db,
-    conversationIds,
-}: {
-    db: PostgresJsDatabase;
-    conversationIds: readonly number[];
-}): Promise<Map<number, SupportedDisplayLanguageCodes[]>> {
-    if (conversationIds.length === 0) {
-        return new Map();
-    }
-
-    const rows = await db
-        .select({
-            conversationId:
-                conversationTranslationTargetLanguageTable.conversationId,
-            languageCode:
-                conversationTranslationTargetLanguageTable.languageCode,
-        })
-        .from(conversationTranslationTargetLanguageTable)
-        .where(
-            and(
-                inArray(
-                    conversationTranslationTargetLanguageTable.conversationId,
-                    [...conversationIds],
-                ),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            ),
-        );
-
-    const languagesByConversationId = new Map<
-        number,
-        SupportedDisplayLanguageCodes[]
-    >();
-    for (const row of rows) {
-        languagesByConversationId.set(row.conversationId, [
-            ...(languagesByConversationId.get(row.conversationId) ?? []),
-            row.languageCode,
-        ]);
-    }
-    return languagesByConversationId;
 }
 
 async function fetchProjectActivityTranslations({
@@ -1417,6 +1375,7 @@ async function fetchProjectActivityTranslations({
 
 async function fetchProjectActivities({
     db,
+    projectCounts,
     polisAndBwsOnly,
     projectId,
     projectTranslationPolicy,
@@ -1431,6 +1390,7 @@ async function fetchProjectActivities({
     activityLimit: number;
     polisAndBwsOnly?: boolean;
     activityCursor: ProjectPageActivityCursor | undefined;
+    projectCounts?: ReturnType<typeof readProjectDisplayCounts>;
 }): Promise<FetchProjectPageActivitiesResponse> {
     const rows = await fetchProjectActivityRows({
         db,
@@ -1442,6 +1402,14 @@ async function fetchProjectActivities({
     const pageRows = rows.slice(0, activityLimit);
     const hasMore = rows.length > activityLimit;
 
+    async function readPageCounts() {
+        if (projectCounts) return (await projectCounts).countsByConversationId;
+        return await fetchConversationDisplayCountsByConversationId({
+            db,
+            conversationIds: pageRows.map((row) => row.conversationId),
+        });
+    }
+
     const [presentations, countsByConversationId] = await Promise.all([
         localizeProjectActivityRows({
             db,
@@ -1449,10 +1417,7 @@ async function fetchProjectActivities({
             displayLanguage,
             projectTranslationPolicy,
         }),
-        fetchConversationDisplayCountsByConversationId({
-            db,
-            conversationIds: pageRows.map((row) => row.conversationId),
-        }),
+        readPageCounts(),
     ]);
     const lastRow = pageRows.at(-1);
     return {
@@ -1487,31 +1452,13 @@ async function localizeProjectActivityRows({
         policy: projectTranslationPolicy,
         targetLanguageCode: displayLanguage,
     });
-    const translationCandidates = pageRows.filter((row) =>
-        row.languageSettingsSource === "project_inherited"
-            ? projectAllowsTranslation
-            : row.dynamicTranslationEnabled,
-    );
-    const [targetLanguagesByConversationId, translationsByContentId] =
-        await Promise.all([
-            fetchConversationTargetLanguagesByConversationId({
-                db,
-                conversationIds: translationCandidates
-                    .filter(
-                        (row) =>
-                            row.languageSettingsSource ===
-                            "conversation_override",
-                    )
-                    .map((row) => row.conversationId),
-            }),
-            fetchProjectActivityTranslations({
-                db,
-                contentIds: translationCandidates.map(
-                    (row) => row.conversationContentId,
-                ),
-                displayLanguage,
-            }),
-        ]);
+    const translationsByContentId = await fetchProjectActivityTranslations({
+        db,
+        contentIds: projectAllowsTranslation
+            ? pageRows.map((row) => row.conversationContentId)
+            : [],
+        displayLanguage,
+    });
     return pageRows.map((row) => {
         const translation = translationsByContentId.get(
             row.conversationContentId,
@@ -1524,27 +1471,11 @@ async function localizeProjectActivityRows({
             })
                 ? translation
                 : undefined;
-        const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage({
-            sourceLanguageCode: row.sourceLanguageCode,
-        });
-        const translationPolicy =
-            row.languageSettingsSource === "project_inherited"
-                ? projectTranslationPolicy
-                : getConversationOverrideTranslationTargetLanguagePolicy({
-                      detectedTargetLanguageCode,
-                      multilingualSettings: {
-                          dynamicTranslationEnabled:
-                              row.dynamicTranslationEnabled,
-                          additionalLanguageCodes: (
-                              targetLanguagesByConversationId.get(
-                                  row.conversationId,
-                              ) ?? []
-                          ).filter(
-                              (code) => code !== detectedTargetLanguageCode,
-                          ),
-                      },
-                  });
-        return { row, translation: freshTranslation, translationPolicy };
+        return {
+            row,
+            translation: freshTranslation,
+            translationPolicy: projectTranslationPolicy,
+        };
     });
 }
 
@@ -1618,6 +1549,8 @@ export async function readManagedProjectPresentation({
                     row.slugId,
                     {
                         conversationSlugId: row.slugId,
+                        isIndexed: row.discoveryEnabled,
+                        shareWhenClosed: row.shareWhenClosed,
                         title:
                             display.status === "available"
                                 ? display.content.title
@@ -1665,19 +1598,22 @@ async function assertVisibleProjectConversation({
     }
 }
 
-export async function fetchProjectAggregateCounts({
-    db,
-    polisAndBwsOnly,
-    projectId,
-}: {
+interface ProjectCountParams {
     db: PostgresJsDatabase;
     polisAndBwsOnly?: boolean;
     projectId: number;
-}): Promise<{
-    activityCount: number;
-    participationCount: number;
-    voteCount: number;
-}> {
+}
+
+export async function fetchProjectAggregateCounts(params: ProjectCountParams) {
+    const { totals } = await readProjectDisplayCounts(params);
+    return totals;
+}
+
+async function readProjectDisplayCounts({
+    db,
+    polisAndBwsOnly,
+    projectId,
+}: ProjectCountParams) {
     const rows = await db
         .select({
             conversationId: conversationTable.id,
@@ -1702,9 +1638,8 @@ export async function fetchProjectAggregateCounts({
         voteCount += counts.voteCount;
     }
     return {
-        activityCount: rows.length,
-        participationCount,
-        voteCount,
+        totals: { activityCount: rows.length, participationCount, voteCount },
+        countsByConversationId,
     };
 }
 
@@ -2006,7 +1941,12 @@ export async function fetchProjectAttributions({
             role: row.role,
             displayName: resolved.displayName,
             description,
-            websiteUrl: optionalHttpsUrl(resolved.websiteUrl),
+            // A missing public handle must not turn an Agora credit into an external link.
+            websiteUrl:
+                publicIdentityOrigin !== undefined &&
+                row.organizationId !== null
+                    ? undefined
+                    : optionalHttpsUrl(resolved.websiteUrl),
             initials: getInitials(resolved.displayName),
             accentColor: getAttributionAccentColor({ role: row.role }),
             imageUrl,
@@ -2234,7 +2174,7 @@ async function fetchProjectContact({
 
 async function buildProjectShellPayload({
     db,
-    polisAndBwsOnly,
+    projectCounts,
     baseImageServiceUrl,
     mediaOrigin,
     project,
@@ -2242,7 +2182,7 @@ async function buildProjectShellPayload({
     currentDisplayLanguage,
     requesterUserId,
 }: ProjectPageServiceParams & {
-    polisAndBwsOnly?: boolean;
+    projectCounts: ReturnType<typeof readProjectDisplayCounts>;
     project: ProjectBaseRow;
     additionalLanguageCodes: SupportedDisplayLanguageCodes[];
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
@@ -2260,7 +2200,7 @@ async function buildProjectShellPayload({
     const [
         content,
         bannerImageUrl,
-        aggregateCounts,
+        { totals: aggregateCounts },
         documents,
         attributions,
         contact,
@@ -2280,11 +2220,7 @@ async function buildProjectShellPayload({
             baseImageServiceUrl,
             mediaOrigin,
         }),
-        fetchProjectAggregateCounts({
-            db,
-            projectId: project.projectId,
-            polisAndBwsOnly,
-        }),
+        projectCounts,
         fetchProjectPageDocuments({
             db,
             projectId: project.projectId,
@@ -2357,10 +2293,15 @@ export async function fetchProjectPage({
         db,
         projectId: project.projectId,
     });
+    const projectCounts = readProjectDisplayCounts({
+        db,
+        projectId: project.projectId,
+        polisAndBwsOnly: request.polisAndBwsOnly,
+    });
     const [projectShellPayload, activityPage] = await Promise.all([
         buildProjectShellPayload({
             db,
-            polisAndBwsOnly: request.polisAndBwsOnly,
+            projectCounts,
             baseImageServiceUrl,
             mediaOrigin,
             project,
@@ -2370,6 +2311,7 @@ export async function fetchProjectPage({
         }),
         fetchProjectActivities({
             db,
+            projectCounts,
             polisAndBwsOnly: request.polisAndBwsOnly,
             projectId: project.projectId,
             projectTranslationPolicy: getProjectContentTranslationPolicy({
@@ -2439,6 +2381,7 @@ async function readParticipantProjectAddress({
     });
     return {
         project,
+        publicSlug: link.publicSlug,
         additionalLanguageCodes,
         projectTranslationPolicy: getProjectContentTranslationPolicy({
             project,
@@ -2449,9 +2392,14 @@ async function readParticipantProjectAddress({
 
 const participantProjectPageSize = 12;
 
+function showsProjectCardStats(row: ProjectActivityRow) {
+    return row.isIndexed && row.conversationType === "polis";
+}
+
 async function readParticipantProjectConversations({
     db,
     projectId,
+    projectCounts,
     cursor,
     search,
     displayLanguage,
@@ -2460,6 +2408,7 @@ async function readParticipantProjectConversations({
 }: {
     db: PostgresJsDatabase;
     projectId: number;
+    projectCounts?: ReadonlyMap<number, ConversationDisplayCounts>;
     cursor?: ParticipantProjectCursor;
     search?: string;
     displayLanguage: SupportedDisplayLanguageCodes;
@@ -2603,15 +2552,13 @@ async function readParticipantProjectConversations({
             : [],
     );
     const [counts, workRows] = await Promise.all([
-        fetchConversationDisplayCountsByConversationId({
-            db,
-            conversationIds: page
-                .filter(
-                    ({ row }) =>
-                        row.isIndexed && row.conversationType === "polis",
-                )
-                .map(({ row }) => row.conversationId),
-        }),
+        projectCounts ??
+            fetchConversationDisplayCountsByConversationId({
+                db,
+                conversationIds: page
+                    .filter(({ row }) => showsProjectCardStats(row))
+                    .map(({ row }) => row.conversationId),
+            }),
         pendingContentIds.length === 0
             ? []
             : db
@@ -2648,7 +2595,9 @@ async function readParticipantProjectConversations({
             bodyPlainText,
             translation,
         }): ParticipantProjectConversationCard => {
-            const count = counts.get(row.conversationId);
+            const count = showsProjectCardStats(row)
+                ? counts.get(row.conversationId)
+                : undefined;
             const workStatus = workByContentId.get(row.conversationContentId);
             const method =
                 row.conversationType !== "prioritizing"
@@ -2682,7 +2631,14 @@ async function readParticipantProjectConversations({
                           participantCount: count.participantCount,
                       },
                   }
-                : { ...card, isIndexed: false };
+                : {
+                      ...card,
+                      isIndexed: false,
+                      conversationSlugId:
+                          row.isClosed && row.shareWhenClosed
+                              ? row.slugId
+                              : undefined,
+                  };
         },
     );
     const lastMatch = page.at(-1);
@@ -2722,11 +2678,6 @@ export async function readProjectPracticePresentation({
     const defaultLanguageCode = getProjectDefaultDisplayLanguage({
         sourceLanguageCode: project.sourceLanguageCode,
     });
-    const { preferredContentLanguage } = resolvePreferredContentLanguage({
-        displayLanguage,
-        defaultContentLanguage: defaultLanguageCode,
-        configuredContentLanguages: additionalLanguageCodes,
-    });
     const [content, bannerImageUrl, attributions] = await Promise.all([
         fetchResolvedProjectContent({
             db,
@@ -2746,7 +2697,8 @@ export async function readProjectPracticePresentation({
                   db,
                   projectId,
                   baseImageServiceUrl,
-                  effectiveLanguageCode: preferredContentLanguage,
+                  publicIdentityOrigin: mediaOrigin,
+                  effectiveLanguageCode: displayLanguage,
                   defaultLanguageCode,
               })
             : [],
@@ -2793,11 +2745,15 @@ export async function readParticipantProjectOverview({
     const spokenLanguages = readerId
         ? await readSpokenLanguages({ db: tx, userId: readerId })
         : [];
-    const { project, additionalLanguageCodes, projectTranslationPolicy } =
-        await readParticipantProjectAddress({
-            db: tx,
-            projectAddress: request.projectAddress,
-        });
+    const {
+        project,
+        publicSlug,
+        additionalLanguageCodes,
+        projectTranslationPolicy,
+    } = await readParticipantProjectAddress({
+        db: tx,
+        projectAddress: request.projectAddress,
+    });
     const defaultLanguageCode = getProjectDefaultDisplayLanguage({
         sourceLanguageCode: project.sourceLanguageCode,
     });
@@ -2847,10 +2803,13 @@ export async function readParticipantProjectOverview({
             : undefined;
     return {
         projectId: project.projectId,
+        publicSlug,
         projectTranslationPolicy,
         spokenLanguages,
         project: {
             sourceVersion: project.projectContentPublicId,
+            projectSlugId: project.projectSlugId,
+            directoryVisibility: project.directoryVisibility,
             translation: readingTranslationControl({
                 display,
                 alternate,
@@ -2901,27 +2860,30 @@ export async function fetchParticipantProject({
             const {
                 project,
                 projectId,
+                publicSlug,
                 spokenLanguages,
                 projectTranslationPolicy,
             } = await readParticipantProjectOverview({ db: tx, ...params });
-            const [conversationCount, documentCount, page] = await Promise.all([
-                tx.$count(
-                    conversationTable,
-                    getProjectPageConversationWhereClause({ projectId }),
-                ),
-                countProjectDocuments({ db: tx, projectId }),
-                readParticipantProjectConversations({
-                    db: tx,
-                    projectId,
-                    displayLanguage: params.currentDisplayLanguage,
-                    spokenLanguages,
-                    projectTranslationPolicy,
-                }),
-            ]);
+            const [{ totals, countsByConversationId }, documentCount] =
+                await Promise.all([
+                    readProjectDisplayCounts({ db: tx, projectId }),
+                    countProjectDocuments({ db: tx, projectId }),
+                ]);
+            const page = await readParticipantProjectConversations({
+                db: tx,
+                projectId,
+                projectCounts: countsByConversationId,
+                displayLanguage: params.currentDisplayLanguage,
+                spokenLanguages,
+                projectTranslationPolicy,
+            });
             return {
                 project: {
                     ...project,
-                    conversationCount,
+                    publicSlug,
+                    conversationCount: totals.activityCount,
+                    participationCount: totals.participationCount,
+                    voteCount: totals.voteCount,
                     documentCount: documentCount || undefined,
                 },
                 ...page,
@@ -3002,7 +2964,11 @@ export async function fetchProjectConversationPage({
 
     return await buildProjectShellPayload({
         db,
-        polisAndBwsOnly: request.polisAndBwsOnly,
+        projectCounts: readProjectDisplayCounts({
+            db,
+            projectId: project.projectId,
+            polisAndBwsOnly: request.polisAndBwsOnly,
+        }),
         baseImageServiceUrl,
         mediaOrigin,
         project,
@@ -3021,29 +2987,35 @@ export async function fetchConversationProjectContext({
     conversationSlugId: string;
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
 }): Promise<ConversationProjectContext | undefined> {
-    const projectContexts = await fetchConversationProjectContexts({
+    const { contexts } = await fetchConversationProjectContexts({
         db,
         conversationSlugIds: [conversationSlugId],
         currentDisplayLanguage,
+        legacyVue: false,
     });
-    return projectContexts.get(conversationSlugId);
+    return contexts.get(conversationSlugId);
 }
 
 export async function fetchConversationProjectContexts({
     db,
     conversationSlugIds,
     currentDisplayLanguage,
+    legacyVue,
 }: {
     db: PostgresJsDatabase;
     conversationSlugIds: readonly string[];
     currentDisplayLanguage: SupportedDisplayLanguageCodes;
-}): Promise<Map<string, ConversationProjectContext>> {
+    legacyVue: boolean;
+}) {
+    const contexts = new Map<string, ConversationProjectContext>();
+    const policies = new Map<string, TranslationTargetLanguagePolicy>();
     const projects = await fetchProjectBasesByConversationSlug({
         db,
         conversationSlugIds,
+        legacyVue,
     });
     if (projects.length === 0) {
-        return new Map();
+        return { contexts, policies };
     }
 
     const [additionalLanguagesByProjectId, translationsByContentId] =
@@ -3055,20 +3027,36 @@ export async function fetchConversationProjectContexts({
             fetchProjectContentTranslationsByContentId({
                 db,
                 displayLanguage: currentDisplayLanguage,
-                projectContentIds: projects.map(
-                    (project) => project.projectContentId,
+                projectContentIds: projects.flatMap((project) =>
+                    !project.isLegacyVueProject &&
+                    project.projectContentId !== null
+                        ? [project.projectContentId]
+                        : [],
                 ),
             }),
         ]);
 
-    const contexts = new Map<string, ConversationProjectContext>();
     for (const project of projects) {
         const additionalLanguageCodes =
             additionalLanguagesByProjectId.get(project.projectId) ?? [];
+        policies.set(
+            project.conversationSlugId,
+            getProjectContentTranslationPolicy({
+                project,
+                additionalLanguageCodes,
+            }),
+        );
+        const { projectContentId, projectContentPublicId } = project;
+        if (
+            project.isLegacyVueProject ||
+            projectContentId === null ||
+            projectContentPublicId === null
+        )
+            continue;
         const content = resolveProjectContentForDisplay({
-            project,
+            project: { ...project, projectContentPublicId },
             translationRows:
-                translationsByContentId.get(project.projectContentId) ?? [],
+                translationsByContentId.get(projectContentId) ?? [],
             effectiveLanguageCode: currentDisplayLanguage,
             additionalLanguageCodes,
         });
@@ -3080,5 +3068,5 @@ export async function fetchConversationProjectContexts({
             conversationSlugId: project.conversationSlugId,
         });
     }
-    return contexts;
+    return { contexts, policies };
 }

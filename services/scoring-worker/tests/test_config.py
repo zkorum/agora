@@ -85,4 +85,4 @@ def test_settings_accepts_valid_minimal_config(
     isolate_settings_env(monkeypatch, tmp_path)
     settings = Settings(connection_string=VALID_DSN)
 
-    assert settings.read_dsn == VALID_DSN
+    assert settings.connection_string == VALID_DSN

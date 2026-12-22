@@ -47,6 +47,7 @@
 
   let {
     conversationSlugId,
+    sharePublicSlug,
     viewerId,
     client,
     locale,
@@ -58,6 +59,7 @@
     refresh,
   }: {
     conversationSlugId: string;
+    sharePublicSlug: string | undefined;
     viewerId: string | undefined;
     client: Client | undefined;
     locale: Locale;
@@ -240,18 +242,24 @@
         queryKey: ["qv-ballot", viewerId, slug],
       });
     }
+    function refreshBallotAndWithdrawal() {
+      return Promise.all([
+        refreshBallot(),
+        cache.invalidateQueries({
+          queryKey: ["qv-withdrawal", viewerId, slug],
+        }),
+      ]);
+    }
     const stop = subscribeToReport({
       liveRefresh,
       conversationSlugId: slug,
       method: "qv",
+      onGap: () => void refreshBallotAndWithdrawal(),
       onQvStats: refreshBallot,
       onVisibilityChange: () => void refreshBallot(),
       async refresh() {
         await Promise.all([
-          refreshBallot(),
-          cache.invalidateQueries({
-            queryKey: ["qv-withdrawal", viewerId, slug],
-          }),
+          refreshBallotAndWithdrawal(),
           refreshLiveReportQueries({
             cache,
             filters: { queryKey: reportOptions.queryKey, exact: true },
@@ -457,7 +465,6 @@
       await cache.cancelQueries({ queryKey: target, exact: true });
       if (!current()) return;
       const cached = cache.getQueryData<QvSession>(target);
-      // A save acknowledges votes only. Keep any newer ballot content.
       if (reply)
         outcome = {
           ...(cached ?? submittedBallot),
@@ -472,8 +479,11 @@
         latest.response.revision >= (cached?.response.revision ?? 0)
       )
         cache.setQueryData(target, latest);
-      if (!latest) await query.refetch();
-      if (!current()) return;
+      const resetWithdrawnBallot =
+        !latest &&
+        submittedBallot.isClosed &&
+        command.action === "withdraw" &&
+        (cached?.response.revision ?? 0) <= submittedBallot.response.revision;
       const superseded =
         latest?.confirmedRevision !== undefined &&
         latest.confirmedRevision !== latest.response.revision;
@@ -491,7 +501,9 @@
                 ? m.participant_qv_submitted()
                 : m.participant_qv_updated(),
         });
-      void cache.invalidateQueries({ queryKey: target });
+      if (resetWithdrawnBallot)
+        void cache.resetQueries({ queryKey: target, exact: true });
+      else void cache.invalidateQueries({ queryKey: target });
     } catch (error) {
       if (!current()) return;
       session.reportSessionError(error);
@@ -527,6 +539,7 @@
 <svelte:window ononline={resume} />
 <div {@attach observe} style:--analysis-sticky-top={`${pinnedHeight}px`}>
   <RoutedActivityTabs
+    {sharePublicSlug}
     bind:pinnedHeight
     {conversationSlugId}
     {href}

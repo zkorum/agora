@@ -272,7 +272,13 @@ export function createModerationFeed(getSlug: () => string | undefined) {
     ParticipantTarget & { resource: typeof resource }
   >();
   let restrictionsToggle = $state.raw<HTMLButtonElement | null>(null);
-  function contributionActions(contributionSlugId: string) {
+  function contributionActions({
+    contributionSlugId,
+    publicSlug,
+  }: {
+    contributionSlugId: string;
+    publicSlug?: string;
+  }) {
     const review = reviews.get(contributionSlugId);
     if (!slug || !result || head?.isQv || !review || review.isSeed) return {};
     const source = resource;
@@ -281,8 +287,9 @@ export function createModerationFeed(getSlug: () => string | undefined) {
         ? participantOpinionHref({
             conversationSlugId: slug,
             opinionSlugId: contributionSlugId,
+            publicSlug,
           })
-        : participantConversationHref({ conversationSlugId: slug });
+        : participantConversationHref({ conversationSlugId: slug, publicSlug });
     return {
       link: new SvelteURL(href, page.url.origin).href,
       onModerateParticipant: review.canModerate

@@ -6,7 +6,7 @@ import type {
 } from "@/shared/languages.js";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { getReplicaDatabase } from "@/shared-backend/db.js";
+import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
 import { useCommonPost } from "./common.js";
 import { fetchConversationFeedDisplayContentBySlugId } from "./conversationFeedDisplayContent.js";
 import type {
@@ -48,7 +48,7 @@ interface GetPostSlugIdLastCursorProps {
     db: PostgresDatabase;
 }
 
-export interface PostCursor {
+interface PostCursor {
     conversationId: number;
     createdAt: Date;
 }
@@ -57,29 +57,20 @@ export async function getPostSlugIdLastCursor({
     lastSlugId,
     db,
 }: GetPostSlugIdLastCursorProps): Promise<PostCursor | undefined> {
-    let lastCursor;
-
-    if (lastSlugId) {
-        const selectResponse = await getReplicaDatabase(db)
-            .select({
-                conversationId: conversationTable.id,
-                createdAt: conversationTable.createdAt,
-            })
-            .from(conversationTable)
-            .where(
-                and(
-                    eq(conversationTable.slugId, lastSlugId),
-                    eq(conversationTable.isImporting, false),
-                    isNotNull(conversationTable.currentContentId),
-                ),
-            );
-        if (selectResponse.length == 1) {
-            lastCursor = selectResponse[0];
-        } else {
-            // Ignore the slug ID if it cannot be found
-        }
-    }
-
+    if (!lastSlugId) return undefined;
+    const [lastCursor] = await getReplicaDatabase(db)
+        .select({
+            conversationId: conversationTable.id,
+            createdAt: conversationTable.createdAt,
+        })
+        .from(conversationTable)
+        .where(
+            and(
+                eq(conversationTable.slugId, lastSlugId),
+                eq(conversationTable.isImporting, false),
+                isNotNull(conversationTable.currentContentId),
+            ),
+        );
     return lastCursor;
 }
 
@@ -93,13 +84,14 @@ interface FetchFeedPageProps {
 }
 
 export async function fetchFeedPage({
-    db,
+    db: database,
     viewerId,
     baseImageServiceUrl,
     request,
     currentDisplayLanguage,
     spokenLanguages,
 }: FetchFeedPageProps): Promise<FetchFeedResponse> {
+    const db = getPrimaryDatabase(database);
     const selection = await selectFeedCandidates({
         db,
         request,
@@ -117,7 +109,7 @@ export async function fetchFeedPage({
     }
     const { createCompactHtmlBody, fetchPostItems } = useCommonPost();
     const postItems = await fetchPostItems({
-        db: db,
+        db,
         limit: FEED_PAGE_SIZE,
         where: selectedFeedConversations({
             db,
@@ -132,9 +124,17 @@ export async function fetchFeedPage({
     const displayContentBySlugId =
         await fetchConversationFeedDisplayContentBySlugId({
             db,
-            conversationContentIds: Array.from(
-                postItems.values(),
-                (postItem) => postItem.conversationContentId,
+            conversationContentIds: [...postItems.values()].flatMap(
+                ({ conversationData, conversationContentId }) => {
+                    const setting =
+                        conversationData.metadata.multilingualSetting;
+                    return setting.dynamicTranslationEnabled &&
+                        setting.additionalLanguageCodes.includes(
+                            currentDisplayLanguage,
+                        )
+                        ? [conversationContentId]
+                        : [];
+                },
             ),
             displayLanguage: currentDisplayLanguage,
             spokenLanguages,
@@ -205,7 +205,7 @@ export async function fetchFeedHead({
             ? { sortAlgorithm: "new", cursor: null }
             : { sortAlgorithm: "following", cursor: null };
     const { rows } = await selectFeedCandidates({
-        db,
+        db: getPrimaryDatabase(db),
         request: { ...request, polisAndBwsOnly },
         purpose: "head",
     });

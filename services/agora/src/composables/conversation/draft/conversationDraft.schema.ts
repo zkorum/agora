@@ -9,7 +9,6 @@
 import { uid } from "quasar";
 import { MAX_LENGTH_CONVERSATION_TITLE } from "src/shared/shared";
 import {
-  zodConversationMultilingualSetting,
   zodExternalSourceConfig,
   zodParticipationMode,
   zodPolisVotingPresentation,
@@ -93,12 +92,7 @@ const zodConversationDraftBase = z.object({
   // Basic content
   title: z.string().max(MAX_LENGTH_CONVERSATION_TITLE),
   content: z.string(), // Body length validation happens in validateHtmlStringCharacterCount
-  multilingualSetting: zodConversationMultilingualSetting.default({
-    additionalLanguageCodes: [],
-    dynamicTranslationEnabled: false,
-  }),
   selectedProjectSlug: zodProjectSlug.optional(),
-  inheritProjectLanguages: z.boolean().default(false),
   conversationEmailUpdateEnabledOverride: z.boolean().optional(),
   seedOpinions: z.array(z.string()),
   aiSuggestionDraftId: z.uuid().default(uid),

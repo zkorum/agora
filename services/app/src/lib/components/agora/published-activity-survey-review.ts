@@ -8,6 +8,7 @@ import type {
 } from "$logic/agora/published-activity-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
 
+import { surveyImpact } from "../../../../../shared/src/surveyChoice.js";
 import { activitySurveyToConfig } from "./activity-survey-config.js";
 import { presentDraftConflict } from "./draft-conflict-presentation.js";
 import type { getPublishedPreviewSettings } from "./published-preview-settings.svelte.js";
@@ -16,7 +17,6 @@ import { publishedSettingsDecisions } from "./published-settings-decisions.js";
 type Draft = NonNullable<
   ReturnType<typeof getPublishedPreviewSettings>["survey"]["current"]
 >;
-type Config = Survey["surveyConfig"];
 
 export function changedSurvey(draft: Draft) {
   const { original, survey, displays } = draft;
@@ -56,51 +56,6 @@ function undoSurvey({
     displays,
     survey: questions ? { questions } : undefined,
   });
-}
-
-// Compare the actual merged proposal with the fresh authorized definition.
-// Editor UUIDs are positional and cannot identify rows across two reads.
-function impact({ current, next }: { current: Survey; next: Config }) {
-  const before = current.surveyConfig?.questions ?? [];
-  const previous = new Map(before.map((q) => [q.questionSlugId, q]));
-  const retained = new Map(next?.questions.map((q) => [q.questionSlugId, q]));
-  const removed: string[] = [];
-  for (const old of before) {
-    const question = retained.get(old.questionSlugId);
-    if (!question) removed.push(old.questionText);
-    else {
-      const options = new Set(question.options.map((o) => o.optionSlugId));
-      for (const option of old.options)
-        if (!options.has(option.optionSlugId))
-          removed.push(`${old.questionText} — ${option.optionText}`);
-    }
-  }
-  const changed: string[] = [];
-  let recheck = false;
-  for (const q of next?.questions ?? []) {
-    const old = previous.get(q.questionSlugId);
-    const answerChanged =
-      !old ||
-      q.textChangeIsSemantic === true ||
-      old.constraints.minSelections !== q.constraints.minSelections ||
-      old.constraints.maxSelections !== q.constraints.maxSelections ||
-      old.options.length !== q.options.length ||
-      q.options.some(
-        (option) =>
-          option.textChangeIsSemantic === true || !option.optionSlugId,
-      );
-    if (answerChanged || old.isRequired !== q.isRequired)
-      changed.push(q.questionText);
-    if (answerChanged || (q.isRequired && !old.isRequired)) recheck = true;
-  }
-  return [
-    ...(removed.length ? [m.activity_survey_retiring(), ...removed] : []),
-    ...(changed.length ? [m.activity_survey_changed(), ...changed] : []),
-    ...(recheck ? [m.activity_survey_recheck()] : []),
-    ...(recheck && current.affectsVotes
-      ? [m.participant_counts_required_survey()]
-      : []),
-  ].join("\n");
 }
 
 export function reviewPublishedSurvey({
@@ -186,12 +141,32 @@ export function reviewPublishedSurvey({
     });
     structure.after = display.mine.text ?? m.survey_empty();
   }
-  const warning = impact({ current, next: surveyConfig });
+  const impact = surveyImpact({
+    previous: current.surveyConfig?.questions ?? [],
+    next: surveyConfig?.questions ?? [],
+  });
+  const { required, optional, removed } = impact;
+  const warning = [
+    ...(removed.length ? [m.activity_survey_retiring(), ...removed] : []),
+    ...(required.length ? [m.activity_survey_changed(), ...required] : []),
+    ...(optional.length
+      ? [
+          current.affectsVotes
+            ? m.survey_impact_optional()
+            : m.activity_survey_recheck(),
+          ...optional,
+        ]
+      : []),
+    ...(!required.length && !optional.length && !removed.length
+      ? [m.survey_impact_cosmetic()]
+      : []),
+  ].join("\n");
   const last = summary.at(-1);
   if (last && warning) last.after += `\n\n${warning}`;
   return {
     kind: "ready",
     summary,
+    surveyImpact: { ...impact, affectsVotes: current.affectsVotes },
     change: {
       survey:
         method === "qv"

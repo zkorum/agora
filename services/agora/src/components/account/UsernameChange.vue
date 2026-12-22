@@ -133,7 +133,14 @@ async function nameContainsValidCharacters(): Promise<boolean> {
       return false;
     }
 
-    const isInUse = await isUsernameInUse(userName.value);
+    const checkedName = userName.value;
+    isValidUsername.value = false;
+    userNameInvalidMessage.value = "";
+    const isInUse = await isUsernameInUse(checkedName);
+    if (checkedName !== userName.value) return false;
+    if (isInUse === null) {
+      return false;
+    }
     if (isInUse) {
       if (userName.value == profileData.value.userName) {
         isValidUsername.value = true;

@@ -26,6 +26,7 @@ import {
 } from "src/utils/api/post/useConversationMutations.i18n";
 import {
   type ConversationDetail,
+  transitionConversationMetadata,
   updateConversationQueryCache,
 } from "src/utils/api/post/useConversationQuery";
 import {
@@ -61,7 +62,10 @@ async function beginConversationLifecycleMutation({
     conversationSlugId,
     viewerScope: scope,
     updateConversation: (data) => ({
-      metadata: { ...data.metadata, isClosed },
+      metadata: transitionConversationMetadata({
+        metadata: data.metadata,
+        isClosed,
+      }),
       interaction: {
         ...data.interaction,
         conversationCapabilities: {

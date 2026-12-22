@@ -3,6 +3,7 @@ import { expect, type Page, type Request } from "@playwright/test";
 import type {
   PostApiV1AuthSessionResponse,
   PostApiV1NotificationInboxResponse,
+  PostApiV1ProjectManagementBannerReadResponse,
   PostApiV1UserProfileGetResponse,
 } from "#lib/api/generated/types.gen.js";
 
@@ -62,6 +63,18 @@ export function expectBearerToken(request: Request) {
 export async function mockEmptyProjectList(page: Page) {
   await page.route("**/api/v1/project/management/list", (route) =>
     route.fulfill({ json: { projects: [] } }),
+  );
+}
+
+export async function mockAutomaticProjectBanner(page: Page) {
+  await page.route("**/api/v1/project/management/banner/read", (route) =>
+    route.fulfill({
+      json: {
+        revision: "0".repeat(64),
+        uploadsEnabled: false,
+        automaticGradient: "sky",
+      } satisfies PostApiV1ProjectManagementBannerReadResponse,
+    }),
   );
 }
 

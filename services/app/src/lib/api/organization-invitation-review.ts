@@ -258,20 +258,20 @@ export function organizationInvitationReviewOptions({
                 { status: "pending" }
               >,
             ) => {
-              const slugId =
+              const invitationSlugId =
                 outcome.status === "accepted"
                   ? outcome.invitationSlugId
                   : cachedInvitationSlugId({ cache, userId, deliveredKey });
               removeReceivedInvitation({
                 cache,
                 userId,
-                invitationSlugId: slugId,
+                invitationSlugId,
               });
               const views = organizationInvitationViews({
                 cache,
                 userId,
                 invitationReference,
-                invitationSlugId: slugId ?? invitationReference,
+                invitationSlugId: invitationSlugId ?? invitationReference,
               });
               const otherViews = {
                 queryKey: views.queryKey,
@@ -284,10 +284,7 @@ export function organizationInvitationReviewOptions({
                 otherViews,
                 outcome,
               );
-              // On the first read of a historical URL there may be no known
-              // mapping. Discard possible inactive aliases rather than showing
-              // their cached private details on Back during an outage.
-              if (!slugId)
+              if (!invitationSlugId)
                 cache.removeQueries({
                   queryKey: views.queryKey,
                   type: "inactive",

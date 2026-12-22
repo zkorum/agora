@@ -382,8 +382,9 @@ CREATE TABLE "conversation" (
 	"conversation_email_update_enabled_override" boolean,
 	"conversation_email_update_override_updated_at" timestamp(0),
 	"conversation_email_update_override_updated_by_user_id" uuid,
-	"language_settings_source" "conversation_language_settings_source" DEFAULT 'conversation_override'::"conversation_language_settings_source" NOT NULL,
+	"language_settings_source" "conversation_language_settings_source" DEFAULT 'project_inherited'::"conversation_language_settings_source" NOT NULL,
 	"is_indexed" boolean DEFAULT true NOT NULL,
+	"share_when_closed" boolean DEFAULT true NOT NULL,
 	"community_results_visibility" text,
 	"participation_mode" "participation_mode" DEFAULT 'account_required'::"participation_mode" NOT NULL,
 	"participation_mode_settings_source" text DEFAULT 'conversation_override' NOT NULL,
@@ -448,7 +449,6 @@ CREATE TABLE "gathering_response" (
 	"conversation_id" integer NOT NULL,
 	"config_id" integer NOT NULL,
 	"author_id" uuid,
-	"is_seed" boolean DEFAULT false NOT NULL,
 	"current_content_id" integer,
 	"baseline_content_id" integer,
 	"source_conversation_id" integer,
@@ -460,8 +460,7 @@ CREATE TABLE "gathering_response" (
 	"deleted_at" timestamp(3),
 	"created_at" timestamp(3) DEFAULT now() NOT NULL,
 	CONSTRAINT "gathering_response_config_id_unique" UNIQUE("config_id","id"),
-	CONSTRAINT "gathering_response_seed_author_check" CHECK ((("is_seed" = false) or (("author_id" is null)))),
-	CONSTRAINT "gathering_response_author_check" CHECK ((("is_seed" = true) or (("author_id" is not null)) or (("account_hidden_at" is not null)))),
+	CONSTRAINT "gathering_response_author_check" CHECK (((("author_id" is not null)) or (("account_hidden_at" is not null)))),
 	CONSTRAINT "gathering_response_deletion_check" CHECK (((("deleted_at" is null)) or (("current_content_id" is null)))),
 	CONSTRAINT "gathering_response_moderation_check" CHECK (((("moderation" is null)) or ("moderation" in ('hide', 'move')))),
 	CONSTRAINT "gathering_response_provenance_check" CHECK (((((("source_conversation_slug_id" is null)) and (("source_conversation_type" is null)) and (("baseline_content_id" is null)) and (("source_conversation_id" is null)) and (("source_response_content_id" is null)))) or (((("source_conversation_slug_id" is not null)) and (("source_conversation_type" is not null)) and ("source_conversation_type" = 'gathering') and (("baseline_content_id" is not null))))))
@@ -608,11 +607,14 @@ CREATE TABLE "polis_conversation_config" (
 	"ai_labeling_enabled" boolean DEFAULT true NOT NULL,
 	"allow_participant_statements" boolean DEFAULT true NOT NULL,
 	"analysis_data_generation" integer DEFAULT 0 NOT NULL,
+	"analysis_invalidation_generation" integer,
 	"preferred_opinion_group_count" integer,
 	"facilitator_preference_revision" integer DEFAULT 0 NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
-	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2)
+	CONSTRAINT "polis_analysis_invalidation_generation_check" CHECK ((("analysis_invalidation_generation" >= 0) and ("analysis_invalidation_generation" <= "analysis_data_generation"))),
+	CONSTRAINT "polis_conversation_config_preferred_opinion_group_count_check" CHECK ("preferred_opinion_group_count" IS NULL OR "preferred_opinion_group_count" >= 2),
+	CONSTRAINT "polis_preferred_opinion_group_count_max_check" CHECK ("preferred_opinion_group_count" <= 6)
 );
 
 CREATE TABLE "premium_feature_entitlement" (
@@ -744,6 +746,13 @@ CREATE TABLE "project_organization_ownership" (
 	"deleted_at" timestamp(0)
 );
 
+CREATE TABLE "project_public_slug" (
+	"slug" varchar(65) PRIMARY KEY,
+	"project_id" integer NOT NULL,
+	"is_current" boolean NOT NULL,
+	CONSTRAINT "project_public_slug_format" CHECK ("slug" ~ '^[a-z0-9]+(-[a-z0-9]+)*$')
+);
+
 CREATE TABLE "project" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "project_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
@@ -751,6 +760,7 @@ CREATE TABLE "project" (
 	"title" varchar(150) NOT NULL,
 	"directory_visibility" "directory_visibility" NOT NULL,
 	"auto_provisioned_for_organization_id" integer,
+	"legacy_vue_default_for_organization_id" integer,
 	"current_content_id" integer UNIQUE,
 	"dynamic_translation_enabled" boolean DEFAULT false NOT NULL,
 	"pre_moderation_enabled" boolean DEFAULT false NOT NULL,
@@ -762,6 +772,7 @@ CREATE TABLE "project" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0),
 	CONSTRAINT "project_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
+	CONSTRAINT "project_vue_default_matches_origin" CHECK (((("legacy_vue_default_for_organization_id" is null)) or (((("auto_provisioned_for_organization_id" is not null)) and ("legacy_vue_default_for_organization_id" = "auto_provisioned_for_organization_id"))))),
 	CONSTRAINT "project_email_update_default_audit_check" CHECK (((("conversation_email_update_default_updated_by_user_id" is null)) or (("conversation_email_update_default_updated_at" is not null))))
 );
 
@@ -806,7 +817,7 @@ CREATE TABLE "user" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "user_contribution_revision_check" CHECK ("contribution_revision" >= 0),
-	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" = 'account_deletion') and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
+	CONSTRAINT "user_account_deletion_check" CHECK (((((("deletion_requested_at" is null)) and (("purge_started_at" is null)))) or (((("deletion_reason" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge')) and (("deletion_requested_at" is not null)) and (isfinite("deletion_requested_at")) and (((("purge_started_at" is null)) or (((isfinite("purge_started_at")) and ("purge_started_at" >= "deletion_requested_at"))))))))),
 	CONSTRAINT "user_auth_restriction_reason_check" CHECK (("auth_restricted_at" IS NULL) = ("auth_restriction_reason" IS NULL)),
 	CONSTRAINT "user_deletion_reason_check" CHECK (((("deletion_reason" is null)) or ((("is_deleted" = true) and (("deleted_at" is not null)) and ("deletion_reason" in ('account_deletion', 'guest_merge'))))))
 );
@@ -916,7 +927,7 @@ CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WH
 
 CREATE INDEX "email_idx" ON "email" ("email");
 
-CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE (("is_seed" = false) and (("deleted_at" is null)));
+CREATE UNIQUE INDEX "gathering_response_author_unique" ON "gathering_response" ("conversation_id","author_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "gathering_response_author_idx" ON "gathering_response" ("author_id");
 
@@ -976,13 +987,17 @@ CREATE UNIQUE INDEX "project_organization_ownership_active_unique" ON "project_o
 
 CREATE INDEX "project_organization_ownership_organization_idx" ON "project_organization_ownership" ("organization_id");
 
+CREATE UNIQUE INDEX "project_public_slug_one_current_per_project" ON "project_public_slug" ("project_id") WHERE "is_current" = true;
+
 CREATE UNIQUE INDEX "project_active_slug_unique" ON "project" ("slug") WHERE ("deleted_at" is null);
 
-CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("auto_provisioned_for_organization_id") WHERE ("deleted_at" is null);
+CREATE UNIQUE INDEX "project_active_default_organization_unique" ON "project" ("legacy_vue_default_for_organization_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "user_account_deletion_deadline_idx" ON "user" ("deletion_requested_at","id") WHERE ("deletion_requested_at" is not null);
 
 CREATE INDEX "vote_content_vote_idx" ON "vote_content" ("vote_id");
+
+CREATE INDEX "vote_content_created_at_idx" ON "vote_content" USING brin ("created_at");
 
 CREATE INDEX "vote_authorId_idx" ON "vote" ("author_id");
 

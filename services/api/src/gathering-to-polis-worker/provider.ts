@@ -114,6 +114,18 @@ export function createBedrockProvider({
                 command,
                 settle,
                 signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+                mapSendError(error) {
+                    signal.throwIfAborted();
+                    onFailure?.(error);
+                    return new GenerationError(
+                        error instanceof BedrockRuntimeServiceException &&
+                            [400, 403, 404].includes(
+                                error.$metadata.httpStatusCode ?? 0,
+                            )
+                            ? "configuration"
+                            : "transient",
+                    );
+                },
             });
             onUsage?.({
                 model: input.modelId,
@@ -152,31 +164,15 @@ export function createBedrockProvider({
                             throw new GenerationError("invalid");
                         return block.text;
                     })
-                    .join("") ?? "";
-            const fenced =
-                role === "checker"
-                    ? /^```json\s*([\s\S]*?)```$/i.exec(text.trim())
-                    : undefined;
+                    .join("")
+                    .trim() ?? "";
+            const fenced = /^```(?:json)?([\s\S]*?)```$/i.exec(text);
             const result: unknown = JSON.parse(fenced?.[1] ?? text);
             return result;
         }
     };
-    const handleProviderErrors: GenerationProvider = async (turn) => {
-        try {
-            return await generate(turn);
-        } catch (error) {
-            if (!(error instanceof GenerationError) && !turn.signal.aborted)
-                onFailure?.(error);
-            if (
-                error instanceof BedrockRuntimeServiceException &&
-                [400, 403, 404].includes(error.$metadata.httpStatusCode ?? 0)
-            )
-                throw new GenerationError("configuration");
-            throw error;
-        }
-    };
     return {
-        generate: handleProviderErrors,
+        generate,
         regions,
         async checkCredentials() {
             await Promise.all([

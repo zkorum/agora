@@ -4,26 +4,28 @@ import { resolve } from "$app/paths";
 
 export const organizationsHref = () =>
   localizeHref(resolve("/(agora)/organizations"));
-export const membershipHref = (organizationSlug: string) =>
+export const membershipHref = (organizationSlugId: string) =>
   localizeHref(
-    resolve("/(agora)/organizations/[organizationSlug]", { organizationSlug }),
+    resolve("/(agora)/organizations/[organizationSlug]", {
+      organizationSlug: organizationSlugId,
+    }),
   );
-export const membersHref = (organizationSlug: string) =>
+export const membersHref = (organizationSlugId: string) =>
   localizeHref(
     resolve("/(agora)/organizations/[organizationSlug]/members", {
-      organizationSlug,
+      organizationSlug: organizationSlugId,
     }),
   );
-export const profileHref = (organizationSlug: string) =>
+export const profileHref = (organizationSlugId: string) =>
   localizeHref(
     resolve("/(agora)/organizations/[organizationSlug]/profile", {
-      organizationSlug,
+      organizationSlug: organizationSlugId,
     }),
   );
-export const organizationSettingsHref = (organizationSlug: string) =>
+export const organizationSettingsHref = (organizationSlugId: string) =>
   localizeHref(
     resolve("/(agora)/organizations/[organizationSlug]/settings", {
-      organizationSlug,
+      organizationSlug: organizationSlugId,
     }),
   );
 export const organizationInvitationHref = (invitationId: string) =>

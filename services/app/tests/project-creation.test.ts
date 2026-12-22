@@ -286,9 +286,15 @@ test("creation sends the chosen language and email defaults only after explicit 
     name: messages.project_create_additional_languages,
     exact: true,
   });
+  await expect(languages).toBeDisabled();
+  const translation = dialog.getByRole("switch", {
+    name: messages.project_create_dynamic_translation,
+  });
+  await translation.click();
   await languages.click();
   await page.getByRole("option", { name: "Français", exact: true }).click();
   await page.keyboard.press("Escape");
+  await expect(translation).toBeDisabled();
   await submit.click();
   await expect(page).toHaveURL(/\/manage\/project\/[A-Za-z0-9_-]{7}$/u);
   expect(attempts).toMatchObject([
@@ -297,7 +303,7 @@ test("creation sends the chosen language and email defaults only after explicit 
       participationMode: "email_verification",
       emailUpdates: { enabled: true, contactEmail: "TEAM@Example.ORG" },
       languageSettings: {
-        dynamicTranslationEnabled: false,
+        dynamicTranslationEnabled: true,
         targetLanguageCodes: ["fr"],
       },
     },

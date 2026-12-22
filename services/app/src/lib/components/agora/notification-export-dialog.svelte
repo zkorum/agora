@@ -105,6 +105,7 @@
             <NotificationExportAnalysis
               {token}
               conversationSlugId={item.routeTarget.conversationSlugId}
+              publicSlug={item.publicSlug}
               {getUserId}
             />
           {/if}

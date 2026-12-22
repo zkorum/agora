@@ -1,10 +1,15 @@
 <script lang="ts">
-  import { createInfiniteQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { type Snippet, untrack } from "svelte";
+  import {
+    createInfiniteQuery,
+    createQuery,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
+  import { participantProjectNavigationOptions } from "#lib/api/participant-project-navigation.js";
   import {
     type InitialParticipantProject,
     participantProjectPageOptions,
@@ -20,14 +25,19 @@
   import { snapshot } from "$app/navigation";
   import { navigating } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import { projectInvitationAddress } from "$logic/agora/project-publication.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
+  import ExpandableText from "$ui/shared/expandable-text.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import Metrics from "$ui/shared/metrics.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
 
@@ -43,6 +53,7 @@
   import { getProjectManagementList } from "./project-management-list.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectReadState from "./project-read-state.svelte";
+  import { notifyProjectShareChanged } from "./project-share-notice.js";
   import SubscriptionBell from "./subscription-bell.svelte";
   import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
 
@@ -67,10 +78,10 @@
   const context = getWorkspaceProjects();
   const userId = $derived(context.participantSession.owner.userId);
   let input = $state("");
-  let search = $state("");
+  let submittedSearch = $state("");
   function resetSearch() {
     input = "";
-    search = "";
+    submittedSearch = "";
   }
   function trackSearchReader() {
     if (userId) return resetSearch;
@@ -82,9 +93,9 @@
   snapshot({
     id: "participant-project-search",
     capture: () => {
-      if (!input && !search) return;
+      if (!input && !submittedSearch) return;
       const id = crypto.randomUUID();
-      cache.setQueryData(searchKey(id), { input, search });
+      cache.setQueryData(searchKey(id), { input, search: submittedSearch });
       return id;
     },
     restore: (id) => {
@@ -92,7 +103,7 @@
         ? cache.getQueryData<{ input: string; search: string }>(searchKey(id))
         : undefined;
       input = saved?.input ?? "";
-      search = saved?.search ?? "";
+      submittedSearch = saved?.search ?? "";
     },
     reset: resetSearch,
   });
@@ -127,26 +138,56 @@
             ],
             pageParams: [undefined],
           },
-    placeholderData: userId
-      ? () => {
-          // Keep the public first screen while resolving this reader's
-          // preferences. Never borrow another account's pages or cursors.
-          const first = cache.getQueryData(publicOverview.queryKey)?.pages[0];
-          return first?.kind === "overview"
-            ? { pages: [first], pageParams: [undefined] }
-            : undefined;
-        }
-      : undefined,
     initialDataUpdatedAt: initial.kind === "loaded" ? initial.updatedAt : 0,
     // A failed SSR read is stale on reconnect/focus, but hydration must not repeat it.
     refetchOnMount: (query) =>
       query.state.data?.pages[0]?.kind !== "initial-failure",
   }));
-  const page = $derived(overview.data?.pages[0]);
+  const publicFallback = $derived.by(() => {
+    if (
+      !userId ||
+      overview.data ||
+      !(overview.isPending || isTransientReadFailure(overview.error))
+    )
+      return;
+    const first = cache.getQueryData(publicOverview.queryKey)?.pages[0];
+    if (first?.kind === "overview") return first;
+  });
+  const page = $derived(overview.data?.pages[0] ?? publicFallback);
   const unavailable = $derived(page?.kind === "unavailable");
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
   );
+  const publicSlug = $derived(project?.publicSlug);
+  const shareAddress = $derived(
+    publicSlug ??
+      (project?.projectSlugId
+        ? projectInvitationAddress(project.projectSlugId)
+        : projectAddress),
+  );
+  const shareKey = $derived(
+    project && `${project.sourceVersion}:${shareAddress}`,
+  );
+  let shareControl = $state.raw<{
+    isOpen(): boolean;
+    isFocused(): boolean;
+    focus(): void;
+  }>();
+  async function handleShareReplacement() {
+    const previous = navigating.to ? undefined : shareControl;
+    if (!previous) return;
+    const wasOpen = previous.isOpen();
+    if (!wasOpen && !previous.isFocused()) return;
+    await tick();
+    if (navigating.to || !shareControl || shareControl === previous) return;
+    if (document.activeElement === document.body) shareControl.focus();
+    if (wasOpen) notifyProjectShareChanged();
+  }
+  function watchShareTarget() {
+    if (shareKey) void untrack(handleShareReplacement);
+  }
+  $effect.pre(watchShareTarget);
+
   const documentCount = $derived(
     projectDocumentsConfigured ? project?.documentCount : undefined,
   );
@@ -155,7 +196,7 @@
     if (
       session.identityStatus !== "ready" ||
       !session.userId ||
-      overview.isPlaceholderData ||
+      publicFallback ||
       sourceVersion === undefined
     )
       return undefined;
@@ -163,6 +204,7 @@
       (row) => row.sourceVersion === sourceVersion,
     );
   });
+  const search = $derived(publicFallback ? "" : submittedSearch);
   const searchResults = createInfiniteQuery(() => ({
     ...participantProjectPageOptions({
       client: userId ? session.client : client,
@@ -172,7 +214,7 @@
       locale,
       search,
     }),
-    enabled: browser && !!search && !!project && !overview.isPlaceholderData,
+    enabled: browser && !!search && !!project,
   }));
   const selected = $derived(search ? searchResults : overview);
   const showSelectedRetry = $derived(showReadRetry(selected));
@@ -197,11 +239,10 @@
     page?.kind === "initial-failure" ||
       ((!project || !!search) && showReadRetry(overview)),
   );
-  const publicSlug = $derived(
-    publicProjectSlugSchema.safeParse(projectAddress).data,
-  );
   const projectIdentity = $derived(
-    publicSlug ? project?.sourceVersion : undefined,
+    publicProjectSlugSchema.safeParse(projectAddress).success
+      ? project?.sourceVersion
+      : undefined,
   );
   const recordGuestVisit = createGuestVisitRecorder(
     () => context.participationHistory,
@@ -211,7 +252,7 @@
   ) {
     return () => {
       const address = projectAddress;
-      if (overview.isPlaceholderData) return;
+      if (publicFallback) return;
       recordGuestVisit((history) => {
         if (overviewProject) {
           history.recordProjectInvitation({
@@ -226,13 +267,39 @@
       });
     };
   }
+  const selectedPages = $derived(
+    selected.data?.pages ?? (publicFallback ? [publicFallback] : undefined),
+  );
   const cards = $derived.by(() => {
     const rows =
-      selected.data?.pages.flatMap((result) =>
+      selectedPages?.flatMap((result) =>
         "data" in result ? result.data.conversations : [],
       ) ?? [];
     return [...new Map(rows.map((row) => [row.contentVersion, row])).values()];
   });
+  const history = $derived(context.participationHistory);
+  const knownActivities = $derived(
+    history.matchScope === undefined
+      ? []
+      : history.entries
+          .flatMap((entry) =>
+            "conversationSlugId" in entry ? [entry.conversationSlugId] : [],
+          )
+          .sort(),
+  );
+  const navigation = createQuery(() =>
+    participantProjectNavigationOptions({
+      client: userId ? session.client : client,
+      userId,
+      guestScope: history.matchScope,
+      projectAddress,
+      expectedIdentity:
+        !publicFallback && cards.some((card) => !card.conversationSlugId)
+          ? project?.sourceVersion
+          : undefined,
+      conversationSlugIds: knownActivities,
+    }),
+  );
   const dateFormat = $derived(
     new Intl.DateTimeFormat(locale, { dateStyle: "medium" }),
   );
@@ -259,20 +326,20 @@
     retry={() => void overview.refetch()}
   />
   {#if project}
+    {@const participations = formatExactAmount(project.participationCount)}
+    {@const votes = formatExactAmount(project.voteCount)}
     <header
       class="grid min-w-0 grid-cols-1 gap-2"
       {@attach trackInvitation(project)}
     >
       {#key projectIdentity ?? projectAddress}
-        {#if !overview.isPlaceholderData}<AccountVisit
+        {#if !publicFallback}<AccountVisit
             target={{ kind: "project", projectAddress, projectIdentity }}
           />{/if}
       {/key}
       <ParticipantTranslation
         text={project}
-        translation={overview.isPlaceholderData
-          ? undefined
-          : project.translation}
+        translation={publicFallback ? undefined : project.translation}
         subject={{ kind: "project", projectAddress }}
         {locale}
         readScope={JSON.stringify([
@@ -310,23 +377,19 @@
                   onrefresh={() =>
                     Promise.all([
                       overview.refetch({ cancelRefetch: false }),
+                      navigation.isEnabled &&
+                        navigation.refetch({ cancelRefetch: false }),
                       searchResults.isEnabled &&
                         searchResults.refetch({ cancelRefetch: false }),
                     ])}
                 />
                 {#key projectAddress}
-                  {#if publicSlug && !overview.isPlaceholderData}
-                    <ParticipantShareControl
-                      compact
-                      projectAddress={publicSlug}
-                    />
-                  {/if}
                   <div class="flex items-center gap-1">
                     <SubscriptionBell
                       target={{ kind: "project", projectAddress }}
                       title={text.title}
                     />
-                    {#if project && !overview.isPlaceholderData}
+                    {#if project && !publicFallback}
                       <AbuseMenu
                         target={{
                           kind: "project",
@@ -351,37 +414,90 @@
             >
           {/if}
           {#if text.bodyHtml}
-            <RichTextDisplay html={text.bodyHtml} />
-          {/if}
-          {@render control()}
-          {#if project && (project.attributions.length || (documentCount ?? 0) > 0)}
-            <div
-              class="
-                flex min-w-0 flex-col items-start gap-2
-                sm:flex-row sm:flex-wrap sm:items-center
-              "
-            >
-              <ParticipantProjectCredits
-                attributions={project.attributions}
-                contact={project.contact}
-                source="public-header"
-              />
-              {#if documentCount !== undefined && documentCount > 0}
-                {#key project.sourceVersion}
-                  <ParticipantProjectDocuments
-                    {documentCount}
-                    {projectAddress}
-                    expectedIdentity={project.sourceVersion}
-                    {locale}
-                    userId={session.userId}
-                    publicClient={client}
-                  />
-                {/key}
-              {/if}
+            <div dir="auto" class="text-ink-light">
+              <ExpandableText lines={3}>
+                <RichTextDisplay html={text.bodyHtml} />
+              </ExpandableText>
             </div>
           {/if}
+          {@render control()}
         {/snippet}
       </ParticipantTranslation>
+      <div
+        class="
+          @container/credits mt-2 flex min-w-0 flex-col items-start gap-x-5
+          gap-y-3
+          sm:flex-row sm:flex-wrap sm:items-center sm:justify-between
+        "
+      >
+        {#if project.attributions.length || (documentCount ?? 0) > 0}
+          <div
+            class="
+              flex max-w-full min-w-0 flex-col items-start gap-2
+              sm:flex-row sm:flex-wrap sm:items-center
+            "
+          >
+            <ParticipantProjectCredits
+              attributions={project.attributions}
+              contact={project.contact}
+              source="public-header"
+              reportProject={publicFallback
+                ? undefined
+                : { projectAddress, sourceVersion: project.sourceVersion }}
+            />
+            {#if documentCount !== undefined && documentCount > 0}
+              {#key project.sourceVersion}
+                <ParticipantProjectDocuments
+                  {documentCount}
+                  {projectAddress}
+                  expectedIdentity={project.sourceVersion}
+                  {locale}
+                  userId={session.userId}
+                  publicClient={client}
+                />
+              {/key}
+            {/if}
+          </div>
+        {/if}
+        <div
+          class="
+            ms-auto flex w-full max-w-full min-w-0 flex-wrap items-center
+            gap-x-5 gap-y-2
+            sm:w-auto
+          "
+        >
+          <Metrics
+            variant="inline"
+            scope={projectAddress}
+            items={[
+              {
+                icon: "participants",
+                value: project.participationCount,
+                exact: true,
+                label: m.participant_project_participations({
+                  count: participations,
+                }),
+              },
+              {
+                icon: "vote",
+                value: project.voteCount,
+                exact: true,
+                label: m.participant_project_votes({ count: votes }),
+              },
+            ]}
+          />
+          {#if !publicFallback}
+            {#key shareKey}
+              <div class="ms-auto flex max-w-full">
+                <ParticipantShareControl
+                  bind:this={shareControl}
+                  projectAddress={shareAddress}
+                />
+              </div>
+            {/key}
+          {/if}
+        </div>
+      </div>
     </header>
 
     <section
@@ -405,32 +521,43 @@
               rounded-sm bg-sky-lighter px-1 text-xs font-normal text-ink-light
             "
           >
-            {formatAmount(project.conversationCount)}
+            <AnimatedAmount
+              amount={project.conversationCount}
+              scope={projectAddress}
+            />
           </span>
         </h2>
-        {#if project.conversationCount > 0 || search}
+        {#if project.conversationCount > 0 || submittedSearch}
           <SearchForm
             label={m.participant_project_search()}
+            disabled={!!publicFallback}
             bind:value={input}
             onsubmit={() => {
-              search = input.trim();
+              submittedSearch = input.trim();
             }}
             maxlength={200}
           />
         {/if}
       </div>
+      {#if navigation.isEnabled && showReadRetry(navigation)}
+        <ReadRetry
+          message={m.project_load_error()}
+          loading={navigation.isFetching}
+          retry={() => void navigation.refetch()}
+        />
+      {/if}
       {#each cards as card (card.contentVersion)}
         {@const method = card.method}
+        {@const conversationSlugId =
+          card.conversationSlugId ?? navigation.data?.get(card.contentVersion)}
         {@const directMethod = method === "polis" || method === "gathering"}
         <ParticipantTranslation
           text={card}
-          translation={selected.isPlaceholderData
-            ? undefined
-            : card.translation}
-          subject={card.isIndexed
+          translation={publicFallback ? undefined : card.translation}
+          subject={conversationSlugId
             ? {
                 kind: "conversation",
-                conversationSlugId: card.conversationSlugId,
+                conversationSlugId,
                 publicSlug,
               }
             : undefined}
@@ -453,19 +580,17 @@
               status={card.isClosed ? "closed" : "open"}
               createdAt={card.createdAt}
               {dateFormat}
-              href={card.isIndexed
+              href={conversationSlugId
                 ? participantConversationHref({
-                    conversationSlugId: card.conversationSlugId,
+                    conversationSlugId,
                     publicSlug,
                   })
                 : undefined}
-              invitationOnly={!card.isIndexed}
               stats={card.isIndexed ? card.stats : undefined}
-              shareConversationSlugId={card.isIndexed &&
-              !overview.isPlaceholderData &&
-              !selected.isPlaceholderData
-                ? card.conversationSlugId
-                : undefined}
+              {publicSlug}
+              shareConversationSlugId={publicFallback
+                ? undefined
+                : conversationSlugId}
             >
               {#snippet actions()}
                 <AbuseMenu
@@ -481,9 +606,9 @@
           {/snippet}
         </ParticipantTranslation>
       {/each}
-      {#if !selected.data && selected.isPending && !showSelectedRetry}
+      {#if !selectedPages && selected.isPending && !showSelectedRetry && !showOverviewRetry}
         <ProjectPageSkeleton view="activities" />
-      {:else if selected.data && !cards.length && !selected.isError}
+      {:else if selectedPages && !cards.length && !selected.isError}
         <p class="text-ink-light" role="status">
           {search
             ? m.participant_project_search_empty()
@@ -498,10 +623,10 @@
         busy={!browser || selected.isFetching}
         loadingMore={selected.isFetchingNextPage}
         failed={showSelectedRetry}
-        auto={!navigating.to && !selected.isPlaceholderData}
+        auto={!navigating.to && !publicFallback}
         loadMore={() => {
           if (
-            selected.isError &&
+            showSelectedRetry &&
             !(
               selected.isFetchNextPageError &&
               isTransientReadFailure(selected.error)

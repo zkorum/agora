@@ -63,6 +63,3 @@ export const VALKEY_QUEUE_KEYS = {
      */
     UCAN_USED_PREFIX: "ucan:used:",
 } as const;
-
-export type ValkeyQueueKey =
-    (typeof VALKEY_QUEUE_KEYS)[keyof typeof VALKEY_QUEUE_KEYS];

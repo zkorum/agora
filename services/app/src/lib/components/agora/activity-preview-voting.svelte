@@ -22,7 +22,10 @@
   import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
   import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
   import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
-  import type { PreviewStatement } from "./activity-preview-input.js";
+  import type {
+    ActivityPreviewInput,
+    PreviewStatement,
+  } from "./activity-preview-input.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import { prioritizationReport } from "./participant-activity-report.js";
   import ParticipantActivityReport from "./participant-activity-report.svelte";
@@ -54,6 +57,8 @@
   let {
     participation,
     readAnalysis,
+    restriction,
+    preferredOpinionGroupCount,
     preModerationEnabled,
     rankingOptions,
     showQvCreditBalance,
@@ -73,6 +78,11 @@
     participation: Exclude<ParticipationSettings, { kind: "gathering" }>;
     preModerationEnabled: boolean;
     readAnalysis?: ReadPreviewAnalysis;
+    restriction: Extract<
+      ActivityPreviewInput["activity"],
+      { kind: "voting" }
+    >["restriction"];
+    preferredOpinionGroupCount: number | undefined;
     rankingOptions: QvRankingOptions | undefined;
     showQvCreditBalance: boolean;
     participationMode: ParticipationMode;
@@ -98,7 +108,10 @@
   const reads = $derived(
     readAnalysis && createPreviewAnalysisReads(readAnalysis),
   );
-  const publishedAnalysis = $derived(reads?.voting);
+  const previewAnalysis = $derived(
+    reads?.voting ??
+      (restriction && { kind: "restricted" as const, reason: restriction }),
+  );
   let submissions = $state.raw<readonly LocalStatementSubmission[]>([]);
   let ballot = $state.raw<SubmittedQvBallot>();
   const ballotRows = $derived(restoreQvRows({ items: statements, ballot }));
@@ -122,7 +135,7 @@
   );
   const report = $derived(
     participation.kind === "polis"
-      ? { kind: "polis" as const, data: undefined }
+      ? { kind: "polis" as const, data: undefined, preferredOpinionGroupCount }
       : prioritizationReport({
           method: participation.method,
           allowOpposition: participation.allowOpposition,
@@ -133,11 +146,11 @@
   let publishedReport = $state.raw<ParticipantReportHandle>();
   const counts = $derived.by((): ParticipantCounts => {
     if (reads) {
-      if (!publishedAnalysis) return { kind: "unavailable" };
+      if (!previewAnalysis) return { kind: "unavailable" };
       const displayed =
         tab === "analysis"
           ? publishedReport?.displayedCounts()
-          : previewReportFrame({ analysis: publishedAnalysis }).counts;
+          : previewReportFrame({ analysis: previewAnalysis }).counts;
       return displayed ?? { kind: "unavailable" };
     }
     if (
@@ -220,6 +233,10 @@
       .getElementById(activityId)
       ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
   }
+  function changeView(next: typeof view) {
+    if (tab === "participate" && next !== "participate") reads?.reopen();
+    view = next;
+  }
 </script>
 
 <ParticipantActivityTabs
@@ -237,20 +254,27 @@
   {counts}
   ontab={(next: typeof tab) => {
     if (next === tab) return;
-    if (composer?.isOpen()) composer.requestClose(() => (view = next));
-    else view = next;
+    if (composer?.isOpen())
+      composer.requestClose(() => {
+        changeView(next);
+      });
+    else changeView(next);
   }}
   bind:filterOpen
   bind:composerTrigger={trigger}
   add={composerMethod ? { open: openComposer } : undefined}
 >
   {#snippet analysis()}
-    {#if reads && publishedAnalysis}
+    {#if previewAnalysis}
       <PublishedPreviewReport
         bind:this={publishedReport}
         {reads}
-        analysis={publishedAnalysis}
-        mapping={participation.kind === "polis"}
+        analysis={previewAnalysis}
+        method={participation.kind === "polis"
+          ? "mapping"
+          : participation.method === "qv"
+            ? "qv"
+            : "comparisons"}
         {closed}
         personal={participation.kind === "prioritizing" &&
         participation.method === "qv"
@@ -323,7 +347,9 @@
           description: m.participant_comparison_review_hint(),
           action: {
             label: m.participant_comparison_view_my_ranking(),
-            onclick: () => (view = "personalRanking"),
+            onclick: () => {
+              changeView("personalRanking");
+            },
           },
         }}
         participation={{

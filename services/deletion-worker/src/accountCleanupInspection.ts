@@ -1,3 +1,4 @@
+import { reportCleanupFailure } from "./cleanupLogger.js";
 import { asc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -9,6 +10,7 @@ import { userTable } from "@/shared-backend/schema.js";
 // In-progress deletions keep their original deadline, even after a restart.
 const connection = z.string().min(1).parse(process.env.DELETION_WORKER_CONNECTION_STRING);
 const client = postgres(connection, {
+  onnotice: () => undefined,
   max: 1,
   connect_timeout: 10,
   connection: { statement_timeout: 30000, lock_timeout: 5000 },
@@ -32,8 +34,8 @@ try {
   else if (oldest.ageSeconds >= 7 * 86400) process.exitCode = 5;
   else if (oldest.ageSeconds >= 86400) process.exitCode = 4;
   else process.exitCode = 3;
-} catch {
-  // Never emit driver errors with SQL parameters or connection details.
+} catch (error) {
+  reportCleanupFailure({ job: "accounts", error });
   process.exitCode = 1;
 } finally {
   await client.end();

@@ -33,7 +33,7 @@ interface Conversations {
 interface Unavailable {
   kind: "unavailable";
 }
-type ProjectRead =
+export type ProjectRead =
   Overview | Conversations | Unavailable | { kind: "initial-failure" };
 export type InitialParticipantProject =
   | { kind: "loaded"; page: Overview | Unavailable; updatedAt: number }
@@ -44,50 +44,58 @@ function isProjectDenied(cause: unknown) {
   return hasHttpStatus(cause, [401, 403, 404, 410]);
 }
 
-// An invitation remains readable after unlisting. Keep its cached summaries
-// usable offline, but discard identifiers and counts from its listed cards.
+type ProjectCard = Conversations["data"]["conversations"][number];
+
+function invitationSummary(card: ProjectCard): ProjectCard {
+  if (!card.isIndexed) return card;
+  const { conversationSlugId: _id, stats: _stats, ...summary } = card;
+  return { ...summary, isIndexed: false };
+}
+
 export function refreshProjectInvitation({
   cache,
   projectAddress,
   directoryVisibility,
+  publicSlug,
 }: {
   cache: QueryClient;
   projectAddress: string;
   directoryVisibility: "listed" | "unlisted";
+  publicSlug: string | undefined;
 }) {
   const filters = { queryKey: ["participant-project-page", projectAddress] };
-  if (directoryVisibility === "unlisted") {
-    void cache.cancelQueries(filters);
-    cache.setQueriesData<InfiniteData<ProjectRead>>(
-      filters,
-      (entry) =>
-        entry && {
-          ...entry,
-          pages: entry.pages.map((page) => {
-            if (!("data" in page)) return page;
-            const conversations = page.data.conversations.map((card) => {
-              if (!card.isIndexed) return card;
-              const {
-                conversationSlugId: _id,
-                stats: _stats,
-                ...summary
-              } = card;
-              return { ...summary, isIndexed: false as const };
-            });
-            const data = { conversations, nextCursor: page.data.nextCursor };
-            return page.kind === "overview"
-              ? {
-                  ...page,
-                  data: {
-                    ...data,
-                    project: { ...page.data.project, documentCount: undefined },
-                  },
-                }
-              : { kind: page.kind, data };
-          }),
-        },
-    );
-  }
+  const listed = directoryVisibility === "listed";
+  void cache.cancelQueries(filters);
+  cache.setQueriesData<InfiniteData<ProjectRead>>(
+    filters,
+    (entry) =>
+      entry && {
+        ...entry,
+        pages: entry.pages.map((page) => {
+          if (!("data" in page)) return page;
+          if (listed && page.kind === "conversations") return page;
+          const conversations = listed
+            ? page.data.conversations
+            : page.data.conversations.map(invitationSummary);
+          if (page.kind === "conversations")
+            return { ...page, data: { ...page.data, conversations } };
+          const project = page.data.project;
+          return {
+            ...page,
+            data: {
+              ...page.data,
+              conversations,
+              project: {
+                ...project,
+                publicSlug,
+                directoryVisibility,
+                documentCount: listed ? project.documentCount : undefined,
+              },
+            },
+          };
+        }),
+      },
+  );
   void cache.invalidateQueries(filters);
 }
 
@@ -142,6 +150,7 @@ export function participantProjectPageOptions({
   const overviewKey = [...readerKey, ""];
   return infiniteQueryOptions({
     queryKey: search ? [...readerKey, search, expectedIdentity] : overviewKey,
+    meta: userId ? { privateResultsUserId: userId } : undefined,
     staleTime: 30_000,
     refetchOnReconnect: true,
     initialPageParam: firstPageCursor(),

@@ -1,7 +1,7 @@
 <template>
   <CommunityResultsRestricted v-if="resultsRestricted" />
   <div v-else class="container flexStyle">
-    <div v-if="currentTab !== 'Survey'" class="checkpoint-section">
+    <div class="checkpoint-section">
       <PageLoadingSpinner
         v-if="checkpointsQuery.isPending.value && !hasCheckpointData"
       />
@@ -33,6 +33,7 @@
       <div
         v-if="
           hasCheckpointData &&
+          currentTab !== 'Survey' &&
           !hasBlockingCheckpointError &&
           !props.conversationData.metadata.isClosed
         "
@@ -40,7 +41,11 @@
       >
         <AnalysisPlaybackButton
           :is-playing="selectedCheckpointId === undefined && !isLivePaused"
-          :disabled="selectedCheckpointId === undefined && !canPauseLiveFrame"
+          :disabled="
+            selectedCheckpointId === undefined &&
+            !isLivePaused &&
+            !canPauseLiveFrame
+          "
           :pause-label="tAnalysis('pauseAtLatestCheckpoint')"
           :play-label="tAnalysis('returnToLiveAnalysis')"
           @click="toggleAnalysisPlayback()"
@@ -65,7 +70,13 @@
       @update:model-value="onTabChange"
     />
 
-    <div v-if="currentTab === 'Survey'" class="tabComponent">
+    <ErrorRetryBlock
+      v-if="missingCheckpoint"
+      :title="t('loadingError')"
+      :retry-label="t('retryButton')"
+      @retry="retryFetchCheckpoints"
+    />
+    <div v-else-if="currentTab === 'Survey'" class="tabComponent">
       <SurveyTab
         :polis-frame="undefined"
         :conversation-slug-id="conversationSlugId"
@@ -151,7 +162,15 @@
       </div>
 
       <div v-if="hasSurvey && currentTab === 'Summary'" class="tabComponent">
+        <PageLoadingSpinner v-if="surveyFrameMismatch && refreshingFrames" />
+        <ErrorRetryBlock
+          v-else-if="surveyFrameMismatch"
+          :title="t('loadingError')"
+          :retry-label="t('retryButton')"
+          @retry="refreshFrames"
+        />
         <SurveyTab
+          v-else
           :polis-frame="undefined"
           :conversation-slug-id="conversationSlugId"
           :survey-gate="props.conversationData.interaction.surveyGate"
@@ -426,7 +445,7 @@ function getComparisonTabRoute(item: string): RouteLocationRaw {
   } else {
     query.tab = item;
   }
-  if (item !== "Results") {
+  if (item !== "Results" && item !== "Survey") {
     delete query.checkpoint;
   }
   return { path: route.path, query };
@@ -436,7 +455,9 @@ const hasLifecycleTabs = computed(
   () => props.conversationData.metadata.externalSourceConfig !== null
 );
 const hasSurvey = computed(
-  () => props.conversationData.interaction.surveyGate?.hasSurvey === true
+  () =>
+    props.conversationData.interaction.surveyGate?.hasSurvey === true ||
+    rankingCheckpoints.value.some((checkpoint) => checkpoint.hasSurvey)
 );
 
 const comparisonTabItems = computed<ComparisonShortcutItem[]>(() => {
@@ -459,11 +480,6 @@ function isTabAvailable(item: ComparisonShortcutItem): boolean {
     return hasSurvey.value;
   }
   return hasLifecycleTabs.value || !isLifecycleTab(item);
-}
-
-if (!isTabAvailable(currentTab.value)) {
-  setCurrentTabFromRoute("Summary");
-  void router.replace(getComparisonTabRoute("Summary"));
 }
 
 const tabTranslationKeys = {
@@ -518,13 +534,16 @@ let unregisterTranslationUpdateHandler: (() => void) | undefined;
 let translationRefreshTimeout: ReturnType<typeof setTimeout> | undefined;
 const isActive = ref(true);
 
-interface LoadedLiveRankingFrame {
+interface RankingFrame {
+  checkpointId: number | undefined;
   rankingStatsSnapshotId: number | undefined;
   resultItems: ComparisonListItem[];
-  actionBarStats: ConversationActionBarStats;
+  actionBarStats: ConversationActionBarStats | undefined;
+  selection: ClosedAnalysisSelection | undefined;
 }
 
-interface PausedRankingFrame extends LoadedLiveRankingFrame {
+interface PausedRankingFrame extends RankingFrame {
+  actionBarStats: ConversationActionBarStats;
   checkpoints: RankingStatsCheckpointsResponse;
   surveyResults: SurveyResultsAggregatedResponse | undefined;
   loadData: ComparisonLoadResponse | undefined;
@@ -532,7 +551,7 @@ interface PausedRankingFrame extends LoadedLiveRankingFrame {
   canceledItems: ComparisonListItem[];
 }
 
-const loadedLiveRankingFrame = ref<LoadedLiveRankingFrame | undefined>();
+const loadedFrame = ref<RankingFrame>();
 const pausedLiveFrame = ref<PausedRankingFrame | undefined>();
 const isLivePaused = computed(() => pausedLiveFrame.value !== undefined);
 const isRankingContentVisible = computed(() => currentTab.value !== "Survey");
@@ -541,18 +560,13 @@ const isSurveyContentVisible = computed(
 );
 
 const conversationSlugId = props.conversationData.metadata.conversationSlugId;
-const surveyResultsQuery = useSurveyResultsAggregatedQuery({
-  conversationSlugId,
-  enabled: computed(
-    () =>
-      hasSurvey.value &&
-      isActive.value &&
-      isSurveyContentVisible.value &&
-      !isLivePaused.value
-  ),
-});
 const selectedCheckpointId = computed(() =>
   parseCheckpointQuery({ query: route.query })
+);
+const currentFrame = computed(() =>
+  loadedFrame.value?.checkpointId === selectedCheckpointId.value
+    ? loadedFrame.value
+    : undefined
 );
 const liveRankingStatsSnapshotId = computed(() => {
   const metadata = props.conversationData.metadata;
@@ -575,9 +589,7 @@ const requestedRankingStatsSnapshotId = computed(() => {
 const checkpointsQuery = useRankingStatsCheckpointsQuery({
   conversationSlugId,
   requestedRankingStatsSnapshotId,
-  enabled: computed(
-    () => isActive.value && isRankingContentVisible.value && !isLivePaused.value
-  ),
+  enabled: computed(() => isActive.value && !isLivePaused.value),
 });
 const rankingCheckpoints = computed<RankingStatsCheckpointsResponse>(
   () => checkpointsQuery.data.value ?? []
@@ -587,6 +599,74 @@ const activeRankingCheckpoints = computed<RankingStatsCheckpointsResponse>(
 );
 const hasCheckpointData = computed(
   () => checkpointsQuery.data.value !== undefined
+);
+const missingCheckpoint = computed(
+  () =>
+    selectedCheckpointId.value !== undefined &&
+    hasCheckpointData.value &&
+    !rankingCheckpoints.value.some(
+      (row) => row.rankingStatsSnapshotId === selectedCheckpointId.value
+    )
+);
+const surveyResultsQuery = useSurveyResultsAggregatedQuery({
+  conversationSlugId,
+  checkpointViewSnapshotId: selectedCheckpointId,
+  enabled: computed(
+    () =>
+      hasSurvey.value &&
+      isActive.value &&
+      isSurveyContentVisible.value &&
+      !isLivePaused.value
+  ),
+});
+const surveyFrame = computed(
+  () => surveyResultsQuery.data.value?.comparisonFrame
+);
+watch(surveyResultsQuery.data, (survey) => {
+  if (!survey && pausedLiveFrame.value?.surveyResults) clearLivePause();
+});
+const surveyFrameMismatch = computed(
+  () =>
+    currentTab.value === "Summary" &&
+    !isLivePaused.value &&
+    surveyFrame.value !== undefined &&
+    currentFrame.value !== undefined &&
+    surveyFrame.value.rankingStatsSnapshotId !==
+      currentFrame.value.rankingStatsSnapshotId
+);
+const fetchingResults = ref(false);
+const refreshingFrames = computed(
+  () => fetchingResults.value || surveyResultsQuery.isFetching.value
+);
+async function refreshFrames(): Promise<void> {
+  if (!isActive.value || isLivePaused.value) return;
+  await Promise.all([
+    fetchResults({ showLoading: false }),
+    surveyResultsQuery.refetch(),
+  ]);
+}
+let attemptedFrameRefresh = false;
+watch(
+  [surveyFrameMismatch, refreshingFrames, isActive],
+  ([mismatch, fetching, active]) => {
+    if (!active || fetching) return;
+    if (mismatch && !attemptedFrameRefresh) void refreshFrames();
+    attemptedFrameRefresh = mismatch;
+  }
+);
+const displayedStats = computed(() => {
+  if (missingCheckpoint.value) return undefined;
+  if (currentTab.value === "Survey") return surveyFrame.value?.counters;
+  return (
+    pausedLiveFrame.value?.actionBarStats ?? currentFrame.value?.actionBarStats
+  );
+});
+watch(
+  [displayedStats, isActive],
+  ([stats, active]) => {
+    if (active) emit("analysisLivePauseStats", stats);
+  },
+  { flush: "post", immediate: true }
 );
 const hasBlockingCheckpointError = computed(
   () => checkpointsQuery.isError.value && !hasCheckpointData.value
@@ -645,12 +725,13 @@ function formatCheckpointReason(
 
 async function selectCheckpoint(checkpointId: number): Promise<void> {
   clearLivePause();
-  setCurrentTabFromRoute("Results");
+  const tab = currentTab.value === "Survey" ? "Survey" : "Results";
+  setCurrentTabFromRoute(tab);
   const query = getUpdatedAnalysisRouteQuery({
     query: route.query,
     checkpointViewSnapshotId: checkpointId,
   });
-  query.tab = "Results";
+  query.tab = tab;
   await router.replace({
     path: route.path,
     query,
@@ -688,20 +769,20 @@ async function toggleAnalysisPlayback(): Promise<void> {
 }
 
 function pauseLiveAtCurrentFrame(): void {
-  const liveFrame = loadedLiveRankingFrame.value;
+  const liveFrame = currentFrame.value;
   if (!canPauseLiveFrame.value || liveFrame === undefined) {
     return;
   }
 
   pausedLiveFrame.value = {
     ...liveFrame,
+    actionBarStats: liveFrame.actionBarStats ?? getActionBarStatsFromMetadata(),
     checkpoints: rankingCheckpoints.value,
     surveyResults: surveyResultsQuery.data.value,
     loadData: loadQuery.data.value,
     completedItems: completedItems.value,
     canceledItems: canceledItems.value,
   };
-  emit("analysisLivePauseStats", liveFrame.actionBarStats);
 }
 
 function clearLivePause(): boolean {
@@ -710,7 +791,6 @@ function clearLivePause(): boolean {
   }
 
   pausedLiveFrame.value = undefined;
-  emit("analysisLivePauseStats", undefined);
   return true;
 }
 
@@ -726,7 +806,11 @@ function getActionBarStatsFromMetadata(): ConversationActionBarStats {
 }
 
 async function normalizeCheckpointForCurrentTab(): Promise<boolean> {
-  if (currentTab.value === "Results" || route.query.checkpoint === undefined) {
+  if (
+    currentTab.value === "Results" ||
+    currentTab.value === "Survey" ||
+    route.query.checkpoint === undefined
+  ) {
     return false;
   }
 
@@ -744,13 +828,11 @@ const resultsRestricted = computed(
     isCommunityResultsRestricted(checkpointsQuery.error.value) ||
     isCommunityResultsRestricted(surveyResultsQuery.error.value)
 );
-const resultItems = ref<ComparisonListItem[]>([]);
-const receivedSelection = ref<ClosedAnalysisSelection>();
 const closedSelection = computed(() =>
   selectedCheckpointId.value === undefined &&
   props.conversationData.metadata.isClosed &&
   props.conversationData.metadata.isFinalizing !== true
-    ? receivedSelection.value
+    ? currentFrame.value?.selection
     : undefined
 );
 const closeRefresh = useComparisonCloseRefresh(conversationSlugId);
@@ -763,14 +845,15 @@ const { canSwitch, saving, saveFailed, selectMode } =
     refresh: refreshClose,
   });
 const activeResultItems = computed(
-  () => pausedLiveFrame.value?.resultItems ?? resultItems.value
+  () =>
+    pausedLiveFrame.value?.resultItems ?? currentFrame.value?.resultItems ?? []
 );
 const activeParticipantCount = computed(
   () =>
-    pausedLiveFrame.value?.actionBarStats.participantCount ??
-    (closedSelection.value === undefined
-      ? undefined
-      : loadedLiveRankingFrame.value?.actionBarStats.participantCount) ??
+    displayedStats.value?.participantCount ??
+    activeRankingCheckpoints.value.find(
+      (row) => row.rankingStatsSnapshotId === selectedCheckpointId.value
+    )?.participantCount ??
     props.conversationData.metadata.participantCount
 );
 let latestResultsRequestId = 0;
@@ -778,11 +861,15 @@ let latestCheckpointValidationId = 0;
 let resultsFetchInFlight: Promise<void> | undefined;
 let hasQueuedResultsFetch = false;
 let queuedResultsFetchShowsLoading = false;
-watch(closeRefresh, refreshClose);
+watch(closeRefresh, () => {
+  latestResultsRequestId += 1;
+  void fetchResults({ showLoading: false });
+});
 
 async function refreshClose(): Promise<void> {
   latestResultsRequestId += 1;
-  await fetchResults({ showLoading: false });
+  if (hasSurvey.value && isSurveyContentVisible.value) await refreshFrames();
+  else await fetchResults({ showLoading: false });
 }
 
 // Me tab: user's personal ranking (data passed to ComparisonMeSection)
@@ -815,8 +902,9 @@ const lifecycleRequestIds = {
 };
 
 const canPauseLiveFrame = computed(() => {
-  const liveFrame = loadedLiveRankingFrame.value;
+  const liveFrame = currentFrame.value;
   if (
+    selectedCheckpointId.value !== undefined ||
     liveFrame === undefined ||
     liveFrame.rankingStatsSnapshotId !== liveRankingStatsSnapshotId.value ||
     isInitialLoading.value ||
@@ -829,7 +917,9 @@ const canPauseLiveFrame = computed(() => {
     case "Summary":
       return (
         loadQuery.data.value !== undefined &&
-        (!hasSurvey.value || surveyResultsQuery.data.value !== undefined) &&
+        (!hasSurvey.value ||
+          (surveyResultsQuery.data.value !== undefined &&
+            !surveyFrameMismatch.value)) &&
         (!hasLifecycleTabs.value ||
           (!isCompletedLoading.value && !isCanceledLoading.value))
       );
@@ -938,12 +1028,8 @@ function clearSavedResults() {
   latestCheckpointValidationId += 1;
   lifecycleRequestIds.completed += 1;
   lifecycleRequestIds.canceled += 1;
-  if (!clearLivePause() && receivedSelection.value !== undefined) {
-    emit("analysisLivePauseStats", undefined);
-  }
-  loadedLiveRankingFrame.value = undefined;
-  receivedSelection.value = undefined;
-  resultItems.value = [];
+  clearLivePause();
+  loadedFrame.value = undefined;
   completedItems.value = [];
   canceledItems.value = [];
   expandedDisplayContent.value = undefined;
@@ -1017,11 +1103,13 @@ async function fetchResults({
     return await resultsFetchInFlight;
   }
 
+  fetchingResults.value = true;
   resultsFetchInFlight = drainResultsFetches(showLoading);
   try {
     await resultsFetchInFlight;
   } finally {
     resultsFetchInFlight = undefined;
+    fetchingResults.value = false;
   }
 }
 
@@ -1089,26 +1177,15 @@ async function performResultsFetch({
     const loadedResultItems = mapApiResultItemsToListItems({
       apiItems: response.data.rankings,
     });
-    resultItems.value = loadedResultItems;
-    if (requestedCheckpointId === undefined) {
-      receivedSelection.value = response.data.closedAnalysisSelection;
-      loadedLiveRankingFrame.value = {
-        rankingStatsSnapshotId: requestedLiveSnapshotId,
-        resultItems: loadedResultItems,
-        actionBarStats:
-          response.data.counters ?? getActionBarStatsFromMetadata(),
-      };
-      if (receivedSelection.value !== undefined)
-        emit(
-          "analysisLivePauseStats",
-          loadedLiveRankingFrame.value.actionBarStats
-        );
-    }
+    loadedFrame.value = {
+      checkpointId: requestedCheckpointId,
+      rankingStatsSnapshotId: response.data.rankingStatsSnapshotId,
+      resultItems: loadedResultItems,
+      actionBarStats: response.data.counters,
+      selection: response.data.closedAnalysisSelection,
+    };
     hasError.value = false;
-  } else if (
-    showLoading ||
-    (resultItems.value.length === 0 && receivedSelection.value === undefined)
-  ) {
+  } else if (currentFrame.value === undefined) {
     hasError.value = true;
   }
 
@@ -1134,7 +1211,7 @@ async function validateCheckpointRoute({
     await selectLive();
     return false;
   }
-  if (currentTab.value !== "Results") {
+  if (currentTab.value !== "Results" && currentTab.value !== "Survey") {
     setCurrentTabFromRoute("Results");
     await router.replace({
       path: route.path,
@@ -1156,7 +1233,6 @@ async function validateCheckpointRoute({
     return true;
   }
   if (!refetchIfMissing) {
-    await selectLive();
     return false;
   }
   const result = await checkpointsQuery.refetch();
@@ -1168,15 +1244,9 @@ async function validateCheckpointRoute({
   ) {
     return false;
   }
-  if (
-    !result.data.some(
-      (checkpoint) => checkpoint.rankingStatsSnapshotId === checkpointId
-    )
-  ) {
-    await selectLive();
-    return false;
-  }
-  return true;
+  return result.data.some(
+    (checkpoint) => checkpoint.rankingStatsSnapshotId === checkpointId
+  );
 }
 
 async function retryFetchCheckpoints(): Promise<void> {
@@ -1190,26 +1260,24 @@ async function retryFetchCheckpoints(): Promise<void> {
       refetchIfMissing: false,
     })
   ) {
-    await fetchResults({ showLoading: true });
+    if (currentTab.value === "Survey") await surveyResultsQuery.refetch();
+    else await fetchResults({ showLoading: true });
   }
 }
 
 watch(
   () => route.query.checkpoint,
   async () => {
-    emit("analysisLivePauseStats", undefined);
+    isInitialLoading.value = currentFrame.value === undefined;
     clearLivePause();
     if (await normalizeCheckpointForCurrentTab()) {
       return;
     }
-    if (
-      !isActive.value ||
-      !isRankingContentVisible.value ||
-      !(await validateCheckpointRoute())
-    ) {
+    if (!isActive.value || !(await validateCheckpointRoute())) {
       return;
     }
-    await fetchResults({ showLoading: true });
+    if (isRankingContentVisible.value)
+      await fetchResults({ showLoading: true });
   }
 );
 watch(liveRankingStatsSnapshotId, async (snapshotId, previousSnapshotId) => {
@@ -1229,8 +1297,10 @@ watch(liveRankingStatsSnapshotId, async (snapshotId, previousSnapshotId) => {
 watch(
   () => props.conversationData.metadata.isClosed,
   (isClosed) => {
-    receivedSelection.value = undefined;
-    emit("analysisLivePauseStats", undefined);
+    if (selectedCheckpointId.value === undefined) {
+      loadedFrame.value = undefined;
+      isInitialLoading.value = true;
+    }
     if (isClosed && isLivePaused.value) {
       void selectLive();
     } else if (selectedCheckpointId.value === undefined) {
@@ -1275,11 +1345,6 @@ async function handleChildRefresh({
     return;
   }
 
-  if (currentTab.value === "Survey") {
-    await surveyResultsQuery.refetch();
-    return;
-  }
-
   let checkpoints = rankingCheckpoints.value;
   if (refetchCheckpoints) {
     const result = await checkpointsQuery.refetch();
@@ -1290,14 +1355,18 @@ async function handleChildRefresh({
     }
   }
   if (
-    await validateCheckpointRoute({
+    !(await validateCheckpointRoute({
       checkpoints,
       refetchIfMissing: false,
-    })
-  ) {
-    await fetchResults({ showLoading: false });
+    }))
+  )
+    return;
+  if (currentTab.value === "Survey") {
+    await surveyResultsQuery.refetch();
+    return;
   }
   await Promise.all([
+    fetchResults({ showLoading: false }),
     loadQuery.refetch(),
     fetchAllLifecycleItems({ showLoading: false }),
     ...(hasSurvey.value && isSurveyContentVisible.value
@@ -1380,6 +1449,8 @@ onMounted(async () => {
   await normalizeCheckpointForCurrentTab();
   if (isRankingContentVisible.value) {
     await loadRankingContent({ showLoading: true });
+  } else {
+    await validateCheckpointRoute();
   }
   hasInitiallyLoaded.value = true;
 });
@@ -1454,20 +1525,26 @@ watch(currentTab, async (newTab, oldTab) => {
   }
 });
 
-watch(comparisonTabItems, (availableTabs) => {
-  if (availableTabs.includes(currentTab.value)) {
-    return;
-  }
+watch(
+  [comparisonTabItems, hasCheckpointData],
+  ([availableTabs, loaded]) => {
+    if (currentTab.value === "Survey" && !loaded) return;
+    if (availableTabs.includes(currentTab.value)) {
+      return;
+    }
 
-  setCurrentTabFromRoute("Summary");
-  void router.replace(getComparisonTabRoute("Summary"));
-});
+    const fallback =
+      selectedCheckpointId.value === undefined ? "Summary" : "Results";
+    setCurrentTabFromRoute(fallback);
+    void router.replace(getComparisonTabRoute(fallback));
+  },
+  { immediate: true }
+);
 
 watch(
   computed(() => `${displayLanguage.value}:${spokenLanguages.value.join(",")}`),
   async () => {
     if (!isActive.value) return;
-    loadedLiveRankingFrame.value = undefined;
     if (isLivePaused.value) {
       await selectLive();
       return;

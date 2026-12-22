@@ -67,6 +67,8 @@ async function mockProject({ page, saved }: { page: Page; saved: Ownership }) {
         editToken: "0".repeat(64),
         participationMode: "guest",
         emailUpdatesEnabled: false,
+        canConfigureEmailUpdates: true,
+        contactRemovalBlocked: false,
         languageSettings: {
           dynamicTranslationEnabled: false,
           targetLanguageCodes: [],
@@ -300,7 +302,6 @@ test("rejected email invitations keep the draft and only retry on an explicit se
   const { section, opener, dialog } = await settings({ page, saved });
   const rejections = [
     { status: 422, message: m.project_ownership_email_rejected },
-    { status: 409, message: m.project_ownership_duplicate },
     { status: 429, message: m.org_invite_limit },
   ];
   let attempts = 0;
@@ -327,7 +328,7 @@ test("rejected email invitations keep the draft and only retry on an explicit se
   await email.fill(offer.recipientEmail);
   await send.click();
   await expect(section.getByText(offer.recipientEmail)).toBeVisible();
-  expect(attempts).toBe(4);
+  expect(attempts).toBe(3);
 });
 
 test("organization search distinguishes owners, pending invites, direct additions and invitations", async ({

@@ -26,7 +26,6 @@ type AdmittedImport = ImportRequest & ImportSource;
 
 export interface ImportBuffer {
     addImport: (request: AdmittedImport) => Promise<void>;
-    flush: () => Promise<void>;
     shutdown: () => Promise<void>;
 }
 
@@ -56,14 +55,7 @@ export function createImportBuffer({
         await valkey.rpush(VALKEY_QUEUE_KEYS.IMPORT_BUFFER, [
             JSON.stringify(parsedRequest),
         ]);
-        log.info(
-            `[ImportQueue] Added ${parsedRequest.type} import ${parsedRequest.importSlugId} to Valkey queue`,
-        );
-    }
-
-    function flush(): Promise<void> {
-        // Import consumption happens in services/import-worker.
-        return Promise.resolve();
+        log.info("[ImportQueue] Added import to Valkey queue");
     }
 
     function shutdown(): Promise<void> {
@@ -71,5 +63,5 @@ export function createImportBuffer({
         return Promise.resolve();
     }
 
-    return { addImport, flush, shutdown };
+    return { addImport, shutdown };
 }

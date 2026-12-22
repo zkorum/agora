@@ -3,13 +3,14 @@ import { z } from "zod";
 import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
+import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { organizationInvitationEmailRejected } from "../../../../shared/src/types/organization-roster.js";
 import {
   ApiRequestError,
   InvitationEmailRejectedError,
   ParticipantRestrictedError,
 } from "./api-request-error.js";
-import { createClient } from "./generated/client/index.js";
+import { type Client, createClient } from "./generated/client/index.js";
 
 const acceptLanguage = "Accept-Language";
 const restrictionError = z.strictObject({
@@ -29,6 +30,77 @@ export function readerLanguageHeaders(locale: Locale) {
   };
 }
 
+function httpError(response: Response) {
+  return new ApiRequestError({
+    kind: "http",
+    status: response.status,
+    retryAfter: response.headers.get("retry-after"),
+  });
+}
+
+async function discardErrorBody(response: Response) {
+  try {
+    await response.body?.cancel();
+  } catch {
+    return;
+  }
+}
+
+/** Bound one SDK read, including device signing and consuming the body. */
+export async function boundedRead<T>({
+  client,
+  signal,
+  read,
+}: {
+  client: Client;
+  signal: AbortSignal;
+  read: (options: {
+    client: Client;
+    signal: AbortSignal;
+    fetch: typeof globalThis.fetch;
+    throwOnError: true;
+  }) => Promise<T>;
+}): Promise<T> {
+  throwIfAborted(signal);
+  const transport = client.getConfig().fetch;
+  if (!transport) throw new Error("Missing configured API transport");
+  const attempt = new AbortController();
+  let failure: ApiRequestError | undefined;
+  const stop = () => {
+    attempt.abort();
+  };
+  // A device key lookup may still be pending before fetch can observe abort.
+  const stopped = new Promise<never>((_, reject) => {
+    attempt.signal.onabort = () => {
+      reject(failure ?? new ApiRequestError({ kind: "network" }));
+    };
+  });
+  signal.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, 8_000);
+  try {
+    const pending = read({
+      client,
+      signal: attempt.signal,
+      throwOnError: true,
+      async fetch(input, init) {
+        const response = await transport(input, init);
+        // The SDK waits for error bodies. A stalled body must not erase a
+        // confirmed denial or the server's Retry-After instruction.
+        if (!response.ok) failure = httpError(response);
+        return response;
+      },
+    });
+    return await Promise.race([pending, stopped]);
+  } catch (error) {
+    throwIfAborted(signal);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", stop);
+    attempt.signal.onabort = null;
+  }
+}
+
 export function createApiClient({
   apiOrigin,
   fetch,
@@ -42,14 +114,13 @@ export function createApiClient({
   const client = createClient({
     baseUrl: origin,
     fetch: async (input, init) => {
+      const signal =
+        init?.signal ?? (input instanceof Request ? input.signal : undefined);
       try {
         return await fetch(input, init);
       } catch (cause) {
-        if (
-          cause instanceof TypeError &&
-          !(input instanceof Request && input.signal.aborted) &&
-          !init?.signal?.aborted
-        ) {
+        if (signal) throwIfAborted(signal);
+        if (cause instanceof TypeError) {
           throw new ApiRequestError({ kind: "network" });
         }
         throw cause;
@@ -76,6 +147,7 @@ export function createApiClient({
       if (!options.security?.some(({ scheme }) => scheme === "bearer"))
         return request;
       const authorization = await authorizationFor(request);
+      throwIfAborted(request.signal);
       if (authorization !== undefined) {
         request.headers.set("Authorization", authorization);
       }
@@ -83,20 +155,28 @@ export function createApiClient({
     });
   }
 
-  client.interceptors.response.use((response, _request, options) => {
-    // The SDK skips Zod for non-JSON and explicitly empty responses.
-    if (response.ok && options.responseValidator) {
-      const mediaType = response.headers
-        .get("content-type")
-        ?.split(";")[0]
-        .trim()
-        .toLowerCase();
+  client.interceptors.response.use((response, request, options) => {
+    throwIfAborted(request.signal);
+    if (response.status === 429 || response.status === 503) {
+      void discardErrorBody(response);
+      throw httpError(response);
+    }
+    if (!response.ok) return response;
+    const mediaType = response.headers
+      .get("content-type")
+      ?.split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (response.status === 204 && !options.responseValidator) return response;
+    if (response.status !== 200 || mediaType === "text/html")
+      throw new ApiRequestError({ kind: "invalid-response" });
+    if (options.responseValidator) {
       if (
-        response.status === 204 ||
+        response.body === null ||
         response.headers.get("content-length") === "0" ||
         !(mediaType === "application/json" || mediaType?.endsWith("+json"))
       ) {
-        throw new Error("Expected a JSON payload from the API");
+        throw new ApiRequestError({ kind: "invalid-response" });
       }
       options.parseAs = "json";
     }
@@ -104,7 +184,9 @@ export function createApiClient({
   });
 
   client.interceptors.error.use((cause, response, request) => {
-    if (!response || request?.signal.aborted) return cause;
+    if (request?.signal.aborted)
+      return request.signal.reason ?? new DOMException("Aborted", "AbortError");
+    if (!response) return cause;
     if (response.status === 403) {
       const rejection = restrictionError.safeParse(cause);
       if (rejection.success)
@@ -120,17 +202,11 @@ export function createApiClient({
       if (rejection.success)
         return new InvitationEmailRejectedError(rejection.data.status);
     }
-    // Provider response bodies and Zod errors may carry private values.
-    // Expose only the classification needed for retry and reconciliation.
-    return new ApiRequestError(
-      response.ok
-        ? { kind: "invalid-response" }
-        : {
-            kind: "http",
-            status: response.status,
-            retryAfter: response.headers.get("retry-after"),
-          },
-    );
+    if (response.ok && response.bodyUsed && cause instanceof TypeError)
+      return new ApiRequestError({ kind: "network" });
+    return response.ok
+      ? new ApiRequestError({ kind: "invalid-response" })
+      : httpError(response);
   });
 
   return client;

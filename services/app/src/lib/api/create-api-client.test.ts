@@ -1,18 +1,48 @@
 import { QueryClient } from "@tanstack/svelte-query";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { paraglideMiddleware } from "#lib/paraglide/server.js";
 
 import { conversationPageQueryOptions } from "./conversation-page-query.js";
 import { createApiClient } from "./create-api-client.js";
 import { fetchFeedHead } from "./fetch-feed-head.js";
+import { postApiV1AuthLogout } from "./generated/sdk.gen.js";
+import { boundedBallotRequest, sendWrite } from "./write-recovery.js";
 
 const apiOrigin = new URL("https://api.example");
+
+it.each([429, 503])(
+  "preserves HTTP %i and Retry-After even when a write response body stalls",
+  async (status) => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(new ReadableStream(), {
+        status,
+        headers: { "Retry-After": "30" },
+      }),
+    );
+    const client = createApiClient({ apiOrigin, fetch });
+    await expect(
+      boundedBallotRequest({
+        signal: new AbortController().signal,
+        request: (signal) =>
+          postApiV1AuthLogout({ client, signal, throwOnError: true }),
+      }),
+    ).rejects.toMatchObject({
+      failure: { kind: "http", status, retryAfter: "30" },
+    });
+    expect(fetch).toHaveBeenCalledOnce();
+  },
+);
 
 describe("feed-head HTTP boundary", () => {
   it.each([
     ["HTML", () => new Response("<html></html>")],
     ["empty success", () => new Response(null, { status: 204 })],
+    [
+      "broken JSON",
+      () =>
+        new Response("{", { headers: { "Content-Type": "application/json" } }),
+    ],
     ["invalid JSON shape", () => Response.json({})],
   ])("rejects %s instead of returning it as a feed head", async (_, reply) => {
     const client = createApiClient({
@@ -21,7 +51,7 @@ describe("feed-head HTTP boundary", () => {
     });
     await expect(
       fetchFeedHead({ client, sortAlgorithm: "new" }),
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ failure: { kind: "invalid-response" } });
   });
 
   it("keeps the authorization and fetch of concurrent callers separate", async () => {
@@ -48,6 +78,24 @@ describe("feed-head HTTP boundary", () => {
     ]);
   });
 });
+
+it.each([
+  new Response("<html></html>", { headers: { "Content-Type": "text/html" } }),
+  new Response(null, { status: 202 }),
+])(
+  "does not acknowledge or replay an unexpected logout reply",
+  async (response) => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(response);
+    const client = createApiClient({ apiOrigin, fetch });
+    await expect(
+      sendWrite({
+        signal: new AbortController().signal,
+        write: () => postApiV1AuthLogout({ client, throwOnError: true }),
+      }),
+    ).resolves.toBe("uncertain");
+    expect(fetch).toHaveBeenCalledOnce();
+  },
+);
 
 describe("API request language", () => {
   it("uses each SSR request's route language on a shared client", async () => {

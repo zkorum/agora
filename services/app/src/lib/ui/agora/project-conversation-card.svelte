@@ -13,6 +13,7 @@
     conversation,
     credit,
     actions,
+    pendingSubmissions,
     duplicateFailed,
     next,
     href,
@@ -24,6 +25,7 @@
     >;
     credit: LinkedConversationCreditView | undefined;
     actions?: Snippet;
+    pendingSubmissions?: Snippet;
     duplicateFailed?: boolean;
     next?: Snippet;
     href: string | undefined;
@@ -89,6 +91,7 @@
         {/if}
       </div>
     </div>
+    {@render pendingSubmissions?.()}
   </div>
   {#if duplicateFailed}
     <p role="alert" class="text-sm text-red-darkest"

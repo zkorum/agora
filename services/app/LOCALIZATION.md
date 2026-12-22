@@ -34,7 +34,7 @@ the sentence, including case, gender and number.
 | Project and activity                | `collection_project`, `collection_activity`                                         |
 | Gathering, Mapping and Prioritizing | `project_detail_gathering`, `project_detail_polis`, `project_detail_prioritization` |
 | Statement and seed statement        | `authoring_statement`, `participant_seed_item`                                      |
-| Original response and seed response | `gather_original`, `gathering_analysis_seed`                                        |
+| Original response                  | `gather_original`                                                                  |
 | Opinion groups and moderation       | `polis_analysis_opinion_groups`, `moderation_section`                               |
 | Quadratic voting and Plural Voting  | `draft_preview_qv`, `plural_voting`                                                 |
 | Raw votes and adjusted score        | `plural_raw`, `plural_score`                                                        |

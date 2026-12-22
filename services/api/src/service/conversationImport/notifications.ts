@@ -6,6 +6,7 @@ import {
 } from "@/shared-backend/schema.js";
 import { generateRandomSlugId } from "@/crypto.js";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import {
     buildNotification,
     type NotificationContent,
@@ -55,13 +56,13 @@ export async function createImportStartedNotification({
             });
         });
         realtimeSSEManager.broadcastToUser(userId, content);
-        log.info(
-            `Created ${notification.type} notification for import ${notification.routeTarget.importSlugId}`,
-        );
+        log.info("Created import notification");
     } catch (error: unknown) {
-        log.error(
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "importNotification" },
             error,
-            `Failed to create ${notification.type} notification for import ${notification.routeTarget.importSlugId}`,
-        );
+        });
     }
 }

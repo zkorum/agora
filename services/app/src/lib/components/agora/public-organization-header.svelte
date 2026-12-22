@@ -4,14 +4,17 @@
   import type { PostApiV1OrganizationProfileResponse } from "#lib/api/generated/types.gen.js";
   import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
   import Button from "$ui/shared/button.svelte";
+  import { websiteLinkTarget } from "$ui/shared/link-target.js";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import AbuseMenu from "./abuse-menu.svelte";
+  import { organizationImageFallback } from "./organization-image.js";
   import { membershipHref, profileHref } from "./organization-links.js";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -75,13 +78,15 @@
   "
 >
   {#if cover}
-    <img
-      src={cover}
-      alt=""
-      referrerpolicy="no-referrer"
-      class="h-40 w-full rounded-lg object-cover"
-      onerror={() => (cover = undefined)}
-    />
+    {#key cover}
+      <img
+        src={cover}
+        alt=""
+        referrerpolicy="no-referrer"
+        class="h-40 w-full rounded-lg object-cover"
+        {@attach organizationImageFallback(() => (cover = undefined))}
+      />
+    {/key}
   {/if}
   <div class="flex w-full items-start gap-1">
     <ParticipantCreditMark
@@ -166,7 +171,8 @@
       class="max-w-full wrap-anywhere text-primary-base underline"
       href={website}
       rel="noopener noreferrer"
-      target="_blank"><bdi dir="ltr">{website}</bdi></Button
+      target={websiteLinkTarget({ href: website, origin: page.url.origin })}
+      ><bdi dir="ltr">{website}</bdi></Button
     >
   {/if}
 </header>

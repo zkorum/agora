@@ -21,7 +21,7 @@ import {
     gatheringResponseTable,
     opinionTable,
     polisConversationConfigTable,
-    projectSurveyAnswerTable,
+    surveyAnswerTable,
     qvResponseTable,
     rankingConversationConfigTable,
     voteTable,
@@ -69,7 +69,6 @@ async function observe() {
         .from(gatheringResponseTable)
         .where(
             and(
-                eq(gatheringResponseTable.isSeed, false),
                 isNull(gatheringResponseTable.deletedAt),
             ),
         );
@@ -96,8 +95,8 @@ async function observe() {
         .where(isNotNull(qvResponseTable.currentVersionId));
     const [answers] = await db
         .select({ total: count() })
-        .from(projectSurveyAnswerTable)
-        .where(isNull(projectSurveyAnswerTable.deletedAt));
+        .from(surveyAnswerTable)
+        .where(and(isNotNull(surveyAnswerTable.projectId),isNull(surveyAnswerTable.deletedAt)));
     const start = Date.now();
     for (;;) {
         const scoring = await db

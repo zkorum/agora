@@ -65,7 +65,7 @@ export function getProjectBodyDisplayHtml(value: string): string {
     sanitizeRichTextContent({ htmlString: value, mode: "output" }),
     {
       defaultProtocol: "https",
-      attributes: { target: "_blank", rel: "noopener noreferrer nofollow" },
+      attributes: { rel: "noopener noreferrer nofollow" },
     },
   );
 }

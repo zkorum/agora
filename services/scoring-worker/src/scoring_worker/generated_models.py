@@ -409,6 +409,7 @@ class Conversation(Base):
         ),
     )
     is_indexed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    share_when_closed: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     community_results_visibility: Mapped[str | None] = mapped_column(Text, nullable=True)
     participation_mode: Mapped[ParticipationMode] = mapped_column(
         SaEnum(
@@ -464,31 +465,6 @@ class ProjectOrganizationOwnership(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
-class ProjectSurveyAnswer(Base):
-    __tablename__ = "project_survey_answer"
-
-    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
-    question_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, primary_key=True)
-    semantic_version: Mapped[int] = mapped_column(Integer)
-    selected_option_ids: Mapped[list[str]] = mapped_column(
-        ARRAY(Uuid(as_uuid=False)).with_variant(JSON(), "sqlite"),
-    )
-    option_text_values: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-    write_in_version: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-
-
-class ProjectSurveyRevision(Base):
-    __tablename__ = "project_survey_revision"
-
-    project_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
-    definition: Mapped[Any | None] = mapped_column(JSON(none_as_null=True), nullable=True)
-    source_version: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
-    created_at: Mapped[datetime] = mapped_column(DateTime)
-
-
 class Project(Base):
     __tablename__ = "project"
 
@@ -505,6 +481,10 @@ class Project(Base):
         ),
     )
     auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    legacy_vue_default_for_organization_id: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -627,6 +607,7 @@ class RankingConversationStatsSnapshot(Base):
     ranking_score_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     reused_input_snapshot_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     derived_from_close_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    survey_captured: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     item_count: Mapped[int] = mapped_column(Integer)
     total_item_count: Mapped[int] = mapped_column(Integer)
     vote_count: Mapped[int] = mapped_column(Integer)
@@ -847,7 +828,8 @@ class SurveyAnswer(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     survey_response_id: Mapped[int] = mapped_column(Integer)
-    conversation_id: Mapped[int] = mapped_column(Integer)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     survey_question_id: Mapped[int] = mapped_column(Integer)
     answered_question_semantic_version: Mapped[int] = mapped_column(Integer)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -859,7 +841,8 @@ class SurveyConfig(Base):
     __tablename__ = "survey_config"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    conversation_id: Mapped[int] = mapped_column(Integer)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     current_revision: Mapped[int] = mapped_column(Integer, server_default="1")
     is_optional: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
@@ -933,6 +916,7 @@ class SurveyQuestionOption(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug_id: Mapped[str] = mapped_column(String(8))
+    project_option_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     survey_question_id: Mapped[int] = mapped_column(Integer)
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     allows_text: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -947,7 +931,9 @@ class SurveyQuestion(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug_id: Mapped[str] = mapped_column(String(8))
     survey_config_id: Mapped[int] = mapped_column(Integer)
-    conversation_id: Mapped[int] = mapped_column(Integer)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_question_id: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     question_type: Mapped[SurveyQuestionType] = mapped_column(
         SaEnum(
             SurveyQuestionType,
@@ -981,7 +967,8 @@ class SurveyResponse(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     participant_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
-    conversation_id: Mapped[int] = mapped_column(Integer)
+    conversation_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime)

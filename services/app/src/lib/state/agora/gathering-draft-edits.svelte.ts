@@ -5,7 +5,7 @@ import type {
   GatheringDraftChange,
   GatheringDraftResolution,
 } from "#lib/api/gathering-draft.js";
-import type { draftAuthoringContentSchema } from "$logic/agora/conversation-authoring-content.js";
+import type { GatheringResponseFormat } from "$logic/agora/gathering-format.js";
 
 import type { DraftSaveAttempt } from "./draft-save.js";
 
@@ -18,8 +18,8 @@ export interface GatheringDraftPatch {
   title?: string;
   descriptionHtml?: string;
   closeSourceOnPublish?: boolean;
-  // Field identities and seed answers must be saved together.
-  content?: ReturnType<typeof draftAuthoringContentSchema.parse>;
+  responseFormat?: GatheringResponseFormat;
+  preModerationEnabledOverride?: boolean | null;
   allowNewResponses?: boolean;
 }
 
@@ -54,8 +54,10 @@ function createScope(userId: string | undefined) {
   };
 }
 
-export const [getGatheringDraftEdits, setGatheringDraftEdits] =
+const [getGatheringDraftEdits, setGatheringDraftEdits] =
   createContext<() => ReturnType<typeof createScope>>();
+
+export { getGatheringDraftEdits };
 
 export function provideGatheringDraftEdits(
   getUserId: () => string | undefined,

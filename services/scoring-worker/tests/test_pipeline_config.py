@@ -3,21 +3,14 @@ from pydantic import ValidationError
 
 from scoring_worker.pipeline_config import (
     COMPARISON_RECIPE,
-    MAXDIFF_PREFERENCE_LEARNING_NAME,
-    PAIRWISE_PREFERENCE_LEARNING_NAME,
     ComparisonRecipe,
-    create_pairwise_preference_learning,
 )
 
 
 def test_pipeline_config_matches_selected_preference_learning() -> None:
-    pairwise_learner = create_pairwise_preference_learning()
     maxdiff_learner = COMPARISON_RECIPE.create_learner()
 
-    assert type(pairwise_learner).__name__ == PAIRWISE_PREFERENCE_LEARNING_NAME
-    assert PAIRWISE_PREFERENCE_LEARNING_NAME in {"UniformGBT", "LBFGSUniformGBT"}
-    assert type(maxdiff_learner).__name__ == MAXDIFF_PREFERENCE_LEARNING_NAME
-    assert COMPARISON_RECIPE.preference_learning == MAXDIFF_PREFERENCE_LEARNING_NAME
+    assert type(maxdiff_learner).__name__ == COMPARISON_RECIPE.preference_learning
     parsed = ComparisonRecipe.model_validate(COMPARISON_RECIPE.model_dump(mode="json"))
     assert parsed == COMPARISON_RECIPE
     assert parsed.create_learner().prior_std_dev == parsed.prior_std_dev

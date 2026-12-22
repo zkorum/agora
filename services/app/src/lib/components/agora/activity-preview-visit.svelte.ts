@@ -6,6 +6,7 @@ import type {
   PublishedMethod,
 } from "$logic/agora/published-activity-review.js";
 import type { DraftSaveOperation } from "$state/agora/draft-save.js";
+import { getDialogHistory } from "$ui/shared/dialog-views.js";
 
 import type { ConnectPreviewAnalysis } from "./activity-preview-frame.js";
 import type { ActivityPreviewInput } from "./activity-preview-input.js";
@@ -87,13 +88,35 @@ function createVisit(getScope: () => PreviewScope) {
   const currentPublication = $derived(
     publication?.scope === getScope() ? publication.controls : undefined,
   );
+  const draftBusy = $derived(
+    source?.draftSave?.operation() !== undefined ||
+      currentPublication?.busy() === true,
+  );
   let opened = $state.raw<ActivityPreviewSource>();
   const open = $derived(available && opened === source);
+  const history = getDialogHistory();
+  const historyOwner = "activity-preview";
+  function trackPreview() {
+    if (!open || !history) return;
+    const original = source;
+    return history.track({
+      owner: historyOwner,
+      dismiss() {
+        opened = undefined;
+      },
+      reopen() {
+        if (source === original && available && !currentReview && !draftBusy)
+          opened = original;
+      },
+    });
+  }
+  $effect(trackPreview);
   let focusRequest = $state.raw<{ scope: PreviewScope; target: FocusTarget }>();
   return {
     register(candidate: ActivityPreviewSource) {
       registrations.set(candidate, untrack(getScope));
       return () => {
+        if (source === candidate) history?.forget(historyOwner);
         registrations.delete(candidate);
         if (opened === candidate) opened = undefined;
       };
@@ -135,10 +158,7 @@ function createVisit(getScope: () => PreviewScope) {
       return currentPublication?.opener;
     },
     get draftBusy() {
-      return (
-        source?.draftSave?.operation() !== undefined ||
-        currentPublication?.busy() === true
-      );
+      return draftBusy;
     },
     get source() {
       return source;

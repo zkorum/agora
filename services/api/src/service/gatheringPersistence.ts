@@ -14,10 +14,6 @@ import type { gatheringAnswers } from "@/shared/gathering.js";
 type Answers = z.infer<typeof gatheringAnswers>;
 type Response = typeof gatheringResponseTable.$inferSelect;
 
-export type GatheringResponseOwner =
-    | { isSeed: true; authorId: null }
-    | { isSeed: false; authorId: string };
-
 export async function readGatheringAnswersByContentId({
     tx,
     contentIds,
@@ -89,7 +85,7 @@ export async function saveGatheringVersion({
 }
 
 interface InitialResponse {
-    owner: GatheringResponseOwner;
+    authorId: string;
     answers: Answers;
     source:
         | {
@@ -100,7 +96,6 @@ interface InitialResponse {
         | undefined;
 }
 
-/** Bulk persistence keeps a 1,000-seed creation to four statements, not 4,000. */
 export async function insertInitialGatheringResponses({
     tx,
     conversationId,
@@ -124,7 +119,7 @@ export async function insertInitialGatheringResponses({
         .insert(gatheringResponseTable)
         .values(
             prepared.map((response) => ({
-                ...response.owner,
+                authorId: response.authorId,
                 slugId: response.slugId,
                 conversationId,
                 configId,
@@ -158,8 +153,6 @@ export async function insertInitialGatheringResponses({
             })),
         ),
     );
-    // Each newly inserted root has exactly one version. Resolve pointers relationally
-    // rather than building a raw VALUES source or one UPDATE per seed.
     await tx
         .update(gatheringResponseTable)
         .set({
@@ -228,14 +221,14 @@ export async function insertGatheringResponse({
     tx,
     conversationId,
     configId,
-    owner,
+    authorId,
     answers,
     slugId = generateRandomSlugId(),
 }: {
     tx: PostgresTransaction;
     conversationId: number;
     configId: number;
-    owner: GatheringResponseOwner;
+    authorId: string;
     answers: Answers;
     slugId?: string;
     newSourceVersion?: string;
@@ -246,7 +239,7 @@ export async function insertGatheringResponse({
             .values({
                 conversationId,
                 configId,
-                ...owner,
+                authorId,
                 slugId,
             })
             .returning()

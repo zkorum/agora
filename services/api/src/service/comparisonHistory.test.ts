@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "../../tests/pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { and, eq, isNull } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -32,7 +32,10 @@ import {
 } from "@/shared-backend/schema.js";
 import type { ComparisonAnswer } from "@/shared/types/zod.js";
 import { saveComparisonHistory } from "./comparisonHistory.js";
-import { refreshProjectSurveyAnalysis } from "./projectSurveyAnalysis.js";
+import {
+    lockProjectSurveyActivities,
+    refreshProjectSurveyAnalysis,
+} from "./projectSurveyAnalysis.js";
 import { buildComparisonAppearanceCountQuery } from "./comparisonQueries.js";
 import {
     loadComparisonResponse,
@@ -74,9 +77,7 @@ describe("incremental comparison history with revision triggers", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -270,17 +271,18 @@ describe("incremental comparison history with revision triggers", () => {
             .where(eq(conversationTable.id, conversationId))
             .returning();
         const refresh = (userId: string) =>
-            db.transaction((tx) =>
-                refreshProjectSurveyAnalysis({
+            db.transaction(async (tx) => {
+                const targets = await lockProjectSurveyActivities({
                     db: tx,
                     projectId: activity.projectId,
                     userId,
-                }),
-            );
+                });
+                return await refreshProjectSurveyAnalysis(targets);
+            });
         const before = await revision(configId);
-        expect(await refresh(randomUUID())).toEqual([]);
+        expect((await refresh(randomUUID())).comparisons).toEqual([]);
         expect(await revision(configId)).toEqual(before);
-        expect(await refresh(userId)).toEqual([
+        expect((await refresh(userId)).comparisons).toEqual([
             { conversationId, conversationSlugId: activity.slugId },
         ]);
         expect(await revision(configId)).toEqual({
@@ -798,8 +800,12 @@ describe("incremental comparison history with revision triggers", () => {
         },
     );
 
-    it("preserves live raw-score ranks and counts when display values are missing", async () => {
-        const { request, scoring } = await scoringFixture();
+    it("preserves legacy raw-score ranks and counts before the first publication", async () => {
+        const { request, scoring, snapshot } = await scoringFixture();
+        await db
+            .update(rankingConversationStatsSnapshotTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(rankingConversationStatsSnapshotTable.id, snapshot.id));
         await db
             .update(rankingScoreEntityTable)
             .set({ displayScore: null })
@@ -846,7 +852,11 @@ describe("incremental comparison history with revision triggers", () => {
     });
 
     it("returns unranked items when no community score has been computed", async () => {
-        const { request, configId } = await scoringFixture();
+        const { request, configId, snapshot } = await scoringFixture();
+        await db
+            .update(rankingConversationStatsSnapshotTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(rankingConversationStatsSnapshotTable.id, snapshot.id));
         await db
             .update(rankingConversationConfigTable)
             .set({ currentRankingScoreId: null })

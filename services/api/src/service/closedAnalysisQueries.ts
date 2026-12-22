@@ -1,5 +1,6 @@
 import {
     and,
+    desc,
     eq,
     exists,
     isNotNull,
@@ -12,6 +13,10 @@ import {
     analysisWorkStateTable,
     conversationAnalysisCloseTable,
     conversationTable,
+    conversationViewSnapshotCheckpointReasonTable,
+    conversationViewSnapshotTable,
+    polisAnalysisCloseGenerationTable,
+    polisAnalysisCloseTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 
@@ -52,6 +57,40 @@ export function currentAnalysisCloseCondition() {
         eq(conversation.voteBufferDrained, true),
         activeAnalysisConversationCondition(),
     );
+}
+
+// A closing checkpoint follows completed Closing publications. Reopening
+// fences further publication, leaving the last completed result in place.
+export function polisCheckpointReplacement(db: ReplicaDatabase) {
+    const reason = conversationViewSnapshotCheckpointReasonTable;
+    const close = polisAnalysisCloseTable;
+    const generation = polisAnalysisCloseGenerationTable;
+    const view = conversationViewSnapshotTable;
+    return db
+        .select({ viewId: view.id })
+        .from(close)
+        .innerJoin(generation, eq(generation.closeId, close.closeId))
+        .innerJoin(
+            view,
+            and(
+                eq(view.conversationId, generation.conversationId),
+                eq(view.opinionGroupSpecId, close.opinionGroupSpecId),
+                eq(view.closeReplacementGeneration, generation.dataGeneration),
+            ),
+        )
+        .where(
+            and(
+                eq(
+                    close.originalViewSnapshotId,
+                    reason.conversationViewSnapshotId,
+                ),
+                eq(close.conversationId, reason.conversationId),
+                isNotNull(generation.publishedAt),
+            ),
+        )
+        .orderBy(desc(generation.dataGeneration))
+        .limit(1)
+        .as("latest_checkpoint_closing_view");
 }
 
 export function hasFailedPolisWork({

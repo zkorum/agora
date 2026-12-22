@@ -1,10 +1,3 @@
-"""Community-ranking scoring pipelines.
-
-Uses Solidago end to end for graded pairwise comparisons and a native joint
-MaxDiff learner for best-worst tasks, while keeping the shared trust,
-voting-rights, and aggregation stages aligned with Solidago.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -13,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pandas as pd
-from solidago.judgments import DataFrameJudgments
 from solidago.privacy_settings import PrivacySettings
 
 from scoring_worker.display_scores import squash_display_scores
@@ -25,17 +17,12 @@ from scoring_worker.entity_mapping import (
 from scoring_worker.maxdiff_joint import JointMaxDiffJudgments
 from scoring_worker.observations import (
     ComparisonObservation,
-    PairwiseObservation,
     comparison_observations_to_tasks_frame,
     comparison_rows_to_observations,
-    pairwise_observations_to_solidago_rows,
 )
 from scoring_worker.pipeline_config import (
     COMPARISON_RECIPE,
-    MAXDIFF_PREFERENCE_LEARNING_NAME,
-    PAIRWISE_PREFERENCE_LEARNING_NAME,
     ComparisonRecipe,
-    create_pairwise_preference_learning,
 )
 
 if TYPE_CHECKING:
@@ -46,12 +33,6 @@ if TYPE_CHECKING:
     from scoring_worker.db import ComparisonRow
 
 log = logging.getLogger(__name__)
-
-
-_pairwise_pipeline = COMPARISON_RECIPE.create_pipeline(
-    learner=create_pairwise_preference_learning()
-)
-_comparison_pipeline = COMPARISON_RECIPE.create_pipeline()
 
 
 @dataclass(frozen=True)
@@ -70,84 +51,27 @@ class ConversationScoringOutput:
 
 
 def warmup() -> None:
-    """Run tiny dummy scorings to initialize both preference-learning paths."""
-
-    log.info(
-        "[Scoring] Warming up graded pairwise (%s) and comparison (%s) pipelines...",
-        PAIRWISE_PREFERENCE_LEARNING_NAME,
-        MAXDIFF_PREFERENCE_LEARNING_NAME,
-    )
+    log.info("[Scoring] Warming up %s", COMPARISON_RECIPE.preference_learning)
 
     solidago_logger = logging.getLogger("solidago")
     previous_level = solidago_logger.level
     solidago_logger.setLevel(logging.WARNING)
     try:
-        _run_pipeline(
-            mapper=EntityIdMapper(entity_ids=["pair-a", "pair-b"]),
-            user_ids=[0],
-            judgments=DataFrameJudgments(
-                comparisons=pd.DataFrame(
-                    [
-                        {
-                            "user_id": 0,
-                            "entity_a": 0,
-                            "entity_b": 1,
-                            "comparison": -1.0,
-                            "comparison_max": 1.0,
-                        }
-                    ]
+        score_comparison_observations(
+            entity_ids=["A", "B", "C"],
+            observations=[
+                ComparisonObservation(
+                    user_id=0,
+                    best_slug_id="A",
+                    worst_slug_id="C",
+                    candidate_set=("A", "B", "C"),
                 )
-            ),
-            pipeline=_pairwise_pipeline,
-            preference_learning_name=PAIRWISE_PREFERENCE_LEARNING_NAME,
-        )
-        _run_pipeline(
-            mapper=EntityIdMapper(entity_ids=["max-a", "max-b", "max-c"]),
-            user_ids=[0],
-            judgments=JointMaxDiffJudgments(
-                maxdiff_tasks=pd.DataFrame(
-                    [
-                        {
-                            "user_id": 0,
-                            "best_entity": 0,
-                            "worst_entity": 2,
-                            "candidate_set": (0, 1, 2),
-                        }
-                    ]
-                )
-            ),
-            pipeline=_comparison_pipeline,
-            preference_learning_name=MAXDIFF_PREFERENCE_LEARNING_NAME,
+            ],
         )
     finally:
         solidago_logger.setLevel(previous_level)
 
     log.info("[Scoring] Warmup complete")
-
-
-def score_pairwise_observations(
-    *,
-    entity_ids: list[str],
-    observations: list[PairwiseObservation],
-    trust_scores: dict[int, float] | None = None,
-) -> ConversationScoringOutput | None:
-    if len(entity_ids) < 2 or not observations:
-        return None
-
-    mapper = EntityIdMapper(entity_ids=entity_ids)
-    rows = pairwise_observations_to_solidago_rows(observations=observations, mapper=mapper)
-    if not rows:
-        return None
-
-    comparisons_df = pd.DataFrame(rows)
-    return _run_pipeline(
-        mapper=mapper,
-        user_ids=sorted(int(user_id) for user_id in comparisons_df["user_id"].unique()),
-        judgments=DataFrameJudgments(comparisons=comparisons_df),
-        pipeline=_pairwise_pipeline,
-        preference_learning_name=PAIRWISE_PREFERENCE_LEARNING_NAME,
-        trust_scores=trust_scores,
-    )
 
 
 def score_comparison_observations(
@@ -198,7 +122,7 @@ def _run_pipeline(
     *,
     mapper: EntityIdMapper,
     user_ids: list[int],
-    judgments: DataFrameJudgments | JointMaxDiffJudgments,
+    judgments: JointMaxDiffJudgments,
     pipeline: Pipeline,
     preference_learning_name: str,
     trust_scores: dict[int, float] | None = None,

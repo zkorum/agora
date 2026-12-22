@@ -315,8 +315,6 @@ def register_upload(engine: Engine, *, job: Job, key: str, bucket: str, region: 
 
 
 def require_access(session: Session, *, job: Job) -> None:
-    # Mirror the API roles with conversation_view_restricted_survey; do not expand a
-    # public job's scope if its requester acquires a capability after enqueue.
     editable = (
         select(Ownership.id)
         .join(Organization, Organization.id == Ownership.organization_id)
@@ -346,6 +344,16 @@ def require_access(session: Session, *, job: Job) -> None:
     )
     if job.owner:
         allowed = allowed.where(editable.exists())
+    else:
+        visibility = Conversation.community_results_visibility
+        allowed = allowed.where(
+            or_(
+                visibility.is_(None),
+                visibility == "everyone",
+                and_(visibility == "while_closed", Conversation.is_closed),
+                editable.exists(),
+            )
+        )
     if (job.include_votes and not job.owner) or session.scalar(allowed) is None:
         raise AccessRevoked
 

@@ -8,6 +8,7 @@ import {
     lt,
     ne,
     or,
+    sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -85,6 +86,21 @@ export function servedQvCalculationCondition() {
     );
 }
 
+function capturedProjectMatches() {
+    const report = qvInputSnapshotTable.surveyReport;
+    return sql<boolean>`coalesce(
+        (${report} #>> '{project,id}')::integer = ${conversationTable.projectId},
+        ${conversationTable.surveyRevisionOffset} = 0
+    )`.mapWith(Boolean);
+}
+
+export function hasVisibleQvSurveyQuestions() {
+    const questions = sql`${qvInputSnapshotTable.surveyReport} -> 'questions'`;
+    return sql<boolean>`(${questions} -> 0 is not null and (
+        ${capturedProjectMatches()} or ${questions} @> '[{"scope":"activity"}]'::jsonb
+    ))`.mapWith(Boolean);
+}
+
 export function servedQvCaptureQuery({
     db,
     conversationId,
@@ -102,6 +118,8 @@ export function servedQvCaptureQuery({
                 conversationAnalysisCloseTable.requestedResultRevision,
             snapshotId: qvInputSnapshotTable.id,
             surveyReport: qvInputSnapshotTable.surveyReport,
+            projectMatches: capturedProjectMatches(),
+            projectId: conversationTable.projectId,
         })
         .from(conversationTable)
         .innerJoin(

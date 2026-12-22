@@ -124,6 +124,33 @@ def test_empty_polls_back_off_and_do_not_rematerialize_every_cycle(
     assert materialize.call_count == 3
 
 
+def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: AiDescriptionWorkerSettings,
+    database: Engine,
+) -> None:
+    sleeps: list[float] = []
+    settings.worker_poll_idle_sleep_seconds = 5
+    snapshots = ["a", "a", "b", "b", None, None]
+    monkeypatch.setattr(worker.time, "monotonic", lambda: sum(sleeps))
+    monkeypatch.setattr(worker, "description_materialization_snapshot", Mock(side_effect=snapshots))
+    reconciled: list[int] = []
+
+    def materialize(*args: object, **kwargs: object) -> list[int]:
+        poll = len(sleeps)
+        reconciled.append(poll)
+        return [10] if poll == 2 else []
+
+    scan = Mock(return_value=[])
+    monkeypatch.setattr(worker, "materialize_requested_lineage_description_work", materialize)
+    monkeypatch.setattr(worker, "fetch_claimable_ai_description_work_conversation_ids", scan)
+
+    run_worker(settings, should_continue=lambda: len(sleeps) < len(snapshots), sleep=sleeps.append)
+
+    assert reconciled == [0, 2, 3, 4, 5]
+    assert scan.call_count == 6
+
+
 def test_materialization_failure_is_retried_before_any_claim(
     monkeypatch: pytest.MonkeyPatch,
     settings: AiDescriptionWorkerSettings,

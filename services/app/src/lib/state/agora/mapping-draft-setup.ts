@@ -38,6 +38,17 @@ export function mappingDraftWithChanges({
   }
   return {
     ...original,
+    votingPresentation:
+      changes.votingPresentation ?? original.votingPresentation,
+    allowParticipantStatements:
+      changes.allowParticipantStatements ?? original.allowParticipantStatements,
+    aiLabelingEnabled: changes.aiLabelingEnabled ?? original.aiLabelingEnabled,
+    preferredOpinionGroupCount:
+      changes.preferredOpinionGroupCount === undefined
+        ? original.preferredOpinionGroupCount
+        : changes.preferredOpinionGroupCount,
+    communityResultsVisibility:
+      changes.communityResultsVisibility ?? original.communityResultsVisibility,
     conversationTitle: changes.conversationTitle ?? original.conversationTitle,
     conversationBody:
       changes.conversationBody === undefined

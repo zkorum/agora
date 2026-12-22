@@ -7,7 +7,7 @@ import {
     validatorCompiler,
 } from "fastify-type-provider-zod";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../src/shared-backend/schema.js";
@@ -53,10 +53,12 @@ import { getConversationViewAccessLevelForConversation } from "../src/service/co
 import {
     addUserOrganizationMapping,
     removeUserOrganizationMapping,
+    retireOrganization,
 } from "../src/service/administrator/organization.js";
 import {
     requireOrganizationCapability,
     requireProjectCapabilityBySlug,
+    requireConversationDestination,
     hasConversationCapabilityBySlug,
     requireOpinionManagement,
     getManagementAccess,
@@ -72,9 +74,11 @@ import {
     revokeOrganizationInvitation,
 } from "../src/service/organizationInvitations.js";
 import { organizationRosterRoutes } from "../src/controller/organizationRoster.js";
+import { listOrganizationMemberRoster } from "../src/service/organizationMemberRoster.js";
+import { hasProjectCapability } from "../src/service/projectAccess.js";
 import { projectOwnershipRoutes } from "../src/controller/projectOwnership.js";
 import { projectOwnershipEmailResponse } from "../src/shared/types/project-ownership.js";
-import { deleteSurveyConfigByAuthor } from "../src/service/survey.js";
+import { saveSurveyConfigByAuthor } from "../src/service/survey.js";
 import {
     organizationPendingInvitation,
     organizationRosterResponse as schemaRosterResponse,
@@ -150,9 +154,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         // Only this disposable database receives the canonical schema/trigger contract.
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -207,6 +209,36 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     });
 
     afterAll(pg.stop, 120_000);
+
+    it("rechecks the acting account before exposing the roster or granting project access", async () => {
+        const scope = {
+            db,
+            userId: bob,
+            organizationSlugId: rosterOrganizationSlugId,
+        };
+        const canUpdate = () =>
+            hasProjectCapability({
+                db,
+                userId: bob,
+                projectId: 1,
+                capability: "project_update",
+            });
+        const personal = () =>
+            requireConversationDestination({
+                db,
+                userId: bob,
+                target: { kind: "no_project" },
+            });
+        await personal();
+        expect(await canUpdate()).toBe(true);
+        expect((await listOrganizationMemberRoster(scope)).members).toHaveLength(2);
+        await db.update(userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            .where(eq(userTable.id, bob));
+        expect(await canUpdate()).toBe(false);
+        await expect(personal()).rejects.toMatchObject({ statusCode: 403 });
+        await expect(listOrganizationMemberRoster(scope)).rejects.toMatchObject({ statusCode: 403 });
+    });
 
     it("publishes a co-owner's banner choice on Explore and rejects stale resets", async () => {
         const [project] = await db
@@ -800,6 +832,41 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         return { post, roster, ownership };
     }
 
+    it("explains deletion to affected members without confirming private organizations to others", async () => {
+        const { post } = rosterApi();
+        const path = "memberships/status";
+        expect((await post({ path })).statusCode).toBe(401);
+        const read = async (actor: string) => {
+            const response = await post({ path, actor });
+            expect(response.statusCode).toBe(200);
+            expect(response.headers["cache-control"]).toBe("private, no-store");
+            return response.json();
+        };
+        await expect(read(bob)).resolves.toEqual({
+            status: "active",
+            role: "manager",
+        });
+        await expect(read(carol)).resolves.toEqual({ status: "unavailable" });
+        await db
+            .update(organizationMembershipTable)
+            .set({ deletedAt: new Date(Date.now() - 60_000) })
+            .where(eq(organizationMembershipTable.userId, bob));
+        await db
+            .update(projectTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(projectTable.id, 2));
+        await db.transaction((tx) =>
+            retireOrganization({ tx, organizationId: 1 }),
+        );
+        await expect(read(alice)).resolves.toEqual({
+            status: "organization_deleted",
+        });
+        await expect(read(bob)).resolves.toEqual({
+            status: "membership_ended",
+        });
+        await expect(read(carol)).resolves.toEqual({ status: "unavailable" });
+    });
+
     it("keeps ownership email invitations private to each sending co-owner", async () => {
         const { ownership } = rosterApi();
         const [project] = await db
@@ -1367,7 +1434,13 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             organizationName: "a",
         };
         await removeUserOrganizationMapping(member);
+        const status = () => post({ path: "memberships/status", actor: bob });
+        expect((await status()).json()).toEqual({ status: "membership_ended" });
         await addUserOrganizationMapping({ ...member, role: "manager" });
+        expect((await status()).json()).toEqual({
+            status: "active",
+            role: "manager",
+        });
         const stale = {
             actor: alice,
             organizationMembershipSlugId: before.organizationMembershipSlugId,
@@ -1849,8 +1922,10 @@ describe("organization roles and PostgreSQL governance integrity", () => {
                 .where(eq(conversationTable.id, conversationId))
                 .for("update");
             const pending = Promise.allSettled([
-                deleteSurveyConfigByAuthor({
+                saveSurveyConfigByAuthor({
                     db,
+                    surveyConfig: null,
+                    enqueueTranslationWork: async () => undefined,
                     userId: bob,
                     conversationSlugId: "activity",
                     now: new Date(),

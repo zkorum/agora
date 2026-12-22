@@ -4,7 +4,6 @@
 
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import { publishedSurveyOptions } from "#lib/api/published-activity-survey.js";
-  import type { ManagedGatheringSeedChange } from "#lib/api/published-gathering.js";
   import {
     createPublishedPreviewAnalysis,
     previewRestriction,
@@ -24,12 +23,16 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
+  import { withSharingDefault } from "$logic/agora/draft-settings-review.js";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import { htmlToCountedText } from "../../../../../shared/src/richText.js";
+  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import { activitySurveyFromConfig } from "./activity-survey-config.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import { practiceProject } from "./practice-project.js";
   import {
     previewReportInput,
@@ -47,9 +50,6 @@
     closed,
     method,
     preferredGroupCount,
-    seedChanges,
-    dirty = false,
-    discard,
     disabled = false,
   }: {
     userId: string;
@@ -60,20 +60,24 @@
     closed: boolean;
     method: VisibilityMethod;
     preferredGroupCount?: number | null;
-    seedChanges?: readonly ManagedGatheringSeedChange[];
-    dirty?: boolean;
-    discard?: () => void;
     disabled?: boolean;
   } = $props();
   const session = getProjectManagementSession();
+  const liveRefresh = getLiveRefresh();
   const visit = getActivityPreviewVisit();
   const kept = getPublishedPreviewSettings();
   const publicClient = createPublicConversationPageClient(globalThis.fetch);
   function connectAnalysis(signal: AbortSignal): ReadPreviewAnalysis {
+    const owner = userId;
+    const slug = conversationSlugId;
     const active = () =>
-      !signal.aborted && !!input && session.userId === userId;
+      !signal.aborted &&
+      !!input &&
+      session.userId === owner &&
+      conversationSlugId === slug;
     if (!publicClient || !input) throw new Error("Preview unavailable");
     const collection = input.activity.collection;
+    let retire: (() => void) | undefined;
     const read = createPublishedPreviewAnalysis({
       signal,
       client: publicClient,
@@ -83,17 +87,42 @@
       visibility: kept.visibility.current?.value,
       preferredGroupCount,
       closed,
+      registerInvalidation(reset) {
+        if (!liveRefresh) return;
+        function invalidate() {
+          if (!active() || !retire) return;
+          reset();
+          retire();
+        }
+        const unsubscribe = liveRefresh.subscribe({
+          conversationSlugId: slug,
+          topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
+          onReconnect: invalidate,
+          onComparisonItems: method === "comparisons" ? invalidate : undefined,
+          onSourceInvalidation(change) {
+            if (change && method === "mapping") invalidate();
+          },
+          onReport(kind, configChanged) {
+            if (
+              kind === "visibility" ||
+              (kind === "survey" && configChanged) ||
+              (kind === "qv" && method === "qv")
+            )
+              invalidate();
+          },
+        });
+        signal.addEventListener("abort", unsubscribe, { once: true });
+      },
     });
-    return async (checkpointId) => {
+    return async (checkpointId, invalidate) => {
       if (!active()) return { kind: "unavailable" };
+      retire = invalidate;
       const report = await read(checkpointId);
       if (!active()) return { kind: "unavailable" };
+      const projectedReport =
+        report.kind === "checkpoint" ? report : projectAnalysis(report);
       return $state.snapshot(
-        previewReportInput({
-          collection,
-          report:
-            report.kind === "checkpoint" ? report : projectAnalysis(report),
-        }),
+        previewReportInput({ collection, report: projectedReport }),
       );
     };
   }
@@ -140,41 +169,7 @@
         },
       };
     }
-    if (
-      report.kind !== "gathering" ||
-      !report.responses ||
-      !seedChanges?.length
-    )
-      return report;
-    const changes = new Map(
-      seedChanges.map((seed) => [seed.responseSlugId, seed.change]),
-    );
-    // Only project edits and removals onto the matching public seed version.
-    const responses = report.responses.flatMap((row) => {
-      const change = changes.get(row.responseSlugId);
-      if (
-        !row.isSeed ||
-        !change ||
-        change.action === "add" ||
-        row.sourceVersion !== change.expectedSourceVersion
-      )
-        return [row];
-      return change.action === "remove"
-        ? []
-        : [{ ...row, answers: change.answers }];
-    });
-    const publicIds = new Set(
-      report.responses.map((row) => row.responseSlugId),
-    );
-    for (const [responseSlugId, change] of changes) {
-      if (change.action === "add" && !publicIds.has(responseSlugId))
-        responses.push({
-          isSeed: true,
-          responseSlugId,
-          answers: change.answers,
-        });
-    }
-    return { ...report, responses };
+    return report;
   }
   const scope = $derived({
     client: session.client,
@@ -260,15 +255,19 @@
   const conflict = $derived.by(() => {
     const saved = context.data?.participation;
     const edit = kept.participation.current;
+    const expected =
+      edit?.preferences && withSharingDefault(edit.preferences.expected);
     return (
       !!(participant.data && !projected) ||
       !!(
         saved &&
         edit &&
         (replaceEqualDeep(edit.expected, saved.choice) !== edit.expected ||
-          (edit.preferences !== undefined &&
-            replaceEqualDeep(edit.preferences.expected, saved.preferences) !==
-              edit.preferences.expected) ||
+          (expected !== undefined &&
+            replaceEqualDeep(
+              expected,
+              withSharingDefault(saved.preferences),
+            ) !== expected) ||
           (edit.preModeration &&
             edit.preModeration.expected !== saved.preModeration?.override))
       ) ||
@@ -279,6 +278,44 @@
         survey.data.version !== kept.survey.current.version
       )
     );
+  });
+  // Only QV has the whole set in Setup. Other methods need a complete
+  // participant Preview to warn; the server decides whether a save is valid.
+  const warning = $derived.by(() => {
+    if (visit.open || disabled) return;
+    if (method === "qv")
+      return participationIssue({
+        method,
+        count: content.statements.length,
+        allowSubmissions: false,
+      })
+        ? m.authoring_qv_min()
+        : undefined;
+    if (
+      conflict ||
+      !projected ||
+      !context.data ||
+      reads.some((read) => !read.isSuccess || read.isFetching)
+    )
+      return;
+    const { participation } = settings;
+    if (participation.kind === "gathering" || !projected.statementsComplete)
+      return;
+    if (
+      participationIssue({
+        method: participation.kind === "polis" ? "polis" : "comparisons",
+        count: projected.statements.length,
+        allowSubmissions:
+          participation.kind === "polis"
+            ? participation.allowNewOpinions
+            : participation.allowParticipantStatements,
+      })
+    ) {
+      if (participation.kind === "polis") return m.authoring_mapping_min();
+      return context.data.linkedGathering
+        ? m.participant_comparison_not_enough_items()
+        : m.authoring_comparison_min();
+    }
   });
   const input = $derived.by(() => {
     if (
@@ -292,9 +329,8 @@
     )
       return;
     const { project, participation: mode, emailUpdatesEnabled } = context.data;
-    const stagedEmail =
-      kept.participation.current?.preferences?.changes
-        .conversationEmailUpdateEnabledOverride;
+    const staged = kept.participation.current?.preferences?.changes;
+    const stagedEmail = staged?.conversationEmailUpdateEnabledOverride;
     const savedSurvey = survey.data;
     if (!savedSurvey || savedSurvey === "unavailable") return;
     const savedVisibility =
@@ -323,6 +359,8 @@
         description: htmlToCountedText(projected.description),
         settings: {
           ...settings.settings,
+          shareWhenClosed:
+            staged?.shareWhenClosed ?? mode.preferences.shareWhenClosed ?? true,
           activitySurvey,
           emailUpdates: (
             stagedEmail === undefined
@@ -374,10 +412,9 @@
     visit.register({
       isSupported: () => session.userId === userId,
       isAvailable: () => session.userId === userId && !disabled,
-      isDirty: () => kept.dirty || dirty,
-      discard: () => {
+      isDirty: () => kept.dirty,
+      discard() {
         kept.discard();
-        discard?.();
       },
       getInput: () => input,
       connectAnalysis,
@@ -408,3 +445,7 @@
     }),
   );
 </script>
+
+{#if warning}
+  <p role="status">{warning}</p>
+{/if}

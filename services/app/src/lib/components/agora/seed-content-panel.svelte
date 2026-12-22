@@ -3,35 +3,28 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { gatheringAnswerLimits } from "$logic/agora/gathering-format.js";
   import type {
     LinkedContributionReviewChange,
     LinkedStatementRow,
   } from "$logic/agora/linked-conversation.js";
   import { prioritizationItemText } from "$logic/agora/prioritization-item.js";
-  import {
-    formatAmount,
-    formatCharacterCount,
-  } from "$logic/shared/format-amount.js";
+  import { formatAmount } from "$logic/shared/format-amount.js";
   import LinkedContributionRows from "$ui/agora/linked-contribution-rows.svelte";
   import LinkedStatementOrigin from "$ui/agora/linked-statement-origin.svelte";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
 
-  import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
-  import { MAX_SEED_GATHERING_RESPONSES_PER_CREATION } from "../../../../../shared/src/gatheringLimits.js";
   import { MAX_SEED_OPINIONS_PER_SUBMISSION } from "../../../../../shared/src/seedOpinions.js";
-  import { countUnicodeCodePoints } from "../../../../../shared/src/shared.js";
-  import type { Answers, AuthoringContent } from "./conversation-authoring.js";
+  import type { AuthoringContent } from "./conversation-authoring.js";
   import type { ParticipationSettings } from "./conversation-settings.js";
-  import EditorDialog from "./editor-dialog.svelte";
   import SeedStatementEditor from "./seed-statement-editor.svelte";
   import StatementActionDialog from "./statement-action-dialog.svelte";
+  import StatementGroup from "./statement-group.svelte";
+  import StatementGroupActions from "./statement-group-actions.svelte";
 
   let {
     content,
@@ -41,6 +34,9 @@
     createStatementId = () => crypto.randomUUID(),
     linkedSourceId,
     linkedItems,
+    onremovealllinked,
+    onchangeSelection,
+    onremovemanual,
     preparingMappingStatements,
     pending,
     status,
@@ -50,7 +46,7 @@
     oneditingchange,
   }: {
     content: AuthoringContent;
-    participation: ParticipationSettings;
+    participation: Exclude<ParticipationSettings, { kind: "gathering" }>;
     comparisonSubmissionsLocked?: boolean;
     reorderable?: boolean;
     createStatementId?: () => string;
@@ -61,6 +57,9 @@
       rows: readonly LinkedStatementRow[];
       onchange: (row: LinkedContributionReviewChange) => boolean;
     };
+    onremovealllinked?: () => void;
+    onchangeSelection?: () => void;
+    onremovemanual?: (ids: string[]) => void;
     pending: boolean;
     status: "draft" | "open" | "closed";
     dir: "ltr" | "rtl";
@@ -68,7 +67,6 @@
     onparticipation: (next: ParticipationSettings) => boolean;
     oneditingchange?: (editing: boolean) => void;
   } = $props();
-  const gathering = $derived(participation.kind === "gathering");
   const prioritizing = $derived(participation.kind === "prioritizing");
   function linkedStatement(row: LinkedStatementRow) {
     return {
@@ -93,44 +91,38 @@
     })),
   );
   const statements = $derived([...linkedStatements, ...manualStatements]);
-  type SeedRow =
-    (typeof statements)[number] | AuthoringContent["responses"][number];
-  const rows = $derived<readonly SeedRow[]>(
-    gathering ? content.responses : statements,
-  );
-  const activityRows = $derived(
-    gathering ? content.responses : manualStatements,
-  );
-  // Keep successful additions visible without expanding every older page.
+  type SeedRow = (typeof statements)[number];
   const addedRowIds = new SvelteSet<string>();
   function isNewRow(row: SeedRow) {
-    return addedRowIds.has("originalId" in row ? row.originalId : row.id);
+    return addedRowIds.has(row.originalId);
   }
-  const count = $derived(rows.length);
+  const count = $derived(statements.length);
   const qv = $derived(
     participation.kind === "prioritizing" && participation.method === "qv",
   );
   const max = $derived(
-    status !== "draft" && !qv
-      ? Infinity
-      : gathering
-        ? MAX_SEED_GATHERING_RESPONSES_PER_CREATION
-        : MAX_SEED_OPINIONS_PER_SUBMISSION,
+    status !== "draft" && !qv ? Infinity : MAX_SEED_OPINIONS_PER_SUBMISSION,
   );
   const canAdd = $derived(
     (prioritizing ? content.statements.length : count) < max,
   );
-  const readOnly = $derived(status === "closed" && (gathering || qv));
+  const readOnly = $derived(status === "closed" && qv);
   const linked = $derived(linkedSourceId !== undefined);
   const hasLinkedRows = $derived(
-    status === "draft" && !gathering && linkedStatements.length > 0,
+    status === "draft" && linkedStatements.length > 0,
   );
   const showManualHeading = $derived(
     (hasLinkedRows || preparingMappingStatements) &&
       manualStatements.length > 0,
   );
   const deleteAllowed = $derived(
-    !qv || status === "draft" || (status !== "closed" && (linked || count > 1)),
+    !readOnly && (!qv || status === "draft" || linked || count > 1),
+  );
+  const manualMenu = $derived(
+    status === "draft" &&
+      !showManualHeading &&
+      manualStatements.length > 0 &&
+      !!onremovemanual,
   );
   let failed = $state(false);
   function commitContent(next: AuthoringContent) {
@@ -144,6 +136,9 @@
   }
   let editing = $state(false);
   let selected = $state<string>();
+  const selectedWording = $derived(
+    statements.find((row) => row.id === selected)?.wording,
+  );
   let initialStatement = $state("");
   let deleting = $state.raw<{
     id: string;
@@ -153,23 +148,19 @@
     neighbor: HTMLElement | undefined;
   }>();
   let addButton = $state.raw<HTMLElement | null>(null);
-  let responsePolicy = $state.raw<HTMLButtonElement | null>(null);
   let moveNotice = $state("");
-  let values = $state<Record<string, string>>({});
-  let openingAnswers = $state.raw<Record<string, string>>({});
   const id = $props.id();
   let opener: HTMLElement | undefined;
   function restoreEditorFocus(preferred: HTMLElement | undefined) {
-    // Saving the final allowed seed disables Add.
-    // Keep keyboard focus in the list, on the newly added row in that case.
     const target =
       [preferred, addButton].find(
         (button) => button?.isConnected && !button.matches(":disabled"),
       ) ??
-      (rows.length
-        ? (document.getElementById(`${id}-edit-${rows[rows.length - 1].id}`) ??
-          document.getElementById(`${id}-edit-${rows[0].id}`))
-        : responsePolicy);
+      (statements.length
+        ? (document.getElementById(
+            `${id}-edit-${statements[statements.length - 1].id}`,
+          ) ?? document.getElementById(`${id}-edit-${statements[0].id}`))
+        : undefined);
     target?.focus({ preventScroll: true });
   }
   function edit({ row, event }: { row?: SeedRow; event: MouseEvent }) {
@@ -179,54 +170,16 @@
         : undefined;
     failed = false;
     selected = row?.id;
-    initialStatement = row && "content" in row ? row.content : "";
-    const answers = row && "answers" in row ? row.answers : [];
-    openingAnswers = Object.fromEntries(
-      answers.map((a) => [a.fieldId, a.value]),
-    );
-    values = { ...openingAnswers };
+    initialStatement = row?.content ?? "";
     oneditingchange?.(true);
     editing = true;
   }
-  const parseAnswers = $derived(createGatheringAnswerParser(content.format));
-  const answers = $derived.by(() => {
-    if (!editing || !gathering || readOnly) return undefined;
-    try {
-      return parseAnswers(
-        content.format.map((f) => ({
-          fieldId: f.fieldId,
-          value: values[f.fieldId] ?? "",
-        })),
-      );
-    } catch {
-      return undefined;
-    }
-  });
-  const valid = $derived(!!answers && answers.some((a) => a.value.trim()));
-  function replaceAnswers(next: Answers) {
-    const row = { id: selected ?? crypto.randomUUID(), answers: next };
-    const saved = commitContent({
-      ...content,
-      responses: selected
-        ? content.responses.map((r) => (r.id === selected ? row : r))
-        : [...content.responses, row],
-    });
-    if (saved && selected === undefined) addedRowIds.add(row.id);
-    return saved;
-  }
-  function saveResponse() {
-    return (
-      !pending &&
-      !readOnly &&
-      valid &&
-      (selected !== undefined || count < max) &&
-      answers !== undefined &&
-      replaceAnswers(answers)
-    );
-  }
-  function save(event: SubmitEvent) {
-    event.preventDefault();
-    if (saveResponse()) editing = false;
+  async function removeAll(fromLink: boolean) {
+    if (pending || !deleteAllowed) return;
+    if (fromLink) onremovealllinked?.();
+    else onremovemanual?.(manualStatements.map((row) => row.originalId));
+    await tick();
+    restoreEditorFocus(undefined);
   }
   async function requestDelete({
     row,
@@ -247,16 +200,11 @@
     const li = opener.closest("li");
     const sibling = li?.nextElementSibling ?? li?.previousElementSibling;
     const neighbor = sibling instanceof HTMLElement ? sibling : undefined;
-    if ("answers" in row) {
-      const saved = commitContent({
-        ...content,
-        responses: content.responses.filter((r) => r.id !== row.id),
-      });
-      if (saved) {
-        addedRowIds.delete(row.id);
-        await tick();
-        restoreEditorFocus(neighbor);
-      }
+    if (status !== "draft" || (row.wording && onremovealllinked)) {
+      failed = !removeStatement(row);
+    } else if (!row.wording && onremovemanual) {
+      failed = false;
+      onremovemanual([row.originalId]);
     } else {
       oneditingchange?.(true);
       deleting = {
@@ -266,7 +214,10 @@
         opener,
         neighbor,
       };
+      return;
     }
+    await tick();
+    restoreEditorFocus(neighbor);
   }
   function saveStatement({
     id,
@@ -353,50 +304,33 @@
     document.getElementById(`${id}-move-${direction}-${rowId}`)?.focus();
   }
   const panelTitle = $derived.by(() => {
-    if (gathering) return m.authoring_responses();
     const label =
       participation.kind === "polis"
         ? m.authoring_seed_opinions()
         : m.authoring_seed_items();
     return `${label} (${formatAmount(count)})`;
   });
-  const panelDescription = $derived.by(() => {
-    if (participation.kind === "polis") return m.authoring_seed_help();
-    if (participation.kind === "prioritizing") return m.authoring_item_help();
-    if (status === "closed") return m.moderation_submissions_closed();
-    if (!participation.allowNewResponses)
-      return m.gathering_moderation_submissions_off();
-    if (
-      participation.gatheringMode === "new" &&
-      status === "draft" &&
-      count === 0
-    )
-      return m.authoring_gathering_responses_help();
-    return undefined;
-  });
-  function plainRowText(row: SeedRow): string {
-    if ("content" in row) return row.content;
-    const byField = new Map(
-      row.answers.map((answer) => [answer.fieldId, answer.value]),
-    );
-    return (
-      content.format
-        .map((field) => byField.get(field.fieldId))
-        .filter(Boolean)
-        .join(" · ") ||
-      row.answers
-        .map((answer) => answer.value)
-        .filter(Boolean)
-        .join(" · ") ||
-      m.authoring_edit_response()
-    );
-  }
-  const dialogTitle = $derived(
-    selected ? m.authoring_edit_response() : m.authoring_add_response(),
+  const panelDescription = $derived(
+    participation.kind === "polis"
+      ? m.authoring_seed_help()
+      : m.authoring_item_help(),
   );
 </script>
 
-<Panel title={panelTitle} description={panelDescription} appearance="activity">
+{#snippet manualActions()}
+  <StatementGroupActions
+    name={panelTitle}
+    disabled={pending}
+    onremoveall={() => void removeAll(false)}
+  />
+{/snippet}
+
+<Panel
+  title={panelTitle}
+  description={panelDescription}
+  appearance="activity"
+  actions={manualMenu ? manualActions : undefined}
+>
   <div class="grid gap-3">
     {#if failed && !editing && !deleting}<p role="alert">
         {m.authoring_action_failed()}
@@ -414,24 +348,6 @@
               commitParticipation({
                 ...participation,
                 allowNewOpinions: checked,
-              });
-          }
-        }
-      />
-    {:else if participation.kind === "gathering"}
-      <SettingRow
-        bind:ref={responsePolicy}
-        title={m.conversation_settings_allow_responses()}
-        description={m.conversation_settings_participant_submissions_help()}
-        icon="message"
-        disabled={pending}
-        bind:checked={
-          () => participation.allowNewResponses,
-          (checked: boolean) => {
-            if (!pending)
-              commitParticipation({
-                ...participation,
-                allowNewResponses: checked,
               });
           }
         }
@@ -473,7 +389,7 @@
         }
       />
     {/if}
-    {#if hasLinkedRows || preparingMappingStatements}
+    {#if (hasLinkedRows && !onremovealllinked) || preparingMappingStatements}
       <h3 id={`${id}-linked`}><LinkedStatementOrigin /></h3>
     {/if}
     {#if preparingMappingStatements}
@@ -502,15 +418,14 @@
         rowClass="rounded-xl border border-sky-lighter bg-sky-white px-3 py-2"
       >
         {#snippet children(row: SeedRow, index: number)}
-          {@const richContent =
-            prioritizing && "content" in row ? row.content : undefined}
+          {@const richContent = prioritizing ? row.content : undefined}
           {@const text =
             richContent === undefined
-              ? plainRowText(row)
+              ? row.content
               : prioritizationItemText(richContent)}
-          {@const wording = "wording" in row ? row.wording : undefined}
+          {@const wording = row.wording}
           {@const seedIndex =
-            reorderable && !fromLink && "originalId" in row
+            reorderable && !fromLink
               ? content.statements.findIndex(
                   (item) => item.id === row.originalId,
                 )
@@ -562,8 +477,6 @@
               {#if richContent === undefined}{@render rowLabel()}{/if}
             </Button>
             {#if richContent !== undefined}
-              <!-- This non-interactive document names the edit button without
-                   also being read as separate paragraphs. -->
               <div
                 id={richLabelId}
                 aria-hidden="true"
@@ -576,7 +489,7 @@
               </div>
             {/if}
           </div>
-          {#if seedIndex >= 0 && "originalId" in row}
+          {#if seedIndex >= 0}
             <div class="flex items-center gap-1">
               <Button
                 id={`${id}-move-up-${row.originalId}`}
@@ -628,36 +541,57 @@
     {/snippet}
     {#if hasLinkedRows && !preparingMappingStatements}
       {#key linkedItems?.sourceId}
-        {@render rowList(linkedStatements, true)}
+        {#if onremovealllinked}
+          <StatementGroup
+            linked
+            count={linkedStatements.length}
+            disabled={pending}
+            headingId={`${id}-linked`}
+            {onchangeSelection}
+            onremoveall={() => void removeAll(true)}
+          >
+            {@render rowList(linkedStatements, true)}
+          </StatementGroup>
+        {:else}
+          {@render rowList(linkedStatements, true)}
+        {/if}
       {/key}
     {/if}
-    {#if showManualHeading}
-      <h3
-        id={`${id}-manual`}
-        class="
-          border-t border-sky-lighter pt-3 text-sm font-semibold text-ink-light
-        "
+    {#if showManualHeading && onremovemanual}
+      <StatementGroup
+        linked={false}
+        count={manualStatements.length}
+        disabled={pending}
+        headingId={`${id}-manual`}
+        onremoveall={() => void removeAll(false)}
       >
-        {m.linked_seed_added_manually()}
-      </h3>
-    {/if}
-    {#if activityRows.length}
-      {@render rowList(activityRows, false)}
+        {@render rowList(manualStatements, false)}
+      </StatementGroup>
+    {:else if manualStatements.length}
+      {#if showManualHeading}
+        <h3
+          id={`${id}-manual`}
+          class="
+            border-t border-sky-lighter pt-3 text-sm font-semibold
+            text-ink-light
+          "
+        >
+          {m.linked_seed_added_manually()}
+        </h3>
+      {/if}
+      {@render rowList(manualStatements, false)}
     {/if}
     {#if reorderable}<p class="sr-only" role="status">{moveNotice}</p>{/if}
     {#if !readOnly}
       <div class="flex flex-wrap items-center gap-2">
         <Button
           bind:ref={addButton}
-          variant={gathering ? "quiet" : "neutral"}
+          variant="neutral"
           size="control"
           disabled={pending || !canAdd}
           onclick={(event: MouseEvent) => {
             edit({ event });
-          }}
-          ><Icon name="plus" />{gathering
-            ? m.authoring_add_response()
-            : m.authoring_add_statement()}</Button
+          }}><Icon name="plus" />{m.authoring_add_statement()}</Button
         >
       </div>
     {/if}
@@ -673,10 +607,7 @@
       kind: "delete",
       linked: !!row?.wording,
       onconfirm:
-        !gathering &&
-        !pending &&
-        deleteAllowed &&
-        row?.content === target.content
+        !pending && deleteAllowed && row?.content === target.content
           ? () => removeStatement(row)
           : undefined,
     }}
@@ -691,90 +622,26 @@
     }}
   />
 {/if}
-{#if !gathering}
-  {#if editing}
-    <SeedStatementEditor
-      {statements}
-      initialId={selected}
-      initialValue={initialStatement}
-      wording={selected
-        ? statements.find((row) => row.id === selected)?.wording
-        : undefined}
-      {prioritizing}
-      {readOnly}
-      {pending}
-      {canAdd}
-      {dir}
-      onsave={saveStatement}
-      onclose={() => {
-        editing = false;
-        oneditingchange?.(false);
-      }}
-      returnFocus={() => {
-        restoreEditorFocus(opener);
-      }}
-    />
-  {/if}
-{:else}
-  <EditorDialog
-    dirty={!readOnly &&
-      content.format.some(
-        ({ fieldId }) =>
-          (values[fieldId] ?? "") !== (openingAnswers[fieldId] ?? ""),
-      )}
-    busy={pending}
-    saveOnExit={{
-      save: saveResponse,
-      disabled: readOnly || !valid || (!selected && count >= max),
-    }}
-    bind:open={editing}
+{#if editing}
+  <SeedStatementEditor
+    {statements}
+    initialId={selected}
+    initialValue={initialStatement}
+    wording={selectedWording?.originalContent !== undefined
+      ? selectedWording
+      : undefined}
+    {prioritizing}
+    {readOnly}
+    {pending}
+    {canAdd}
     {dir}
-    title={readOnly ? panelTitle : dialogTitle}
-    description={readOnly ? m.authoring_closed_content() : dialogTitle}
-    closeLabel={m.workspace_dialog_close()}
-    contentProps={{
-      onCloseAutoFocus: (event: Event) => {
-        oneditingchange?.(false);
-        event.preventDefault();
-        restoreEditorFocus(opener);
-      },
+    onsave={saveStatement}
+    onclose={() => {
+      editing = false;
+      oneditingchange?.(false);
     }}
-  >
-    <form {id} class="grid gap-3" onsubmit={save}>
-      {#if failed}<p role="alert">{m.authoring_action_failed()}</p>{/if}
-      {#each content.format as field (field.fieldId)}
-        <Field
-          label={field.label}
-          multiline={field.characterLimit > gatheringAnswerLimits.short}
-          readonly={readOnly || pending}
-          bind:value={
-            () => values[field.fieldId] ?? "",
-            (value: string) => (values[field.fieldId] = value)
-          }
-          hint={formatCharacterCount({
-            count: countUnicodeCodePoints(values[field.fieldId] ?? ""),
-            limit: field.characterLimit,
-          })}
-          inputProps={{ required: field.required }}
-          textareaProps={{ required: field.required }}
-        />
-      {/each}
-    </form>
-    {#snippet footer(requestClose)}
-      {#if readOnly}<Button
-          variant="solid"
-          disabled={pending}
-          onclick={requestClose}>{m.authoring_done()}</Button
-        >
-      {:else}<Button variant="neutral" disabled={pending} onclick={requestClose}
-          >{m.project_create_cancel()}</Button
-        >
-        <Button
-          variant="solid"
-          type="submit"
-          form={id}
-          disabled={pending || !valid}>{m.authoring_done()}</Button
-        >{/if}
-    {/snippet}
-  </EditorDialog>
+    returnFocus={() => {
+      restoreEditorFocus(opener);
+    }}
+  />
 {/if}

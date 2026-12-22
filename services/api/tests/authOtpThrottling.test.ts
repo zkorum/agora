@@ -913,6 +913,100 @@ describe("OTP destination throttling", () => {
         },
     );
 
+    async function waitForBlockedRequest() {
+        await vi.waitFor(
+            async () => {
+                const blocked = await sqlClient`
+                    SELECT pid FROM pg_stat_activity
+                    WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0
+                `;
+                expect(blocked.length).toBeGreaterThan(0);
+            },
+            { timeout: 5000 },
+        );
+    }
+
+    it.each(["email", "phone"])(
+        "upgrades the guest whose first action commits during %s verification",
+        async (method) => {
+            const didWrite = "did:test:late-guest";
+            const challenge =
+                method === "phone"
+                    ? phoneChallenge({ didWrite, phoneNumber: "+14155552671" })
+                    : emailChallenge({
+                          didWrite,
+                          email: "late@example.org",
+                      });
+            await challenge.request();
+            const { code } = await challenge.read();
+            const { userId, verification } = await db.transaction(
+                async (tx) => {
+                    const userId = await authService.getOrRegisterGuestUserId({
+                        db: tx,
+                        didWrite,
+                        now: currentNow,
+                        userAgent: "test-agent",
+                        currentDisplayLanguage: "en",
+                    });
+                    const verification = challenge.verify(code);
+                    await waitForBlockedRequest();
+                    return { userId, verification };
+                },
+            );
+            expect(await verification).toEqual({
+                success: true,
+                accountMerged: false,
+                userId,
+            });
+            expect(await db.$count(userTable)).toBe(1);
+            const credential = method === "phone" ? phoneTable : emailTable;
+            expect(
+                await db.$count(credential, eq(credential.userId, userId)),
+            ).toBe(1);
+        },
+    );
+
+    it.each(["first request", "resend", "replacement"])(
+        "keeps the winning challenge intact when an email %s finishes late",
+        async (operation) => {
+            const didWrite = "did:test:late-resend";
+            const email = "first@example.org";
+            const first = emailChallenge({ didWrite, email });
+            const second = emailChallenge({
+                didWrite,
+                email: "second@example.org",
+            });
+            await emailChallenge({
+                didWrite: operation === "resend" ? didWrite : "did:test:seed",
+                email,
+            }).request();
+            if (operation === "replacement") {
+                await emailChallenge({
+                    didWrite,
+                    email: "original@example.org",
+                }).request();
+            }
+            setCurrentNow("2026-01-01T00:00:06.000Z");
+            const { resend, replacement } = await db.transaction(async (tx) => {
+                await tx
+                    .select()
+                    .from(otpEmailDestinationStateTable)
+                    .where(eq(otpEmailDestinationStateTable.email, email))
+                    .for("update");
+                const resend = first.request(true);
+                await waitForBlockedRequest();
+                expect((await second.request()).success).toBe(true);
+                return { resend, replacement: await second.read() };
+            });
+            expect(await resend).toMatchObject({
+                success: false,
+                reason: "throttled",
+            });
+            expect(await second.read()).toEqual(replacement);
+            expect((await second.verify(replacement.code)).success).toBe(true);
+        },
+    );
+
     it("replaces a live email destination when the address changes", async () => {
         const didWrite = "did:test:email:change";
         await createGuestDevice(didWrite);

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/svelte-query";
 import { onDestroy } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import { ApiRequestError, hasHttpStatus } from "#lib/api/api-request-error.js";
 import { saveComparisonDraft } from "#lib/api/comparison-draft.js";
@@ -21,6 +21,10 @@ import { prioritizingDraftItems } from "#lib/api/prioritizing-draft-items.js";
 import { saveQvDraft } from "#lib/api/qv-draft.js";
 import * as m from "#lib/paraglide/messages.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
+import {
+  draftMethod,
+  qvDraftVisibility,
+} from "$logic/agora/draft-edit-review.js";
 import { combineDraftReviews } from "$logic/agora/draft-save-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
 import type { PrioritizingDraftRequest } from "$state/agora/draft-save.js";
@@ -31,7 +35,7 @@ import {
   reviewStagedSettings,
   stageReviewedSettings,
 } from "$state/agora/draft-settings.js";
-import type { PrioritizingDraftEdit as Edit } from "$state/agora/prioritizing-draft-edits.svelte.js";
+import type { PrioritizingDraftEdit } from "$state/agora/prioritizing-draft-edits.svelte.js";
 
 import {
   type PrioritizingDraftChange as Change,
@@ -43,24 +47,43 @@ import {
 import { getProjectManagementSession } from "./project-management-session.js";
 
 type Settings = Partial<DraftSettingsSnapshot["settings"]>;
+export interface PrioritizingStatementEdit extends PrioritizingDraftEdit {
+  removedManual?: readonly { id: string; content: string; index: number }[];
+  linked?: {
+    revision: number;
+    rows: readonly {
+      id: string;
+      content: string;
+      original: string;
+      adaptation: boolean;
+      removed: boolean;
+    }[];
+  };
+}
+type Edit = PrioritizingStatementEdit;
+export interface StatementRemoval {
+  content: string;
+  linked: boolean;
+  edited?: boolean;
+}
 interface Scope {
   key: string;
   settingsKey: string;
   edits: Map<string, Edit>;
   requests: Map<string, PrioritizingDraftRequest>;
 }
-/** The header's Save is the only entry point allowed to start a write.
- * Conflict choices stage a new baseline. Check again has only a receipt. */
 export function createPrioritizingDraftSave({
   getScope,
   getResult,
   read,
   disabled,
+  confirmRemovals,
 }: {
   getScope: () => Scope | undefined;
   getResult: () => Read | undefined;
   read: () => Promise<Read | undefined>;
   disabled: () => boolean;
+  confirmRemovals: (rows: readonly StatementRemoval[]) => Promise<boolean>;
 }) {
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -107,18 +130,23 @@ export function createPrioritizingDraftSave({
     const setup = edit
       ? reviewPrioritizingEdit({ edit, current })
       : { kind: "satisfied" as const };
-    const method =
-      setup.kind === "ready" ? setup.changes.switchTo : edit?.patch.method;
-    const qv = method
-      ? method === "qv"
-      : "allowOpposition" in current.draft.change;
-    // Approval only applies to comparison submissions. Keep the staged choice
-    // while toggling methods, but never submit it on the QV branch.
+    // Only an explicit switch can drop approval. If a peer changed the
+    // method, keep the missing override visible to the conflict review.
+    const choosingComparison =
+      (edit?.patch.method !== undefined &&
+        edit.patch.method !== "qv" &&
+        edit.patch.method !== draftMethod(edit.original.change)) ||
+      (setup.kind === "conflict" &&
+        setup.conflicts.some(
+          (conflict) => conflict.field === "comparisonMethod",
+        ));
     return combineDraftReviews<Change, Settings>({
       setup,
       settings: reviewStagedSettings({
-        kept: qv ? qvSettings(kept) : kept,
-        current: prioritizingSettingsBaseline(current),
+        kept: edit?.patch.method === "qv" ? qvSettings(kept) : kept,
+        current: choosingComparison
+          ? prioritizingSettingsBaseline(current)
+          : current,
       }),
     });
   }
@@ -217,8 +245,23 @@ export function createPrioritizingDraftSave({
     const tell = (text: string) => {
       feedback = { key: settingsKey, text };
     };
+    function removedIds(changes: Changes) {
+      return new SvelteSet(
+        changes.change?.items?.flatMap((item) =>
+          item.kind === "remove" ? [item.draftSeedItemSlugId] : [],
+        ),
+      );
+    }
     function stage({ current, changes }: { current: Read; changes: Changes }) {
+      const linked = edit?.linked;
+      const removed = removedIds(changes);
+      const removedManual = edit?.removedManual?.filter(({ id }) =>
+        removed.has(id),
+      );
       ({ edit, kept } = project({ current, changes }));
+      if (edit && removedManual?.length) edit = { ...edit, removedManual };
+      if (linked)
+        edit = { ...(edit ?? { original: current.draft, patch: {} }), linked };
       if (edit) edits.set(key, edit);
       else edits.delete(key);
       if (kept) preferences.set(settingsKey, kept);
@@ -227,7 +270,7 @@ export function createPrioritizingDraftSave({
     }
     function reviewCurrent(current: Read) {
       const review = compare({ current, edit, kept });
-      if (review.kind === "satisfied") {
+      if (review.kind === "satisfied" && !edit?.linked) {
         discard();
         tell(m.published_mapping_changes_saved());
       } else if (review.kind === "blocked") {
@@ -274,22 +317,77 @@ export function createPrioritizingDraftSave({
     feedback = undefined;
     try {
       let send: (() => Promise<unknown>) | undefined;
-      const progress = { overviewRefreshed: false };
       if (!checkOnly) {
         const current = await fresh();
         if (!current || !unchanged() || requests.get(key) !== running) return;
         const review = reviewCurrent(current);
-        if (review.kind !== "ready") return;
+        if (review.kind === "blocked" || review.kind === "conflict") return;
+        const linked = edit?.linked;
+        if (review.kind === "satisfied" && !linked) return;
+        if (
+          linked &&
+          (linked.revision !== current.draft.revision || disabled())
+        ) {
+          tell(m.mapping_draft_conflict());
+          return;
+        }
+        const changes: Changes = review.kind === "ready" ? review.changes : {};
+        const removed = removedIds(changes);
+        const snapshots = new SvelteMap(
+          edit?.removedManual?.map(({ id, content }) => [id, content]),
+        );
+        const removedLinked = linked?.rows.filter((row) => row.removed) ?? [];
+        const removals = [
+          ...prioritizingDraftItems(current.draft)
+            .filter(({ id }) => removed.has(id))
+            .map(({ id, content }) => {
+              const wording = snapshots.get(id) ?? content;
+              return {
+                content: wording,
+                linked: false,
+                edited: wording !== content,
+              };
+            }),
+          ...removedLinked.map((row) => ({
+            content: row.content,
+            linked: true,
+            edited: row.adaptation || row.content !== row.original,
+          })),
+        ];
+        if (removals.length) {
+          if (
+            !(await confirmRemovals(removals)) ||
+            !unchanged() ||
+            requests.get(key) !== running
+          )
+            return;
+          if (
+            getResult()?.draft.revision !== current.draft.revision ||
+            disabled()
+          ) {
+            tell(m.mapping_draft_conflict());
+            return;
+          }
+        }
         const receipt = {
           draftSlugId,
-          expectedRevision: review.expectedRevision,
+          expectedRevision: current.draft.revision,
           saveId: crypto.randomUUID(),
         };
-        const { change, settings } = review.changes;
-        // Freeze exactly the remaining edits. In particular, if a proposed
-        // insertion already exists, a later 409 followed by its deletion
-        // must never turn it back into a pending insertion.
-        stage({ current, changes: review.changes });
+        const { settings } = changes;
+        const change: Change | undefined = changes.change ?? (linked && {});
+        const linkedPrioritizingItemEdits = linked?.rows
+          .filter((row) => !row.removed && row.content !== row.original)
+          .map(({ id, content }) => ({ sourceVersion: id, content }));
+        const linkedChanges = {
+          ...(linkedPrioritizingItemEdits?.length && {
+            linkedPrioritizingItemEdits,
+          }),
+          ...(removedLinked.length && {
+            removedLinkedVersions: removedLinked.map(({ id }) => id),
+          }),
+        };
+        stage({ current, changes });
         transition({ kind: "unconfirmed", operation, receipt });
         send = async () => {
           if (change) {
@@ -310,16 +408,27 @@ export function createPrioritizingDraftSave({
             ) {
               await saveQvDraft({
                 ...input,
-                body: { ...body, change: { ...patch, switchTo } },
+                body: {
+                  ...body,
+                  change: {
+                    ...patch,
+                    ...linkedChanges,
+                    switchTo,
+                    communityResultsVisibility:
+                      patch.communityResultsVisibility &&
+                      qvDraftVisibility(patch.communityResultsVisibility),
+                  },
+                },
               });
             } else {
               await saveComparisonDraft({
                 ...input,
-                body: { ...body, change: { ...patch, switchTo } },
+                body: {
+                  ...body,
+                  change: { ...patch, ...linkedChanges, switchTo },
+                },
               });
             }
-            // Only same-branch Setup-only responses go through cacheSavedDraft.
-            progress.overviewRefreshed = !settings && !switchTo;
             return;
           }
           if (!settings) throw new Error("Missing staged settings");
@@ -378,8 +487,7 @@ export function createPrioritizingDraftSave({
         if (!confirmed || !unchanged() || requests.get(key) !== attempt) return;
         transition({ kind: "refreshing", operation, receipt });
         preferences.delete(settingsKey);
-        if (!progress.overviewRefreshed)
-          refreshDraftOverview({ cache, userId, projectSlugId });
+        refreshDraftOverview({ cache, userId, projectSlugId });
       }
       const latest = await fresh();
       if (

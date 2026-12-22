@@ -21,11 +21,13 @@
     id: string;
     sections: {
       scope: ParticipantSurveyScope;
+      canWithdraw?: boolean;
       questions: {
         id: string;
         prompt: string;
         required: boolean;
         stale?: boolean;
+        needsConfirmation?: boolean;
         selectedOptions:
           { id: string; label: string; text: string | undefined }[] | undefined;
       }[];
@@ -46,7 +48,7 @@
 </script>
 
 <div class="@container/review grid min-w-0 gap-6">
-  {#each sections as { scope, questions } (scope)}
+  {#each sections as { scope, questions, canWithdraw } (scope)}
     <section aria-labelledby={`${id}-${scope}`} class="grid min-w-0 gap-3">
       <header class="grid gap-1">
         <h3 id={`${id}-${scope}`} tabindex="-1" class="text-base font-semibold">
@@ -73,6 +75,11 @@
                 {labels?.prompt ?? question.prompt}
               </p>
               {@render control?.()}
+              {#if activityOpen && onedit && question.needsConfirmation}
+                <p role="status" class="text-sm text-ink-light">
+                  {m.participant_survey_reconfirm()}
+                </p>
+              {/if}
               <div
                 class="
                   grid min-w-0 items-center gap-x-3 gap-y-1
@@ -138,9 +145,11 @@
                       });
                     }}
                   >
-                    {question.selectedOptions !== undefined || question.stale
-                      ? m.participant_survey_manage_edit_answer()
-                      : m.participant_survey_manage_answer_question()}
+                    {question.needsConfirmation
+                      ? m.participant_survey_review()
+                      : question.selectedOptions !== undefined || question.stale
+                        ? m.participant_survey_manage_edit_answer()
+                        : m.participant_survey_manage_answer_question()}
                   </Button>
                 {/if}
               </div>
@@ -153,7 +162,7 @@
           </li>
         {/each}
       </ul>
-      {#if onwithdraw && questions.some((question) => question.stale === true || question.selectedOptions !== undefined)}
+      {#if onwithdraw && (canWithdraw ?? questions.some((question) => question.stale === true || question.selectedOptions !== undefined))}
         <Button
           id={`${id}-${scope}-withdraw`}
           variant="quiet"

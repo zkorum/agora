@@ -5,6 +5,7 @@
  */
 
 import http from "k6/http";
+import { z } from "zod";
 import { localOrigin } from "./localOrigin.ts";
 import {
     Dto,
@@ -17,19 +18,29 @@ import type { SurveyQuestionFormItem } from "../shared/types/zod.js";
 import {
     buildUcan,
     buildAuthorizationHeader,
-} from "../crypto/ucan/operation.js";
+} from "./credentials.js";
 
 // API base URL from environment or default to local dev server
-const API_BASE_URL = localOrigin.default("http://127.0.0.1:8084").parse(__ENV.API_BASE_URL);
+const API_BASE_URL = localOrigin
+    .default("http://127.0.0.1:8084")
+    .parse(__ENV.API_BASE_URL);
 
 // Frontend base URL for simulating full page loads
-const FRONTEND_BASE_URL = localOrigin.default("http://localhost:5173").parse(__ENV.FRONTEND_BASE_URL);
+const FRONTEND_BASE_URL = localOrigin
+    .default("http://localhost:5173")
+    .parse(__ENV.FRONTEND_BASE_URL);
+
+function requestFailure(error: unknown): string {
+    if (error instanceof z.ZodError) return "Invalid request or response shape";
+    if (error instanceof SyntaxError) return "Invalid JSON response";
+    return "Request failed";
+}
 
 export interface CreateOpinionParams {
     conversationSlugId: string;
     opinionText: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -42,7 +53,7 @@ export interface VoteParams {
     sourceVersion: string;
     votingAction: "agree" | "disagree" | "pass" | "cancel";
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -55,23 +66,11 @@ export interface VoteResponse {
 export interface DeleteOpinionParams {
     opinionSlugId: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
 export interface DeleteOpinionResponse {
-    success: boolean;
-    responseTime: number;
-    error?: string;
-}
-
-export interface DeleteUserParams {
-    did: string;
-    prefixedKey: string;
-    backendDid: string;
-}
-
-export interface DeleteUserResponse {
     success: boolean;
     responseTime: number;
     error?: string;
@@ -192,14 +191,18 @@ export interface FetchMainPageResponse {
 export interface FetchSurveyFormParams {
     conversationSlugId: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
 export type FetchSurveyFormResponse = { responseTime: number } & (
     | (Pick<
           Extract<SurveyFormFetchResponse, { success: true }>,
-          "success" | "surveyGate" | "currentRevision" | "questions"
+          | "success"
+          | "surveyGate"
+          | "currentRevision"
+          | "questions"
+          | "reviewToken"
       > & { error?: undefined })
     | {
           success: false;
@@ -215,17 +218,18 @@ export type SaveSurveyAnswerParams = Pick<
     | "questionSlugId"
     | "expectedQuestionSemanticVersion"
     | "knownSurveyRevision"
+    | "reviewToken"
     | "answer"
 > & {
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 };
 
 export type SaveSurveyAnswerResponse = { responseTime: number } & (
     | (Pick<
           Extract<SurveyAnswerSaveResponse, { success: true }>,
-          "success" | "surveyGate" | "justCompleted"
+          "success" | "surveyGate" | "justCompleted" | "reviewToken"
       > & { error?: undefined })
     | {
           success: false;
@@ -238,15 +242,15 @@ export type SaveSurveyAnswerResponse = { responseTime: number } & (
 export async function fetchSurveyForm(
     params: FetchSurveyFormParams,
 ): Promise<FetchSurveyFormResponse> {
-    const { conversationSlugId, did, prefixedKey, backendDid } = params;
+    const { conversationSlugId, did, signingKey, backendDid } = params;
     const url = `${API_BASE_URL}/api/v1/survey/form/fetch`;
     const pathname = "/api/v1/survey/form/fetch";
-    const requestBody = { conversationSlugId };
+    const requestBody = { conversationSlugId, scopedRevision: true };
 
     try {
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -261,20 +265,17 @@ export async function fetchSurveyForm(
         });
         const responseTime = Date.now() - startTime;
 
-        const responseBody =
-            typeof response.body === "string" ? response.body : "Unknown body";
-
         if (response.status !== 200) {
             return {
                 success: false,
                 responseTime,
                 questions: [],
-                error: `HTTP ${String(response.status)}: ${responseBody}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
         const responseData = Dto.surveyFormFetchResponse.parse(
-            JSON.parse(responseBody),
+            response.json(),
         );
         if (!responseData.success) {
             return {
@@ -288,6 +289,7 @@ export async function fetchSurveyForm(
             success: true,
             responseTime,
             currentRevision: responseData.currentRevision,
+            reviewToken: responseData.reviewToken,
             surveyGate: responseData.surveyGate,
             questions: responseData.questions,
         };
@@ -296,7 +298,7 @@ export async function fetchSurveyForm(
             success: false,
             responseTime: 0,
             questions: [],
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -309,9 +311,10 @@ export async function saveSurveyAnswer(
         questionSlugId,
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
+        reviewToken,
         answer,
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
     } = params;
     const url = `${API_BASE_URL}/api/v1/survey/answer/save`;
@@ -321,13 +324,14 @@ export async function saveSurveyAnswer(
         questionSlugId,
         expectedQuestionSemanticVersion,
         knownSurveyRevision,
+        reviewToken,
         answer,
     };
 
     try {
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -346,11 +350,7 @@ export async function saveSurveyAnswer(
             return {
                 success: false,
                 responseTime,
-                error: `HTTP ${String(response.status)}: ${
-                    typeof response.body === "string"
-                        ? response.body
-                        : "Unknown body"
-                }`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
@@ -370,12 +370,13 @@ export async function saveSurveyAnswer(
             responseTime,
             surveyGate: responseData.surveyGate,
             justCompleted: responseData.justCompleted,
+            reviewToken: responseData.reviewToken,
         };
     } catch (error) {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -444,7 +445,7 @@ export function fetchOpinions(
             success: false,
             opinions: [],
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -464,19 +465,17 @@ export function fetchConversationMetadata({
             timeout: "30s",
         });
         const responseTime = Date.now() - startTime;
-        const responseBody =
-            typeof response.body === "string" ? response.body : "Unknown body";
 
         if (response.status !== 200) {
             return {
                 success: false,
                 responseTime,
-                error: `HTTP ${String(response.status)}: ${responseBody}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
 
         const parsedMetadata = parseConversationMetadataResponse(
-            JSON.parse(responseBody),
+            response.json(),
         );
         if (parsedMetadata === undefined) {
             return {
@@ -496,7 +495,7 @@ export function fetchConversationMetadata({
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -508,7 +507,7 @@ export function fetchConversationMetadata({
 export async function createOpinion(
     params: CreateOpinionParams,
 ): Promise<CreateOpinionResponse> {
-    const { conversationSlugId, opinionText, did, prefixedKey, backendDid } =
+    const { conversationSlugId, opinionText, did, signingKey, backendDid } =
         params;
 
     const url = `${API_BASE_URL}/api/v1/opinion/create`;
@@ -523,7 +522,7 @@ export async function createOpinion(
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -567,18 +566,14 @@ export async function createOpinion(
         } else {
             return {
                 success: false,
-                reason: `HTTP ${String(response.status)}: ${
-                    typeof response.body === "string"
-                        ? response.body
-                        : "Unknown body"
-                }`,
+                reason: `HTTP ${String(response.status)}`,
                 responseTime,
             };
         }
     } catch (error) {
         return {
             success: false,
-            reason: String(error),
+            reason: requestFailure(error),
             responseTime: 0,
         };
     }
@@ -594,7 +589,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         sourceVersion,
         votingAction,
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
     } = params;
 
@@ -610,7 +605,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -633,10 +628,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
             return {
                 success: false,
                 responseTime,
-                error:
-                    typeof response.body === "string"
-                        ? response.body
-                        : `HTTP ${String(response.status)}`,
+                error: `HTTP ${String(response.status)}`,
             };
         }
         const result = Dto.castVoteResponse.parse(response.json());
@@ -649,7 +641,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -661,7 +653,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
 export async function deleteOpinion(
     params: DeleteOpinionParams,
 ): Promise<DeleteOpinionResponse> {
-    const { opinionSlugId, did, prefixedKey, backendDid } = params;
+    const { opinionSlugId, did, signingKey, backendDid } = params;
 
     const url = `${API_BASE_URL}/api/v1/opinion/delete`;
     const pathname = "/api/v1/opinion/delete";
@@ -674,7 +666,7 @@ export async function deleteOpinion(
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -693,67 +685,17 @@ export async function deleteOpinion(
 
         const responseTime = Date.now() - startTime;
 
+        const success = response.status === 200 || response.status === 204;
         return {
-            success: response.status === 200 || response.status === 204,
+            success,
             responseTime,
-            error:
-                response.status >= 400 ? (response.body as string) : undefined,
+            error: success ? undefined : `HTTP ${String(response.status)}`,
         };
     } catch (error) {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
-        };
-    }
-}
-
-/**
- * Delete user account
- * Uses the generated OpenAPI endpoint for complete cleanup
- */
-export async function deleteUser(
-    params: DeleteUserParams,
-): Promise<DeleteUserResponse> {
-    const { did, prefixedKey, backendDid } = params;
-
-    const url = `${API_BASE_URL}/api/v1/user/delete`;
-    const pathname = "/api/v1/user/delete";
-
-    try {
-        // Build UCAN token
-        const encodedUcan = await buildUcan({
-            did,
-            prefixedKey,
-            pathname,
-            method: "POST",
-            backendDid,
-        });
-
-        // Make request with UCAN in headers
-        const startTime = Date.now();
-
-        const response = http.post(url, "{}", {
-            headers: {
-                "Content-Type": "application/json",
-                ...buildAuthorizationHeader(encodedUcan),
-            },
-            timeout: "30s",
-        });
-
-        const responseTime = Date.now() - startTime;
-
-        return {
-            success: response.status === 200 || response.status === 204,
-            responseTime,
-            error:
-                response.status >= 400 ? (response.body as string) : undefined,
-        };
-    } catch (error) {
-        return {
-            success: false,
-            responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -790,7 +732,7 @@ export function fetchConversationPage(
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }
@@ -822,7 +764,7 @@ export function fetchMainPage(): FetchMainPageResponse {
         return {
             success: false,
             responseTime: 0,
-            error: String(error),
+            error: requestFailure(error),
         };
     }
 }

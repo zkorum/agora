@@ -656,7 +656,9 @@ describe("statement editing and seed deletion", () => {
                 expect(eligible).toBeUndefined();
                 expect(candidates).not.toHaveBeenCalled();
             } else {
-                expect(eligible).toEqual(new Set());
+                expect(eligible).toEqual(
+                    new Set(mode === "no_required_questions" ? [voterId] : []),
+                );
                 expect(candidates).toHaveBeenCalledOnce();
             }
         },
@@ -853,58 +855,68 @@ describe("statement editing and seed deletion", () => {
         return { otherConversation, otherContent };
     }
 
-    it("commits independent activities once when one milestone fails and retries", async () => {
-        const { otherConversation, otherContent } = await secondConversation();
-        const blocked = await statement();
-        const healthy = await statementForConversation({
-            isSeed: true,
-            conversationId: otherConversation.id,
-            conversationContentId: otherContent.id,
-        });
-        const broadcast = vi.fn();
-        const buffer = createVoteBuffer({
-            ...bufferOptions(),
-            realtimeSSEManager: { broadcastToUser: broadcast },
-        });
-        try {
-            for (const { opinion, content } of [blocked, healthy]) {
-                await buffer.add({
-                    vote: {
-                        conversationId: opinion.conversationId,
-                        opinionId: opinion.id,
-                        opinionContentId: content.id,
-                        userId: voterId,
-                        contributionRevision: 0,
-                        timestamp: new Date(opinion.id * 1000),
-                        vote: "agree",
-                    },
-                });
-            }
-            await db.execute(
-                sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_non_seed CHECK (is_seed) NOT VALID`,
-            );
+    it.each([1, 100])(
+        "isolates failed votes with fetch limit %i",
+        async (valkeyBatchLimit) => {
+            const { otherConversation, otherContent } =
+                await secondConversation();
+            const blocked = await statement();
+            const healthy = await statementForConversation({
+                isSeed: true,
+                conversationId: otherConversation.id,
+                conversationContentId: otherContent.id,
+            });
+            const broadcast = vi.fn();
+            const buffer = createVoteBuffer({
+                ...bufferOptions(),
+                valkeyBatchLimit,
+                realtimeSSEManager: { broadcastToUser: broadcast },
+            });
             try {
-                await expect(buffer.flush()).rejects.toThrow();
-                expect(await voteNotifications(blocked.opinion.id)).toEqual([]);
-                expect(await voteNotifications(healthy.opinion.id)).toEqual([
-                    { userId: editorId, count: 1, isSeed: true },
-                ]);
-                expect(broadcast).toHaveBeenCalledTimes(1);
-            } finally {
+                for (const { opinion, content } of [blocked, healthy]) {
+                    await buffer.add({
+                        vote: {
+                            conversationId: opinion.conversationId,
+                            opinionId: opinion.id,
+                            opinionContentId: content.id,
+                            userId: voterId,
+                            contributionRevision: 0,
+                            timestamp: new Date(opinion.id * 1000),
+                            vote: "agree",
+                        },
+                    });
+                }
                 await db.execute(
-                    sql`ALTER TABLE notification_opinion_vote DROP CONSTRAINT fail_non_seed`,
+                    sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_non_seed CHECK (is_seed) NOT VALID`,
                 );
+                try {
+                    await expect(buffer.flush()).rejects.toThrow();
+                    if (valkeyBatchLimit === 1) await buffer.flush();
+                    expect(await voteNotifications(blocked.opinion.id)).toEqual(
+                        [],
+                    );
+                    expect(await voteNotifications(healthy.opinion.id)).toEqual(
+                        [{ userId: editorId, count: 1, isSeed: true }],
+                    );
+                    expect(broadcast).toHaveBeenCalledTimes(1);
+                } finally {
+                    await db.execute(
+                        sql`ALTER TABLE notification_opinion_vote DROP CONSTRAINT fail_non_seed`,
+                    );
+                }
+                await buffer.flush();
+                expect(await voteNotifications(blocked.opinion.id)).toEqual([
+                    { userId: authorId, count: 1, isSeed: false },
+                ]);
+                expect(
+                    await voteNotifications(healthy.opinion.id),
+                ).toHaveLength(1);
+                expect(broadcast).toHaveBeenCalledTimes(2);
+            } finally {
+                await buffer.shutdown();
             }
-            await buffer.flush();
-            expect(await voteNotifications(blocked.opinion.id)).toEqual([
-                { userId: authorId, count: 1, isSeed: false },
-            ]);
-            expect(await voteNotifications(healthy.opinion.id)).toHaveLength(1);
-            expect(broadcast).toHaveBeenCalledTimes(2);
-        } finally {
-            await buffer.shutdown();
-        }
-    });
+        },
+    );
 
     it("binds votes and withdrawals to the statement's conversation at flush time", async () => {
         const { otherConversation } = await secondConversation();

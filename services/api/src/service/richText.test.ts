@@ -358,10 +358,6 @@ describe("rich-text normalization", () => {
             conversationTitle: "Test",
             isIndexed: false,
             participationMode: "account_required",
-            multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            },
             seedOpinionList: [html],
         });
         expect(request.seedOpinionList).toEqual([html]);

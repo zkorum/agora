@@ -482,7 +482,7 @@ export function useAnalysisQuery({
       computed(() => [...spokenLanguages.value].sort()),
       viewerScope,
     ],
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const resolvedConversationSlugId = toValue(conversationSlugId);
       const resolvedAnalysisView = toValue(analysisView);
       const resolvedCheckpointViewSnapshotId = toValue(
@@ -527,6 +527,7 @@ export function useAnalysisQuery({
 
       const snapshot = analysisData.conversationViewSnapshot;
       if (
+        !signal.aborted &&
         resolvedCheckpointViewSnapshotId === undefined &&
         snapshot !== undefined &&
         analysisData.manifest?.closedAnalysisSelection === undefined
@@ -534,6 +535,7 @@ export function useAnalysisQuery({
         updateConversationQueryCache({
           queryClient,
           conversationSlugId: resolvedConversationSlugId,
+          viewerScope: resolvedViewerScope,
           updateConversation: (conversation) => {
             const metadata = mergeLiveAnalysisSnapshotMetadata({
               metadata: conversation.metadata,

@@ -90,6 +90,8 @@ def selected_activity_questions(questions: Set[SelectedActivityQuestion]):
             type_coerce(SurveyQuestionContent.constraints, JSONB).contains(
                 {"type": "choice", "minSelections": 1, "maxSelections": 1}
             ),
+            ~type_coerce(SurveyQuestionContent.constraints, JSONB).contains({"multiple": True}),
+            SurveyQuestionContent.constraints["geography"].as_string().is_(None),
         )
     )
 

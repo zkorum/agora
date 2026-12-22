@@ -10,45 +10,26 @@ import type {
 } from "@/shared/types/dto.js";
 import type {
     DeviceLoginStatusExtended,
-    SurveyQuestionContentVariant,
     SurveyQuestionResultDisplayContent,
 } from "@/shared/types/zod.js";
 import { fetchCurrentSurveyQuestionSources } from "./contentTranslation.js";
 import { toParticipantOnboardingSurvey } from "./conversationOnboarding.js";
 import type { ContentDisplayPreferences } from "./displayContent.js";
 import { hasConversationCapabilityBySlug } from "./organizationAuthorization.js";
+import { fetchSurveyAggregatedResults, fetchSurveyForm } from "./survey.js";
+import { legacySurveyRevision } from "./surveyParticipation.js";
 import {
-    fetchSurveyAggregatedResults,
-    fetchSurveyConfig,
-    fetchSurveyForm,
-} from "./survey.js";
-import { surveyQuestionReadings } from "./surveyQuestionTranslation.js";
+    capturedActivityQuestions,
+    matchesCapturedQuestion,
+    surveyQuestionReadings,
+} from "./surveyQuestionTranslation.js";
 
 interface SurveyRead {
     conversationSlugId: string;
+    scopedRevision?: boolean;
     personalizationUserId: string | undefined;
     headerDisplayLanguage: SupportedDisplayLanguageCodes;
     displayLanguageSource?: "account" | "request";
-}
-
-// Translations are read after the form snapshot. An edit between reads must
-// never pair a new prompt or reordered options with the previous answers.
-function matchesFormQuestion({
-    source,
-    question,
-}: {
-    source: SurveyQuestionContentVariant;
-    question: SurveyQuestionContentVariant;
-}): boolean {
-    return (
-        source.questionText === question.questionText &&
-        source.options.length === question.options.length &&
-        source.options.every(
-            (option, index) =>
-                option.optionSlugId === question.options[index]?.optionSlugId &&
-                option.optionText === question.options[index]?.optionText,
-        )
-    );
 }
 
 export function createSurveyPresentationService({
@@ -104,14 +85,14 @@ export function createSurveyPresentationService({
         input: SurveyRead,
     ): Promise<SurveyFormFetchResponse> {
         const { conversationSlugId, personalizationUserId } = input;
-        const { projectSourceVersion, projectTranslations, ...form } =
-            await fetchSurveyForm({
-                db,
-                conversationSlugId,
-                participantId: personalizationUserId,
-                headerDisplayLanguage: input.headerDisplayLanguage,
-                displayLanguageSource: input.displayLanguageSource,
-            });
+        const { projectTranslations, ...form } = await fetchSurveyForm({
+            db,
+            scopedRevision: input.scopedRevision,
+            conversationSlugId,
+            participantId: personalizationUserId,
+            headerDisplayLanguage: input.headerDisplayLanguage,
+            displayLanguageSource: input.displayLanguageSource,
+        });
         const activityQuestions = form.questions.filter(
             (question) => question.scope === "activity",
         );
@@ -130,19 +111,16 @@ export function createSurveyPresentationService({
             { success: true }
         >["questions"] = [];
         for (const question of form.questions) {
-            if (question.scope === "project" && projectSourceVersion) {
-                const bundle = projectTranslations?.get(
-                    question.questionSlugId,
-                );
+            if (question.scope === "project") {
+                const { bundle, sourceVersion } =
+                    projectTranslations?.get(question.questionSlugId) ?? {};
+                if (!sourceVersion) throw new Error("Missing survey content");
                 questions.push({
                     ...question,
                     displayContent: {
                         status: "available",
-                        mode:
-                            bundle?.sourceKind === "machine"
-                                ? "translated"
-                                : "original",
-                        sourceVersion: projectSourceVersion,
+                        mode: bundle ? "translated" : "original",
+                        sourceVersion,
                         translationControl: null,
                         content: {
                             questionText:
@@ -164,8 +142,30 @@ export function createSurveyPresentationService({
             }
             const content = bySlug.get(question.questionSlugId);
             if (
+                question.constraints.geography?.resolved &&
+                content?.displayContent.status === "available"
+            ) {
+                questions.push({
+                    ...question,
+                    displayContent: {
+                        ...content.displayContent,
+                        content: {
+                            questionText:
+                                content.displayContent.content.questionText,
+                            options: question.options.map(
+                                ({ optionSlugId, optionText }) => ({
+                                    optionSlugId,
+                                    optionText,
+                                }),
+                            ),
+                        },
+                    },
+                });
+                continue;
+            }
+            if (
                 !content ||
-                !matchesFormQuestion({
+                !matchesCapturedQuestion({
                     source: content.sourceContent,
                     question,
                 })
@@ -182,15 +182,22 @@ export function createSurveyPresentationService({
 
     async function readOnboardingSurvey({
         deviceStatus,
+        scopedRevision,
         ...input
     }: SurveyRead & { deviceStatus: DeviceLoginStatusExtended }) {
-        return await toParticipantOnboardingSurvey({
+        const result = await toParticipantOnboardingSurvey({
             db,
             deviceStatus,
             userId: input.personalizationUserId,
             conversationSlugId: input.conversationSlugId,
-            form: await readForm(input),
+            form: await readForm({ ...input, scopedRevision: true }),
         });
+        return result.success && !scopedRevision
+            ? {
+                  ...result,
+                  currentRevision: legacySurveyRevision(result.currentRevision),
+              }
+            : result;
     }
 
     async function readAggregatedResults({
@@ -207,25 +214,36 @@ export function createSurveyPresentationService({
             userId: personalizationUserId,
             capability: "conversation_view_restricted_survey",
         });
-        const [results, config] = await Promise.all([
-            fetchSurveyAggregatedResults({
-                db,
-                conversationSlugId,
-                analysisView,
-                checkpointViewSnapshotId,
-                accessLevel: canViewRestricted ? "owner" : "public",
-                displayLanguage: preferences.displayLanguage,
-            }),
-            fetchSurveyConfig({ db, conversationSlugId }),
-        ]);
-        const questionDisplayContents = config
-            ? await readQuestionDisplayContents({
-                  conversationSlugId,
-                  questions: config.questions,
-                  preferences,
-              })
-            : [];
-        return { ...results, questionDisplayContents };
+        const results = await fetchSurveyAggregatedResults({
+            db,
+            conversationSlugId,
+            analysisView,
+            checkpointViewSnapshotId,
+            accessLevel: canViewRestricted ? "owner" : "public",
+            displayLanguage: preferences.displayLanguage,
+        });
+        const captured = capturedActivityQuestions(
+            results.fullRows ?? results.suppressedRows,
+        );
+        const readings = await readQuestionDisplayContents({
+            conversationSlugId,
+            questions: Array.from(captured.keys(), (questionSlugId) => ({
+                questionSlugId,
+            })),
+            preferences,
+        });
+        return {
+            ...results,
+            questionDisplayContents: [
+                ...(results.questionDisplayContents ?? []),
+                ...readings.filter(({ questionSlugId, sourceContent }) =>
+                    matchesCapturedQuestion({
+                        source: sourceContent,
+                        question: captured.get(questionSlugId),
+                    }),
+                ),
+            ],
+        };
     }
 
     return { readForm, readOnboardingSurvey, readAggregatedResults };

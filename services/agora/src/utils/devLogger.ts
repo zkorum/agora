@@ -83,10 +83,6 @@ function normalizeMetadata(
   );
 }
 
-function browserRoute(): string {
-  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
-}
-
 export function serializeBrowserLogValue(value: unknown): string {
   return truncate({
     value: serializeUnknown(value),
@@ -102,12 +98,13 @@ export function logBrowserEvent(event: BrowserLogEvent): void {
     return;
   }
 
+  const route = redactEmailUpdateRecipientActionPaths(window.location.pathname);
   const payload = {
     schemaVersion: 1,
     timestamp: new Date().toISOString(),
     sequence,
-    url: redactEmailUpdateRecipientActionPaths(window.location.href),
-    route: redactEmailUpdateRecipientActionPaths(browserRoute()),
+    url: `${window.location.origin}${route}`,
+    route,
     level: event.level,
     category: event.category,
     message: truncate({

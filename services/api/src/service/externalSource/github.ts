@@ -25,6 +25,7 @@ import {
     lockRankingScoringConfig,
 } from "@/service/comparison.js";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { scheduleRankingStatsRefresh } from "../comparisonQueue.js";
 import { processUserGeneratedHtml } from "@/shared-app-api/html.js";
 import { removeNonDisplayControlCharacters } from "@/shared/shared.js";
@@ -297,7 +298,7 @@ export async function handleIssueWebhook({
             });
             if (authorId === undefined) {
                 log.warn(
-                    `[GitHub] Skipping webhook item for conversation ${conversation.slugId}: no project member author found`,
+                    "[GitHub] Skipping webhook item: no project member author found",
                 );
                 continue;
             }
@@ -323,10 +324,12 @@ export async function handleIssueWebhook({
                 valkey,
             });
         } catch (error) {
-            log.error(
+            logApiError({
+                logger: log,
+                level: "error",
+                event: { event: "application_error", failure: "githubWebhook" },
                 error,
-                `[GitHub] Failed to upsert item from webhook for externalId=${externalId}`,
-            );
+            });
         }
     }
 }
@@ -465,9 +468,7 @@ async function upsertItemFromGitHubIssue({
                     .where(eq(rankingItemTable.id, result.itemId));
             }
 
-            log.info(
-                `[GitHub] Created item ${result.slugId} from ${externalId} (${newLifecycle})`,
-            );
+            log.info("[GitHub] Created item");
             await queueComparisonItemsUpdatedEvent({
                 db: tx,
                 conversationSlugId,
@@ -592,9 +593,7 @@ async function upsertItemFromGitHubIssue({
                     .where(eq(rankingItemTable.id, itemId));
             }
 
-            log.info(
-                `[GitHub] Updated item from ${externalId} -> ${newLifecycle}`,
-            );
+            log.info("[GitHub] Updated item");
             await queueComparisonItemsUpdatedEvent({
                 db: tx,
                 conversationSlugId,
@@ -690,7 +689,7 @@ async function deactivateItemByExternalId({
         return;
     }
 
-    log.info(`[GitHub] Deactivated item from ${externalId} (label removed)`);
+    log.info("[GitHub] Deactivated item (label removed)");
 
     void scheduleRankingStatsRefresh({
         valkey,
@@ -801,16 +800,16 @@ export async function syncGitHubIssues({
                 updated++;
             }
         } catch (error) {
-            log.error(
+            logApiError({
+                logger: log,
+                level: "error",
+                event: { event: "application_error", failure: "githubSync" },
                 error,
-                `[GitHub] Failed to upsert item during sync for externalId=${externalId}`,
-            );
+            });
         }
     }
 
-    log.info(
-        `[GitHub] Sync for ${conversationSlugId}: created=${String(created)}, updated=${String(updated)}`,
-    );
+    log.info({ count: created + updated }, "[GitHub] Sync completed");
 
     return { created, updated };
 }

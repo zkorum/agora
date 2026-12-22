@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from html.parser import HTMLParser
-from typing import override
+from itertools import batched
+from typing import Literal, override
 from uuid import UUID
 
 import pyarrow as pa
@@ -17,9 +18,11 @@ from sqlalchemy import (
     ColumnElement,
     Double,
     NotNullable,
+    Nullable,
     SQLColumnExpression,
     String,
     and_,
+    any_,
     case,
     cast,
     false,
@@ -28,8 +31,9 @@ from sqlalchemy import (
     or_,
     select,
     text,
+    tuple_,
 )
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.dialects.postgresql import aggregate_order_by, array
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, aliased
@@ -56,6 +60,7 @@ from .tables import (
     Credit,
     ExportMetadata,
     Project,
+    ProjectAnswerCoverage,
 )
 
 log = logging.getLogger(__name__)
@@ -119,12 +124,16 @@ class Roster:
             )
             .distinct()
         ).tuples()
-        linked = {}
-        for index, user, username in people:
-            self.ids[user] = index
-            linked[index] = username
-        for index in range(frame.participant_count):
-            self.out.add("participants", index, linked.get(index))
+        usernames_by_participant_index: dict[int, str | None] = {}
+        for participant_index, user_id, username in people:
+            self.ids[user_id] = participant_index
+            usernames_by_participant_index[participant_index] = username
+        for participant_index in range(frame.participant_count):
+            self.out.add(
+                "participants",
+                participant_index,
+                usernames_by_participant_index.get(participant_index),
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -134,7 +143,10 @@ class ServedFrame:
     survey_aggregate_snapshot_id: int | None
     result_id: int
     outcome: m.AnalysisResultOutcomeEnum
-    report_participant_count: int
+    total_participant_count: int
+    total_vote_count: int
+    total_statement_count: int
+    moderated_statement_count: int
     participant_count: int
     vote_count: int
     input_id: int
@@ -176,7 +188,10 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
                 func.coalesce(view.survey_aggregate_snapshot_id, original_survey),
                 result.id,
                 result.outcome,
-                view.participant_count,
+                view.total_participant_count,
+                view.total_vote_count,
+                view.total_opinion_count,
+                view.moderated_opinion_count + view.hidden_opinion_count,
                 inputs.participant_count,
                 inputs.vote_count,
                 inputs.id,
@@ -202,6 +217,10 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
                 view.conversation_id == job.conversation_id,
                 view.export_revoked_at.is_(None),
                 snap.export_inputs_captured.is_(True),
+                view.participant_count == inputs.participant_count,
+                view.vote_count == inputs.vote_count,
+                view.total_participant_count >= inputs.participant_count,
+                view.total_vote_count >= inputs.vote_count,
                 m.AnalysisSpec.analysis_family == "opinion_groups",
             )
         )
@@ -312,15 +331,17 @@ def statements(
     )
     lookup: dict[int, int] = {}
     for row in session.execute(query.execution_options(yield_per=1024)):
-        number = row.local_opinion_index
-        writer = roster.ids.get(row.author_id) if row.public_id and not row.is_deleted else None
+        opinion_index = row.local_opinion_index
+        author_participant_index = (
+            roster.ids.get(row.author_id) if row.public_id and not row.is_deleted else None
+        )
         statement = row.content_plain_text
         if statement is None:
             statement = PlainText.from_html(row.content) if row.content is not None else "<deleted>"
         out.add(
             "statements",
-            number,
-            writer,
+            opinion_index,
+            author_participant_index,
             str(row.public_id) if row.public_id else None,
             statement,
             utc(row.created_at) if row.public_id else None,
@@ -328,7 +349,7 @@ def statements(
             row.num_disagrees,
             row.num_passes,
         )
-        lookup[row.frame_row] = number
+        lookup[row.frame_row] = opinion_index
     return lookup
 
 
@@ -360,7 +381,7 @@ def variant_statement_scores(
 ) -> None:
     metric, stat, op = m.OpinionGroupCandidateOpinionMetrics, m.AnalysisSnapshotOpinion, m.Opinion
     total_votes = cast(stat.num_agrees + stat.num_disagrees + stat.num_passes, Double)
-    smoothing = frame.report_participant_count * 0.1
+    smoothing = frame.participant_count * 0.1
     weight = total_votes / func.greatest(total_votes + smoothing, 1.0, type_=Double)
 
     def rank(score: SQLColumnExpression[float | None]) -> Over[int]:
@@ -539,10 +560,10 @@ def group_results(
             .join(m.User, m.User.id == member.user_id)
             .where(member.candidate_id.in_(variant_ids), ~m.User.is_deleted)
         )
-        for group_id, user in session.execute(query.execution_options(yield_per=1024)).tuples():
+        for group_id, user_id in session.execute(query.execution_options(yield_per=1024)).tuples():
             variant_id, number = groups[group_id]
-            if user in roster.ids:
-                out.add("group-memberships", variant_id, roster.ids[user], number)
+            if user_id is not None and user_id in roster.ids:
+                out.add("group-memberships", variant_id, roster.ids[user_id], number)
     stat = m.OpinionGroupOpinionStats
     query = select(
         stat.group_id,
@@ -577,62 +598,40 @@ def surveys(
     roster: Roster,
     frame: ServedFrame,
     groups: dict[int, tuple[str, int]],
-) -> None:
+) -> ProjectAnswerCoverage:
     if frame.survey_aggregate_snapshot_id is None:
-        return
+        return "no_project_survey" if job.owner else "not_authorized"
     survey = session.get(m.SurveyAggregateSnapshot, frame.survey_aggregate_snapshot_id)
     if survey is None or survey.conversation_id != job.conversation_id:
         raise SnapshotDeleted
-    config_id = session.scalar(
-        select(m.SurveyConfig.id).where(
-            m.SurveyConfig.conversation_id == job.conversation_id,
-            m.SurveyConfig.deleted_at.is_(None),
-        )
-    )
-    project_definition = session.scalar(
-        select(m.ProjectSurveyRevision.definition)
-        .join(m.Conversation, m.Conversation.project_id == m.ProjectSurveyRevision.project_id)
-        .where(m.Conversation.id == job.conversation_id)
-        .order_by(m.ProjectSurveyRevision.revision.desc())
-        .limit(1)
-    )
     capture_survey_aggregates(
         session,
         out=out,
         frame=frame,
         survey=survey,
-        config_id=config_id,
         owner=job.owner,
         groups=groups,
-        unprotected_project_questions=[
-            UUID(question["id"])
-            for question in (project_definition or {}).get("questions", [])
-            if question.get("isPublicAggregateSuppressionEnabled") is False
-        ],
     )
-    if job.owner and (config_id is not None or project_definition):
-        answers = (
-            session.get(m.SurveyAggregateSnapshot, survey.source_survey_aggregate_snapshot_id)
-            if survey.source_survey_aggregate_snapshot_id
-            else survey
+    if not job.owner:
+        return "not_authorized"
+    answers = (
+        session.get(m.SurveyAggregateSnapshot, survey.source_survey_aggregate_snapshot_id)
+        if survey.source_survey_aggregate_snapshot_id
+        else survey
+    )
+    if answers is None or answers.conversation_id != job.conversation_id:
+        raise SnapshotIncomplete
+    if answers.survey_config_id is not None and session.scalar(
+        select(m.SurveyConfig.id).where(
+            m.SurveyConfig.id == answers.survey_config_id,
+            m.SurveyConfig.conversation_id == job.conversation_id,
+            m.SurveyConfig.deleted_at.is_(None),
         )
-        if answers is None:
+    ):
+        if not answers.export_answers_captured:
             raise SnapshotIncomplete
-        if config_id is not None:
-            if not answers.export_answers_captured:
-                raise SnapshotIncomplete
-            capture_individual_answers(session, out=out, roster=roster, snapshot_id=answers.id)
-        if project_definition and answers.export_answers_captured:
-            enabled = {
-                (UUID(q["id"]), UUID(o["id"]))
-                for q in project_definition["questions"]
-                for o in q["options"]
-                if o.get("allowsText") is True
-            }
-            if enabled:
-                capture_project_write_ins(
-                    session, out=out, roster=roster, snapshot_id=answers.id, enabled=enabled
-                )
+        capture_individual_answers(session, out=out, roster=roster, snapshot=answers)
+    return capture_project_answers(session, out=out, roster=roster, snapshot=answers)
 
 
 def legacy_survey_groups(
@@ -726,16 +725,69 @@ def legacy_survey_groups(
     return source_id, dict(matches)
 
 
+def geographic_reference(option_id: SQLColumnExpression[int | None]):
+    choice = m.SurveyGeographicChoice
+    return (
+        select(array([choice.edition, case((choice.outside, "OUTSIDE"), else_=choice.code)]))
+        .where(choice.option_id == option_id)
+        .order_by(choice.question_content_id.desc())
+        .limit(1)
+        .scalar_subquery()
+    )
+
+
+def capture_geography(session: Session, *, out: Capture) -> None:
+    if not out.places:
+        return
+    out.include("survey-geography")
+    area = m.GeographicArea
+    parent = aliased(area)
+    keys = {(edition, code) for (_, _, code), edition in out.places.items() if code != "OUTSIDE"}
+    labels: dict[tuple[str, str], str] = {}
+    paths: dict[tuple[str, str], dict[str, str]] = {}
+    for batch in batched(keys, 2000, strict=False):
+        query = (
+            select(area.edition, area.code, area.name, area.level, parent.code, parent.level)
+            .select_from(area)
+            .outerjoin(
+                parent, and_(parent.edition == area.edition, parent.code == any_(area.ancestors))
+            )
+            .where(tuple_(area.edition, area.code).in_(batch))
+        )
+        for edition, code, name, level, ancestor, ancestor_level in session.execute(query):
+            key = edition, code
+            labels[key] = name
+            path = paths.setdefault(key, {level: code})
+            if ancestor is not None:
+                path[ancestor_level] = ancestor
+    for (scope, question, code), edition in out.places.items():
+        key = edition, code
+        if code != "OUTSIDE" and key not in paths:
+            raise SnapshotIncomplete
+        path = paths.get(key, {})
+        out.add(
+            "survey-geography",
+            scope,
+            question,
+            code,
+            labels.get(key, "Outside the selected areas"),
+            edition,
+            path.get("region"),
+            path.get("country"),
+            path.get("subdivision"),
+            path.get("district"),
+            path.get("municipality"),
+        )
+
+
 def capture_survey_aggregates(
     session: Session,
     *,
     out: Capture,
     frame: ServedFrame,
     survey: m.SurveyAggregateSnapshot,
-    config_id: int | None,
     owner: bool,
     groups: dict[int, tuple[str, int]],
-    unprotected_project_questions: list[UUID],
 ) -> None:
     result, q, opt = m.SurveyAggregateResult, m.SurveyAggregateQuestion, m.SurveyAggregateOption
     # Remap only survey rows, never statements, individual answers or memberships.
@@ -749,57 +801,89 @@ def capture_survey_aggregates(
         displayed_group = case(remap, value=result.group_id)
         group_filter = and_(result.candidate_id == source_id, result.group_id.in_(remap))
     current = m.SurveyQuestion
-    # Match the report: current privacy settings override the snapshot setting.
     enforce = (
         false()
         if owner
-        else case(
-            (
-                q.project_question_id.is_not(None),
-                q.project_question_id.not_in(unprotected_project_questions),
-            ),
-            else_=func.coalesce(
+        else or_(
+            q.is_public_aggregate_suppression_enabled,
+            func.coalesce(
                 current.is_public_aggregate_suppression_enabled,
-                q.is_public_aggregate_suppression_enabled,
+                q.project_question_id.is_not(None),
             ),
         )
     )
-    # A legacy capture may flag just one option. As in the report, disclosing
-    # sibling counts or the denominator could reveal that option by subtraction.
+    label = m.SurveyQuestionOptionContent
+    reference = geographic_reference(
+        func.coalesce(opt.survey_question_option_id, label.survey_question_option_id)
+    )
+    hidden_directory = and_(
+        enforce,
+        func.bool_or(and_(reference.is_not(None), result.is_suppressed)).over(
+            partition_by=(q.question_slug_id, q.project_question_id)
+        ),
+    )
     suppressed = and_(
         enforce,
         func.bool_or(result.is_suppressed).over(partition_by=(q.id, result.group_id)),
     )
-    overall = survey.source_survey_aggregate_snapshot_id or survey.id
-    query = (
+    overall = survey.id
+    if survey.source_survey_aggregate_snapshot_id is not None and not session.scalar(
         select(
-            displayed_group,
-            func.coalesce(q.question_slug_id, cast(q.project_question_id, String)),
-            func.coalesce(opt.option_slug_id, cast(opt.project_option_id, String)),
+            select(result.survey_aggregate_snapshot_id)
+            .where(result.survey_aggregate_snapshot_id == survey.id, result.group_id.is_(None))
+            .exists()
+        )
+    ):
+        # Older replacements captured only group rows.
+        overall = survey.source_survey_aggregate_snapshot_id
+    question_key = func.coalesce(q.question_slug_id, cast(q.project_question_id, String))
+    option_key = func.coalesce(opt.option_slug_id, cast(opt.project_option_id, String))
+    visible = (
+        select(
+            hidden_directory.label("hidden_directory"),
+            reference.label("location"),
+            displayed_group.label("displayed_group"),
+            question_key.label("question_key"),
+            option_key.label("option_key"),
             q.question_text,
             opt.option_text,
-            case((suppressed, None), (enforce, result.suppressed_count), else_=result.full_count),
-            case((suppressed, None), else_=result.respondent_count),
+            case(
+                (suppressed, None), (enforce, result.suppressed_count), else_=result.full_count
+            ).label("answer_count"),
+            case((suppressed, None), else_=result.respondent_count).label("respondents"),
             case(
                 (suppressed, None),
                 (enforce, result.suppressed_percentage),
                 else_=result.full_percentage,
-            ),
-            suppressed,
+            ).label("percentage"),
+            suppressed.label("suppressed"),
+            case((q.project_question_id.is_not(None), "project"), else_="activity").label("scope"),
+            enforce.label("protected"),
+            result.candidate_id,
+            q.question_order,
+            q.id.label("question_id"),
+            opt.option_order,
+            opt.id.label("option_id"),
         )
         .select_from(result)
         .join(q, q.id == result.survey_aggregate_question_id)
         .join(opt, opt.id == result.survey_aggregate_option_id)
+        .outerjoin(label, label.id == opt.option_content_id)
         .join(m.Conversation, m.Conversation.id == frame.conversation_id)
         .join(m.Project, m.Project.id == m.Conversation.project_id)
         .outerjoin(m.SurveyChoiceCaptureSource, m.SurveyChoiceCaptureSource.id == q.source_id)
         .outerjoin(
             current,
-            and_(
-                current.survey_config_id == config_id,
-                current.slug_id == q.question_slug_id,
-                current.current_content_id.is_not(None),
-                current.question_type == "choice",
+            or_(
+                and_(
+                    current.conversation_id == frame.conversation_id,
+                    current.slug_id == q.question_slug_id,
+                ),
+                and_(
+                    current.project_id == m.Project.id,
+                    current.project_question_id == q.project_question_id,
+                    current.current_content_id.is_not(None),
+                ),
             ),
         )
         .where(
@@ -814,21 +898,124 @@ def capture_survey_aggregates(
                 and_(group_filter, result.survey_aggregate_snapshot_id == survey.id),
             ),
         )
-        .order_by(q.question_order, opt.option_order, q.id, opt.id, displayed_group)
+        .subquery()
+    )
+    v = visible.c
+    option = (v.scope, v.question_key, v.option_key)
+    total = func.max(v.answer_count).filter(v.displayed_group.is_(None)).over(partition_by=option)
+    grouped = func.sum(v.answer_count).over(partition_by=(*option, v.candidate_id))
+    checked = select(
+        visible,
+        and_(
+            v.protected,
+            v.displayed_group.is_not(None),
+            (total - grouped).between(1, survey.suppression_threshold - 1),
+        ).label("small_remainder"),
+    ).subquery()
+    c = checked.c
+    hide_groups = func.bool_or(c.small_remainder).over(
+        partition_by=(c.scope, c.question_key, c.candidate_id)
+    )
+    query = select(
+        c.hidden_directory,
+        hide_groups,
+        c.location,
+        c.displayed_group,
+        c.question_key,
+        c.option_key,
+        c.question_text,
+        c.option_text,
+        c.answer_count,
+        c.respondents,
+        c.percentage,
+        c.suppressed,
+        c.scope,
+    ).order_by(
+        c.scope.desc(),
+        c.question_order,
+        c.question_id,
+        c.option_order,
+        c.option_id,
+        c.displayed_group,
     )
     previous_key = None
-    for group_id, question_id, option_id, *values in session.execute(
-        query.execution_options(yield_per=1024)
-    ).tuples():
-        # The result table has no unique constraint on an option in a scope.
-        key = group_id, question_id, option_id
+    for (
+        hidden,
+        hide_group,
+        location,
+        group_id,
+        question_id,
+        option_id,
+        question,
+        answer,
+        *counts,
+        scope,
+    ) in session.execute(query.execution_options(yield_per=1024)).tuples():
+        if hidden or (location is not None and (hide_group or counts[0] == 0)):
+            continue
+        if hide_group:
+            counts = [None, None, None, True]
+        key = group_id, question_id, option_id, scope
         if key == previous_key:
             raise ValueError("Duplicate survey option aggregate in the report frame")
         previous_key = key
+        place = out.record_place(scope, question_id, location)
+        values = (question, "Outside the selected areas" if place == "OUTSIDE" else answer, *counts)
         if group_id is None:
-            out.add("survey-aggregates", question_id, option_id, *values)
+            out.add("survey-aggregates", question_id, option_id, *values, scope, place)
         else:
-            out.add("group-survey-aggregates", *groups[group_id], question_id, option_id, *values)
+            out.add(
+                "group-survey-aggregates",
+                *groups[group_id],
+                question_id,
+                option_id,
+                *values,
+                scope,
+                place,
+            )
+
+
+type SurveyAnswerRow = tuple[
+    UUID,
+    str | UUID | None,
+    str | UUID | None,
+    str | None,
+    str | None,
+    str | None,
+    bool,
+    list[str] | None,
+]
+
+
+def write_survey_answers(
+    rows: Iterable[SurveyAnswerRow],
+    *,
+    out: Capture,
+    roster: Roster,
+    scope: Literal["activity", "project"],
+) -> None:
+    previous_user_id = None
+    for user_id, qid, oid, label, value, write_in, completed, location in rows:
+        if user_id not in roster.ids:
+            continue
+        if qid is None and previous_user_id == user_id:
+            continue
+        previous_user_id = user_id
+        place = out.record_place(scope, str(qid), location) if qid is not None else None
+        out.add(
+            "survey-answers",
+            out.count("survey-answers"),
+            roster.ids[user_id],
+            str(qid) if qid is not None else None,
+            str(oid) if oid is not None else None,
+            label,
+            "Outside the selected areas" if place == "OUTSIDE" else value,
+            write_in,
+            None if qid is None else oid is None,
+            completed,
+            scope,
+            place,
+        )
 
 
 def capture_individual_answers(
@@ -836,7 +1023,7 @@ def capture_individual_answers(
     *,
     out: Capture,
     roster: Roster,
-    snapshot_id: int,
+    snapshot: m.SurveyAggregateSnapshot,
 ) -> None:
     row, resp = m.SurveyExportAnswer, m.SurveyResponse
     q, question = m.SurveyQuestionContent, m.SurveyQuestion
@@ -845,12 +1032,13 @@ def capture_individual_answers(
     query = (
         select(
             resp.participant_id,
-            question.slug_id,
-            option.slug_id,
-            q.question_text,
-            opt.option_text,
+            Nullable(question.slug_id),
+            Nullable(option.slug_id),
+            Nullable(q.question_text),
+            Nullable(opt.option_text),
             case((option.allows_text, selection.write_in)),
             row.completed,
+            geographic_reference(option.id),
         )
         .select_from(row)
         .join(resp, resp.id == row.response_id)
@@ -867,88 +1055,140 @@ def capture_individual_answers(
             ),
         )
         .where(
-            row.snapshot_id == snapshot_id,
+            row.snapshot_id == snapshot.id,
+            resp.conversation_id == snapshot.conversation_id,
             resp.withdrawn_at.is_(None),
-            or_(row.answer_id.is_(None), question.current_content_id.is_not(None)),
+            or_(
+                row.answer_id.is_(None),
+                and_(
+                    question.survey_config_id == snapshot.survey_config_id,
+                    question.current_content_id.is_not(None),
+                ),
+            ),
             or_(row.option_selection_id.is_(None), option.current_content_id.is_not(None)),
         )
         .order_by(row.response_id, row.answer_id.is_(None), row.id)
     )
-    previous_user = None
-    for user, qid, oid, label, value, write_in, completed in session.execute(
-        query.execution_options(yield_per=1024)
-    ).tuples():
-        if user not in roster.ids or (qid is None and previous_user == user):
-            continue
-        previous_user = user
-        out.add(
-            "survey-answers",
-            out.count("survey-answers"),
-            roster.ids[user],
-            qid,
-            oid,
-            label,
-            value,
-            write_in,
-            None if qid is None else value is None,
-            completed,
-        )
+    write_survey_answers(
+        session.execute(query.execution_options(yield_per=1024)).tuples(),
+        out=out,
+        roster=roster,
+        scope="activity",
+    )
 
 
-def capture_project_write_ins(
+def capture_project_answers(
     session: Session,
     *,
     out: Capture,
     roster: Roster,
-    snapshot_id: int,
-    enabled: set[tuple[UUID, UUID]],
-) -> None:
-    row, answer = m.SurveyExportAnswer, m.ProjectSurveyAnswer
-    snapshot, source = m.SurveyAggregateSnapshot, m.SurveyChoiceCaptureSource
+    snapshot: m.SurveyAggregateSnapshot,
+) -> ProjectAnswerCoverage:
+    if snapshot.survey_choice_capture_id is None:
+        return "unavailable"
+    source, config, conversation = m.SurveyChoiceCaptureSource, m.SurveyConfig, m.Conversation
+    captured = (
+        session.execute(
+            select(source.id, source.project_id, Nullable(config.id))
+            .select_from(source)
+            .outerjoin(
+                conversation,
+                and_(
+                    conversation.id == snapshot.conversation_id,
+                    conversation.project_id == source.project_id,
+                ),
+            )
+            .outerjoin(
+                config,
+                and_(config.project_id == conversation.project_id, config.deleted_at.is_(None)),
+            )
+            .where(
+                source.capture_id == snapshot.survey_choice_capture_id,
+                source.project_id.is_not(None),
+            )
+        )
+        .tuples()
+        .one_or_none()
+    )
+    if captured is None:
+        return "no_project_survey"
+    source_id, project_id, config_id = captured
+    if config_id is None or not snapshot.export_answers_captured:
+        return "unavailable"
+    row, response = m.SurveyExportAnswer, m.SurveyResponse
+    answer, selection = m.SurveyAnswer, m.SurveyAnswerOption
+    question, option = m.SurveyQuestion, m.SurveyQuestionOption
     q, opt = m.SurveyAggregateQuestion, m.SurveyAggregateOption
+    skipped = and_(row.answer_id.is_not(None), row.option_selection_id.is_(None))
     query = (
         select(
-            answer.user_id,
-            answer.question_id,
+            response.participant_id,
+            question.project_question_id,
             opt.project_option_id,
-            q.question_text,
-            opt.option_text,
-            answer.option_text_values[cast(opt.project_option_id, String)].as_string(),
+            Nullable(q.question_text),
+            Nullable(opt.option_text),
+            case(
+                (
+                    and_(option.allows_text, selection.write_in_version == row.write_in_version),
+                    selection.write_in,
+                )
+            ),
+            row.completed,
+            geographic_reference(option.id),
         )
         .select_from(row)
-        .join(snapshot, snapshot.id == row.snapshot_id)
-        .join(m.Conversation, m.Conversation.id == snapshot.conversation_id)
-        .join(answer, answer.write_in_version == row.write_in_version)
-        .join(source, source.capture_id == snapshot.survey_choice_capture_id)
-        .join(q, and_(q.source_id == source.id, q.project_question_id == answer.question_id))
-        .join(opt, opt.survey_aggregate_question_id == q.id)
-        .where(
-            row.snapshot_id == snapshot_id,
-            row.response_id.is_(None),
-            answer.deleted_at.is_(None),
-            answer.project_id == m.Conversation.project_id,
-            source.project_id == answer.project_id,
-            answer.semantic_version == q.question_semantic_version,
-            opt.project_option_id == func.any(answer.selected_option_ids),
+        .join(response, response.id == row.response_id)
+        .outerjoin(
+            answer, and_(answer.id == row.answer_id, answer.survey_response_id == response.id)
         )
-        .order_by(row.id, opt.option_order)
+        .outerjoin(question, question.id == answer.survey_question_id)
+        .outerjoin(
+            selection,
+            and_(selection.id == row.option_selection_id, selection.survey_answer_id == answer.id),
+        )
+        .outerjoin(option, option.id == selection.survey_question_option_id)
+        .outerjoin(
+            q, and_(q.source_id == source_id, q.project_question_id == question.project_question_id)
+        )
+        .outerjoin(
+            opt,
+            and_(
+                opt.survey_aggregate_question_id == q.id,
+                opt.project_option_id == option.project_option_id,
+            ),
+        )
+        .where(
+            row.snapshot_id == snapshot.id,
+            row.completed.is_(True),
+            response.withdrawn_at.is_(None),
+            response.project_id == project_id,
+            or_(
+                row.answer_id.is_(None),
+                and_(
+                    answer.deleted_at.is_(None),
+                    question.survey_config_id == config_id,
+                    question.current_content_id.is_not(None),
+                    answer.answered_question_semantic_version == q.question_semantic_version,
+                    or_(
+                        and_(
+                            selection.deleted_at.is_(None),
+                            option.current_content_id.is_not(None),
+                            opt.project_option_id.is_not(None),
+                        ),
+                        and_(skipped, ~q.is_required),
+                    ),
+                ),
+            ),
+        )
+        .order_by(row.response_id, row.answer_id.is_(None), q.question_order, opt.option_order)
     )
-    for user, qid, oid, label, value, write_in in session.execute(
-        query.execution_options(yield_per=1024)
-    ).tuples():
-        if user in roster.ids and (qid, oid) in enabled and write_in:
-            out.add(
-                "survey-answers",
-                out.count("survey-answers"),
-                roster.ids[user],
-                str(qid),
-                str(oid),
-                label,
-                value,
-                write_in,
-                False,
-                True,
-            )
+    write_survey_answers(
+        session.execute(query.execution_options(yield_per=1024)).tuples(),
+        out=out,
+        roster=roster,
+        scope="project",
+    )
+    return "selections"
 
 
 def checkpoint_votes(
@@ -1001,24 +1241,24 @@ def checkpoint_votes(
     for cell in cells:
         match cell:
             case {
-                "participant_index": int(participant),
-                "opinion_index": int(opinion),
+                "participant_index": int(participant_index),
+                "opinion_index": int(opinion_index),
                 "vote": int(choice),
             } if (
-                not any(isinstance(v, bool) for v in (participant, opinion, choice))
-                and 0 <= participant < frame.participant_count
-                and opinion in columns
+                not any(isinstance(v, bool) for v in (participant_index, opinion_index, choice))
+                and 0 <= participant_index < frame.participant_count
+                and opinion_index in columns
                 and choice in choices
-                and (participant, opinion) > previous
+                and (participant_index, opinion_index) > previous
             ):
-                previous = participant, opinion
+                previous = participant_index, opinion_index
             case _:
                 raise SnapshotIncomplete
         recorded = None
-        if date is not None and (date[0], date[1]) == (participant, opinion):
+        if date is not None and (date[0], date[1]) == (participant_index, opinion_index):
             recorded = utc(date[2])
             date = next(dates, None)
-        out.add("effective-votes", participant, opinion, choices[choice], recorded)
+        out.add("effective-votes", participant_index, opinion_index, choices[choice], recorded)
 
 
 def begin_capture_snapshot(session: Session) -> None:
@@ -1031,11 +1271,12 @@ def capture_session(primary: Engine, *, replica: Engine | None, job: Job) -> Gen
         with Session(replica) as session, session.begin():
             try:
                 begin_capture_snapshot(session)
-                # Descriptions can arrive after the checkpoint. Include everything
-                # committed before the user requested the download.
                 request = m.ConversationExportRequest
+                view = m.ConversationViewSnapshot
                 visible = session.scalar(
                     available_snapshot(job).where(
+                        view.survey_aggregate_snapshot_id.is_(None),
+                        view.close_replacement_generation.is_(None),
                         disclosure_revision(job).scalar_subquery() == job.disclosure_revision,
                         select(request.id)
                         .where(request.id == job.request_id, active_request())
@@ -1094,7 +1335,10 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
             preference=activity["facilitatorPreference"],
             statement_ids=ids,
         )
-        surveys(session, job=job, out=out, frame=frame, roster=roster, groups=groups)
+        project_answers = surveys(
+            session, job=job, out=out, frame=frame, roster=roster, groups=groups
+        )
+        capture_geography(session, out=out)
         if job.include_votes:
             checkpoint_votes(session, out=out, frame=frame, statement_ids=ids)
     return {
@@ -1104,7 +1348,13 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
         else "Live inputs",
         "computedAt": utc(frame.computed_at),
         "countedVoters": frame.participant_count,
+        "totalParticipantCount": frame.total_participant_count,
+        "excludedParticipantCount": frame.total_participant_count - frame.participant_count,
         "countedVotes": frame.vote_count,
+        "totalVoteCount": frame.total_vote_count,
+        "totalStatementCount": frame.total_statement_count,
+        "moderatedStatementCount": frame.moderated_statement_count,
+        "projectSurveyAnswers": project_answers,
         "voteRows": "Included" if job.include_votes else "Not requested",
         "participantCount": frame.participant_count,
         "statementCount": out.count("statements"),

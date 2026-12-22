@@ -29,7 +29,6 @@ import {
   requestBackendAuthStatus,
   requestBackendDeviceLoginStatus,
 } from "../auth/refreshAuthState";
-import { buildAuthorizationHeader } from "../crypto/ucan/operation";
 import { queryClient } from "../query/client";
 import { seedNewGuestQueries } from "../query/guestQueryCache";
 import { useRouterGuard } from "../router/guard";
@@ -49,7 +48,7 @@ const participationAuthRefreshes = new WeakMap<
 >();
 
 export function useBackendAuthApi() {
-  const { buildEncodedUcan } = useCommonApi();
+  const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
   const authStore = useAuthenticationStore();
 
   const { loadUserProfileMetadata } = useUserStore();
@@ -74,11 +73,7 @@ export function useBackendAuthApi() {
       undefined,
       undefined,
       api
-    ).apiV1AuthLogoutPost({
-      headers: {
-        ...buildAuthorizationHeader(encodedUcan),
-      },
-    });
+    ).apiV1AuthLogoutPost(createRawAxiosRequestConfig({ encodedUcan }));
     return { data: otpDetails.data };
   }
 
@@ -90,9 +85,7 @@ export function useBackendAuthApi() {
       undefined,
       undefined,
       api
-    ).apiV1AuthSessionsListPost({
-      headers: buildAuthorizationHeader(encodedUcan),
-    });
+    ).apiV1AuthSessionsListPost(createRawAxiosRequestConfig({ encodedUcan }));
     return listAuthSessionsResponse.parse(response.data);
   }
 
@@ -105,9 +98,10 @@ export function useBackendAuthApi() {
       undefined,
       undefined,
       api
-    ).apiV1AuthSessionsRevokePost(request, {
-      headers: buildAuthorizationHeader(encodedUcan),
-    });
+    ).apiV1AuthSessionsRevokePost(
+      request,
+      createRawAxiosRequestConfig({ encodedUcan })
+    );
     return revokeAuthSessionResponse.parse(response.data);
   }
 
@@ -119,9 +113,9 @@ export function useBackendAuthApi() {
       undefined,
       undefined,
       api
-    ).apiV1AuthSessionsLogoutAllPost({
-      headers: buildAuthorizationHeader(encodedUcan),
-    });
+    ).apiV1AuthSessionsLogoutAllPost(
+      createRawAxiosRequestConfig({ encodedUcan })
+    );
     return logoutAllAuthSessionsResponse.parse(response.data);
   }
 

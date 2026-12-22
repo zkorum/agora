@@ -1,4 +1,5 @@
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";
 import { getOpinionManagementCapabilities } from "./opinionPermissions.js";
 import {
@@ -256,7 +257,12 @@ export async function getFilteredUserComments({
 
         return extendedCommentList;
     } catch (err: unknown) {
-        log.error(err);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "userOpinions" },
+            error: err,
+        });
         throw httpErrors.internalServerError(
             "Database error while fetching user comments",
         );
@@ -383,7 +389,12 @@ export async function getUserPosts({
             ]),
         );
     } catch (err: unknown) {
-        log.error(err);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "userConversations" },
+            error: err,
+        });
         throw httpErrors.internalServerError(
             "Database error while fetching user posts",
         );
@@ -438,7 +449,12 @@ export async function getUserProfile({
             };
         }
     } catch (err: unknown) {
-        log.error(err);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "userProfile" },
+            error: err,
+        });
         throw httpErrors.internalServerError(
             "Database error while fetching user profile",
         );

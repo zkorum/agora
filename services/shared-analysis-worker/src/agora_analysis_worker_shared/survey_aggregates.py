@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import TYPE_CHECKING
 
 from agora_analysis_worker_shared.generated_models import (
@@ -9,9 +10,10 @@ from agora_analysis_worker_shared.generated_models import (
     SurveyAggregateSuppressionReasonEnum,
     SurveyQuestionType,
 )
+from agora_analysis_worker_shared.survey_answer import AnswerState, SurveyQuestionRules
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
     from uuid import UUID
 
 PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD = 5
@@ -40,6 +42,31 @@ class SurveyQuestionSnapshot:
     options: list[SurveyOptionSnapshot]
     content_public_id: UUID | None = None
     content_id: int | None = None
+
+    @cached_property
+    def rules(self) -> SurveyQuestionRules | None:
+        if self.constraints.get("type") != "choice":
+            return None
+        minimum = _optional_int(self.constraints.get("minSelections"))
+        maximum = _optional_int(self.constraints.get("maxSelections"))
+        if minimum is None or minimum < 1:
+            return None
+        if self.constraints.get("maxSelections") is not None and maximum is None:
+            return None
+        return SurveyQuestionRules(
+            version=self.current_semantic_version,
+            required=self.is_required,
+            option_ids=frozenset(option.slug_id for option in self.options),
+            minimum=minimum,
+            maximum=maximum,
+        )
+
+    def evaluate(self, answer: SurveyAnswerSnapshot) -> AnswerState:
+        if self.rules is None:
+            return "needs_update"
+        return self.rules.evaluate(
+            version=answer.answered_question_semantic_version, choices=answer.option_slug_ids
+        )
 
 
 @dataclass(frozen=True)
@@ -152,11 +179,11 @@ def prepare_survey_choice_answers[ParticipantKey](
         participant_key = participant_key_for(response.participant_id)
         if participant_key is None or response.withdrawn:
             continue
-        if not is_survey_response_complete_valid(config=config, response=response):
+        if not meets_survey_requirements(config=config, response=response):
             continue
         for question in config.questions:
             answer = response.answers_by_question_id.get(question.id)
-            if answer is not None and _is_valid_choice_answer(question=question, answer=answer):
+            if answer is not None and question.evaluate(answer) == "answered":
                 answers.append(
                     SurveyChoiceAnswer(
                         participant_key=participant_key,
@@ -352,62 +379,33 @@ def _format_percentage(*, numerator: int, denominator: int) -> float | None:
     return round((numerator / denominator) * 100, 2)
 
 
-def is_survey_response_complete_valid(
+def meets_survey_requirements(
     *,
     config: SurveyConfigSnapshot,
-    response: SurveyResponseSnapshot,
+    response: SurveyResponseSnapshot | None,
 ) -> bool:
-    return not response.withdrawn and all(
-        _is_question_completed(question=question, response=response)
-        for question in config.questions
-    )
+    if response and response.withdrawn:
+        return False
+    for question in config.questions:
+        if question.is_required:
+            answer = response.answers_by_question_id.get(question.id) if response else None
+            if answer is None or question.evaluate(answer) != "answered":
+                return False
+    return True
 
 
-def _is_question_completed(
+def survey_eligible_users(
     *,
-    question: SurveyQuestionSnapshot,
-    response: SurveyResponseSnapshot,
-) -> bool:
-    answer = response.answers_by_question_id.get(question.id)
-    if answer is None:
-        return False
-    if not question.is_required and not answer.option_slug_ids:
-        return True  # An explicitly saved blank optional response.
-    return _is_valid_choice_answer(
-        question=question, answer=answer, require_current_version=question.is_required
-    )
-
-
-def _is_valid_choice_answer(
-    *,
-    question: SurveyQuestionSnapshot,
-    answer: SurveyAnswerSnapshot,
-    require_current_version: bool = True,
-) -> bool:
-    if (
-        require_current_version
-        and answer.answered_question_semantic_version != question.current_semantic_version
-    ):
-        return False
-    if len(set(answer.option_slug_ids)) != len(answer.option_slug_ids):
-        return False
-    option_slug_ids = {option.slug_id for option in question.options}
-    if any(option_slug_id not in option_slug_ids for option_slug_id in answer.option_slug_ids):
-        return False
-
-    constraints = question.constraints
-    if constraints.get("type") != "choice":
-        return False
-    min_selections = _optional_int(constraints.get("minSelections"))
-    if min_selections is None or min_selections < 1:
-        return False
-    max_selections = _optional_int(constraints.get("maxSelections"))
-    if constraints.get("maxSelections") is not None and max_selections is None:
-        return False
-    selected_count = len(answer.option_slug_ids)
-    if selected_count < min_selections:
-        return False
-    return max_selections is None or selected_count <= max_selections
+    candidates: Collection[UUID],
+    config: SurveyConfigSnapshot,
+    responses: Iterable[SurveyResponseSnapshot],
+) -> set[UUID]:
+    by_user = {response.participant_id: response for response in responses}
+    return {
+        user
+        for user in candidates
+        if meets_survey_requirements(config=config, response=by_user.get(user))
+    }
 
 
 def _optional_int(value: object) -> int | None:

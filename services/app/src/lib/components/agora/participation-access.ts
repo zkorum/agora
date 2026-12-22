@@ -6,6 +6,7 @@ import type {
   ConversationPage,
   ConversationPageRead,
 } from "#lib/api/conversation-page-query.js";
+import { forgetParticipationStatus } from "#lib/api/participation-onboarding.js";
 
 export const [getParticipationAccess, setParticipationAccess] = createContext<{
   readonly restriction: ConversationPage["participationRestriction"];
@@ -28,6 +29,7 @@ export function applyRestriction({
   error: unknown;
 }) {
   if (!userId || !(error instanceof ParticipantRestrictedError)) return false;
+  forgetParticipationStatus({ cache, conversationSlugId });
   const pages = {
     predicate: ({ meta, queryKey: [key, first, second] }) =>
       meta?.privateResultsUserId === userId &&

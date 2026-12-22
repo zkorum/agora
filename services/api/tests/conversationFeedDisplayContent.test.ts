@@ -7,7 +7,9 @@ import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
+    projectContentTable,
+    projectTable,
+    projectTranslationTargetLanguageTable,
 } from "../src/shared-backend/schema.js";
 import { fetchConversationFeedDisplayContentBySlugId } from "../src/service/conversationFeedDisplayContent.js";
 import { readDbFixtureSql } from "./dbFixture.js";
@@ -28,6 +30,22 @@ describe("conversation feed display content", () => {
         ({ client: sqlClient } = await pg.start({ max: 4 }));
         db = drizzle({ client: sqlClient });
         await sqlClient.unsafe(readDbFixtureSql("content-translation.sql"));
+        await db.insert(projectTable).values({
+            slug: "feed-project",
+            title: "Долбоор",
+            directoryVisibility: "unlisted",
+            dynamicTranslationEnabled: true,
+        });
+        await db.insert(projectContentTable).values({
+            projectId: 1,
+            title: "Долбоор",
+            sourceLanguageCode: "ky",
+        });
+        await db.update(projectTable).set({ currentContentId: 1 });
+        await db.insert(projectTranslationTargetLanguageTable).values({
+            projectId: 1,
+            languageCode: "en",
+        });
     }, 120_000);
 
     afterAll(pg.stop, 120_000);
@@ -35,7 +53,7 @@ describe("conversation feed display content", () => {
     beforeEach(async () => {
         await sqlClient.unsafe(`
             TRUNCATE TABLE "content_translation_work", "conversation_content_translation",
-                "conversation_translation_target_language", "conversation_content", "conversation"
+                "conversation_content", "conversation"
             RESTART IDENTITY;
         `);
         const conversations = await db
@@ -44,7 +62,6 @@ describe("conversation feed display content", () => {
                 slugId: conversationSlugId,
                 projectId: 1,
                 polisConfigId: 1,
-                dynamicTranslationEnabled: true,
             })
             .returning({ id: conversationTable.id });
         const conversation = conversations.at(0);
@@ -70,10 +87,6 @@ describe("conversation feed display content", () => {
         await db
             .update(conversationTable)
             .set({ currentContentId: conversationContentId });
-        await db.insert(conversationTranslationTargetLanguageTable).values({
-            conversationId,
-            languageCode: "en",
-        });
     });
 
     it("selects a completed translation for a viewer who does not understand the source", async () => {

@@ -75,10 +75,13 @@ import {
   AuthApiFactory,
 } from "src/api";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { useVerificationComplete } from "src/composables/verification/useVerificationComplete";
 import { guestSignInOutcome } from "src/shared/types/dto-auth";
 import { api } from "src/utils/api/client";
 import { useCommonApi } from "src/utils/api/common";
-import { onMounted, ref, shallowRef } from "vue";
+import { requestBackendAuthStatus } from "src/utils/auth/refreshAuthState";
+import { useNotify } from "src/utils/ui/notify";
+import { onMounted, onUnmounted, ref, shallowRef } from "vue";
 import type { z } from "zod";
 
 import { guestReviewTranslations } from "./GuestReview.i18n";
@@ -90,6 +93,12 @@ const emit = defineEmits<{
   signedIn: [result: Extract<Outcome, { kind: "merged" | "deleted" }>];
 }>();
 const { t } = useComponentI18n(guestReviewTranslations);
+const { showNotifyMessage } = useNotify();
+const { completeVerification } = useVerificationComplete();
+let unmounted = false;
+onUnmounted(() => {
+  unmounted = true;
+});
 const { buildEncodedUcan, createRawAxiosRequestConfig } = useCommonApi();
 const factory = AuthApiFactory(undefined, undefined, api);
 const creator = AuthApiAxiosParamCreator();
@@ -130,10 +139,19 @@ async function check(action?: "cancel" | "delete" | "merge") {
       result = await request();
     }
     outcome.value = result;
+    if (result.kind === "deleted") showNotifyMessage(t("deletionAccepted"));
     if (result.kind === "merged" || result.kind === "deleted")
       emit("signedIn", result);
-    if (result.kind === "cancelled" || result.kind === "unavailable")
-      emit("cancel");
+    if (result.kind === "cancelled") emit("cancel");
+    if (result.kind === "unavailable") {
+      const { loginStatus, isCurrent } = await requestBackendAuthStatus();
+      if (unmounted || attemptId !== props.attemptId || !isCurrent()) return;
+      if (loginStatus.isKnown && loginStatus.isLoggedIn) {
+        await completeVerification(loginStatus);
+      } else {
+        emit("cancel");
+      }
+    }
     changed.value = !!decision && result.kind === "review";
   } catch {
     outcome.value = undefined;

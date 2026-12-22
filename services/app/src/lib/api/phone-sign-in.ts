@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/svelte-query";
 
+import { boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1AuthAuthenticate,
@@ -11,15 +12,14 @@ import { safeReadRetry } from "./safe-read-retry.js";
 export function phonePolicyOptions({ client }: { client: Client }) {
   return queryOptions({
     queryKey: ["phone-sign-in-policy"],
-    queryFn: async ({ signal }) =>
-      (
-        await postApiV1AuthPhonePolicy({
-          client,
-          signal,
-          body: {},
-          throwOnError: true,
-        })
-      ).data,
+    queryFn: async ({ signal }) => {
+      const { data } = await boundedRead({
+        client,
+        signal,
+        read: (options) => postApiV1AuthPhonePolicy({ ...options, body: {} }),
+      });
+      return data;
+    },
     staleTime: 60_000,
     refetchOnReconnect: true,
     ...safeReadRetry,

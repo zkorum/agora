@@ -1,10 +1,12 @@
 import type {
   InfiniteData,
+  Query,
   QueryClient,
   QueryFilters,
 } from "@tanstack/svelte-query";
 
 import { activitySurveyReportKey } from "./activity-survey-report.js";
+import { ApiRequestError } from "./api-request-error.js";
 import { comparisonReportKey } from "./comparison-report.js";
 import { refreshDraftOverview } from "./draft-cache.js";
 import {
@@ -121,6 +123,33 @@ export function refreshConversationView({
   );
 }
 
+export function refreshConversationPages({
+  cache,
+  conversationSlugIds,
+  throwOnError,
+}: {
+  cache: QueryClient;
+  conversationSlugIds: readonly string[];
+  throwOnError?: boolean;
+}) {
+  const slugs = new Set(conversationSlugIds);
+  return refreshLiveReportQueries({
+    cache,
+    throwOnError,
+    filters: {
+      predicate: ({ queryKey: [key, first, second] }) => {
+        if (key === "branded-conversation-page")
+          return typeof second === "string" && slugs.has(second);
+        return (
+          key === "conversation-page" &&
+          typeof first === "string" &&
+          slugs.has(first)
+        );
+      },
+    },
+  });
+}
+
 export function refreshAfterActivityLifecycle({
   cache,
   userId,
@@ -171,8 +200,9 @@ export function refreshAfterActivityLifecycle({
       },
   );
   refreshDraftOverview({ cache, userId, projectSlugId });
-  void cache.invalidateQueries({
-    queryKey: ["conversation-page", conversationSlugId],
+  void refreshConversationPages({
+    cache,
+    conversationSlugIds: [conversationSlugId],
   });
   void refreshActivityReports({
     cache,
@@ -224,21 +254,39 @@ export interface ReportInvalidation {
   reason: "visibility" | "mapping" | "comparisons" | "gap";
 }
 
-// Inactive reports can be rendered again before their next read succeeds.
-// Retire invalid source text across readers, locales and checkpoints, even
-// when only the ballot is mounted. A replay gap may also hide a revocation.
+function pendingRetry({ state }: Query) {
+  const retrying = state.fetchStatus !== "idle";
+  const error = retrying ? state.fetchFailureReason : state.error;
+  if (
+    !(error instanceof ApiRequestError) ||
+    error.failure.kind !== "http" ||
+    (error.failure.status !== 429 && error.failure.status !== 503)
+  )
+    return;
+  const value = error.failure.retryAfter;
+  if (!value) return;
+  const errorUpdatedAt = error.receivedAt;
+  const deadline = /^\d+$/.test(value)
+    ? errorUpdatedAt + Number(value) * 1000
+    : Date.parse(value);
+  if (Date.now() < deadline) return { error, errorUpdatedAt };
+}
+
 export function resetActivityReports({
   cache,
   conversationSlugId,
   reason,
 }: ReportInvalidation & { cache: QueryClient }) {
-  return cache.resetQueries({
+  const filters = {
     predicate: ({ meta, queryKey: [key, slug, audience] }) => {
+      if (key === activitySurveyReportKey)
+        return (
+          slug === conversationSlugId &&
+          (reason !== "visibility" || audience === "participant")
+        );
       if (reason === "visibility" || reason === "gap") {
         if (meta?.participantMethodReportSlugId === conversationSlugId)
           return true;
-        if (key === activitySurveyReportKey)
-          return slug === conversationSlugId && audience === "participant";
       }
       if (slug !== conversationSlugId) return false;
       if (key === mappingReportKey || key === mappingLabelsKey)
@@ -248,17 +296,32 @@ export function resetActivityReports({
         (reason === "comparisons" || reason === "gap")
       );
     },
+  } satisfies QueryFilters;
+  for (const query of cache.getQueryCache().findAll(filters)) {
+    const retry = pendingRetry(query);
+    if (!retry) continue;
+    query.reset();
+    query.setState({ status: "error", ...retry });
+  }
+  return cache.resetQueries({
+    predicate: (query) => filters.predicate(query) && !pendingRetry(query),
   });
 }
 
 export async function refreshLiveReportQueries({
   cache,
   filters,
+  throwOnError,
 }: {
   cache: QueryClient;
   filters: QueryFilters;
+  throwOnError?: boolean;
 }) {
-  // An initial read may already be in flight and predate the wakeup.
-  await cache.cancelQueries(filters);
-  await cache.invalidateQueries(filters);
+  const ready = {
+    ...filters,
+    predicate: (query) =>
+      !pendingRetry(query) && (filters.predicate?.(query) ?? true),
+  } satisfies QueryFilters;
+  await cache.cancelQueries(ready);
+  await cache.invalidateQueries(ready, { throwOnError });
 }

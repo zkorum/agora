@@ -2,13 +2,13 @@ import type { ParticipationSettings as Settings } from "#lib/api/published-mappi
 import * as m from "#lib/paraglide/messages.js";
 import { draftFields } from "$logic/agora/draft-edit-comparison.js";
 import {
-  languageKey,
   participationKey,
+  withSharingDefault,
 } from "$logic/agora/draft-settings-review.js";
 import type { PublishedReview } from "$logic/agora/published-activity-review.js";
 import type { EditChoice } from "$logic/shared/compare-edit.js";
 
-import { missingContact } from "./conversation-preferences.js";
+import { publishedEmailIssue } from "./conversation-preferences.js";
 import type { getPublishedPreviewSettings } from "./published-preview-settings.svelte.js";
 import { publishedSettingsDecisions } from "./published-settings-decisions.js";
 
@@ -28,6 +28,28 @@ export function changedParticipation(edit: Draft) {
     override(edit.choice) !== override(edit.expected)
     ? edit
     : undefined;
+}
+
+export function changeParticipationApproval({
+  edit,
+  saved,
+  value,
+}: {
+  edit: Draft | undefined;
+  saved: Settings;
+  value: boolean | null;
+}) {
+  if (!saved.preModeration || saved.isLocked) return edit;
+  const expected = edit?.preModeration
+    ? edit.preModeration.expected
+    : saved.preModeration.override;
+  return changedParticipation({
+    expected: edit?.expected ?? saved.choice,
+    preferences: edit?.preferences,
+    choice: edit?.choice ?? saved.choice,
+    preModeration:
+      value === expected ? undefined : { expected, override: value },
+  });
 }
 
 export function reviewParticipation({
@@ -52,8 +74,8 @@ export function reviewParticipation({
         next.preModeration = undefined;
       else if (
         draft.preferences &&
-        (field === "language" ||
-          field === "isIndexed" ||
+        (field === "isIndexed" ||
+          field === "shareWhenClosed" ||
           field === "conversationEmailUpdateEnabledOverride")
       ) {
         const { [field]: _removed, ...changes } = draft.preferences.changes;
@@ -66,12 +88,12 @@ export function reviewParticipation({
   });
   const field = draftFields({
     original: {
-      ...(draft.preferences?.expected ?? current.preferences),
+      ...withSharingDefault(draft.preferences?.expected ?? current.preferences),
       participation: draft.expected,
       preModerationEnabledOverride: draft.preModeration?.expected,
     },
     current: {
-      ...current.preferences,
+      ...withSharingDefault(current.preferences),
       participation: current.choice,
       preModerationEnabledOverride: current.preModeration?.override,
     },
@@ -97,16 +119,14 @@ export function reviewParticipation({
       : undefined;
   const changes: Partial<Settings["preferences"]> = {};
   const proposed = draft.preferences?.changes;
-  if (keepMine(field({ field: "language", normalize: languageKey })))
-    changes.language = proposed?.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = proposed?.isIndexed;
+  if (keepMine(field("shareWhenClosed")))
+    changes.shareWhenClosed = proposed?.shareWhenClosed;
   if (keepMine(field("conversationEmailUpdateEnabledOverride"))) {
     if (!current.defaults.canConfigureEmailUpdates)
       return { kind: "blocked", message: m.email_unavailable() };
     changes.conversationEmailUpdateEnabledOverride =
       proposed?.conversationEmailUpdateEnabledOverride;
-    if (missingContact({ changes, defaults: current.defaults }))
-      return { kind: "blocked", message: m.conversation_settings_contact() };
   }
   if (conflicts.length)
     return {
@@ -116,6 +136,8 @@ export function reviewParticipation({
         reviewParticipation({ draft, current, update, choices }),
     };
   if (!summary.length) return { kind: "satisfied" };
+  const message = publishedEmailIssue({ current, choice, changes });
+  if (message) return { kind: "blocked", message };
   return {
     kind: "ready",
     summary,

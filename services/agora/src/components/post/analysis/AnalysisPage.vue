@@ -72,7 +72,7 @@
           <AnalysisPlaybackButton
             v-else-if="showAnalysisPlaybackButton"
             :is-playing="isLiveAnalysis && !isLivePaused"
-            :disabled="false"
+            :disabled="isLiveAnalysis && !isLivePaused && !canPauseLiveFrame"
             :pause-label="t('pauseAtLatestCheckpoint')"
             :play-label="t('returnToLiveAnalysis')"
             @click="toggleAnalysisPlayback()"
@@ -89,6 +89,12 @@
           </div>
         </div>
 
+        <ErrorRetryBlock
+          v-else-if="missingCheckpoint"
+          :title="t('analysisErrorTitle')"
+          :retry-label="t('retryAnalysis')"
+          @retry="refreshLatestAnalysis"
+        />
         <AsyncStateHandler
           v-else
           :query="analysisQuery"
@@ -234,7 +240,17 @@
               "
               class="tabComponent"
             >
+              <PageLoadingSpinner
+                v-if="surveyFrameMismatch && refreshingFrames"
+              />
+              <ErrorRetryBlock
+                v-else-if="surveyFrameMismatch"
+                :title="t('analysisErrorTitle')"
+                :retry-label="t('retryAnalysis')"
+                @retry="refreshFrames"
+              />
               <SurveyTab
+                v-else
                 :conversation-slug-id="props.conversationSlugId"
                 :survey-gate="props.surveyGate"
                 :survey-query="props.surveyQuery"
@@ -376,6 +392,7 @@ import { useQueryClient, type UseQueryReturnType } from "@tanstack/vue-query";
 import AnalysisPlaybackButton from "src/components/post/analysis/common/AnalysisPlaybackButton.vue";
 import ClosedAnalysisInputControl from "src/components/post/analysis/common/ClosedAnalysisInputControl.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
+import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
 import SpaLink from "src/components/ui-library/SpaLink.vue";
 import ZKBottomDialogBackButton from "src/components/ui-library/ZKBottomDialogBackButton.vue";
@@ -427,7 +444,14 @@ import {
   getConversationReportPath,
   normalConversationRouteContext,
 } from "src/utils/router/conversationRouteContext";
-import { computed, nextTick, ref, watch } from "vue";
+import {
+  computed,
+  nextTick,
+  onActivated,
+  onDeactivated,
+  ref,
+  watch,
+} from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import { useRoute, useRouter } from "vue-router";
 
@@ -525,6 +549,9 @@ function clearSavedResults() {
 }
 watch(() => sourceRedactions.resyncVersion, clearSavedResults, {
   flush: "sync",
+});
+watch(props.surveyQuery.data, (survey) => {
+  if (!survey && pausedLiveSurveyResults.value) clearLivePause();
 });
 onCommunityResultsReset({
   conversationSlugId: () => props.conversationSlugId,
@@ -665,15 +692,57 @@ const {
     await refreshClosedAnalysisSelection({ queryClient, conversationSlugId }),
 });
 
+const surveyFrameMismatch = computed(() => {
+  if (!props.hasSurvey || !activeAnalysisData.value) return false;
+  const source = (pausedLiveSurveyResults.value ?? props.surveyQuery.data.value)
+    ?.source;
+  if (!source) return false;
+  const frame = surveyPolisFrame.value;
+  return (
+    source.viewSnapshotId !== frame?.viewSnapshotId ||
+    (source.kind === "polis_frame" &&
+      (source.candidateId ?? null) !== frame.candidateId)
+  );
+});
+const canPauseLiveFrame = computed(
+  () =>
+    activeAnalysisData.value !== undefined &&
+    (!props.hasSurvey ||
+      (props.surveyQuery.data.value !== undefined &&
+        !surveyFrameMismatch.value))
+);
+const refreshingFrames = computed(
+  () => analysisQuery.isFetching.value || props.surveyQuery.isFetching.value
+);
+
+function frameScope() {
+  return [
+    props.conversationSlugId,
+    selectedRouteAnalysisView.value,
+    selectedRouteCheckpoint.value,
+  ];
+}
+async function refreshFrames(): Promise<void> {
+  if (isLivePaused.value || refreshingFrames.value) return;
+  const scope = frameScope();
+  await queryClient.invalidateQueries({
+    queryKey: ["analysisFrameManifest", ...scope],
+    refetchType: "none",
+  });
+  await Promise.all(
+    ["analysis", "survey-results-aggregated"].map((key) =>
+      queryClient.invalidateQueries({ queryKey: [key, ...scope] })
+    )
+  );
+}
+
+let attemptedFrameRefresh = false;
 watch(
-  [activeAnalysisData, selectedRouteCheckpoint],
-  ([analysis, checkpointId]) => {
-    emit(
-      "livePauseStats",
-      checkpointId === undefined
-        ? actionBarStatsFromAnalysis(analysis)
-        : undefined
-    );
+  [surveyFrameMismatch, refreshingFrames, isLivePaused],
+  ([mismatch, fetching, paused]) => {
+    if (fetching || paused) return;
+    if (mismatch && !attemptedFrameRefresh) void refreshFrames();
+    attemptedFrameRefresh = mismatch;
   },
   { immediate: true }
 );
@@ -684,9 +753,32 @@ const loadedAnalysisCheckpoints = computed<AnalysisCheckpoint[]>(
     props.analysisCheckpointsQuery.data.value ??
     []
 );
+const missingCheckpoint = computed(
+  () =>
+    selectedRouteCheckpoint.value !== undefined &&
+    props.analysisCheckpointsQuery.data.value !== undefined &&
+    !loadedAnalysisCheckpoints.value.some(
+      (row) => row.conversationViewSnapshotId === selectedRouteCheckpoint.value
+    ) &&
+    activeAnalysisData.value?.conversationViewSnapshot === undefined
+);
+const active = ref(true);
+onActivated(() => {
+  active.value = true;
+});
+onDeactivated(() => {
+  active.value = false;
+});
+watch(
+  [activeAnalysisData, active],
+  ([analysis, visible]) => {
+    if (visible) emit("livePauseStats", actionBarStatsFromAnalysis(analysis));
+  },
+  { immediate: true }
+);
 
 const analysisCheckpoints = computed<AnalysisCheckpoint[]>(() => {
-  if (!isLiveAnalysis.value) {
+  if (!isLiveAnalysis.value || props.isConversationClosed) {
     return loadedAnalysisCheckpoints.value;
   }
 
@@ -730,8 +822,12 @@ const isLatestCheckpointLive = computed(() => {
     return false;
   }
 
-  if (props.isConversationClosed && checkpoint.isClosed) {
-    return true;
+  if (
+    props.isConversationClosed &&
+    checkpoint.isClosed &&
+    closedSelection.value
+  ) {
+    return closedSelection.value.servedInputMode === "closing";
   }
 
   if (liveViewSnapshotId === undefined) {
@@ -1139,30 +1235,6 @@ const effectiveReportRoute = computed(
 );
 
 watch(
-  () => ({
-    checkpoint: selectedRouteCheckpoint.value,
-    checkpoints: loadedAnalysisCheckpoints.value,
-    hasLoadedCheckpoints:
-      pausedLiveCheckpoints.value !== undefined ||
-      props.analysisCheckpointsQuery.data.value !== undefined,
-  }),
-  async ({ checkpoint, checkpoints, hasLoadedCheckpoints }) => {
-    if (checkpoint === undefined || !hasLoadedCheckpoints) {
-      return;
-    }
-
-    if (
-      checkpoints.some((item) => item.conversationViewSnapshotId === checkpoint)
-    ) {
-      return;
-    }
-
-    await setCheckpointRoute(undefined);
-  },
-  { immediate: true }
-);
-
-watch(
   () => props.isLiveAnalysisPaused,
   (isPaused) => {
     if (isPaused) {
@@ -1479,6 +1551,7 @@ async function toggleAnalysisPlayback(): Promise<void> {
 }
 
 function pauseLiveAtCurrentFrame(): void {
+  if (!canPauseLiveFrame.value) return;
   pausedLiveAnalysisData.value = analysisQuery.data.value;
   pausedLiveCheckpoints.value = analysisCheckpoints.value;
   pausedLiveSurveyResults.value = props.surveyQuery.data.value;
@@ -1596,12 +1669,12 @@ async function refreshCheckpoints({
 async function refreshLatestAnalysis(): Promise<void> {
   clearLivePause();
 
-  if (!isLiveAnalysis.value) {
-    await goLive();
-  }
-
   await nextTick();
 
+  await queryClient.invalidateQueries({
+    queryKey: ["analysisFrameManifest", ...frameScope()],
+    refetchType: "none",
+  });
   await Promise.all([
     props.analysisQuery.refetch(),
     props.analysisCheckpointsQuery.refetch(),

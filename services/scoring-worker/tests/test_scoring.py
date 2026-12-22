@@ -1,16 +1,12 @@
-"""Tests for the standard BWS and pairwise scoring pipelines."""
-
 from __future__ import annotations
 
 import pytest
 
 from scoring_worker.db import ComparisonRow
 from scoring_worker.entity_mapping import SolidagoEntityScore
-from scoring_worker.observations import PairwiseObservation
 from scoring_worker.scoring import (
     ConversationScoringOutput,
     score_comparisons,
-    score_pairwise_observations,
     to_scoring_results,
 )
 
@@ -143,36 +139,15 @@ class TestTrustScores:
 
 class TestPairwiseIntegration:
     def test_pairwise_observations_score_with_majority_preference(self) -> None:
-        output = score_pairwise_observations(
-            entity_ids=["A", "B", "C"],
-            observations=[
-                PairwiseObservation(
-                    user_id=0,
-                    option_a_slug_id="A",
-                    option_b_slug_id="B",
-                    comparison=-1.0,
-                    comparison_max=1.0,
-                ),
-                PairwiseObservation(
-                    user_id=1,
-                    option_a_slug_id="A",
-                    option_b_slug_id="B",
-                    comparison=-1.0,
-                    comparison_max=1.0,
-                ),
-                PairwiseObservation(
-                    user_id=2,
-                    option_a_slug_id="A",
-                    option_b_slug_id="C",
-                    comparison=-1.0,
-                    comparison_max=1.0,
-                ),
+        scores = _score(
+            entity_ids=["A", "B"],
+            comparisons=[
+                _row(0, "A", "B", ["A", "B"]),
+                _row(1, "B", "A", ["A", "B"]),
+                _row(2, "A", "B", ["B", "A"]),
             ],
         )
-
-        assert output is not None
-        scores = {result.entity_id: result.score for result in output.global_scores}
-        assert scores["A"] == max(scores.values())
+        assert scores["A"] > scores["B"]
 
 
 class TestScoreNormalization:

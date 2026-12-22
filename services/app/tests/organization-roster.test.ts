@@ -18,6 +18,9 @@ const membersPath = `/organizations/${organizationSlugId}/members`;
 
 test.beforeEach(async ({ page }) => {
   await mockEmptyProjectList(page);
+  await page.route("**/api/v1/organization/memberships/status", (route) =>
+    route.fulfill({ json: { status: "unavailable" } }),
+  );
 });
 
 test("login resumes a localized roster bookmark without exposing private data before authorization", async ({
@@ -175,22 +178,26 @@ test("existing membership opens the roster, recovers on reconnect, and clears ca
   await expect(retry).toBeVisible();
 
   responseStatus = 403;
+  await page.route("**/api/v1/organization/memberships/status", (route) =>
+    route.fulfill({ json: { status: "membership_ended" } }),
+  );
   await retry.click();
   await expect(memberEmail).toHaveCount(0);
-  await expect(page.getByText(messages.org_unavailable)).toBeVisible();
+  await expect(page.getByText(messages.org_membership_ended)).toBeVisible();
   await page.route("**/api/v1/organization/memberships/list", (route) =>
     route.fulfill({ status: 503, json: {} }),
   );
   await page.goBack();
   await expect(page).toHaveURL(`/organizations/${organizationSlugId}`);
   await expect(retry).toBeVisible();
-  await expect(page.getByText(messages.org_unavailable)).toBeVisible();
+  await expect(page.getByText(messages.org_unavailable)).toHaveCount(0);
+  await expect(page.getByText(messages.org_membership_ended)).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: messages.org_members }),
   ).toHaveCount(0);
   await page.goForward();
   await page.reload();
-  await expect(page.getByText(messages.org_unavailable)).toBeVisible();
+  await expect(page.getByText(messages.org_membership_ended)).toBeVisible();
   await expect(memberEmail).toHaveCount(0);
 });
 

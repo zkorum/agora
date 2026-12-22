@@ -63,7 +63,7 @@ class LegacyQueue:
         pass
 
 
-def test_legacy_import_discards_only_the_retired_ticket_setting() -> None:
+def test_legacy_import_discards_retired_ticket_and_language_settings() -> None:
     batch = pop_import_requests(LegacyQueue(), count=1)
     assert not batch.invalid_items
     assert len(batch.requests) == 1
@@ -71,6 +71,7 @@ def test_legacy_import_discards_only_the_retired_ticket_setting() -> None:
     assert request.form_data.participation_mode == "email_verification"
     assert request.form_data.is_indexed is False
     assert "requiresEventTicket" not in request.form_data.model_dump(by_alias=True)
+    assert "languageTargetPolicy" not in request.form_data.model_dump(by_alias=True)
 
 
 def test_legacy_normalization_keeps_unknown_settings_invalid() -> None:

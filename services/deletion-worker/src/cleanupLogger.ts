@@ -11,7 +11,7 @@ const privacy = createLogPrivacy({
   sourceRoot: new URL("./", import.meta.url),
   messageTemplates: Object.values(messages).map((message) => ({ parts: [message] })),
 });
-const log = pino({
+export const log = pino({
   ...privacy.options,
   base: { service: "deletion-worker" },
 });

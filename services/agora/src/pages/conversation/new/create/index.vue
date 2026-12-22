@@ -37,32 +37,23 @@
         v-model:external-source-config="externalSourceConfig"
         v-model:title="title"
         v-model:content="content"
-        v-model:multilingual-setting="multilingualSetting"
         v-model:ai-labeling-enabled="aiLabelingEnabled"
         v-model:preferred-opinion-group-count="preferredOpinionGroupCount"
         :is-edit-mode="false"
         :participation-mode="participationMode"
         :allowed-post-as="undefined"
-        :hide-language-setting="selectedProjectSlug !== undefined"
         @update:participation-mode="updateParticipationModeWithReachWarning"
       >
         <template #extra-controls>
           <ConversationProjectSelect
-            v-if="conversationCreateProjectOptions.length > 0"
+            v-if="
+              conversationCreateProjectOptions.length > 0 ||
+              selectedProjectSlug !== undefined
+            "
             :options="projectSelectOptions"
             :model-value="selectedProjectTarget"
             :fallback-label="undefined"
             @update:model-value="selectProject"
-          />
-          <ConversationProjectLanguageSettings
-            v-if="selectedProjectOption !== undefined"
-            v-model:inherit-project-languages="inheritProjectLanguages"
-            v-model:override-multilingual-setting="multilingualSetting"
-            :project="selectedProjectOption"
-            :can-use-dynamic-translation="
-              selectedProjectOption.canUseDynamicTranslation
-            "
-            :detected-language-code="undefined"
           />
           <CreateConversationUpdatesSettings
             v-if="
@@ -214,7 +205,6 @@ import PreParticipationIntentionDialog from "src/components/authentication/inten
 import ActiveImportBanner from "src/components/conversation/import/ActiveImportBanner.vue";
 import BackButton from "src/components/navigation/buttons/BackButton.vue";
 import DefaultMenuBar from "src/components/navigation/header/DefaultMenuBar.vue";
-import ConversationProjectLanguageSettings from "src/components/newConversation/ConversationProjectLanguageSettings.vue";
 import type { ConversationProjectSelectOption } from "src/components/newConversation/conversationProjectSelect";
 import ConversationProjectSelect from "src/components/newConversation/ConversationProjectSelect.vue";
 import ConversationUpdatesPartialEmailReachDialog from "src/components/newConversation/ConversationUpdatesPartialEmailReachDialog.vue";
@@ -295,9 +285,7 @@ const isNavigatingAway = ref(false);
 const {
   title,
   content,
-  multilingualSetting,
   selectedProjectSlug,
-  inheritProjectLanguages,
   conversationEmailUpdateEnabledOverride,
   conversationTypeConfig,
   isPrivate,
@@ -402,7 +390,6 @@ const acknowledgedPartialEmailReachState = ref<
   ConversationUpdatesReachState | undefined
 >(undefined);
 let projectOptionsRequestId = 0;
-let initializedProjectOptionsOrganization: string | undefined;
 let applyContextEmailVerificationDefault = !hasForwardSeedEntry();
 
 function getCreateConversationUpdatesReachState({
@@ -463,7 +450,6 @@ function selectProject(target: ConversationProjectTarget): void {
   const projectSlug =
     target.kind === "project" ? target.projectSlug : undefined;
   updateProjectWithReachWarning(projectSlug);
-  inheritProjectLanguages.value = projectSlug !== undefined;
 }
 
 function updateParticipationModeWithReachWarning(
@@ -610,18 +596,16 @@ watch(
       configuration: selectedEmailUpdatesConfiguration.value,
     });
     const requestId = ++projectOptionsRequestId;
-    const initializeProjectSelection =
-      previousContext === undefined ||
-      isLoggedIn !== previousContext.isLoggedIn ||
-      postAsOrganization !== previousContext.postAsOrganization ||
-      organizationName !== previousContext.organizationName;
-    if (initializeProjectSelection) {
-      initializedProjectOptionsOrganization = undefined;
+    if (
+      previousContext !== undefined &&
+      (isLoggedIn !== previousContext.isLoggedIn ||
+        postAsOrganization !== previousContext.postAsOrganization ||
+        organizationName !== previousContext.organizationName)
+    ) {
       conversationCreateProjectOptions.value = [];
       noProjectEmailUpdates.value = undefined;
       selectedProjectSlug.value = undefined;
       conversationEmailUpdateEnabledOverride.value = undefined;
-      inheritProjectLanguages.value = false;
     }
 
     if (
@@ -649,9 +633,20 @@ watch(
       return;
     }
 
-    const response = await fetchConversationCreateProjectOptions({
-      postAsOrganizationSlug: organizationSlug,
-    });
+    let response: GetConversationCreateProjectOptionsResponse;
+    try {
+      response = await fetchConversationCreateProjectOptions({
+        postAsOrganizationSlug: organizationSlug,
+      });
+    } catch (error) {
+      if (requestId === projectOptionsRequestId) {
+        handleAxiosErrorStatusCodes({
+          axiosErrorCode: classifyApiError(error).code,
+          defaultMessage: t("organizationUnavailable"),
+        });
+      }
+      return;
+    }
     if (requestId !== projectOptionsRequestId) {
       return;
     }
@@ -663,18 +658,6 @@ watch(
 
     conversationCreateProjectOptions.value = response.projectList;
     noProjectEmailUpdates.value = response.noProjectEmailUpdates;
-    if (
-      initializeProjectSelection ||
-      initializedProjectOptionsOrganization !== organizationSlug ||
-      (selectedProjectSlug.value !== undefined &&
-        !response.projectList.some(
-          (project) => project.projectSlug === selectedProjectSlug.value
-        ))
-    ) {
-      selectedProjectSlug.value = response.projectList.at(0)?.projectSlug;
-      inheritProjectLanguages.value = selectedProjectSlug.value !== undefined;
-    }
-    initializedProjectOptionsOrganization = organizationSlug;
     applyEmailVerificationDefault(selectedEmailUpdatesConfiguration.value);
     showReachWarningForTransition({
       previous: previousReachState,
@@ -806,12 +789,6 @@ function scrollToCsvUpload() {
 }
 
 async function handleImportSubmission(): Promise<void> {
-  const languageSettingsSource =
-    conversationDraft.value.selectedProjectSlug !== undefined &&
-    conversationDraft.value.inheritProjectLanguages
-      ? "project_inherited"
-      : "conversation_override";
-
   if (conversationDraft.value.importSettings.importType === "csv-import") {
     // CSV Import - use the CSV endpoint
     const files = polisCsvUploadRef.value?.getFiles();
@@ -829,11 +806,9 @@ async function handleImportSubmission(): Promise<void> {
         commentsFile: files.comments,
         votesFile: files.votes,
         projectSlug: conversationDraft.value.selectedProjectSlug,
-        languageSettingsSource,
         postAsOrganizationSlug: conversationDraft.value.postAs.organizationName,
         isIndexed: !conversationDraft.value.isPrivate,
         participationMode: conversationDraft.value.participationMode,
-        multilingualSetting: conversationDraft.value.multilingualSetting,
         aiLabelingEnabled: conversationDraft.value.aiLabelingEnabled,
         preferredOpinionGroupCount:
           conversationDraft.value.preferredOpinionGroupCount,
@@ -865,11 +840,9 @@ async function handleImportSubmission(): Promise<void> {
     const response = await importConversation({
       polisUrl: conversationDraft.value.importSettings.polisUrl,
       projectSlug: conversationDraft.value.selectedProjectSlug,
-      languageSettingsSource,
       postAsOrganizationSlug: conversationDraft.value.postAs.organizationName,
       isIndexed: !conversationDraft.value.isPrivate,
       participationMode: conversationDraft.value.participationMode,
-      multilingualSetting: conversationDraft.value.multilingualSetting,
       aiLabelingEnabled: conversationDraft.value.aiLabelingEnabled,
       preferredOpinionGroupCount:
         conversationDraft.value.preferredOpinionGroupCount,

@@ -151,7 +151,7 @@ async function getUserProof({
     const validationResult = proofResponse.safeParse(response.data);
     if (!validationResult.success) {
         log.error(
-            { error: validationResult.error, didWrite },
+            { err: validationResult.error },
             "[Rarimo] Invalid proof structure from verification service",
         );
         throw httpErrors.badRequest(
@@ -190,7 +190,7 @@ export async function verifyUserStatusAndAuthenticate({
     const validationResult = zodStatusResponse.safeParse(response.data);
     if (!validationResult.success) {
         log.error(
-            { error: validationResult.error, didWrite },
+            { err: validationResult.error },
             "[Rarimo] Invalid status response from verification service",
         );
         throw httpErrors.badRequest(
@@ -251,7 +251,6 @@ export async function verifyUserStatusAndAuthenticate({
             .limit(1);
         if (existingPassport.length > 0) {
             log.warn(
-                { userId: authResult.userId },
                 "[Rarimo] User already has an active Rarimo credential",
             );
             return { success: false, reason: "already_has_credential" };

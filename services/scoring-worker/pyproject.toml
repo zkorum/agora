@@ -5,6 +5,7 @@ description = "Solidago scoring worker for best-worst and pairwise rankings"
 license = "AGPL-3.0-only"
 requires-python = ">=3.13"
 dependencies = [
+    "agora-shared-analysis-worker",
     "certifi>=2026.10.19",
     "solidago==0.5.0",
     "psycopg[binary]>=3.2",
@@ -18,6 +19,9 @@ dependencies = [
 [tool.uv]
 required-version = ">=0.13.4"
 exclude-newer = "5 days"
+
+[tool.uv.sources]
+agora-shared-analysis-worker = { path = "../shared-analysis-worker", editable = true }
 
 [project.optional-dependencies]
 gpu = [
@@ -64,9 +68,11 @@ select = [
 ]
 
 [tool.basedpyright]
+extraPaths = ["src", "../shared-analysis-worker/src", "../shared-language/src", "../shared-analysis-worker/tests"]
 typeCheckingMode = "strict"
 pythonVersion = "3.13"
 stubPath = "typings"
 
 [tool.pytest.ini_options]
+pythonpath = ["../shared-analysis-worker/tests"]
 testpaths = ["tests"]

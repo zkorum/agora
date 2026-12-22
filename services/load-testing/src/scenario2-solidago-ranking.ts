@@ -9,9 +9,8 @@ import { z } from "zod";
 import {
     buildAuthorizationHeader,
     buildUcan,
-    createDidIfDoesNotExist,
-    deleteDid,
-} from "./crypto/ucan/operation.js";
+    createCredentials,
+} from "./utils/credentials.js";
 import {
     Dto,
     type ComparisonSaveRequest,
@@ -82,17 +81,16 @@ export const options: Options = {
     teardownTimeout: `${String(config.cooldownSeconds + config.conversations.length * 35 + 30)}s`,
 };
 
-type Credentials = Awaited<ReturnType<typeof createDidIfDoesNotExist>>;
+type Credentials = Awaited<ReturnType<typeof createCredentials>>;
 type RequestContext = { conversationSlugId: string } & (
     | { phase: "participation"; credentials: Credentials; userId: string }
     | { phase: "setup" | "teardown"; credentials: undefined; userId: undefined }
 );
 
-// Reuse the canonical DTOs, including business failures returned with HTTP 200.
 const successfulSave = Dto.comparisonSaveResponse.transform(
     (response, context) => {
         if (!response.success) {
-            context.addIssue({ code: "custom", message: response.reason });
+            context.addIssue({ code: "custom", message: "Participation blocked" });
             return z.NEVER;
         }
         return response;
@@ -156,15 +154,18 @@ async function request<T>({
             throw new Error(errorMessage);
         }
         errorMessage = "Invalid JSON response";
-        const parsed = schema.safeParse(response.json());
+        const data = response.json();
+        errorMessage = "Invalid response shape";
+        const parsed = schema.safeParse(data);
         if (!parsed.success) {
-            errorMessage = parsed.error.issues
-                .map((issue) =>
-                    operation === "save" && issue.code === "custom"
-                        ? `Participation blocked: ${issue.message}`
-                        : `Invalid response: ${issue.code} at ${issue.path.join(".")}`,
-                )
-                .join("; ");
+            const issue = parsed.error.issues.at(0);
+            errorMessage = `Invalid response: ${issue?.code ?? "unknown"}`;
+            if (operation === "save") {
+                const rejection =
+                    Dto.conversationParticipationRejection.safeParse(data);
+                if (rejection.success)
+                    errorMessage = `Participation blocked: ${rejection.data.reason}`;
+            }
             throw new Error(errorMessage);
         }
         requestSuccess.add(true, tags);
@@ -217,7 +218,6 @@ export async function setup(): Promise<SetupData> {
         outcome: "info",
         count: config.conversations.length,
         metadata: {
-            apiBaseUrl: config.apiBaseUrl,
             workloadMode: config.workloadMode,
             durationSeconds: config.durationSeconds,
             arrivalRatePerConversation: config.arrivalRate,
@@ -226,7 +226,6 @@ export async function setup(): Promise<SetupData> {
             noiseRate: config.noiseRate,
             majorityShare: config.majorityShare,
             dropoutRate: config.dropoutRate,
-            backendDid: config.backendDid,
             conversations: config.conversations.join(","),
             usersPerConversation: config.usersPerConversation,
             vusPerConversation: config.vusPerConversation,
@@ -257,6 +256,7 @@ export async function setup(): Promise<SetupData> {
             userId: undefined,
             phase: "setup",
         };
+        let failureMessage = "Unable to fetch fixture metadata";
         try {
             const { data: conversation } = await request({
                 context,
@@ -266,7 +266,8 @@ export async function setup(): Promise<SetupData> {
                 schema: Dto.getConversationResponse,
             });
             if (conversation.status !== "ready") {
-                throw new Error("Conversation is not ready");
+                failureMessage = "Conversation is not ready";
+                throw new Error(failureMessage);
             }
             const { metadata, interaction } = conversation.conversationData;
             if (
@@ -277,10 +278,11 @@ export async function setup(): Promise<SetupData> {
                 metadata.moderation.status !== "unmoderated" ||
                 interaction.surveyGate?.hasSurvey === true
             ) {
-                throw new Error(
-                    "Use an open, unmoderated guest BWS ranking conversation without a survey",
-                );
+                failureMessage =
+                    "Use an open, unmoderated guest BWS ranking conversation without a survey";
+                throw new Error(failureMessage);
             }
+            failureMessage = "Unable to fetch fixture items";
             const {
                 data: { items },
             } = await request({
@@ -291,9 +293,9 @@ export async function setup(): Promise<SetupData> {
                 schema: Dto.prioritizationItemsFetchResponse,
             });
             if (items.length < 4) {
-                throw new Error(
-                    "Each ranking fixture needs at least four active items",
-                );
+                failureMessage =
+                    "Each ranking fixture needs at least four active items";
+                throw new Error(failureMessage);
             }
             const order =
                 config.itemOrders.get(conversationSlugId) ??
@@ -304,9 +306,9 @@ export async function setup(): Promise<SetupData> {
                 new Set(order).size !== active.size ||
                 order.some((id) => !active.has(id))
             ) {
-                throw new Error(
-                    "Configured item order must contain every active item exactly once",
-                );
+                failureMessage =
+                    "Configured item order must contain every active item exactly once";
+                throw new Error(failureMessage);
             }
             fixtures.push({ conversationSlugId, itemOrder: order });
             logLoadEvent({
@@ -321,7 +323,7 @@ export async function setup(): Promise<SetupData> {
                     seed: config.seed,
                 },
             });
-            // Also establish the pre-run result state, without treating old scores as fresh computation.
+            failureMessage = "Unable to fetch initial ranking results";
             await observeResults(context);
             logLoadEvent({
                 scenario: "solidago-ranking",
@@ -331,16 +333,16 @@ export async function setup(): Promise<SetupData> {
                 conversationSlugId,
                 count: items.length,
             });
-        } catch (error) {
+        } catch {
             logLoadEvent({
                 scenario: "solidago-ranking",
                 phase: "setup",
                 action: "fixture_ready",
                 outcome: "failure",
                 conversationSlugId,
-                error: String(error),
+                error: failureMessage,
             });
-            throw error;
+            throw new Error(failureMessage);
         }
     }
     return { fixtures };
@@ -372,7 +374,7 @@ export default async function rankingParticipant(
             iterationIndex,
         });
         const credentialsStarted = Date.now();
-        const credentials = await createDidIfDoesNotExist(userId);
+        const credentials = await createCredentials();
         clientComputeDuration.add(Date.now() - credentialsStarted, {
             ...tags,
             operation: "credentials",
@@ -563,9 +565,6 @@ export default async function rankingParticipant(
             count: savedCount,
             error: failureMessage,
         });
-    } finally {
-        // k6 isolates each VU's store; an iteration owns all keys in this store.
-        await deleteDid();
     }
 }
 

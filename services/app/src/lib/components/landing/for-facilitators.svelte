@@ -6,6 +6,7 @@
   import screenshotSensemaker from "#lib/assets/screenshot-sensemaker.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import Chip from "$ui/shared/chip.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -82,9 +83,7 @@
       "
     >
       <div class="max-w-[492px]">
-        <Text size="base" weight="bold">
-          <GradientText angle={81}>{m.facilitators_label()}</GradientText>
-        </Text>
+        <SectionHeading label={m.facilitators_label()} angle={81} />
         <Text size="title-sm" class="mt-2">
           <GradientText>{m.facilitators_description()}</GradientText>
         </Text>
@@ -154,7 +153,7 @@
         href={localizeHref("/resources/facilitation-guide")}
         variant="soft"
         size="sm"
-        trailingIcon="icon-[lucide--arrow-right] size-4"
+        trailingIcon="icon-[lucide--arrow-right] size-4 rtl:rotate-180"
         class="shrink-0 gap-2 self-start"
       >
         {m.facilitators_guide_cta()}
@@ -185,7 +184,7 @@
             />
           </div>
           <Chip>{feature.chip()}</Chip>
-          <Text size="base" class="pl-2 text-secondary-foreground">
+          <Text size="base" class="ps-2 text-secondary-foreground">
             {feature.text()}
           </Text>
         </div>

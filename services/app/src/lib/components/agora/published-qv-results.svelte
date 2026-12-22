@@ -28,6 +28,8 @@
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
+  import RankingList from "$ui/agora/ranking-list.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
@@ -353,23 +355,27 @@
             <p class="text-sm text-ink-light">{m.qv_analysis_no_ballot()}</p>
           {/snippet}
           {#snippet children(rows: readonly QvAnalysisItem[])}
-            <ol
-              class="@container/ranking divide-y divide-sky-lighter"
-              style:--rank-width={`${numberColumns(formatExactAmount(personalItems.length))}ch`}
+            <RankingList
+              {rows}
+              rowId={(item: QvAnalysisItem) => `${uid}-personal-${item.id}`}
+              rank={(item: QvAnalysisItem) => item.rank}
+              rankWidth={numberColumns(formatExactAmount(personalItems.length))}
             >
-              {#each rows as item (item.id)}
+              {#snippet children(
+                item: QvAnalysisItem,
+                rank: number | undefined,
+              )}
                 <LiveRankingRow
                   {scope}
                   itemSlugId={item.id}
-                  id={`${uid}-personal-${item.id}`}
-                  rank={item.rank}
+                  {rank}
                   displayContent={readings.get(item.id)}
                   {compact}
                 >
                   <QvRankingTally {item} {allowOpposition} voteScale={scale} />
                 </LiveRankingRow>
-              {/each}
-            </ol>
+              {/snippet}
+            </RankingList>
           {/snippet}
         </AnalysisList>
       {/if}
@@ -506,7 +512,7 @@
           {#snippet list()}
             <p>
               {m.prioritization_analysis_statements()}:
-              <bdi>{formatExactAmount(statementCount)}</bdi>
+              <AnimatedAmount amount={statementCount} exact />
             </p>
           {/snippet}
         </ParticipantActionBar>
@@ -526,12 +532,15 @@
           >
         {/snippet}
         {#snippet children(rows: readonly CommunityItem[])}
-          <ol
-            class="@container/ranking divide-y divide-sky-lighter"
-            style:--rank-width={`${numberColumns(formatExactAmount(communityItems.length))}ch`}
-            style:--total-width={`${totalColumns + 1}ch`}
+          <RankingList
+            {rows}
+            rowId={(item: CommunityItem) =>
+              `${uid}-community-${item.itemSlugId}`}
+            rank={(item: CommunityItem) => item.rank}
+            rankWidth={numberColumns(formatExactAmount(communityItems.length))}
+            totalWidth={totalColumns + 1}
           >
-            {#each rows as item (item.itemSlugId)}
+            {#snippet children(item: CommunityItem, rank: number | undefined)}
               {@const raw = rawItems.get(item.itemSlugId)}
               {@const score =
                 "netHundredths" in item
@@ -540,8 +549,7 @@
               <LiveRankingRow
                 {scope}
                 itemSlugId={item.itemSlugId}
-                id={`${uid}-community-${item.itemSlugId}`}
-                rank={item.rank}
+                {rank}
                 displayContent={qvResultDisplay(raw?.displayContent)}
                 sourceVersion={raw?.sourceVersion}
                 {compact}
@@ -581,8 +589,8 @@
                   </p>
                 {/if}
               </LiveRankingRow>
-            {/each}
-          </ol>
+            {/snippet}
+          </RankingList>
         {/snippet}
       </AnalysisList>
     {:else if !results && !showRetry}

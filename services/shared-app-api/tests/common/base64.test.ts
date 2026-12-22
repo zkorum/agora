@@ -1,13 +1,8 @@
-import { describe, expect, test } from "vitest";
-import { base64 } from "multiformats/bases/base64";
+import { expect, test } from "vitest";
+import { base64Decode, base64Encode } from "../../src/base64.js";
 
-describe("not really a test: actually generate bbs plus keys in a file for development purpose - usually skipped", () => {
-    test("encode-then-decode-then-encode", () => {
-        const value = new Uint8Array(32);
-        const encodedValue = base64.encode(value);
-        const decodedValue = base64.decode(encodedValue);
-        expect(value).toEqual(decodedValue);
-        const reEncodedValue = base64.encode(decodedValue);
-        expect(encodedValue).toEqual(reEncodedValue);
-    });
+test("encodes and decodes unpadded standard Base64", () => {
+    const bytes = new Uint8Array([0xfb, 0xff]);
+    expect(base64Encode(bytes)).toBe("+/8");
+    expect(base64Decode("+/8")).toEqual(bytes);
 });

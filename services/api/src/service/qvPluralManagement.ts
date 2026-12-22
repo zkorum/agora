@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isSingleChoice } from "@/shared/surveyChoice.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     and,
@@ -27,13 +28,14 @@ import {
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import { useCommonPost } from "./common.js";
 import { getPolisRankingInputs } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { recordPublishedActivitySave } from "./publishedMappingSetup.js";
 import {
     closeConversationInTransaction,
-    flushVotesAfterPolisClose,
+    tryFlushVotes,
 } from "./post.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
 import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
@@ -130,8 +132,15 @@ async function loadSources({
     epoch: string;
     isClosed: boolean;
 }) {
-    const { project } = await loadSurveyDefinitions({ db, conversationId });
-    const activity = await getActiveSurveyConfigRecord({ db, conversationId });
+    const { project, activity: latestActivity } = await loadSurveyDefinitions({
+        db,
+        conversationId,
+    });
+    const activity = await getActiveSurveyConfigRecord({
+        db,
+        conversationId,
+        latestActivity,
+    });
     const polisConversations = await db
         .select({
             id: conversationTable.id,
@@ -175,36 +184,18 @@ async function loadSources({
     const linkedActivity =
         linked &&
         (await getActiveSurveyConfigRecord({ db, conversationId: linked.id }));
-    // All candidates have the same owning project and edit capability as the
-    // authorized QV. Confirm each selected slug again before actually closing.
     const polisDetails = (polis: (typeof polisConversations)[number]) => ({
         conversationSlugId: polis.slugId,
         title: polis.title,
         canClose: !polis.isClosed,
     });
     const catalogue: CatalogueEntry[] = [
-        ...(project?.definition
-            ? project.definition.questions
-                  .filter(({ multiple }) => !multiple)
-                  .map((question) => ({
-                      source: {
-                          kind: "project_question" as const,
-                          questionId: question.id,
-                      },
-                      label: question.prompt,
-                      question: {
-                          semanticVersion: question.semanticVersion ?? 1,
-                          revision: project.revision,
-                          options: question.options.map(({ label }) => label),
-                      },
-                      columns: {
-                          projectId,
-                          projectQuestionId: question.id,
-                          semanticVersion: question.semanticVersion ?? 1,
-                      },
-                  }))
-            : []),
         ...[
+            {
+                kind: "project_question" as const,
+                survey: project?.config,
+                polis: undefined,
+            },
             {
                 kind: "activity_question" as const,
                 survey: activity,
@@ -221,28 +212,40 @@ async function loadSources({
                 : survey.questions
                       .filter(
                           ({ constraints }) =>
-                              constraints.minSelections === 1 &&
-                              constraints.maxSelections === 1,
+                              !constraints.geography &&
+                              isSingleChoice(constraints),
                       )
-                      .map((question) => ({
-                          source: {
-                              kind,
-                              questionSlugId: question.slugId,
-                          },
-                          label: question.questionText,
-                          mapping: polis,
-                          question: {
-                              semanticVersion: question.currentSemanticVersion,
-                              revision: survey.currentRevision,
-                              options: question.options.map(
-                                  ({ optionText }) => optionText,
-                              ),
-                          },
-                          columns: {
-                              activityQuestionId: question.id,
-                              semanticVersion: question.currentSemanticVersion,
-                          },
-                      })),
+                      .map(
+                          (question): CatalogueEntry => ({
+                              source:
+                                  kind === "project_question"
+                                      ? { kind, questionId: question.slugId }
+                                      : {
+                                            kind,
+                                            questionSlugId: question.slugId,
+                                        },
+                              label: question.questionText,
+                              mapping: polis,
+                              question: {
+                                  semanticVersion:
+                                      question.currentSemanticVersion,
+                                  revision: survey.currentRevision,
+                                  options: question.options.map(
+                                      ({ optionText }) => optionText,
+                                  ),
+                              },
+                              columns: {
+                                  ...(kind === "project_question"
+                                      ? {
+                                            projectId,
+                                            projectQuestionId: question.slugId,
+                                        }
+                                      : { activityQuestionId: question.id }),
+                                  semanticVersion:
+                                      question.currentSemanticVersion,
+                              },
+                          }),
+                      ),
         ),
         ...polisConversations.map((polis) => ({
             source: {
@@ -264,7 +267,7 @@ async function loadSources({
                 epoch,
                 isClosed,
                 mappings: polisConversations,
-                projectSurvey: project?.sourceVersion,
+                projectSurvey: project?.revision,
                 activity,
                 linkedActivity,
             }),
@@ -526,9 +529,9 @@ export async function manageQvPlural({
             });
         };
         await authorize();
+        let lockedProjectId;
         if (action.kind === "save") {
-            // Project survey writers lock the project before touching activities.
-            await tx
+            const projects = await tx
                 .select({ id: projectTable.id })
                 .from(projectTable)
                 .innerJoin(
@@ -537,6 +540,7 @@ export async function manageQvPlural({
                 )
                 .where(eq(conversationTable.slugId, conversationSlugId))
                 .for("share", { of: projectTable });
+            lockedProjectId = projects.at(0)?.id;
         }
         const query = tx
             .select({
@@ -566,7 +570,14 @@ export async function manageQvPlural({
                 : query.for("no key update", { of: conversationTable }))
         ).at(0);
         if (target === undefined) throw httpErrors.notFound();
+        if (action.kind === "save" && lockedProjectId !== target.projectId)
+            throw httpErrors.conflict("Activity project changed");
         if (action.kind === "submit") await authorize();
+        const locked = await useCommonPost().isConversationIdLocked({
+            db: tx,
+            conversationId: target.conversationId,
+        });
+        if (action.kind !== "read" && locked) throw httpErrors.forbidden();
         const scope = { db: tx, ...target };
         let current = await loadConfiguration(scope);
         if (action.kind === "save") {
@@ -722,6 +733,7 @@ export async function manageQvPlural({
 
         const capture = await loadPluralCapture(scope);
         const canSubmit = Boolean(
+            !locked &&
             current.config?.enabled &&
             current.choices.length &&
             capture?.isRequested,
@@ -801,6 +813,6 @@ export async function manageQvPlural({
         } satisfies Configuration;
     });
     if (action.kind === "save" && action.request.closeMappingSlugIds.length)
-        await flushVotesAfterPolisClose(action.voteBuffer);
+        await tryFlushVotes({ voteBuffer: action.voteBuffer });
     return result;
 }

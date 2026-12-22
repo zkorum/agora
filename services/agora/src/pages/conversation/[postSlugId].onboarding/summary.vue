@@ -55,13 +55,14 @@
 
           <div class="survey-card__actions">
             <q-btn
-              v-if="withdrawalMessageKey"
+              v-for="action in withdrawals"
+              :key="action.label"
               flat
               no-caps
               color="negative"
-              :label="t('withdrawResponseLabel')"
-              :loading="isWithdrawing"
-              @click="showWithdrawDialog = true"
+              :label="t(action.label)"
+              :disable="isWithdrawing"
+              @click="withdrawal = action"
             />
           </div>
         </div>
@@ -69,16 +70,16 @@
     </StepperLayout>
 
     <ZKConfirmDialog
-      v-if="withdrawalMessageKey"
+      v-if="withdrawal"
       v-model="showWithdrawDialog"
-      :message="t(withdrawalMessageKey)"
+      :message="`${t(withdrawal.message)} ${t('withdrawalExports')}`"
       :actions="{
         cancel: {
           label: t('withdrawDialogCancelLabel'),
           appearance: 'secondary-outlined',
         },
         confirm: {
-          label: t('withdrawResponseLabel'),
+          label: t(withdrawal.label),
           appearance: 'danger',
         },
       }"
@@ -149,7 +150,20 @@ const {
 });
 
 const withdrawMutation = useSurveyWithdrawMutation({ conversationSlugId });
-const showWithdrawDialog = ref(false);
+type Withdrawal =
+  | { label: "withdrawProject"; message: "confirmProject"; projectId: number }
+  | {
+      label: "withdrawActivity";
+      message: "confirmActivity";
+      projectId: undefined;
+    };
+const withdrawal = ref<Withdrawal>();
+const showWithdrawDialog = computed({
+  get: () => withdrawal.value !== undefined,
+  set: (open: boolean) => {
+    if (!open) dismissWithdrawal();
+  },
+});
 
 const headerTitle = computed(() => {
   if (surveyStatus.value?.surveyGate.canParticipate) {
@@ -168,16 +182,31 @@ const headerDescription = computed(() => {
 });
 
 const isWithdrawing = computed(() => withdrawMutation.isPending.value);
-const withdrawalMessageKey = computed(() => {
+const withdrawals = computed(() => {
   const form = surveyForm.value;
-  if (!form?.questions.some((q) => q.currentAnswer !== undefined || q.isPassed))
-    return undefined;
-  return "confirmRequiredWithdrawMessage";
+  const actions: Withdrawal[] = [];
+  if (!form) return actions;
+  const answered = form.questions.filter(
+    (q) => q.answeredQuestionSemanticVersion !== undefined || q.isStale
+  );
+  if (form.projectSurvey && answered.some((q) => q.scope === "project"))
+    actions.push({
+      label: "withdrawProject",
+      message: "confirmProject",
+      projectId: form.projectSurvey.projectId,
+    });
+  if (answered.some((q) => q.scope !== "project"))
+    actions.push({
+      label: "withdrawActivity",
+      message: "confirmActivity",
+      projectId: undefined,
+    });
+  return actions;
 });
 
 const viewer = useViewerQueryScope();
 function dismissWithdrawal() {
-  showWithdrawDialog.value = false;
+  withdrawal.value = undefined;
 }
 watch(
   [
@@ -185,7 +214,8 @@ watch(
     conversationSlugId,
     () => surveyForm.value?.surveyConfigId,
     () => surveyForm.value?.currentRevision,
-    withdrawalMessageKey,
+    () => surveyForm.value?.reviewToken,
+    withdrawals,
   ],
   dismissWithdrawal,
   { flush: "sync" }
@@ -342,19 +372,18 @@ async function handlePrimaryAction(): Promise<void> {
 
 async function handleWithdraw(): Promise<void> {
   const form = surveyForm.value;
-  if (
-    !showWithdrawDialog.value ||
-    form === undefined ||
-    !withdrawalMessageKey.value ||
-    isWithdrawing.value
-  )
-    return;
+  const action = withdrawal.value;
+  if (!action || !form || isWithdrawing.value) return;
   dismissWithdrawal();
   let response: Awaited<ReturnType<typeof withdrawMutation.mutateAsync>>;
   try {
     response = await withdrawMutation.mutateAsync({
-      surveyConfigId: form.surveyConfigId,
-      currentRevision: form.currentRevision,
+      projectId: action.projectId,
+      expectedForm: {
+        surveyConfigId: form.surveyConfigId,
+        currentRevision: form.currentRevision,
+        reviewToken: form.reviewToken,
+      },
     });
   } catch {
     showNotifyMessage(t("failedToWithdrawMessage"));

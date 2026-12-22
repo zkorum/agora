@@ -36,6 +36,25 @@
 
       <template #body="{ navigationElement }">
         <div class="survey-card">
+          <q-banner v-if="needsReview" role="alert" class="bg-grey-2">
+            {{ t("surveyChangedMessage") }}
+            <div v-if="question.currentAnswer">
+              {{ summary("questionStatusSaved") }}
+            </div>
+            <SurveyAnswerReviewItem
+              :key="reviewVersion"
+              :conversation-slug-id="conversationSlugId"
+              :question="question"
+              :source-language-code="conversationSourceLanguageCode"
+              :status-label="
+                question.isPassed
+                  ? summary('questionStatusPassed')
+                  : summary('questionStatusNotAnswered')
+              "
+              :edit-label="summary('editAnswerLabel')"
+              @edit="acknowledgeReview"
+            />
+          </q-banner>
           <div class="survey-card__prompt-row">
             <h1 class="survey-card__prompt">{{ displayedQuestionText }}</h1>
 
@@ -74,10 +93,19 @@
             class="survey-card__translation-control"
           />
 
-          <div
-            v-if="questionDescription || showPublicAggregateSuppressionNotice"
-            class="survey-card__copy-stack"
-          >
+          <div class="survey-card__copy-stack">
+            <div class="survey-card__privacy-note">
+              <span v-if="question.scope === 'project'">{{
+                t("projectScope")
+              }}</span>
+              {{ t("exportNotice") }}
+              <SpaLink
+                :to="{ name: '/legal/privacy/' }"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ settings("privacyPolicy") }}</SpaLink
+              >
+            </div>
             <div v-if="questionDescription" class="survey-card__description">
               {{ questionDescription }}
             </div>
@@ -93,7 +121,7 @@
           <SurveyChoiceInput
             :key="question.questionSlugId"
             v-model:option-text-values="optionTextValues"
-            :disabled="isBusy || !isDraftReady"
+            :disabled="isBusy || !isDraftReady || needsReview"
             :choice-display="question.choiceDisplay"
             :is-multiple-selection="!isSingleSelectionQuestion"
             :is-required="isQuestionRequired"
@@ -119,11 +147,14 @@
 
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
+import { isAxiosError } from "axios";
 import StepperLayout from "src/components/onboarding/layouts/StepperLayout.vue";
+import SurveyAnswerReviewItem from "src/components/survey/SurveyAnswerReviewItem.vue";
 import SurveyChoiceInput from "src/components/survey/SurveyChoiceInput.vue";
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
+import SpaLink from "src/components/ui-library/SpaLink.vue";
 import { useConversationOnboardingCompletion } from "src/composables/conversation/useConversationOnboardingCompletion";
 import { useConversationOnboardingExit } from "src/composables/conversation/useConversationOnboardingExit";
 import { useConversationOnboardingRoute } from "src/composables/conversation/useConversationOnboardingRoute";
@@ -131,6 +162,8 @@ import { useConversationSurveyState } from "src/composables/conversation/useConv
 import { useSurveyAnswerDraft } from "src/composables/conversation/useSurveyAnswerDraft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import ConversationOnboardingLayout from "src/layouts/ConversationOnboardingLayout.vue";
+import { settingsTranslations } from "src/pages/settings/index.i18n";
+import { isSingleChoice } from "src/shared/surveyChoice";
 import type {
   ConversationParticipationRejection,
   SurveyAnswerSaveResponse,
@@ -143,7 +176,6 @@ import { useGoBackButtonHandler } from "src/utils/nav/goBackButton";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { getSingleRouteParam } from "src/utils/router/params";
 import { isSurveyAnswerSubmittable } from "src/utils/survey/answer";
-import { isSingleSelectionChoiceQuestion } from "src/utils/survey/config";
 import {
   getConversationOnboardingStepPath,
   getConversationPath,
@@ -164,6 +196,7 @@ import {
   type ConversationSurveyQuestionTranslations,
   conversationSurveyQuestionTranslations,
 } from "./question.[questionSlugId].i18n";
+import { conversationSurveySummaryTranslations } from "./summary.i18n";
 
 type SurveyFormQuestion = SurveyFormData["questions"][number];
 type SurveyDraftSaveResult =
@@ -192,6 +225,8 @@ const { safeNavigateBack } = useGoBackButtonHandler();
 const { showNotifyMessage } = useNotify();
 const { exitToConversation } = useConversationOnboardingExit();
 const { completeOnboarding } = useConversationOnboardingCompletion();
+const { t: settings } = useComponentI18n(settingsTranslations);
+const { t: summary } = useComponentI18n(conversationSurveySummaryTranslations);
 const { t } = useComponentI18n<ConversationSurveyQuestionTranslations>(
   conversationSurveyQuestionTranslations
 );
@@ -289,6 +324,10 @@ const nextQuestionSlugId = computed(() => {
 });
 
 const viewerScope = useViewerQueryScope();
+const reviewVersion = computed(() => {
+  const form = surveyForm.value;
+  return form?.reviewToken ?? JSON.stringify(form?.currentRevision);
+});
 const {
   selectedSingleOptionSlugId,
   selectedMultiOptionSlugIds,
@@ -296,9 +335,12 @@ const {
   draftAnswer,
   hasDraftChanged,
   isDraftReady,
+  needsReview,
+  acknowledgeReview,
 } = useSurveyAnswerDraft({
   question,
   viewerUserId: () => viewerScope.value.userId,
+  reviewVersion,
 });
 
 const choiceOptions = computed(() => {
@@ -324,28 +366,14 @@ const displayedQuestionText = computed(
   () => displayedQuestionContent.value.questionText
 );
 
-const shouldSaveSkipOnContinue = computed(() => {
+const canNavigateForward = computed(() => {
   const currentQuestion = question.value;
 
   if (
     !isDraftReady.value ||
-    currentQuestion === undefined ||
-    isQuestionRequired.value
+    needsReview.value ||
+    currentQuestion === undefined
   ) {
-    return false;
-  }
-
-  return (
-    currentQuestion.currentAnswer === undefined &&
-    !currentQuestion.isPassed &&
-    draftAnswer.value === undefined
-  );
-});
-
-const canNavigateForward = computed(() => {
-  const currentQuestion = question.value;
-
-  if (!isDraftReady.value || currentQuestion === undefined) {
     return false;
   }
   if (draftAnswer.value === undefined) {
@@ -379,7 +407,7 @@ const questionDescription = computed(() => {
   if (currentQuestion === undefined) {
     return "";
   }
-  if (isSingleSelectionChoiceQuestion({ question: currentQuestion })) {
+  if (isSingleChoice(currentQuestion.constraints)) {
     return isQuestionRequired.value
       ? t("chooseOneOptionDescription")
       : t("chooseZeroOrOneOptionDescription");
@@ -425,7 +453,7 @@ const isSingleSelectionQuestion = computed(() => {
     return false;
   }
 
-  return isSingleSelectionChoiceQuestion({ question: currentQuestion });
+  return isSingleChoice(currentQuestion.constraints);
 });
 
 watch(
@@ -531,23 +559,19 @@ async function saveCurrentDraftIfNeeded(
 ): Promise<SurveyDraftSaveResult> {
   const currentQuestion = question.value;
   const form = surveyForm.value;
-  if (currentQuestion === undefined || form === undefined) {
-    return { kind: "failed" };
-  }
-
-  if (!hasDraftChanged.value && !shouldSaveSkipOnContinue.value) {
-    return { kind: "unchanged" };
-  }
-
-  const answer = draftAnswer.value;
   if (
-    answer !== undefined &&
-    !isSurveyAnswerSubmittable({
-      question: currentQuestion,
-      answer,
-    })
+    !canNavigateForward.value ||
+    currentQuestion === undefined ||
+    form === undefined
   ) {
     return { kind: "failed" };
+  }
+
+  if (
+    !hasDraftChanged.value &&
+    (currentQuestion.isCurrentAnswerValid || currentQuestion.isPassed)
+  ) {
+    return { kind: "unchanged" };
   }
 
   try {
@@ -555,7 +579,8 @@ async function saveCurrentDraftIfNeeded(
       questionSlugId: currentQuestion.questionSlugId,
       expectedQuestionSemanticVersion: currentQuestion.currentSemanticVersion,
       knownSurveyRevision: form.currentRevision,
-      answer: answer ?? null,
+      reviewToken: form.reviewToken,
+      answer: draftAnswer.value ?? null,
     });
     if (response === undefined) return { kind: "cancelled" };
     if (!isCurrentView()) return { kind: "cancelled" };
@@ -565,8 +590,13 @@ async function saveCurrentDraftIfNeeded(
     return response.success
       ? { kind: "saved", response }
       : { kind: "blocked", response };
-  } catch {
+  } catch (error) {
     if (!isCurrentView()) return { kind: "cancelled" };
+    if (isAxiosError(error) && error.response?.status === 409) {
+      showNotifyMessage(t("surveyChangedMessage"));
+      await refetchAll();
+      return { kind: "failed" };
+    }
     showNotifyMessage(t("failedToSaveAnswerMessage"));
     return { kind: "failed" };
   }

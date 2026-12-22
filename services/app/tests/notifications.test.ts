@@ -26,6 +26,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   await mockSession({ page, session: signedInSession });
   const rows = Array.from({ length: 15 }, (_, index) => ({
     type: "export_started" as const,
+    publicSlug: "district",
     slugId: `n${String(index)}`,
     isRead: true,
     createdAt: "2026-10-01T00:00:00Z",
@@ -46,7 +47,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   );
   const unexpected: string[] = [];
   let marks = 0;
-  await page.route("**/api/v1/notification/mark-all-read", (route) => {
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) => {
     expectBearerToken(route.request());
     marks++;
     return route.fulfill({ status: 200, body: "" });
@@ -112,23 +113,30 @@ test("an older export notice opens the exact current receipt and checks Analysis
     "**/api/v1/conversation/management/mapping/report",
     (route) => route.fulfill({ status: 403 }),
   );
-  await page.route("**/api/v1/conversation/page/fetch", (route) =>
+  await page.route("**/api/v1/conversation/page/branded", (route) =>
     route.fulfill({
       json: {
-        preModerationEnabled: false,
-        participantStatements: { supported: true, enabled: true },
-        conversationSlugId: "activity",
-        presentation: { conversationType: "polis", votingPresentation: "list" },
-        isClosed: false,
-        projectTitle: "District",
-        displayContent: {
-          sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
-          status: "available",
-          mode: "original",
-          content: { title: "Neighbourhood" },
-          translationControl: null,
-        },
-      } satisfies PostApiV1ConversationPageFetchResponse,
+        kind: "branded",
+        conversation: {
+          publicProjectSlug: "district",
+          preModerationEnabled: false,
+          participantStatements: { supported: true, enabled: true },
+          conversationSlugId: "activity",
+          presentation: {
+            conversationType: "polis",
+            votingPresentation: "list",
+          },
+          isClosed: false,
+          projectTitle: "District",
+          displayContent: {
+            sourceVersion: "1b907977-39d3-4dcc-a528-7dfb0e1e0002",
+            status: "available",
+            mode: "original",
+            content: { title: "Neighbourhood" },
+            translationControl: null,
+          },
+        } satisfies PostApiV1ConversationPageFetchResponse,
+      },
     }),
   );
 
@@ -163,7 +171,9 @@ test("an older export notice opens the exact current receipt and checks Analysis
   restricted = false;
   await trigger.press("Space");
   await analysis.click();
-  await expect(page).toHaveURL("/fr/conversation/activity?tab=analysis");
+  await expect(page).toHaveURL(
+    "/fr/project/district/activity/activity?tab=analysis",
+  );
   await expect(dialog.getByText("report.xlsx", { exact: true })).toBeVisible();
   await expect(analysis).toHaveCount(0);
   canDownload = false;
@@ -228,7 +238,7 @@ test("a known guest sees their private inbox only for the current identity and a
     },
   });
   let marks = 0;
-  await page.route("**/api/v1/notification/mark-all-read", (route) => {
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) => {
     marks++;
     return route.fulfill({ status: 200, body: "" });
   });
@@ -302,7 +312,7 @@ async function checkScrollTitle(page: Page) {
   await expect(compactTitle).toBeHidden();
 
   await main.hover();
-  await page.mouse.wheel(0, 480);
+  await page.mouse.wheel(0, 200);
   await expect(compactTitle).toBeInViewport({ ratio: 1 });
   await expect(heading).not.toBeInViewport();
   await expect(reminder).toBeInViewport({ ratio: 1 });
@@ -314,6 +324,67 @@ async function checkScrollTitle(page: Page) {
   await expect(compactTitle).toBeHidden();
 }
 
+test("a live alert updates the workspace badge and shows the activity from the inbox", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  const delivery = Promise.withResolvers<string>();
+  let available = false;
+  await page.route("**/api/v1/realtime/stream", async (route) => {
+    expectBearerToken(route.request());
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: await delivery.promise,
+    });
+  });
+  const notice = {
+    type: "new_opinion",
+    slugId: "notice",
+    createdAt: "2026-10-01T00:00:00Z",
+    isRead: false,
+    conversationTitle:
+      "Water storage in the Adour valley: managing seasonal shortages across farms and villages",
+    username: "town_reader",
+    message: "Collect rainwater",
+    routeTarget: {
+      type: "opinion",
+      conversationSlugId: "water",
+      opinionSlugId: "rain",
+    },
+  } satisfies PostApiV1NotificationInboxResponse["notificationList"][number];
+  await page.route("**/api/v1/notification/inbox", (route) =>
+    route.fulfill({
+      json: {
+        notificationList: available ? [notice] : [],
+        stickyNotificationList: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) =>
+    route.fulfill({ status: 204 }),
+  );
+  const initial = page.waitForResponse("**/api/v1/notification/inbox");
+  await page.goto("/projects");
+  await initial;
+  const link = page.getByRole("link", { name: /Notifications/ });
+  await expect(link).toHaveAccessibleName("Notifications");
+  available = true;
+  delivery.resolve("event: notification\ndata: {}\n\n".repeat(3));
+  await expect(link).toHaveAccessibleName("Notifications (1)");
+  await link.click();
+  await page.setViewportSize({ width: 360, height: 650 });
+  const row = page.getByRole("article").filter({ hasText: notice.message });
+  await expect(
+    row.getByRole("img", { name: messages.project_detail_polis }),
+  ).toBeVisible();
+  const title = row.getByText(notice.conversationTitle);
+  await expect(title).toHaveCSS("text-overflow", "ellipsis");
+  expect(await title.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
+    true,
+  );
+  await expect(row.locator("time")).toBeInViewport({ ratio: 1 });
+});
+
 test("opening the inbox acknowledges regular alerts; the email reminder stays pinned through pagination and retry", async ({
   page,
 }) => {
@@ -324,6 +395,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
     (_, index) =>
       ({
         type: "opinion_vote",
+        conversationTitle: "Local agriculture",
         slugId: `n${String(index)}`,
         createdAt: new Date(Date.UTC(2026, 10, 30 - index)).toISOString(),
         routeTarget: {
@@ -339,14 +411,17 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   );
   let marks = 0;
   let olderAvailable = false;
+  let olderReads = 0;
+  const retryResponse = Promise.withResolvers<undefined>();
   let headAvailable = true;
-  await page.route("**/api/v1/notification/mark-all-read", async (route) => {
-    expectBearerToken(route.request());
-    marks++;
-    // The server committed the mark, but the client never received its reply.
-    // The next fetch reports the result; pagination must not replay the mark.
-    await route.abort("connectionreset");
-  });
+  await page.route(
+    "**/api/v1/notification/inbox/mark-all-read",
+    async (route) => {
+      expectBearerToken(route.request());
+      marks++;
+      await route.abort("connectionreset");
+    },
+  );
   await page.route("**/api/v1/notification/inbox", async (route) => {
     const body: unknown = route.request().postDataJSON();
     if (typeof body === "object" && body !== null && "lastSlugId" in body) {
@@ -354,10 +429,11 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
         await route.fulfill({ status: 503, body: "" });
         return;
       }
+      olderReads++;
       const oldest = {
         ...rows[0],
         slugId: "oldest",
-        message: "Oldest statement",
+        message: olderReads === 1 ? "Oldest statement" : "Updated statement",
         isRead: true,
         createdAt: "2026-10-01T00:00:00Z",
       };
@@ -373,6 +449,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       await route.fulfill({ status: 503, body: "" });
       return;
     }
+    if (olderReads) await retryResponse.promise;
     await route.fulfill({
       json: {
         nextCursor: "n19",
@@ -395,12 +472,13 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   await expect(inboxLink).toHaveAccessibleName("Notifications (9+)");
   await inboxLink.click();
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
+  await expect(page.getByText("Local agriculture").first()).toBeVisible();
   await expect(
     page
       .getByRole("listitem")
       .filter({ hasText: "Statement 0" })
       .getByRole("link"),
-  ).toHaveAttribute("href", "/conversation/activity?opinion=s0");
+  ).toHaveAttribute("href", "/activity/activity?opinion=s0");
   await expect.poll(() => marks).toBe(1);
   await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
   await checkScrollTitle(page);
@@ -433,12 +511,18 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   const loadError = page.getByText(messages.notification_load_error);
   await expect(loadError).toBeVisible();
   await expect(page.getByText("Oldest statement")).toBeVisible();
+  expect(olderReads).toBe(1);
   headAvailable = true;
   await retry.click();
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  retryResponse.resolve(undefined);
   await expect(loadError).toHaveCount(0);
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
   await expect(
     page.getByText(messages.notification_unread, { exact: true }),
   ).toHaveCount(0);
+  await page.getByText("Oldest statement").scrollIntoViewIfNeeded();
+  await expect(page.getByText("Updated statement")).toBeInViewport();
+  expect(olderReads).toBe(2);
   expect(marks).toBe(1);
 });

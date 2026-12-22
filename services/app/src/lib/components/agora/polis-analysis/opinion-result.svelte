@@ -1,8 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
-
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { readObservation } from "$logic/agora/observation.js";
   import type {
     PolisOpinion,
@@ -12,21 +9,17 @@
     formatExactAmount as fmt,
     formatPercent,
   } from "$logic/shared/format-amount.js";
-  import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Dialog from "$ui/shared/dialog.svelte";
-  import ExpandableText from "$ui/shared/expandable-text.svelte";
 
+  import type { OpenAnalysisOpinion } from "../view-types.js";
   import {
     type Comparison,
     comparisonAudience,
     summarize,
-    voteChoices,
   } from "./vote-breakdown.js";
 
   let {
-    participant,
-    readOpinion,
+    onopen,
     opinion,
     rank,
     groups,
@@ -36,8 +29,7 @@
     compact = false,
     showCounts = false,
   }: {
-    participant: boolean;
-    readOpinion?: Snippet<[PolisOpinion, Snippet<[string]>]>;
+    onopen: OpenAnalysisOpinion;
     opinion: PolisOpinion;
     rank?: number;
     groups: readonly PolisOpinionGroup[];
@@ -48,8 +40,6 @@
     showCounts?: boolean;
   } = $props();
   const uid = $props.id();
-  let open = $state(false);
-  let opener = $state.raw<HTMLElement | null>(null);
   const redacted = $derived(opinion.identity.kind === "redacted");
   const all = $derived(
     summarize({
@@ -80,17 +70,6 @@
               }),
         ),
   );
-  const rows = $derived([
-    { id: undefined, ...all },
-    ...groups.map((g) => ({
-      id: g.id,
-      ...summarize({
-        label: g.name,
-        participants: g.participantCount,
-        votes: readObservation({ series: g.votes, id: opinion.id }),
-      }),
-    })),
-  ]);
 </script>
 
 <div
@@ -115,8 +94,9 @@
     aria-label={m.polis_analysis_opinion_open({ opinion: opinion.text })}
     aria-describedby={rank === undefined ? uid : `${uid}-rank ${uid}`}
     title={m.polis_analysis_view_opinion()}
-    bind:ref={opener}
-    onclick={() => (open = true)}
+    onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
+      onopen({ id: opinion.id, opener: event.currentTarget });
+    }}
   >
     <span
       class={[
@@ -154,7 +134,7 @@
         >
           {#each shown.cells as cell (cell.value)}
             <span
-              class={["w-(--share) flex-none", cell.color]}
+              class={["w-(--share) flex-none analysis-bar", cell.color]}
               style:--share={`${cell.share}%`}
             ></span>
           {/each}
@@ -216,97 +196,3 @@
       .join(", ") ?? m.polis_analysis_no_observations()}</span
   >
 </div>
-{#if open}
-  <Dialog
-    headingRole="compact"
-    variant={participant ? "participant-action" : undefined}
-    bind:open
-    title={m.polis_analysis_opinion_title()}
-    closeLabel={m.workspace_dialog_close()}
-    dir={getTextDirection()}
-    contentProps={{
-      onCloseAutoFocus(event: Event) {
-        if (!opener?.isConnected) return;
-        event.preventDefault();
-        opener.focus({ preventScroll: true });
-      },
-    }}
-  >
-    <article class="mt-4">
-      {#if redacted}
-        <p class="text-statement text-ink-light italic">{opinion.text}</p>
-      {:else}
-        <StatementCardHeader
-          identity={opinion.identity}
-          edited={opinion.edited}
-        />
-        {#snippet body(text: string)}
-          <ExpandableText
-            {text}
-            lines={2}
-            contentClass="text-statement text-ink-base"
-          />
-        {/snippet}
-        {#if readOpinion}
-          {@render readOpinion(opinion, body)}
-        {:else}
-          {@render body(opinion.text)}
-        {/if}
-      {/if}
-    </article>
-    <table
-      class="
-        mt-5 w-full table-fixed border-collapse text-end text-xs tabular-nums
-        sm:text-sm
-      "
-    >
-      <caption class="sr-only">{m.polis_analysis_table_caption()}</caption>
-      <thead class="text-ink-base"
-        ><tr
-          ><th scope="col" class="w-[31%] py-2 text-start"
-            >{m.polis_analysis_group_column()}</th
-          >
-          {#each voteChoices() as choice (choice.value)}<th
-              scope="col"
-              class="
-                text-[.68rem] leading-tight wrap-anywhere
-                sm:text-xs
-              "
-              ><span
-                class={[
-                  "ms-auto mb-1 block h-1 w-5 rounded-full",
-                  choice.color,
-                ]}
-              ></span>{choice.label}</th
-            >{/each}
-        </tr></thead
-      >
-      <tbody>
-        {#each rows as row (row.id)}
-          <tr class="border-t border-sky-lighter">
-            <th
-              scope="row"
-              class="
-                py-2 pe-1 text-start leading-tight font-medium wrap-anywhere
-              "
-            >
-              {row.label}
-              <span class="block text-xs font-normal text-ink-light">
-                {fmt(row.participants)}
-                <span class="sr-only">{m.authoring_participants()}</span>
-              </span>
-            </th>
-            {#if row.cells}
-              {#each row.cells as cell (cell.value)}<td class="py-1"
-                  >{fmt(cell.count)}<span class="block text-xs text-ink-light"
-                    >{formatPercent(cell.percent / 100)}</span
-                  ></td
-                >{/each}
-            {:else}<td colspan="4">{m.polis_analysis_no_observations()}</td
-              >{/if}
-          </tr>
-        {/each}
-      </tbody>
-    </table>
-  </Dialog>
-{/if}

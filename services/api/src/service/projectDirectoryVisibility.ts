@@ -2,7 +2,6 @@ import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import { projectTable } from "@/shared-backend/schema.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
-import { claimProjectAddress } from "./projectAddress.js";
 import type {
     SetProjectDirectoryVisibilityRequest,
     SetProjectDirectoryVisibilityResponse,
@@ -69,15 +68,6 @@ export async function setProjectDirectoryVisibility({
             const project = rows.at(0);
             if (project === undefined)
                 throw httpErrors.notFound("Project not found");
-            if (
-                request.directoryVisibility === "listed" &&
-                !(await claimProjectAddress({
-                    tx,
-                    projectId: project.id,
-                    publicSlug: request.projectSlug,
-                }))
-            )
-                throw httpErrors.conflict("Project address unavailable");
             if (project.directoryVisibility !== request.directoryVisibility) {
                 await tx
                     .update(projectTable)

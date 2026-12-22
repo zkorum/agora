@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import type { ConversationParticipationStatus } from "src/shared/types/dto";
+import type { KnownDeviceLoginStatus } from "src/shared/types/zod";
 import { useLoginIntentionStore } from "src/stores/loginIntention";
 import { emailVerificationStore } from "src/stores/onboarding/email";
 import { onboardingFlowStore } from "src/stores/onboarding/flow";
@@ -34,11 +35,11 @@ export function useVerificationComplete() {
     () => completionState.value === "failed"
   );
 
-  async function completeVerification() {
+  async function completeVerification(confirmedStatus?: KnownDeviceLoginStatus) {
     if (isCompletingVerification.value) return;
     completionState.value = "pending";
     try {
-      await finishVerification();
+      await finishVerification(confirmedStatus);
       completionState.value = "idle";
     } catch (error) {
       completionState.value = "failed";
@@ -46,9 +47,9 @@ export function useVerificationComplete() {
     }
   }
 
-  async function finishVerification() {
+  async function finishVerification(confirmedStatus?: KnownDeviceLoginStatus) {
     const verificationRoute = router.currentRoute.value;
-    const freshStatus = await getDeviceLoginStatus();
+    const freshStatus = confirmedStatus ?? (await getDeviceLoginStatus());
     await updateAuthState({
       partialLoginStatus: freshStatus,
       forceRefresh: true,

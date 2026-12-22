@@ -1,3 +1,5 @@
+import { isSingleChoice } from "@/shared/surveyChoice.js";
+import { zodSurveyQuestionConstraints } from "@/shared/types/zod.js";
 import {
     and,
     asc,
@@ -6,6 +8,7 @@ import {
     getColumns,
     inArray,
     isNull,
+    isNotNull,
     or,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -16,7 +19,8 @@ import {
     conversationTable,
     prioritizationRankingChoiceTable,
     prioritizationRankingConfigTable,
-    projectSurveyRevisionTable,
+    surveyQuestionOptionContentTable as optionContent,
+    surveyQuestionOptionTable as option,
     qvPluralBatchTable,
     qvPluralResultItemTable,
     qvPluralResultTable,
@@ -43,6 +47,7 @@ const sourceVersion = z.discriminatedUnion("kind", [
         kind: z.literal("project_question"),
         questionId: z.uuid(),
         sourceVersion: z.uuid(),
+        optionContentIds: z.array(z.int().positive()).min(2),
         revision: z.int().positive(),
         semanticVersion: z.int().positive(),
         protected: z.boolean(),
@@ -204,41 +209,71 @@ async function loadPluralDisclosure({
               contentIds: [...contentIds],
           })
         : undefined;
-    const revisions = projectSurveyRevisionTable;
-    const historical = projectVersions.size
+    const projectQuestions = projectVersions.size
         ? await db
               .select({
-                  revision: revisions.revision,
-                  sourceVersion: revisions.sourceVersion,
-                  definition: revisions.definition,
+                  questionId: surveyQuestionTable.projectQuestionId,
+                  sourceVersion: surveyQuestionContentTable.publicId,
+                  prompt: surveyQuestionContentTable.questionText,
+                  revision: surveyConfigTable.currentRevision,
+                  semanticVersion: surveyQuestionTable.currentSemanticVersion,
+                  protected:
+                      surveyQuestionTable.isPublicAggregateSuppressionEnabled,
+                  constraints: surveyQuestionContentTable.constraints,
               })
-              .from(revisions)
+              .from(surveyQuestionContentTable)
+              .innerJoin(
+                  surveyQuestionTable,
+                  eq(
+                      surveyQuestionTable.id,
+                      surveyQuestionContentTable.surveyQuestionId,
+                  ),
+              )
+              .innerJoin(
+                  surveyConfigTable,
+                  eq(surveyConfigTable.id, surveyQuestionTable.surveyConfigId),
+              )
               .where(
                   and(
-                      eq(revisions.projectId, projectId),
-                      inArray(revisions.sourceVersion, [...projectVersions]),
+                      eq(surveyConfigTable.projectId, projectId),
+                      isNull(surveyConfigTable.deletedAt),
+                      isNotNull(surveyQuestionTable.currentContentId),
+                      inArray(surveyQuestionContentTable.publicId, [
+                          ...projectVersions,
+                      ]),
                   ),
               )
         : [];
-    const projectSurveys = new Map(
-        historical.map((revision) => [revision.sourceVersion, revision]),
+    const pinnedQuestions = new Map(
+        projectQuestions.map((q) => [q.sourceVersion, q]),
     );
-    const survey = projectVersions.size
-        ? (
-              await db
-                  .select({ definition: projectSurveyRevisionTable.definition })
-                  .from(projectSurveyRevisionTable)
-                  .where(eq(projectSurveyRevisionTable.projectId, projectId))
-                  .orderBy(desc(projectSurveyRevisionTable.revision))
-                  .limit(1)
-          ).at(0)
-        : undefined;
-    const projectQuestions = new Map(
-        survey?.definition?.questions.map((question) => [
-            question.id,
-            question,
-        ]),
+    const labelIds = sources.flatMap((s) =>
+        s.kind === "project_question" ? s.optionContentIds : [],
     );
+    const labels = labelIds.length
+        ? await db
+              .select({
+                  id: optionContent.id,
+                  label: optionContent.optionText,
+                  questionId: surveyQuestionTable.projectQuestionId,
+              })
+              .from(optionContent)
+              .innerJoin(
+                  option,
+                  eq(option.id, optionContent.surveyQuestionOptionId),
+              )
+              .innerJoin(
+                  surveyQuestionTable,
+                  eq(surveyQuestionTable.id, option.surveyQuestionId),
+              )
+              .where(
+                  and(
+                      eq(surveyQuestionTable.projectId, projectId),
+                      inArray(optionContent.id, labelIds),
+                  ),
+              )
+        : [];
+    const byOption = new Map(labels.map((o) => [o.id, o]));
     const rows = await loadActivitySources({
         db,
         conversationId,
@@ -268,24 +303,24 @@ async function loadPluralDisclosure({
         const visibleCoverage = note !== "omitted" ? note : undefined;
         if (source.kind === "omitted") return unavailable;
         if (source.kind === "project_question") {
-            const current = projectQuestions.get(source.questionId);
-            const pinned = projectSurveys.get(source.sourceVersion);
-            const question = pinned?.definition?.questions.find(
-                ({ id }) => id === source.questionId,
-            );
+            const question = pinnedQuestions.get(source.sourceVersion);
             if (
-                !current ||
-                !question ||
-                pinned?.revision !== source.revision ||
-                current.multiple ||
-                question.multiple ||
-                (question.semanticVersion ?? 1) !== source.semanticVersion ||
-                (current.semanticVersion ?? 1) !== source.semanticVersion ||
-                (publicAudience &&
-                    (source.protected ||
-                        question.isPublicAggregateSuppressionEnabled ||
-                        current.isPublicAggregateSuppressionEnabled))
+                question?.questionId !== source.questionId ||
+                question.revision < source.revision ||
+                question.semanticVersion !== source.semanticVersion ||
+                !isSingleChoice(
+                    zodSurveyQuestionConstraints.parse(question.constraints),
+                ) ||
+                (publicAudience && (source.protected || question.protected))
             )
+                return unavailable;
+            const options = source.optionContentIds.flatMap((id) => {
+                const label = byOption.get(id);
+                return label?.questionId === source.questionId
+                    ? [label.label]
+                    : [];
+            });
+            if (options.length !== source.optionContentIds.length)
                 return unavailable;
             return {
                 kind: source.kind,
@@ -294,7 +329,7 @@ async function loadPluralDisclosure({
                 question: {
                     semanticVersion: source.semanticVersion,
                     revision: source.revision,
-                    options: question.options.map(({ label }) => label),
+                    options,
                 },
                 coverage: visibleCoverage,
             };

@@ -44,9 +44,10 @@ const env = z
   })
   .parse(process.env);
 const client = postgres(env.DELETION_WORKER_CONNECTION_STRING, {
+  onnotice: () => undefined,
   max: 1,
   connect_timeout: 10,
-  connection: { statement_timeout: 30000, lock_timeout: 5000 },
+  connection: { TimeZone: "UTC", statement_timeout: 30000, lock_timeout: 5000 },
 });
 const db = drizzle({ client });
 const storage = new S3Client({ region: env.MANAGED_MEDIA_S3_REGION });
@@ -192,7 +193,7 @@ try {
   do {
     const failures = await sweep();
     if (mode === "once") {
-      process.exitCode = failures ? 1 : 0;
+      process.exitCode = failures || controller.signal.aborted ? 1 : 0;
       break;
     }
     if (!controller.signal.aborted)
@@ -201,11 +202,14 @@ try {
       });
   } while (!controller.signal.aborted);
 } catch (error) {
-  if (!controller.signal.aborted) {
+  if (!(controller.signal.aborted && error instanceof Error && error.name === "AbortError")) {
     reportCleanupFailure({ job: "images", error });
     process.exitCode = 1;
   }
 } finally {
-  await client.end();
-  storage.destroy();
+  try {
+    await client.end({ timeout: 5 });
+  } finally {
+    storage.destroy();
+  }
 }

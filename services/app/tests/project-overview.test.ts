@@ -1,10 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { z } from "zod";
 
+import ar from "../messages/ar.json" with { type: "json" };
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
+import type { PostApiV1ProjectManagementOverviewResponse } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockAutomaticProjectBanner,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -82,7 +85,17 @@ async function setup(page: Page) {
     expectBearerToken(route.request());
     if (failRead) return route.fulfill({ status: 503 });
     return route.fulfill({
-      json: { title, publishedCount: 2, draftCount: 1, conversations: cards() },
+      json: {
+        title,
+        directoryVisibility: "unlisted",
+        publishedCount: 2,
+        draftCount: 1,
+        conversations: cards().map((card) =>
+          card.status === "draft"
+            ? card
+            : { ...card, isIndexed: true, shareWhenClosed: false },
+        ),
+      },
     });
   });
   await page.route("**/api/v1/project/management/settings/get", (route) =>
@@ -99,17 +112,15 @@ async function setup(page: Page) {
         },
         participationMode: "guest",
         emailUpdatesEnabled: false,
+        canConfigureEmailUpdates: true,
+        contactRemovalBlocked: false,
         surveyRevision: 0,
         surveyQuestionSlugIds: {},
         contact: { email: "garden@example.org" },
       },
     }),
   );
-  await page.route("**/api/v1/project/management/banner/read", (route) =>
-    route.fulfill({
-      json: { revision, uploadsEnabled: false, automaticGradient: "sky" },
-    }),
-  );
+  await mockAutomaticProjectBanner(page);
   await page.route("**/api/v1/project/management/ownership/read", (route) =>
     route.fulfill({
       json: {
@@ -187,9 +198,17 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
   ];
   for (const name of families)
     await expect(main.getByRole("button", { name, exact: true })).toBeVisible();
-  await main
-    .getByRole("button", { name: messages.project_detail_new_conversation })
-    .click();
+  const newActivity = main.getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(newActivity).toHaveText(
+    messages.project_detail_new_conversation_short,
+  );
+  await main.evaluate((pane) => {
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await expect(newActivity).toBeInViewport({ ratio: 1 });
+  await newActivity.click();
   const picker = page.getByRole("dialog", {
     name: messages.project_detail_new_conversation,
   });
@@ -198,6 +217,55 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
     await expect(
       picker.getByRole("radio", { name, exact: true }),
     ).toBeEnabled();
+});
+
+test("mobile activity creation brings an unconfirmed draft into view for a read-only retry", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 375, height: 667 });
+  let writes = 0;
+  const create = "**/conversation/draft/gathering/create";
+  const resolve = "**/conversation/draft/gathering/resolve";
+  await page.route(create, (route) => {
+    writes++;
+    return route.abort("connectionreset");
+  });
+  await page.route(resolve, (route) => route.fulfill({ status: 503 }));
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const opener = main.getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(opener).toBeVisible();
+  await main.evaluate((pane) => {
+    pane.scrollTop = pane.scrollHeight;
+  });
+  await opener.click();
+  const picker = page.getByRole("dialog");
+  await picker
+    .getByRole("radio", { name: messages.project_detail_gathering })
+    .click();
+  const creation = page.waitForRequest(create);
+  await picker
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  const retry = main.getByRole("button", {
+    name: messages.project_create_check_again,
+  });
+  await expect(retry).toBeFocused();
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(
+    main.getByText(messages.mapping_draft_unconfirmed),
+  ).toBeInViewport({ ratio: 1 });
+  const check = page.waitForRequest(resolve);
+  await retry.press("Enter");
+  const reference = z.object({ draftSlugId: z.string() });
+  expect((await check).postDataJSON()).toEqual(
+    reference.parse((await creation).postDataJSON()),
+  );
+  await expect(retry).toBeEnabled();
+  expect(writes).toBe(1);
 });
 
 test("New activity stays dismissible while sources load and only reports creation on submit", async ({
@@ -449,13 +517,32 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
     picker.getByText(messages.polis_analysis_lower_ranked),
   ).toBeVisible();
   await search.clear();
-  await picker
+  const selection = picker.getByRole("button", {
+    name: messages.linked_selection_menu,
+    exact: true,
+  });
+  const menu = page.getByRole("dialog", {
+    name: messages.linked_selection_menu,
+    exact: true,
+  });
+  await selection.click();
+  await menu
     .getByRole("button", { name: messages.linked_picker_deselect_all })
     .click();
   await expect(picker.getByText("0 selected")).toBeVisible();
-  await picker
+  await selection.click();
+  await menu
+    .getByRole("button", {
+      name: messages.linked_mapping_select_all,
+      exact: true,
+    })
+    .click();
+  await expect(picker.getByText("102 selected")).toBeVisible();
+  await selection.click();
+  await menu
     .getByRole("button", { name: messages.linked_picker_select_recommended })
     .click();
+  await expect(picker.getByText("2 selected")).toBeVisible();
   await picker
     .getByRole("combobox", { name: messages.polis_filter_title })
     .click();
@@ -498,6 +585,34 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
   });
 });
 
+test("a Gathering card opens linked creation with its draft and target selected", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto(projectPath);
+  const draft = page.getByRole("article").filter({ hasText: "Ideas" });
+  await draft.getByRole("button", { name: /Ideas/ }).click();
+  const menu = page.getByRole("dialog", { name: /Ideas/ });
+  const linked = (activity: string) =>
+    menu.getByRole("button", {
+      name: messages.linked_create_target.replace("{activity}", activity),
+    });
+  await expect(
+    menu.getByRole("button", {
+      name: messages.linked_conversation_project_create_amendment,
+    }),
+  ).toBeVisible();
+  await expect(linked(messages.project_detail_prioritization)).toBeVisible();
+  await linked(messages.project_detail_polis).click();
+  const picker = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(picker.getByRole("combobox")).toContainText("Ideas");
+  await expect(
+    picker.getByRole("radio", { name: messages.project_detail_polis }),
+  ).toBeChecked();
+});
+
 test("a pending shortcut keeps keyboard focus and submits only once", async ({
   page,
 }) => {
@@ -534,6 +649,48 @@ test("a pending shortcut keeps keyboard focus and submits only once", async ({
   expect(writes).toBe(1);
 });
 
+test("the pending count opens Setup while the moderation action stays available", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/**", (route) => route.abort());
+  await setup(page);
+  await page.route("**/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title,
+        publishedCount: 1,
+        draftCount: 0,
+        conversations: [
+          {
+            title: "Ideas",
+            conversationType: "gathering",
+            status: "open",
+            conversationSlugId: "ideas01",
+            pendingSubmissionCount: 2,
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementOverviewResponse,
+    }),
+  );
+  await page.goto(projectPath);
+  const card = page
+    .getByRole("article")
+    .filter({ hasText: messages.submission_pending });
+  await expect(card.getByRole("link", { name: "Ideas" })).toHaveAttribute(
+    "href",
+    "/manage/activity/ideas01",
+  );
+  await card.getByRole("button", { name: /Actions/ }).click();
+  await expect(
+    page.getByText(messages.project_conversation_actions_moderate),
+  ).toHaveAttribute("href", "/manage/activity/ideas01/moderation");
+  await page.keyboard.press("Escape");
+  const count = card.getByText(messages.submission_pending);
+  await expect(count).toBeVisible();
+  await count.click({ force: true });
+  await expect(page).toHaveURL("/manage/activity/ideas01");
+});
+
 test("Back from a loaded activity restores the project and its cards", async ({
   page,
 }) => {
@@ -560,7 +717,7 @@ test("Back from a loaded activity restores the project and its cards", async ({
   );
   await page.goto(projectPath);
   const main = page.getByRole("main");
-  const activity = main.locator('a[href="/manage/conversation/budget02"]');
+  const activity = main.locator('a[href="/manage/activity/budget02"]');
   await activity.first().click();
   await expect(page).toHaveTitle("Budget · Agora");
   await page.goBack();
@@ -568,6 +725,80 @@ test("Back from a loaded activity restores the project and its cards", async ({
   await expect(main.getByRole("heading", { name: title })).toBeVisible();
   await expect(activity.first()).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("Done directs a pending banner edit to Save and Escape protects it", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 340, height: 720 });
+  await page.goto(`/ar${projectPath}/settings`);
+  const save = page.getByRole("button", { name: ar.project_banner_save });
+  const mint = page.getByRole("radio", { name: ar.project_banner_mint });
+  await mint.click();
+  await page
+    .getByRole("button", { name: ar.authoring_done, exact: true })
+    .click();
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("dialog", { name: ar.editor_discard_title });
+  await discard.getByRole("button", { name: ar.editor_keep_editing }).click();
+  await expect(mint).toBeChecked();
+  await expect(save).toBeEnabled();
+});
+
+test("Project details stays editable while the inline banner recovers", async ({
+  page,
+}) => {
+  await setup(page);
+  const image = "https://images.example.test/garden.svg";
+  await page.route(image, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20"><rect width="100" height="20" fill="green"/></svg>',
+    }),
+  );
+  let unavailable = true;
+  await page.route("**/api/v1/project/management/banner/read", (route) =>
+    unavailable
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            revision: "0".repeat(64),
+            uploadsEnabled: true,
+            automaticGradient: "sky",
+            banner: { url: image },
+          },
+        }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", {
+      name: `Edit: ${messages.project_create_name}`,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByRole("textbox", {
+    name: messages.project_create_name,
+    exact: true,
+  });
+  await name.fill("Garden draft");
+  await expect(
+    dialog.getByText(messages.project_banner_read_failed),
+  ).toBeVisible();
+  unavailable = false;
+  await dialog
+    .getByRole("region", { name: messages.project_banner_title })
+    .getByRole("button", { name: messages.auth_retry })
+    .click();
+  const preview = dialog.getByRole("img", {
+    name: messages.project_header_background_preview,
+  });
+  await expect(preview).toHaveAttribute("src", image);
+  await expect(preview).toBeVisible();
+  await expect(name).toHaveValue("Garden draft");
 });
 
 test("a lost banner save checks the exact gradient and keeps the edit on conflict", async ({
@@ -600,13 +831,10 @@ test("a lost banner save checks the exact gradient and keeps the edit on conflic
       exact: true,
     })
     .click();
-  const opener = page.getByRole("button", {
-    name: messages.project_banner_title,
-  });
-  await opener.click();
   const mint = page.getByRole("radio", { name: messages.project_banner_mint });
   const save = page.getByRole("button", { name: messages.project_banner_save });
-  await expect(save).toBeDisabled();
+  await expect(mint).toBeVisible();
+  await expect(save).toHaveCount(0);
   await mint.press("Space");
   await expect(mint).toBeChecked();
   await save.click();
@@ -617,8 +845,9 @@ test("a lost banner save checks the exact gradient and keeps the edit on conflic
     .click();
   await expect(mint).toBeFocused();
   await save.click();
-  await expect(page.getByText(messages.project_banner_saved)).toBeAttached();
-  await expect(opener).toBeFocused();
+  await expect(page.getByText(messages.project_banner_saved)).toBeFocused();
+  await expect(mint).toBeChecked();
+  await expect(save).toHaveCount(0);
   expect(writes).toEqual(
     [initial, concurrent].map((expectedRevision) => ({
       projectSlugId,
@@ -779,7 +1008,7 @@ test("summary targets original Settings controls and restores the opener through
     }),
   ).toBeAttached();
   await expect(
-    dialog.getByRole("button", { name: messages.project_banner_title }),
+    dialog.getByRole("heading", { name: messages.project_banner_title }),
   ).toBeAttached();
   await page.goBack();
   await expect(
@@ -787,6 +1016,64 @@ test("summary targets original Settings controls and restores the opener through
       name: `Edit: ${messages.project_create_authentication}`,
     }),
   ).toBeFocused();
+});
+
+test("closing a Gathering explains participation and warns about newly visible responses", async ({
+  page,
+}) => {
+  await setup(page);
+  let preferenceReads = 0;
+  await page.route("**/management/participation-mode/get", (route) => {
+    preferenceReads++;
+    return route.abort();
+  });
+  await page.route("**/api/v1/project/management/overview", (route) =>
+    route.fulfill({
+      json: {
+        title,
+        directoryVisibility: "unlisted",
+        publishedCount: 1,
+        draftCount: 0,
+        conversations: [
+          {
+            title: "Suggestions",
+            conversationType: "gathering",
+            status: "open",
+            conversationSlugId: "ideas001",
+            isIndexed: true,
+            shareWhenClosed: true,
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementOverviewResponse,
+    }),
+  );
+  await page.route("**/management/gathering/results-visibility/get", (route) =>
+    route.fulfill({ json: { kind: "standalone", visibility: "while_closed" } }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("article")
+    .getByRole("button", { name: /Suggestions/ })
+    .click();
+  await page
+    .getByRole("button", {
+      name: messages.project_conversation_actions_close,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_conversation_close_title,
+  });
+  await expect(
+    dialog.getByText(messages.project_conversation_close_description),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.project_conversation_close_responses),
+  ).toBeVisible();
+  await expect(
+    dialog.getByText(messages.project_conversation_close_project_page),
+  ).toBeVisible();
+  expect(preferenceReads).toBe(0);
 });
 
 test("confirm the right activity, recover by read and share the closed standalone activity", async ({
@@ -832,6 +1119,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   ).toBeEnabled();
   const close = menu.getByRole("button", {
     name: fr.project_conversation_actions_close,
+    exact: true,
   });
   await close.click();
   const confirmation = page.getByRole("dialog", {
@@ -849,6 +1137,9 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(
     confirmation.getByText(fr.project_conversation_close_results),
   ).toBeVisible();
+  await expect(
+    confirmation.getByText(fr.project_conversation_close_project_page),
+  ).toHaveCount(0);
   await confirmation
     .getByRole("button", {
       name: fr.project_conversation_actions_close,
@@ -872,7 +1163,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   const live = menu.getByRole("link", {
     name: fr.project_workspace_view_live_page,
   });
-  await expect(live).toHaveAttribute("href", "/fr/conversation/budget02");
+  await expect(live).toHaveAttribute("href", "/fr/activity/budget02");
   await expect(live).toHaveAttribute("target", "_blank");
   await menu
     .getByRole("button", { name: fr.project_conversation_actions_copy })
@@ -881,7 +1172,7 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(
     page.getByText(fr.project_conversation_actions_copied),
   ).toBeVisible();
-  const link = new URL("/fr/conversation/budget02", page.url()).href;
+  const link = new URL("/fr/activity/budget02", page.url()).href;
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
   await page.evaluate(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
@@ -896,7 +1187,10 @@ test("confirm the right activity, recover by read and share the closed standalon
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(link);
   await menu
-    .getByRole("button", { name: fr.project_conversation_actions_reopen })
+    .getByRole("button", {
+      name: fr.project_conversation_actions_reopen,
+      exact: true,
+    })
     .click();
   const reopen = page.getByRole("dialog", {
     name: fr.project_conversation_reopen_title,

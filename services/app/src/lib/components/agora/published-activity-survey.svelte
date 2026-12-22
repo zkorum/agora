@@ -2,6 +2,7 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
+  import { ApiRequestError } from "#lib/api/api-request-error.js";
   import { publishedSurveyOptions } from "#lib/api/published-activity-survey.js";
   import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -60,7 +61,10 @@
   const saved = $derived(
     session.userId === userId &&
       query.data !== "unavailable" &&
-      (!query.isError || isTransientReadFailure(query.error))
+      (!query.isError ||
+        isTransientReadFailure(query.error) ||
+        (query.error instanceof ApiRequestError &&
+          query.error.failure.kind === "invalid-response"))
       ? query.data
       : undefined,
   );
@@ -69,7 +73,7 @@
     return subscribeToReport({
       liveRefresh,
       conversationSlugId,
-      method: "survey",
+      method: "survey-settings",
       async refresh() {
         await cache.invalidateQueries({ queryKey, exact: true });
       },
@@ -94,6 +98,13 @@
       }),
   );
   const readOnly = $derived(saved?.access !== "edit");
+  const lockMessage = $derived(
+    saved?.access === "closed"
+      ? m.participant_activity_closed()
+      : saved?.access === "locked"
+        ? m.activity_survey_locked()
+        : undefined,
+  );
   onDestroy(
     opening.register({
       dirty: () => edit !== kept.current,
@@ -147,11 +158,7 @@
     {#if invalidPin}
       <p role="status">{m.plural_source_unavailable()}</p>
     {/if}
-    {#if saved.access === "closed"}
-      <p role="status">{m.participant_activity_closed()}</p>
-    {:else if saved.access === "locked"}
-      <p role="status">{m.activity_survey_locked()}</p>
-    {/if}
+    {#if lockMessage}<p role="status">{lockMessage}</p>{/if}
     <ProjectSurveyDialog
       editor={readOnly
         ? { action: "view", scope: "activity", survey: field.survey }
@@ -165,10 +172,18 @@
       questionSlugIds={field.questionSlugIds}
       displays={field.displays}
       activitySaveLabel={m.project_survey_outer_save()}
+      {lockMessage}
       initialQuestion={invalidPin ? undefined : pin}
       dir={getTextDirection()}
       disabled={opening.busy}
-    />
+    >
+      {#snippet readFeedback()}
+        <ActivityReadFeedback
+          {query}
+          message={m.conversation_settings_load_error()}
+        />
+      {/snippet}
+    </ProjectSurveyDialog>
     {#if saved.counts}
       <p class="text-sm"
         >{m.activity_survey_counts({

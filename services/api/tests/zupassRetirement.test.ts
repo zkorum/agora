@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { eq, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -72,11 +72,7 @@ describe("Zupass data retirement", () => {
             database: "retirement",
         });
         try {
-            const migration = await pushSchema(
-                schema,
-                drizzlePg({ client: pool }),
-            );
-            await migration.apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

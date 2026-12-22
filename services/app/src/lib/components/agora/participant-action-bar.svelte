@@ -8,22 +8,21 @@
     isEmbedRoute,
     participantConversationHref,
   } from "$logic/agora/participant-paths.js";
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ConversationAction from "$ui/agora/conversation-action.svelte";
   import CountExclusions from "$ui/agora/count-exclusions.svelte";
-  import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
+  import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
 
   import {
     type ParticipantCountItem,
     participantCountItems,
     type ParticipantCounts,
+    participantCountScope,
   } from "./participant-count-details.js";
   import ParticipantShareControl from "./participant-share-control.svelte";
 
@@ -31,13 +30,13 @@
     list,
     counts,
     conversationSlugId,
-    sticky = true,
+    sharePublicSlug,
     pinnedHeight = $bindable(0),
   }: {
     list: Snippet;
     counts?: ParticipantCounts;
     conversationSlugId?: string;
-    sticky?: boolean;
+    sharePublicSlug?: string;
     pinnedHeight?: number;
   } = $props();
   const id = $props.id();
@@ -45,10 +44,12 @@
     isEmbedRoute(page.route.id) && page.params.conversationSlugId
       ? participantConversationHref({
           conversationSlugId: page.params.conversationSlugId,
+          publicSlug: sharePublicSlug,
         })
       : undefined,
   );
   const items = $derived(counts ? participantCountItems(counts) : []);
+  const scope = $derived(participantCountScope({ counts, conversationSlugId }));
   let action = $state<ParticipantCountItem["metric"]>();
   const selected = $derived(items.find((item) => item.metric === action));
 
@@ -60,7 +61,7 @@
 <div
   {id}
   data-participant-action-bar
-  {@attach sticky && observePinning}
+  {@attach observePinning}
   class={[
     `
       @container/action-bar mb-6 flex min-w-0 flex-wrap items-center
@@ -96,11 +97,25 @@
               : "vote"}
           size={16}
         />
-        <bdi>{item.value === undefined ? "—" : formatAmount(item.value)}</bdi>
+        {#if item.value === undefined}
+          <bdi>—</bdi>
+        {:else}
+          <AnimatedAmount amount={item.value} {scope} />
+        {/if}
       </ConversationAction>
     {/each}
     {#if conversationSlugId && !externalActivity}
-      <ParticipantShareControl {conversationSlugId} />
+      <div
+        class="
+          flex
+          [&>button]:min-w-11
+        "
+      >
+        <ParticipantShareControl
+          {conversationSlugId}
+          publicSlug={sharePublicSlug}
+        />
+      </div>
     {/if}
   </div>
 </div>
@@ -137,25 +152,27 @@
   >
     {#if selected}
       {@const detail = selected.detail()}
-      <div class="grid gap-4">
-        {#if detail.primary}
-          <Metrics
-            variant="detail"
-            primary={detail.primary}
-            items={detail.rows}
-          />
-        {/if}
-        <div class="grid gap-2 text-sm">
-          <p class="text-ink-base">{detail.help}</p>
-          {#if detail.note}<p class="text-ink-light">{detail.note}</p>{/if}
+      {#key scope}
+        <div class="grid gap-4">
+          {#if detail.primary}
+            <Metrics
+              variant="detail"
+              primary={detail.primary}
+              items={detail.rows}
+            />
+          {/if}
+          <div class="grid gap-2 text-sm">
+            <p class="text-ink-base">{detail.help}</p>
+            {#if detail.note}<p class="text-ink-light">{detail.note}</p>{/if}
+          </div>
+          {#if detail.exclusions}
+            <CountExclusions
+              title={m.participant_counts_not_included()}
+              {...detail.exclusions}
+            />
+          {/if}
         </div>
-        {#if detail.exclusions}
-          <CountExclusions
-            title={m.participant_counts_not_included()}
-            {...detail.exclusions}
-          />
-        {/if}
-      </div>
+      {/key}
     {/if}
   </Dialog>
 {/if}

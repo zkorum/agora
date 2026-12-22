@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { SurveyObservation } from "$logic/agora/survey-observations.js";
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+  import { revealResult } from "$ui/agora/analysis-motion.js";
 
   import type {
     SurveyQuestionLabels,
@@ -120,15 +121,13 @@
                         "
                         aria-hidden="true"
                       >
-                        {#if answer.percent !== undefined}
-                          <span
-                            class="
-                              block h-full w-(--share) rounded-full
-                              bg-primary-base
-                            "
-                            style:--share={`${answer.percent}%`}
-                          ></span>
-                        {/if}
+                        <span
+                          class="
+                            block h-full w-(--share) rounded-full
+                            bg-primary-base analysis-bar
+                          "
+                          style:--share={`${answer.percent ?? 0}%`}
+                        ></span>
                       </span>
                     {/if}
                   </dd>
@@ -155,6 +154,7 @@
 
 {#if results.length}
   <div
+    in:revealResult|global
     class="
       relative mt-3
       @min-[34rem]/report:mt-4

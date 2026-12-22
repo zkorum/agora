@@ -376,7 +376,7 @@ async function lockResponse({
         .insert(conversationParticipantTable)
         .values({ userId, conversationId })
         .onConflictDoNothing();
-    const participants = await tx
+    const conversationParticipants = await tx
         .select({ id: conversationParticipantTable.id })
         .from(conversationParticipantTable)
         .where(
@@ -385,17 +385,17 @@ async function lockResponse({
                 eq(conversationParticipantTable.conversationId, conversationId),
             ),
         );
-    const participant = participants.at(0);
-    if (participant === undefined)
+    const conversationParticipantId = conversationParticipants.at(0)?.id;
+    if (conversationParticipantId === undefined)
         throw httpErrors.conflict("Participant unavailable");
     await tx
         .insert(qvResponseTable)
-        .values({ participantId: participant.id, conversationId })
+        .values({ participantId: conversationParticipantId, conversationId })
         .onConflictDoNothing();
     const responses = await tx
         .select()
         .from(qvResponseTable)
-        .where(eq(qvResponseTable.participantId, participant.id))
+        .where(eq(qvResponseTable.participantId, conversationParticipantId))
         .for("update");
     const response = responses.at(0);
     if (response?.deletedAt !== null || response.accountHiddenAt !== null)

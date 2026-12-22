@@ -30,11 +30,11 @@ import {
 import { localSiteverify } from "@/runtimeProviders.js";
 import type { FastifyInstance } from "fastify";
 
-export const logProviderError = (error: unknown): void => {
+export const logTranslationRateLimitError = (error: unknown): void => {
     logApiError({
         logger: log,
         level: "warn",
-        event: { event: "application_error" },
+        event: { event: "dependency_failed", failure: "translationRateLimit" },
         error,
     });
 };
@@ -47,7 +47,14 @@ export function configuredTurnstile(action: TurnstileAction) {
         secretKey: turnstileConfig.secretKey,
         allowedHostnames: turnstileConfig.allowedHostnames,
         action,
-        logError: logProviderError,
+        logError: (error) => {
+            logApiError({
+                logger: log,
+                level: "warn",
+                event: { event: "dependency_failed", failure: "turnstile" },
+                error,
+            });
+        },
     });
 }
 export async function loadGoogleCredentials() {
@@ -71,14 +78,19 @@ export async function loadGoogleCredentials() {
             });
             log.info("[API] Google Cloud Translation initialized successfully");
         } catch (error) {
-            log.error(
-                identifyFailure({
+            logApiError({
+                logger: log,
+                level: "error",
+                event: {
+                    event: "dependency_failed",
+                    failure: "googleCredentials",
+                },
+                error: identifyFailure({
                     error,
                     dependency: "google-cloud",
                     operation: "LoadCredentials",
                 }),
-                "[API] Failed to initialize Google Cloud Translation",
-            );
+            });
             if (
                 config.NODE_ENV === "production" ||
                 config.NODE_ENV === "staging"
@@ -116,14 +128,20 @@ export async function configureSeedSuggestions({
         try {
             await seedSuggestionClient.config.credentials();
         } catch (error) {
-            logProviderError(
-                identifyFailure({
+            logApiError({
+                logger: log,
+                level: "error",
+                event: {
+                    event: "dependency_failed",
+                    failure: "bedrockCredentials",
+                },
+                error: identifyFailure({
                     error,
                     dependency: "bedrock-runtime",
                     operation: "ResolveCredentials",
                     region: config.AI_SUGGESTIONS_BEDROCK_REGION,
                 }),
-            );
+            });
             seedSuggestionClient.destroy();
             throw new Error(
                 "Enabled AI suggestions require resolvable AWS credentials",
@@ -144,7 +162,17 @@ export async function configureSeedSuggestions({
               temperature: config.AI_SUGGESTIONS_TEMPERATURE,
               timeoutMs: config.AI_SUGGESTIONS_TIMEOUT_MS,
               modelId: config.AI_SUGGESTIONS_BEDROCK_MODEL_ID,
-              logError: logProviderError,
+              logError: (error) => {
+                  logApiError({
+                      logger: log,
+                      level: "warn",
+                      event: {
+                          event: "application_error",
+                          failure: "seedBudgetRelease",
+                      },
+                      error,
+                  });
+              },
           });
     const seedSuggestionTurnstile = configuredTurnstile(
         SEED_SUGGESTIONS_TURNSTILE_ACTION,

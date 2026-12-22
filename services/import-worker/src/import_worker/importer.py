@@ -25,7 +25,6 @@ from import_worker.generated_models import (
     ConversationContent,
     ConversationImport,
     ConversationImportSource,
-    ConversationTranslationTargetLanguage,
     ConversationViewSnapshot,
     ConversationViewSnapshotReasonEnum,
     DisplayLanguageCode,
@@ -40,7 +39,9 @@ from import_worker.generated_models import (
     OrganizationMembership,
     PolisConversationConfig,
     Project,
+    ProjectContent,
     ProjectOrganizationOwnership,
+    ProjectTranslationTargetLanguage,
     User,
     Vote,
     VoteContent,
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Select
     from sqlalchemy.orm import Session
 
+    from import_worker.import_models import PolisComment
     from import_worker.queue import ImportRequest
 
 
@@ -172,6 +174,7 @@ class TimeoutRedDwarfLoader(Loader):
 LOGGER = logging.getLogger(__name__)
 IMPORT_LIFECYCLE_BATCH_SIZE = 100
 CHUNK_SIZE = 1000
+SEED_DETECTION_BATCH_SIZE = 8
 
 
 @dataclass(frozen=True)
@@ -309,19 +312,12 @@ def _display_language_code_or_none(language_code: str | None) -> DisplayLanguage
 
 def import_translation_target_language_codes(
     *,
-    detected_language_code: str | None,
+    project_source_language_code: str | None,
     manual_language_codes: Iterable[DisplayLanguageCode],
-    effective_language_codes: Iterable[DisplayLanguageCode],
-    policy_source: str,
 ) -> list[DisplayLanguageCode]:
-    if policy_source == "project_inherited":
-        return list(dict.fromkeys(effective_language_codes))[:3]
-
-    target_languages = list(manual_language_codes)
-    detected_display_language_code = _display_language_code_or_none(detected_language_code)
-    if detected_display_language_code is not None:
-        target_languages = [detected_display_language_code, *target_languages]
-    return list(dict.fromkeys(target_languages))[:3]
+    default = _display_language_code_or_none(project_source_language_code) or DisplayLanguageCode.en
+    manual = list(dict.fromkeys(manual_language_codes))[:2]
+    return list(dict.fromkeys([default, *manual]))
 
 
 def _build_imported_polis_conversation(
@@ -440,7 +436,6 @@ def _create_conversation(
     content_language_hints: list[SourceLanguageHint] = []
     conversation_slug_id = generate_random_slug_id()
     import_url = request.polis_url if request.type == "url" else None
-    language_target_policy = request.form_data.language_target_policy
 
     polis_config_row = session.execute(
         sqlalchemy_insert(PolisConversationConfig)
@@ -471,8 +466,6 @@ def _create_conversation(
             created_at=now,
             updated_at=now,
             last_reacted_at=now,
-            dynamic_translation_enabled=language_target_policy.dynamic_translation_enabled,
-            language_settings_source=language_target_policy.source,
         )
         .returning(Conversation.id),
     ).first()
@@ -517,36 +510,6 @@ def _create_conversation(
         .where(Conversation.id == conversation_id)
         .values(current_content_id=conversation_content_id),
     )
-    manual_language_codes: list[DisplayLanguageCode] = []
-    effective_language_codes: list[DisplayLanguageCode] = []
-    if language_target_policy.source == "conversation_override":
-        manual_language_codes = [
-            DisplayLanguageCode(language_code.value)
-            for language_code in language_target_policy.manual_target_language_codes
-        ]
-    else:
-        effective_language_codes = [
-            DisplayLanguageCode(language_code.value)
-            for language_code in language_target_policy.effective_target_language_codes
-        ]
-    target_languages = import_translation_target_language_codes(
-        detected_language_code=content_source_language_code,
-        manual_language_codes=manual_language_codes,
-        effective_language_codes=effective_language_codes,
-        policy_source=language_target_policy.source,
-    )
-    if target_languages:
-        session.execute(
-            sqlalchemy_insert(ConversationTranslationTargetLanguage),
-            [
-                {
-                    "conversation_id": conversation_id,
-                    "language_code": language_code,
-                    "created_at": now,
-                }
-                for language_code in target_languages
-            ],
-        )
     session.commit()
     return ConversationIds(
         conversation_slug_id=conversation_slug_id,
@@ -635,9 +598,32 @@ def imported_opinion_source_language_metadata(
     )
 
 
+def imported_opinions_with_detectors(
+    session: Session,
+    *,
+    project_id: int,
+    comments: list[PolisComment],
+    google_detector: GoogleLanguageDetector | None,
+) -> Iterable[tuple[PolisComment, GoogleLanguageDetector | None]]:
+    remaining = 0
+    detector = None
+    for comment in comments:
+        if not comment.is_seed:
+            yield comment, None
+            continue
+        if remaining == 0:
+            detector = google_detector_for_import(
+                session, project_id=project_id, google_detector=google_detector
+            )
+            remaining = SEED_DETECTION_BATCH_SIZE
+        remaining -= 1
+        yield comment, detector
+
+
 def _insert_opinions(
     session: Session,
     *,
+    project_id: int,
     imported: ImportPolisResults,
     conversation_ids: ConversationIds,
     participant_data: ParticipantData,
@@ -680,9 +666,8 @@ def _insert_opinions(
 
     raw_inserted_opinion_rows: object = (
         session.execute(
-            sqlalchemy_insert(Opinion)
-            .values(opinion_values)
-            .returning(Opinion.id, Opinion.slug_id),
+            sqlalchemy_insert(Opinion).returning(Opinion.id, Opinion.slug_id),
+            opinion_values,
         )
         .mappings()
         .all()
@@ -696,7 +681,12 @@ def _insert_opinions(
 
     content_values: list[dict[str, Any]] = []
     source_language_code_per_opinion_id: dict[int, str | None] = {}
-    for comment in imported.comments_data:
+    for comment, detector in imported_opinions_with_detectors(
+        session,
+        project_id=project_id,
+        comments=imported.comments_data,
+        google_detector=google_detector,
+    ):
         content = process_user_generated_html(
             _truncate_with_ellipsis(
                 comment.txt,
@@ -712,7 +702,7 @@ def _insert_opinions(
             content_plain_text=content_plain_text,
             is_seed=comment.is_seed or False,
             content_language_hints=conversation_ids.content_language_hints,
-            google_detector=google_detector,
+            google_detector=detector,
         )
         source_language_code_per_opinion_id[opinion_id] = source_language_metadata.language_code
         content_values.append(
@@ -730,8 +720,9 @@ def _insert_opinions(
     raw_inserted_content_rows: object = (
         session.execute(
             sqlalchemy_insert(OpinionContent)
-            .values(content_values)
-            .returning(OpinionContent.id, OpinionContent.opinion_id),
+            .returning(OpinionContent.id, OpinionContent.opinion_id)
+            .execution_options(render_nulls=True),
+            content_values,
         )
         .mappings()
         .all()
@@ -867,32 +858,35 @@ def _insert_votes(
 def _create_content_translation_work(
     session: Session,
     *,
+    project_id: int,
     conversation_ids: ConversationIds,
     opinions: OpinionInsertData,
 ) -> ContentTranslationQueueSchedule | None:
-    target_rows = session.execute(
-        select(
-            Conversation.dynamic_translation_enabled,
-            ConversationTranslationTargetLanguage.language_code.label(
-                "target_language_code",
-            ),
+    project = session.execute(
+        select(ProjectContent.source_language_code)
+        .select_from(Project)
+        .outerjoin(ProjectContent, ProjectContent.id == Project.current_content_id)
+        .where(
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+            Project.dynamic_translation_enabled.is_(True),
+            ProjectContent.deleted_at.is_(None),
         )
-        .select_from(Conversation)
-        .outerjoin(
-            ConversationTranslationTargetLanguage,
-            ConversationTranslationTargetLanguage.conversation_id == Conversation.id,
-        )
-        .where(Conversation.id == conversation_ids.conversation_id)
-        .order_by(ConversationTranslationTargetLanguage.id.asc()),
-    ).all()
-    first_target_row = target_rows[0] if target_rows else None
-    if first_target_row is None or not first_target_row.dynamic_translation_enabled:
+    ).one_or_none()
+    if project is None:
         return None
-    target_language_codes = {
-        row.target_language_code for row in target_rows if row.target_language_code is not None
-    }
-    if not target_language_codes:
-        return None
+    target_language_codes = import_translation_target_language_codes(
+        project_source_language_code=project.source_language_code,
+        manual_language_codes=session.scalars(
+            select(ProjectTranslationTargetLanguage.language_code)
+            .where(
+                ProjectTranslationTargetLanguage.project_id == project_id,
+                ProjectTranslationTargetLanguage.deleted_at.is_(None),
+            )
+            .order_by(ProjectTranslationTargetLanguage.id)
+            .limit(2)
+        ),
+    )
 
     now = now_zero_ms()
     work_values: list[dict[str, object]] = []
@@ -943,14 +937,12 @@ def _create_content_translation_work(
     if not work_values:
         return None
 
-    work_rows = session.execute(
-        sqlalchemy_insert(ContentTranslationWork)
-        .values(work_values)
-        .returning(ContentTranslationWork.id),
-    ).all()
-    work_ids = [row.id for row in work_rows]
-    if not work_ids:
-        return None
+    work_ids = list(
+        session.scalars(
+            sqlalchemy_insert(ContentTranslationWork).returning(ContentTranslationWork.id),
+            work_values,
+        )
+    )
     return ContentTranslationQueueSchedule(
         work_ids=work_ids,
         enqueued_at_ms=int(now.timestamp() * 1000),
@@ -987,6 +979,7 @@ def _update_counts_and_schedule(
         )
         .values(
             analysis_data_generation=data_generation,
+            analysis_invalidation_generation=data_generation,
         ),
     )
 
@@ -1469,13 +1462,20 @@ def lock_import_publication_target(
 
 
 def google_detector_for_import(
+    session: Session,
     *,
-    request: ImportRequest,
+    project_id: int,
     google_detector: GoogleLanguageDetector | None,
 ) -> GoogleLanguageDetector | None:
-    if request.form_data.language_target_policy.dynamic_translation_enabled:
-        return google_detector
-    return None
+    if google_detector is None:
+        return None
+    enabled = session.scalar(
+        select(Project.dynamic_translation_enabled).where(
+            Project.id == project_id,
+            Project.deleted_at.is_(None),
+        )
+    )
+    return google_detector if enabled else None
 
 
 def process_import_request(
@@ -1499,17 +1499,15 @@ def process_import_request(
             request,
             polis_fetch_timeout_seconds=polis_fetch_timeout_seconds,
         )
-        active_google_detector = google_detector_for_import(
-            request=request,
-            google_detector=google_detector,
-        )
         phase_started_at = time.perf_counter()
         conversation_ids = _create_conversation(
             session,
             request=request,
             imported=imported,
             polis_url_type=polis_url_type,
-            google_detector=active_google_detector,
+            google_detector=google_detector_for_import(
+                session, project_id=request.project_id, google_detector=google_detector
+            ),
         )
         conversation_id = conversation_ids.conversation_id
         LOGGER.debug(
@@ -1536,10 +1534,11 @@ def process_import_request(
         phase_started_at = time.perf_counter()
         opinions = _insert_opinions(
             session,
+            project_id=request.project_id,
             imported=imported,
             conversation_ids=conversation_ids,
             participant_data=participant_data,
-            google_detector=active_google_detector,
+            google_detector=google_detector,
         )
         LOGGER.debug(
             "Inserted imported statements importSlugId=%s conversationSlugId=%s "
@@ -1568,22 +1567,6 @@ def process_import_request(
             conversation_ids.conversation_slug_id,
             participant_data.vote_count,
             participant_data.total_vote_count,
-            _elapsed_ms(phase_started_at),
-        )
-        phase_started_at = time.perf_counter()
-        content_translation_schedule = _create_content_translation_work(
-            session,
-            conversation_ids=conversation_ids,
-            opinions=opinions,
-        )
-        LOGGER.debug(
-            "Created imported content translation work importSlugId=%s conversationSlugId=%s "
-            "workCount=%s durationMs=%.1f",
-            _log_import_id(request.import_slug_id),
-            conversation_ids.conversation_slug_id,
-            0
-            if content_translation_schedule is None
-            else len(content_translation_schedule.work_ids),
             _elapsed_ms(phase_started_at),
         )
         phase_started_at = time.perf_counter()
@@ -1627,6 +1610,12 @@ def process_import_request(
                 session, conversation_id=conversation_ids.conversation_id
             )
             return None
+        content_translation_schedule = _create_content_translation_work(
+            session,
+            project_id=request.project_id,
+            conversation_ids=conversation_ids,
+            opinions=opinions,
+        )
         notification = _publish_import(
             session,
             import_id=finalized_import.id,
@@ -1682,6 +1671,7 @@ def mark_import_failed(
             ConversationImport.slug_id == import_slug_id,
             ConversationImport.user_id == user_id,
             ConversationImport.status == "processing",
+            ConversationImport.conversation_id.is_(None),
         )
         .values(status="failed", failure_reason=failure_reason, updated_at=now_zero_ms())
         .returning(ConversationImport),

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import sensible from "@fastify/sensible";
 import multipart from "@fastify/multipart";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { eq } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -47,7 +47,7 @@ it("publishes only attached images and preserves a concurrent cover change", asy
     const pool = new Pool(connection);
     const server = Fastify();
     try {
-        await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+        await pushTestSchema(drizzlePg({ client: pool }));
         const db = drizzle({ client });
         const userId = randomUUID();
         const manager = randomUUID();

@@ -40,6 +40,139 @@ function captureServer() {
 }
 
 describe("API logging privacy", () => {
+    it("keeps queue and provider diagnostics without provider data or private identifiers", async () => {
+        const capture = captureServer();
+        try {
+            const logger = capture.server.log;
+            logger.info(
+                { valkeyAvailable: false },
+                "[API] Vote buffer initialized",
+            );
+            logger.warn(
+                "[API] Queue Valkey unavailable; using local replay protection while retrying",
+            );
+            const error = new Error(
+                "private-token https://private-host.example",
+            );
+            logApiError({
+                logger,
+                level: "error",
+                event: {
+                    event: "application_error",
+                    failure: "replayMigration",
+                },
+                error,
+            });
+            logApiError({
+                logger,
+                level: "error",
+                event: {
+                    event: "dependency_failed",
+                    failure: "googleCredentials",
+                },
+                error: identifyFailure({
+                    error,
+                    dependency: "google-cloud",
+                    operation: "LoadCredentials",
+                }),
+            });
+            logger.warn(
+                "Multiple opinions found with slug ID private-id, using first result",
+            );
+            expect(capture.records()).toMatchObject([
+                {
+                    msg: "[API] Vote buffer initialized",
+                    valkeyAvailable: false,
+                },
+                {
+                    msg: "[API] Queue Valkey unavailable; using local replay protection while retrying",
+                },
+                {
+                    event: "application_error",
+                    msg: "[API] Queue Valkey reconnected but replay token migration failed",
+                    err: { type: "Error" },
+                },
+                {
+                    event: "dependency_failed",
+                    msg: "[API] Failed to initialize Google Cloud Translation",
+                    err: {
+                        dependency: "google-cloud",
+                        operation: "LoadCredentials",
+                    },
+                },
+                {
+                    msg: "Multiple opinions found with slug ID [value], using first result",
+                },
+            ]);
+            expect(capture.lines.join("")).not.toContain("private-");
+        } finally {
+            await capture.server.close();
+        }
+    });
+
+    it("identifies storage failures without emitting bucket names or signed URLs", async () => {
+        const capture = captureServer();
+        try {
+            function logValidation(
+                storageFailure: "exportValidation" | "documentValidation",
+            ) {
+                logApiError({
+                    logger: capture.server.log,
+                    level: "error",
+                    event: {
+                        event: "dependency_failed",
+                        failure: storageFailure,
+                    },
+                    error: identifyFailure({
+                        error: new Error(
+                            "https://private-bucket.example/key?X-Amz-Signature=private-token",
+                        ),
+                        dependency: "s3",
+                        operation: "HeadBucket",
+                        purpose:
+                            storageFailure === "exportValidation"
+                                ? "export"
+                                : "project_document",
+                    }),
+                });
+            }
+            logValidation("exportValidation");
+            logValidation("documentValidation");
+            logApiError({
+                logger: capture.server.log,
+                level: "error",
+                event: {
+                    event: "application_error",
+                    failure: "documentCleanup",
+                },
+                error: new Error("private-object-key"),
+            });
+            expect(capture.records()).toMatchObject([
+                {
+                    event: "dependency_failed",
+                    msg: "[API] Failed to validate S3 access",
+                },
+                {
+                    event: "dependency_failed",
+                    msg: "[API] Failed to validate project document storage",
+                    err: {
+                        dependency: "s3",
+                        operation: "HeadBucket",
+                        purpose: "project_document",
+                    },
+                },
+                {
+                    event: "application_error",
+                    msg: "[ProjectDocument] Storage cleanup failed",
+                },
+            ]);
+            expect(capture.lines.join("")).not.toMatch(
+                /private-|X-Amz-Signature/,
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
     it("separates invitation credential resolution from an explicit STS denial", async () => {
         const capture = captureServer();
         const cause = Object.assign(

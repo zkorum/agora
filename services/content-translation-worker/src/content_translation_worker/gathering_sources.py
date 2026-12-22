@@ -74,7 +74,6 @@ def fetch_gathering_response_source(
         select(
             GatheringResponse.author_id,
             GatheringResponse.conversation_id,
-            GatheringResponse.is_seed,
         )
         .join(
             GatheringResponseContent, GatheringResponseContent.response_id == GatheringResponse.id
@@ -83,8 +82,7 @@ def fetch_gathering_response_source(
     ).one_or_none()
     if observed is None:
         return None
-    # Match the API/account lifecycle's author-before-conversation lock ordering.
-    if not observed.is_seed and observed.author_id is not None:
+    if observed.author_id is not None:
         account = session.scalar(
             select(User.id)
             .where(
@@ -104,25 +102,18 @@ def fetch_gathering_response_source(
         .join(Conversation, Conversation.id == GatheringResponse.conversation_id)
         .join(Project, Project.id == Conversation.project_id)
         .join(GatheringConfig, GatheringConfig.id == Conversation.gathering_config_id)
-        .outerjoin(User, User.id == GatheringResponse.author_id)
+        .join(User, User.id == GatheringResponse.author_id)
         .where(
             GatheringResponseContent.id == content_id,
             GatheringResponse.conversation_id == observed.conversation_id,
-            # A merge must not let an unlocked replacement author pass this check.
             GatheringResponse.author_id.is_not_distinct_from(observed.author_id),
-            GatheringResponse.is_seed == observed.is_seed,
             GatheringResponse.current_content_id.is_not(None),
             GatheringResponse.deleted_at.is_(None),
             GatheringResponse.account_hidden_at.is_(None),
             or_(GatheringResponse.moderation.is_(None), GatheringResponse.moderation == "move"),
             GatheringConfig.response_visibility == "everyone",
-            or_(
-                GatheringResponse.is_seed.is_(True),
-                and_(
-                    User.is_deleted.is_(False),
-                    User.auth_restricted_at.is_(None),
-                ),
-            ),
+            User.is_deleted.is_(False),
+            User.auth_restricted_at.is_(None),
             _enabled_parent_conditions(),
         )
     ).one_or_none()

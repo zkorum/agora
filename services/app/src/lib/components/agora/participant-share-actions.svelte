@@ -17,6 +17,7 @@
     variant,
     onclose,
     onqr,
+    onqrpending,
     onembed,
   }: {
     url: string | undefined;
@@ -27,9 +28,15 @@
     | {
         variant: "participant" | "workspace";
         onqr: () => void;
+        onqrpending?: () => void;
         onembed?: () => void;
       }
-    | { variant: "card" | "qr"; onqr?: never; onembed?: never }
+    | {
+        variant: "card" | "qr";
+        onqr?: never;
+        onqrpending?: never;
+        onembed?: never;
+      }
   ) = $props();
   const nativeData = $derived.by(() => {
     if (!browser || !url || typeof navigator.share !== "function")
@@ -53,10 +60,17 @@
     if (!open) afterClose?.();
   });
 
-  function handoff(show: () => void) {
+  function handoff({
+    show,
+    pending,
+  }: {
+    show: () => void;
+    pending?: () => void;
+  }) {
     return () => {
       if (!open || !url) return;
       afterClose = show;
+      pending?.();
       onclose();
     };
   }
@@ -127,7 +141,7 @@
             id: "qr",
             icon: "icon-[lucide--qr-code]",
             label: m.project_workspace_show_qr_code(),
-            run: handoff(onqr),
+            run: handoff({ show: onqr, pending: onqrpending }),
           },
         ]
       : []),
@@ -137,7 +151,7 @@
             id: "embed",
             icon: "icon-[lucide--code-xml]",
             label: m.embed_activity(),
-            run: handoff(onembed),
+            run: handoff({ show: onembed }),
           },
         ]
       : []),

@@ -29,6 +29,7 @@
   import type { OrganizationRole } from "../../../../../shared/src/organizationAccess.js";
   import LiveOrganizationRosterActions from "./live-organization-roster-actions.svelte";
   import { organizationsHref, roleLabel } from "./organization-links.js";
+  import OrganizationUnavailable from "./organization-unavailable.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -73,6 +74,11 @@
   let actions = $state.raw<{ blocksRefresh(): boolean }>();
   const refreshBlocked = $derived(actions?.blocksRefresh() ?? false);
   const failed = $derived(showReadRetry(query));
+  const denied = $derived(
+    roster === null &&
+      query.isSuccess &&
+      (!query.isFetching || query.isFetchedAfterMount),
+  );
 
   function refresh() {
     return Promise.all([
@@ -166,16 +172,17 @@
     const pendingFilter = { queryKey: pendingOptions.queryKey, exact: true };
     void cache.cancelQueries(pendingFilter);
     cache.setQueryData(pendingFilter.queryKey, null);
-    void cache.cancelQueries(rosterFilter);
-    cache.setQueryData(rosterFilter.queryKey, null);
+    if (left) {
+      void cache.cancelQueries(rosterFilter);
+      cache.setQueryData(rosterFilter.queryKey, null);
+    } else void cache.resetQueries(rosterFilter);
     clearOrganizationProfileAccess({
       cache,
       userId,
       unavailable: (id) => id === organizationSlugId,
     });
     recheckSelfAccess({ userId, organizationSlugId });
-    if (!left) void query.refetch();
-    else if (navigating.type === null) {
+    if (left && navigating.type === null) {
       showSuccessToast({ id: "organization-left", message: m.org_left() });
       void goto(organizationsHref(), { replace: true });
     }
@@ -219,19 +226,21 @@
     md:p-10
   "
 >
-  <div class="grid min-w-0 gap-1">
-    {#if roster}
-      <bdi class="text-sm wrap-anywhere text-ink-light">{roster.name}</bdi>
-    {/if}
-    <WorkspacePageHeading
-      title={m.org_members()}
-      parentTitle={roster?.name}
-      onrefresh={query.isEnabled && !refreshBlocked ? refresh : undefined}
-    />
-  </div>
+  {#if !denied}
+    <div class="grid min-w-0 gap-1">
+      {#if roster}
+        <bdi class="text-sm wrap-anywhere text-ink-light">{roster.name}</bdi>
+      {/if}
+      <WorkspacePageHeading
+        title={m.org_members()}
+        parentTitle={roster?.name}
+        onrefresh={query.isEnabled && !refreshBlocked ? refresh : undefined}
+      />
+    </div>
+  {/if}
   {#if failed}
     <div class="flex flex-wrap items-center gap-3">
-      <p role="status">{m.authoring_action_failed()}</p>
+      <p role="status">{m.org_roster_load_error()}</p>
       <Button
         variant="neutral"
         size="control"
@@ -269,20 +278,26 @@
     {:else}
       {@render members(roster, undefined)}
       {#if roster.viewerRole === "admin"}
-        <div class="flex flex-wrap items-center gap-3">
-          <p role="status">{m.org_unavailable()}</p>
-          <Button
-            variant="neutral"
-            size="control"
-            loading={pendingQuery.isFetching}
-            onclick={() => void pendingQuery.refetch({ cancelRefetch: false })}
-            >{m.auth_retry()}</Button
-          >
-        </div>
+        <Panel title={m.org_pending()}>
+          <div class="flex flex-wrap items-center gap-3">
+            <p role="status">{m.org_pending_load_error()}</p>
+            <Button
+              variant="neutral"
+              size="control"
+              loading={pendingQuery.isFetching}
+              onclick={() =>
+                void pendingQuery.refetch({ cancelRefetch: false })}
+              >{m.auth_retry()}</Button
+            >
+          </div>
+        </Panel>
       {/if}
     {/if}
-  {:else if roster === null}
-    <p role="status">{m.org_unavailable()}</p>
+  {:else if denied}
+    <OrganizationUnavailable
+      {organizationSlugId}
+      rechecking={query.isFetching}
+    />
   {:else if !failed}
     <p class="sr-only" role="status">{m.project_create_options_loading()}</p>
     <div aria-hidden="true" class="grid gap-3">

@@ -1,8 +1,8 @@
-import { asc, and, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { asc, and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
-    analysisSnapshotResultTable,
     conversationTable,
     conversationViewSnapshotCheckpointReasonTable,
     polisConversationConfigTable,
@@ -11,24 +11,11 @@ import {
 } from "@/shared-backend/schema.js";
 import { calculateConversationCounters } from "@/shared-backend/conversationCounters.js";
 import type { FetchAnalysisCheckpointsResponse } from "@/shared/types/dto.js";
-import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import {
-    queueConversationAnalysisUpdatedEventsForViewSnapshots,
-    queueConversationCommentStatsUpdatedEventsForViewSnapshots,
-} from "./realtimeEventOutbox.js";
-
-type ConversationViewSnapshotReason =
-    | "analysis_completed"
-    | "survey_refreshed"
-    | "conversation_content_updated"
-    | "conversation_lifecycle_updated";
-
-type LifecycleCheckpointReason = "conversation_closed";
-
-interface LatestSnapshotRefs {
-    analysisSnapshotId: number | null;
-    surveyAggregateSnapshotId: number | null;
-}
+    polisCheckpointReplacement,
+    readableAnalysisConversationCondition,
+} from "./closedAnalysisQueries.js";
+import { queueConversationCommentStatsUpdatedEventsForViewSnapshots } from "./realtimeEventOutbox.js";
 
 export async function fetchAnalysisCheckpointsByConversationSlugId({
     db,
@@ -38,22 +25,21 @@ export async function fetchAnalysisCheckpointsByConversationSlugId({
     conversationSlugId: string;
 }): Promise<FetchAnalysisCheckpointsResponse> {
     const primary = getPrimaryDatabase(db);
+    const replacement = polisCheckpointReplacement(primary);
+    const result = alias(conversationViewSnapshotTable, "checkpoint_result");
     const rows = await primary
         .select({
             conversationViewSnapshotId: conversationViewSnapshotTable.id,
             createdAt: conversationViewSnapshotTable.createdAt,
             activatedAt: conversationViewSnapshotTable.activatedAt,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
+            opinionCount: result.opinionCount,
+            voteCount: result.voteCount,
+            participantCount: result.participantCount,
+            totalOpinionCount: result.totalOpinionCount,
+            totalVoteCount: result.totalVoteCount,
+            totalParticipantCount: result.totalParticipantCount,
+            moderatedOpinionCount: result.moderatedOpinionCount,
+            hiddenOpinionCount: result.hiddenOpinionCount,
             isClosed: conversationViewSnapshotTable.isClosed,
             reason: conversationViewSnapshotCheckpointReasonTable.reason,
             groupCount:
@@ -82,6 +68,14 @@ export async function fetchAnalysisCheckpointsByConversationSlugId({
             eq(
                 conversationTable.id,
                 conversationViewSnapshotTable.conversationId,
+            ),
+        )
+        .leftJoinLateral(replacement, sql`true`)
+        .innerJoin(
+            result,
+            eq(
+                result.id,
+                sql<number>`coalesce(${replacement.viewId}, ${conversationViewSnapshotTable.id})`,
             ),
         )
         .where(
@@ -163,16 +157,12 @@ export async function createConversationViewSnapshotsFromCurrentState({
     db,
     conversationId,
     viewReason,
-    lifecycleCheckpointReason,
-    emitRealtimeEvent = false,
     emitCommentStatsRealtimeEvent = false,
     changedOpinionIds = [],
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
-    viewReason: ConversationViewSnapshotReason;
-    lifecycleCheckpointReason?: LifecycleCheckpointReason;
-    emitRealtimeEvent?: boolean;
+    viewReason: "conversation_content_updated" | "survey_refreshed";
     emitCommentStatsRealtimeEvent?: boolean;
     changedOpinionIds?: number[];
 }): Promise<number> {
@@ -192,6 +182,7 @@ export async function createConversationViewSnapshotsFromCurrentState({
             ),
         )
         .where(eq(conversationTable.id, conversationId))
+        .for("no key update", { of: conversationTable })
         .limit(1);
 
     if (conversationRows.length === 0) {
@@ -200,6 +191,8 @@ export async function createConversationViewSnapshotsFromCurrentState({
         );
     }
 
+    const conversation = conversationRows[0];
+    if (conversation.isClosed) return 0;
     const specRows = await db
         .select({
             id: opinionGroupSpecTable.id,
@@ -214,126 +207,46 @@ export async function createConversationViewSnapshotsFromCurrentState({
     if (currentOpinionGroupSpecIds.length === 0) {
         return 0;
     }
+    const view = conversationViewSnapshotTable;
+    const publishedAnalysis = await db
+        .select({ id: view.id })
+        .from(view)
+        .where(
+            and(
+                eq(view.conversationId, conversationId),
+                isNotNull(view.activatedAt),
+                isNotNull(view.analysisSnapshotId),
+            ),
+        )
+        .limit(1);
+    if (publishedAnalysis.length) return 0;
 
-    const conversation = conversationRows[0];
-    if (conversation.isClosed && lifecycleCheckpointReason === undefined)
-        return 0;
     const counters = await calculateConversationCounters({
         db,
         conversationId,
     });
 
-    const previousAnalysisRows = await db
-        .selectDistinctOn([conversationViewSnapshotTable.opinionGroupSpecId], {
-            opinionGroupSpecId:
-                conversationViewSnapshotTable.opinionGroupSpecId,
-            analysisSnapshotId:
-                conversationViewSnapshotTable.analysisSnapshotId,
-            surveyAggregateSnapshotId:
-                conversationViewSnapshotTable.surveyAggregateSnapshotId,
-        })
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            analysisSnapshotResultTable,
-            and(
-                eq(
-                    analysisSnapshotResultTable.analysisSnapshotId,
-                    conversationViewSnapshotTable.analysisSnapshotId,
-                ),
-                eq(
-                    analysisSnapshotResultTable.opinionGroupSpecId,
-                    conversationViewSnapshotTable.opinionGroupSpecId,
-                ),
-            ),
-        )
-        .where(
-            and(
-                eq(
-                    conversationViewSnapshotTable.conversationId,
-                    conversationId,
-                ),
-                inArray(
-                    conversationViewSnapshotTable.opinionGroupSpecId,
-                    currentOpinionGroupSpecIds,
-                ),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
-            ),
-        )
-        .orderBy(
-            conversationViewSnapshotTable.opinionGroupSpecId,
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
-        );
-
-    const latestSnapshotRefsBySpecId = new Map<number, LatestSnapshotRefs>();
-    for (const row of previousAnalysisRows) {
-        if (row.analysisSnapshotId === null) {
-            continue;
-        }
-        latestSnapshotRefsBySpecId.set(row.opinionGroupSpecId, {
-            analysisSnapshotId: row.analysisSnapshotId,
-            surveyAggregateSnapshotId: row.surveyAggregateSnapshotId,
-        });
-    }
-
     const activatedAt = new Date();
-    const shouldPreserveSurveyAggregate = viewReason !== "survey_refreshed";
     const insertedRows = await db
         .insert(conversationViewSnapshotTable)
         .values(
-            currentOpinionGroupSpecIds.map((opinionGroupSpecId) => {
-                const refs = latestSnapshotRefsBySpecId.get(opinionGroupSpecId);
-                return {
-                    conversationId,
-                    opinionGroupSpecId,
-                    analysisSnapshotId: refs?.analysisSnapshotId ?? null,
-                    surveyAggregateSnapshotId: shouldPreserveSurveyAggregate
-                        ? (refs?.surveyAggregateSnapshotId ?? null)
-                        : null,
-                    conversationContentId: conversation.currentContentId,
-                    viewReason,
-                    preferredOpinionGroupCount: conversation.preferredOpinionGroupCount,
-                    isClosed: conversation.isClosed,
-                    opinionCount: counters.opinionCount,
-                    voteCount: counters.voteCount,
-                    participantCount: counters.participantCount,
-                    totalOpinionCount: counters.totalOpinionCount,
-                    totalVoteCount: counters.totalVoteCount,
-                    totalParticipantCount: counters.totalParticipantCount,
-                    moderatedOpinionCount: counters.moderatedOpinionCount,
-                    hiddenOpinionCount: counters.hiddenOpinionCount,
-                    activatedAt:
-                        refs === undefined ||
-                        lifecycleCheckpointReason !== undefined
-                            ? activatedAt
-                            : null,
-                };
-            }),
+            currentOpinionGroupSpecIds.map((opinionGroupSpecId) => ({
+                conversationId,
+                opinionGroupSpecId,
+                conversationContentId: conversation.currentContentId,
+                viewReason,
+                preferredOpinionGroupCount:
+                    conversation.preferredOpinionGroupCount,
+                isClosed: conversation.isClosed,
+                ...counters,
+                activatedAt,
+            })),
         )
         .returning({
             id: conversationViewSnapshotTable.id,
             opinionGroupSpecId:
                 conversationViewSnapshotTable.opinionGroupSpecId,
         });
-
-    if (lifecycleCheckpointReason !== undefined) {
-        await db.insert(conversationViewSnapshotCheckpointReasonTable).values(
-            insertedRows.map((row) => ({
-                conversationViewSnapshotId: row.id,
-                conversationId,
-                opinionGroupSpecId: row.opinionGroupSpecId,
-                reason: lifecycleCheckpointReason,
-            })),
-        );
-    }
-
-    if (emitRealtimeEvent) {
-        await queueConversationAnalysisUpdatedEventsForViewSnapshots({
-            db,
-            conversationViewSnapshotIds: insertedRows.map((row) => row.id),
-        });
-    }
 
     if (emitCommentStatsRealtimeEvent) {
         await queueConversationCommentStatsUpdatedEventsForViewSnapshots({

@@ -23,6 +23,7 @@
     stageOrganizationProfileImage,
   } from "#lib/api/organization-profile-edit.js";
   import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
+  import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import { stageImages } from "#lib/api/stage-images.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -55,6 +56,7 @@
     type ProfileValue,
     reviewOrganizationProfile,
   } from "./organization-profile-review.js";
+  import OrganizationUnavailable from "./organization-unavailable.svelte";
   import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
@@ -71,7 +73,16 @@
     }),
   );
   const access = createQuery(() => options);
-  const loading = $derived(access.data === undefined && !access.isError);
+  const failed = $derived(showReadRetry(access));
+  const denied = $derived(
+    session.userId &&
+      access.data === null &&
+      access.isSuccess &&
+      (!access.isFetching || access.isFetchedAfterMount),
+  );
+  const loading = $derived(
+    !session.userId || (!access.data && !failed && !denied),
+  );
   const saveButtonId = $props.id();
   const profileFormId = `${saveButtonId}-profile`;
 
@@ -482,32 +493,34 @@
   }
 </script>
 
-<header
-  class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
->
-  <WorkspacePageHeading title={m.org_profile_edit()} />
-  {#if session.userId && access.data}
-    <Button
-      href={exploreOrganizationHref(access.data.organizationHandle)}
-      variant="unstyled"
-      title={m.org_view_public()}
-      class="
-        inline-flex min-h-8 min-w-0 items-center gap-1.5 text-sm font-medium
-        text-primary-dark
-        hover:underline
-      "
-    >
-      <span class="sr-only">{m.org_view_public()}</span>
-      <bdi dir="ltr" class="wrap-anywhere"
-        >@{access.data.organizationHandle}</bdi
+{#if !denied}
+  <header
+    class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-1"
+  >
+    <WorkspacePageHeading title={m.org_profile_edit()} />
+    {#if session.userId && access.data}
+      <Button
+        href={exploreOrganizationHref(access.data.organizationHandle)}
+        variant="unstyled"
+        title={m.org_view_public()}
+        class="
+          inline-flex min-h-8 min-w-0 items-center gap-1.5 text-sm font-medium
+          text-primary-dark
+          hover:underline
+        "
       >
-      <span
-        class="icon-[lucide--arrow-up-right] size-4 shrink-0"
-        aria-hidden="true"
-      ></span>
-    </Button>
-  {/if}
-</header>
+        <span class="sr-only">{m.org_view_public()}</span>
+        <bdi dir="ltr" class="wrap-anywhere"
+          >@{access.data.organizationHandle}</bdi
+        >
+        <span
+          class="icon-[lucide--arrow-up-right] size-4 shrink-0"
+          aria-hidden="true"
+        ></span>
+      </Button>
+    {/if}
+  </header>
+{/if}
 <Panel>
   <div
     class="
@@ -515,18 +528,23 @@
       [&_:is(button,input,textarea)]:scroll-mb-24
     "
   >
-    {#if session.userId && access.isError && status !== "checking" && status !== "uncertain"}
+    {#if session.userId && failed && status !== "checking" && status !== "uncertain"}
       <div class="mb-4 flex flex-wrap items-center gap-2">
-        <p role="status">{m.authoring_action_failed()}</p>
+        <p role="status">{m.org_profile_load_error()}</p>
         <Button
           variant="neutral"
           loading={access.isFetching}
-          onclick={() => void access.refetch()}>{m.auth_retry()}</Button
+          onclick={() => void access.refetch({ cancelRefetch: false })}
+          >{m.auth_retry()}</Button
         >
       </div>
     {/if}
-    {#if !session.userId || access.data === null}
-      <p role="status">{m.org_unavailable()}</p>
+    {#if denied}
+      <OrganizationUnavailable
+        {organizationSlugId}
+        rechecking={access.isFetching}
+        mode="check-admin"
+      />
     {:else if loading}
       <div
         class="flex items-center gap-4"
@@ -554,7 +572,7 @@
         {/if}
       </div>
     {/if}
-    {#if session.userId}
+    {#if session.userId && !denied}
       <!-- The handle has its own save and recovery flow. Associate the profile
          inputs with their form explicitly so the forms never nest. -->
       <fieldset class="grid min-w-0 grid-cols-1 gap-5">

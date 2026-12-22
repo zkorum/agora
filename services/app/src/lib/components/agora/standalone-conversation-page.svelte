@@ -1,27 +1,29 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { tick } from "svelte";
-  import { SvelteURLSearchParams } from "svelte/reactivity";
 
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
+    type ConversationPage,
     conversationPageQueryOptions,
     type ConversationPageRead,
     createPublicConversationPageClient,
     type InitialConversationPage,
   } from "#lib/api/conversation-page-query.js";
   import { postApiV1OpinionFetchCommentStatsByConversation } from "#lib/api/generated/sdk.gen.js";
-  import { zPostApiV1OpinionFetchCommentStatsByConversationResponse } from "#lib/api/generated/zod.gen.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
-  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
@@ -112,11 +114,9 @@
   const initialData = $derived<ConversationPageRead | undefined>(
     initial.kind === "loaded"
       ? { kind: "available", conversation: initial.conversation }
-      : initial.kind === "standalone"
-        ? { kind: "standalone" }
-        : initial.kind === "failed"
-          ? { kind: "initial-failure" }
-          : undefined,
+      : initial.kind === "failed"
+        ? { kind: "initial-failure" }
+        : undefined,
   );
   const options = $derived(
     userId
@@ -146,21 +146,10 @@
   const analysis = $derived(
     !embedded && page.url.searchParams.get("tab") === "analysis",
   );
-  const fallbackHref = $derived.by(() => {
-    const href = participantConversationHref({ conversationSlugId });
-    if (analysis) return href + page.url.search;
-    if (!opinionParams.length) return href;
-    const params = new SvelteURLSearchParams();
-    for (const value of opinionParams) params.append("opinion", value);
-    return `${href}?${params}`;
-  });
-  async function replaceFormerBrand() {
-    try {
-      await goto(fallbackHref, { replace: true, state: page.state });
-    } catch {
-      // The visible link remains usable when automatic navigation fails.
-    }
-  }
+  // An in-app visit by a guest may have no anonymous query or SSR snapshot.
+  // Keep the public activity mounted through sign-in without carrying over
+  // the previous reader's restriction or translation controls.
+  let lastActivity: ConversationPage | undefined;
   const conversation = $derived.by(() => {
     if (query.data?.kind === "available") return query.data.conversation;
     // TanStack drops the public placeholder on a failed first signed read.
@@ -171,35 +160,63 @@
       );
       if (cached?.kind === "available") return cached.conversation;
     }
-    if (query.isPending && initial.kind === "loaded")
-      return initial.conversation;
+    if (
+      query.isPending ||
+      (query.isError && isTransientReadFailure(query.error))
+    ) {
+      if (lastActivity?.conversationSlugId === conversationSlugId)
+        return lastActivity;
+      if (query.isPending && initial.kind === "loaded")
+        return initial.conversation;
+    }
   });
-  let lastStatus: { slug: string; closed: boolean } | undefined;
-  function announceStatus() {
+  function rememberActivity() {
+    if (query.data?.kind === "unavailable") lastActivity = undefined;
     if (query.isPlaceholderData || query.data?.kind !== "available") return;
-    const { conversationSlugId: slug, isClosed: closed } =
-      query.data.conversation;
-    if (lastStatus?.slug === slug && lastStatus.closed !== closed)
+    const current = query.data.conversation;
+    const { conversationSlugId: slug, isClosed: closed } = current;
+    if (
+      lastActivity?.conversationSlugId === slug &&
+      lastActivity.isClosed !== closed
+    )
       showStatusToast({
         id: `activity-${slug}`,
         message: closed
           ? m.participant_activity_closed()
           : m.participant_activity_reopened(),
       });
-    lastStatus = { slug, closed };
+    lastActivity = {
+      conversationSlugId: slug,
+      isClosed: closed,
+      presentation: current.presentation,
+      participantStatements: current.participantStatements,
+      preModerationEnabled: current.preModerationEnabled,
+      readStartedAt: current.readStartedAt,
+      projectTitle: current.projectTitle,
+      projectSlugId: current.projectSlugId,
+      linkedConversation: current.linkedConversation,
+      followUpConversations: current.followUpConversations,
+      publicProjectSlug: current.publicProjectSlug,
+      bannerImageUrl: current.bannerImageUrl,
+      bannerGradient: current.bannerGradient,
+      displayContent: { ...current.displayContent, translationControl: null },
+    };
   }
   let tabBarHeight = $state(0);
+  const statsKey = $derived(["mapping-stats", conversationSlugId] as const);
   const stats = createQuery(() => ({
-    queryKey: ["mapping-stats", conversationSlugId],
+    queryKey: statsKey,
     enabled:
-      !!client && conversation?.presentation.conversationType === "polis",
+      !!client &&
+      conversation?.conversationSlugId === conversationSlugId &&
+      conversation.presentation.conversationType === "polis",
     ...safeReadRetry,
     staleTime: 30_000,
-    async queryFn({ signal }) {
+    async queryFn({ signal, queryKey: [, slug] }) {
       if (!client) throw new Error("Missing activity client");
       const { data } = await postApiV1OpinionFetchCommentStatsByConversation({
         client,
-        body: { conversationSlugId },
+        body: { conversationSlugId: slug },
         signal,
         throwOnError: true,
       });
@@ -207,7 +224,8 @@
     },
   }));
   const counts = $derived(
-    !stats.isError || isTransientReadFailure(stats.error)
+    stats.data === cache.getQueryData(statsKey) &&
+      (!stats.isError || isTransientReadFailure(stats.error))
       ? stats.data
       : undefined,
   );
@@ -230,7 +248,11 @@
     return counts && { kind: "mapping", displayed: counts, latest: counts };
   });
   function refreshStats() {
-    if (stats.isEnabled) void stats.refetch({ cancelRefetch: false });
+    if (!stats.isEnabled) return;
+    // A post-write refresh must not join an initial read from before the write.
+    const filter = { queryKey: statsKey, exact: true };
+    void cache.cancelQueries(filter);
+    void cache.refetchQueries(filter);
   }
   const admitted = $derived(
     !query.isPlaceholderData &&
@@ -248,6 +270,13 @@
       ? query.data.conversation.participationRestriction
       : undefined,
   );
+  let previousRestriction: ConversationPage["participationRestriction"];
+  function observeRestriction() {
+    if (restriction === previousRestriction) return;
+    previousRestriction = restriction;
+    forgetParticipationStatus({ cache, conversationSlugId });
+  }
+  $effect(observeRestriction);
   const access = setParticipationAccess({
     get restriction() {
       return restriction;
@@ -270,14 +299,14 @@
   });
   async function confirmActivity() {
     // Login can finish before the signed page replaces the public placeholder.
-    if (query.isPlaceholderData) {
+    if (query.isPlaceholderData || query.isPending) {
       await query.refetch({ cancelRefetch: false });
       await tick();
     }
     return ballotReady;
   }
   const hasFailure = $derived(
-    query.isError || query.data?.kind === "initial-failure",
+    showReadRetry(query) || query.data?.kind === "initial-failure",
   );
   const title = $derived(
     conversation?.displayContent.content.title ?? m.collection_activity(),
@@ -350,51 +379,64 @@
       queueMicrotask(() => void drain());
     }
 
+    const statsFilter = { queryKey: statsKey, exact: true };
+    let refreshingStats = false;
     const statsReads = createLiveRead(async () => {
-      if (stats.isEnabled) await stats.refetch({ cancelRefetch: false });
+      if (!isCurrent() || !stats.isEnabled) return;
+      refreshingStats = true;
+      try {
+        await cache.refetchQueries(statsFilter, { cancelRefetch: false });
+      } finally {
+        refreshingStats = false;
+      }
     });
-    let lastStatsAt = 0;
+
+    // A selection event can name the original frame, not the served one.
+    // Even complete counters and higher snapshot IDs can belong to a replay.
+    function wakeStats(replaceFrame = false) {
+      if (!isCurrent() || !stats.isEnabled) return;
+      // Retire pre-subscription reads. Let a slow live read make progress
+      // through bursts, but never publish a superseded selection.
+      if (replaceFrame || !refreshingStats)
+        void cache.cancelQueries(statsFilter);
+      void cache.invalidateQueries({ ...statsFilter, refetchType: "none" });
+      statsReads.wake();
+    }
+
+    // Login or a locale change can replace this subscription without
+    // replacing the public stats observer or reconnecting the stream.
+    if (cache.getQueryState(statsKey)?.isInvalidated) statsReads.wake();
+
     const unsubscribe = liveRefresh.subscribe({
       topic: buildRealtimeConversationTopic({ conversationSlugId: slug }),
       conversationSlugId: slug,
       onReconnect: () => {
+        forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
-        refreshStats();
+        wakeStats(true);
       },
       onNewOpinion: () => {
-        statsReads.wake();
+        wakeStats();
       },
       onAnalysis(event) {
-        if (
-          event.changeKind !== "descriptions" &&
-          event.conversationViewSnapshotId !==
-            stats.data?.conversationViewSnapshotId
-        )
-          statsReads.wake();
+        if (event.changeKind === "descriptions") return;
+        const lifecycleChanged =
+          event.isClosed !== undefined && event.isClosed !== wasClosed;
+        wakeStats(
+          lifecycleChanged ||
+            event.closedSelectionChanged === true ||
+            event.closingCheckpointIds !== undefined,
+        );
+        if (lifecycleChanged) onWakeup();
       },
       onOpinionStats(event) {
-        if (
-          !stats.isEnabled ||
-          event.timestamp < lastStatsAt ||
-          (stats.data &&
-            event.conversationViewSnapshotId <
-              stats.data.conversationViewSnapshotId)
-        )
-          return;
-        const result =
-          zPostApiV1OpinionFetchCommentStatsByConversationResponse.safeParse(
-            event,
-          );
-        if (!result.success) return;
-        lastStatsAt = event.timestamp;
-        const queryKey = ["mapping-stats", slug];
-        void cache.cancelQueries({ queryKey });
-        cache.setQueryData(queryKey, result.data);
-        if (event.isClosed !== wasClosed) onWakeup();
+        const lifecycleChanged = event.isClosed !== wasClosed;
+        wakeStats(lifecycleChanged);
+        if (lifecycleChanged) onWakeup();
       },
       onSourceInvalidation: (change) => {
         if (change && "opinions" in change) onWakeup();
-        statsReads.wake();
+        wakeStats();
         const target = removal?.body.target;
         if (
           !change ||
@@ -412,16 +454,20 @@
           invalidated = true;
       },
       onSettings: () => {
+        forgetParticipationStatus({ cache, conversationSlugId: slug });
         onWakeup();
+        wakeStats(true);
         void cache.invalidateQueries({
           queryKey: ["participation-survey", slug],
         });
       },
       onReport: (kind, configChanged) => {
-        if (kind === "survey" && configChanged)
+        if (kind === "survey" && configChanged) {
+          forgetParticipationStatus({ cache, conversationSlugId: slug });
           void cache.invalidateQueries({
             queryKey: ["participation-survey", slug],
           });
+        }
       },
     });
     return () => {
@@ -438,7 +484,7 @@
 
 <article
   {@attach observeConversationSettings}
-  {@attach announceStatus}
+  {@attach rememberActivity}
   style:--analysis-sticky-top={`${tabBarHeight}px`}
   class="
     mx-auto grid w-full max-w-240 min-w-0 grid-cols-1 content-start px-4 pt-4
@@ -448,10 +494,15 @@
   "
 >
   {#if conversation}
+    {@const href = participantConversationHref({
+      conversationSlugId,
+      publicSlug: embedded ? conversation.publicProjectSlug : publicSlug,
+      locale,
+    })}
     <div class="mb-5 grid min-w-0 grid-cols-1 gap-4">
       <StandaloneConversationHeader
         {client}
-        {embedded}
+        embeddedActivityHref={embedded ? href : undefined}
         {conversation}
         {publicSlug}
         {locale}
@@ -462,14 +513,13 @@
         <p role="status" class="text-ink-dark">{access.notice}</p>
       {/if}
       <LiveParticipationEntry
-        continuationHref={embedded
-          ? participantConversationHref({ conversationSlugId })
-          : undefined}
+        continuationHref={embedded ? href : undefined}
         bind:this={participationEntry}
         {conversationSlugId}
         {locale}
         viewerId={userId}
         {confirmActivity}
+        isGathering={conversation.presentation.conversationType === "gathering"}
         isClosed={conversation.isClosed}
         onBlocked={() => void query.refetch({ cancelRefetch: false })}
       />
@@ -489,6 +539,8 @@
     </div>
     {#if conversation.presentation.conversationType === "gathering"}
       <StandaloneGatheringFormat
+        {href}
+        sharePublicSlug={conversation.publicProjectSlug}
         viewerId={userId}
         entry={participationEntry}
         approvalRequired={conversation.preModerationEnabled}
@@ -497,16 +549,12 @@
         {client}
         {conversationSlugId}
         {locale}
-        {publicSlug}
       />
     {:else if conversation.presentation.conversationType === "polis" || conversation.presentation.prioritizationType === "comparisons"}
-      {@const href = participantConversationHref({
-        conversationSlugId,
-        publicSlug,
-      })}
       {#if conversation.presentation.conversationType === "prioritizing"}
         {#key conversationSlugId}
           <LiveComparisonBallot
+            sharePublicSlug={conversation.publicProjectSlug}
             activityTitle={title}
             {conversationSlugId}
             viewerId={userId}
@@ -524,7 +572,7 @@
         {/key}
       {/if}
       {#if conversation.presentation.conversationType === "polis"}
-        {#if !analysis && !hasFailure && stats.isError}
+        {#if !analysis && !hasFailure && showReadRetry(stats)}
           <ReadRetry
             message={m.refresh_failed()}
             loading={stats.isFetching}
@@ -532,6 +580,7 @@
           />
         {/if}
         <RoutedActivityTabs
+          sharePublicSlug={conversation.publicProjectSlug}
           bind:pinnedHeight={tabBarHeight}
           {conversationSlugId}
           {href}
@@ -544,7 +593,7 @@
           <LiveMappingVote
             activityTitle={title}
             {opinionParams}
-            {publicSlug}
+            publicSlug={conversation.publicProjectSlug}
             {tabBarHeight}
             publicClient={client}
             viewerId={userId}
@@ -573,6 +622,7 @@
           <!-- Route updates can reevaluate this key without changing the reader. -->
           {#key JSON.stringify([conversationSlugId, userId, session.userId])}
             <PublishedMappingReport
+              publicSlug={conversation.publicProjectSlug}
               bind:this={mappingReport}
               scope={participantReportScope({
                 client,
@@ -596,12 +646,13 @@
     {:else}
       {#key conversationSlugId}
         <LiveQvBallot
+          sharePublicSlug={conversation.publicProjectSlug}
           {conversationSlugId}
           {client}
           {locale}
           {analysis}
           admitted={ballotReady}
-          href={participantConversationHref({ conversationSlugId, publicSlug })}
+          {href}
           viewerId={userId}
           entry={participationEntry}
           closed={conversation.isClosed}
@@ -630,20 +681,11 @@
       <Button
         variant="neutral"
         size="control"
-        disabled={!browser || query.isFetching}
+        disabled={!browser}
+        loading={query.isFetching}
         onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     </div>
-  {:else if query.data?.kind === "standalone"}
-    <Button
-      href={fallbackHref}
-      variant="neutral"
-      {@attach () => {
-        void replaceFormerBrand();
-      }}
-    >
-      {m.linked_conversation_project_view()}
-    </Button>
   {:else if !conversation && !unavailable}
     <ActivitySkeleton header view={analysis ? "analysis" : "statements"} />
   {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { onDestroy, type Snippet, tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import type { Attachment } from "svelte/attachments";
 
   import {
@@ -23,7 +23,6 @@
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import {
     organizationImageMaxBytes,
     organizationImageTypes,
@@ -40,19 +39,16 @@
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
-  import EditorDialog from "./editor-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
     projectSlugId,
     userId,
     disabled,
-    settingsReadIssue,
   }: {
     projectSlugId: string;
     userId: string;
     disabled: boolean;
-    settingsReadIssue: Snippet | undefined;
   } = $props();
 
   type GradientSelection = ProjectBannerGradient | "automatic";
@@ -72,9 +68,7 @@
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const id = $props.id();
-  let opener = $state<HTMLButtonElement | null>(null);
-  let open = $state(false);
-  let saved = $state(false);
+  let savedRevision = $state<string>();
   let draft = $state.raw<Draft>();
   let issue = $state.raw<Issue>();
   let validating = $state(false);
@@ -83,12 +77,16 @@
   let checking = $state(false);
   let mounted = true;
   const client = $derived(
-    open && session.userId === userId ? session.client : undefined,
+    session.userId === userId ? session.client : undefined,
   );
   const saving = $derived(saveController !== undefined);
   const busy = $derived(saving || checking);
   const frozen = $derived(
-    !client || busy || issue?.kind === "checking" || issue?.kind === "conflict",
+    disabled ||
+      !client ||
+      busy ||
+      issue?.kind === "checking" ||
+      issue?.kind === "conflict",
   );
   const file = $derived(draft?.kind === "replace" ? draft.file : undefined);
   const options = $derived(
@@ -113,9 +111,7 @@
     return read.data?.gradient ?? "automatic";
   });
   const canSave = $derived(
-    !disabled &&
-      !settingsReadIssue &&
-      !frozen &&
+    !frozen &&
       !validating &&
       !read.isFetching &&
       read.isSuccess &&
@@ -129,31 +125,47 @@
     if (!isCurrent()) throw new SessionChangedError();
   }
   function isCurrent() {
-    return mounted && open && session.userId === userId;
+    return mounted && session.userId === userId;
   }
   const focusStatus: Attachment<HTMLElement> = (node) => {
-    node.focus();
+    if (
+      document.activeElement === document.body ||
+      node.closest("section")?.contains(document.activeElement)
+    )
+      node.focus();
   };
+  function restoreRetryFocus() {
+    if (
+      read.isSuccess &&
+      document.getElementById(`${id}-retry`)?.contains(document.activeElement)
+    )
+      void focusPicker();
+  }
+  $effect.pre(restoreRetryFocus);
   async function focusPicker() {
     await tick();
     if (!isCurrent()) return;
     const controls = document.getElementById(`${id}-controls`);
     const target =
       controls?.querySelector<HTMLElement>(
-        '[aria-checked="true"], [aria-pressed="true"]',
+        ':enabled[aria-checked="true"], :enabled[aria-pressed="true"]',
       ) ??
-      controls?.querySelector<HTMLElement>("input:enabled, button:enabled");
+      controls?.querySelector<HTMLInputElement>('input[type="file"]:enabled') ??
+      controls?.querySelector<HTMLElement>("button:enabled") ??
+      document.getElementById(`${id}-heading`);
     target?.focus();
   }
-  function clearDraft() {
+  export function clearDraft() {
     draft = undefined;
     issue = undefined;
     validating = false;
     candidateRevision = undefined;
   }
-  function close() {
-    void cache.cancelQueries({ queryKey: readKey, exact: true });
-    clearDraft();
+  export function isDirty() {
+    return draft !== undefined;
+  }
+  export function isBusy() {
+    return busy || validating;
   }
   function revoke(readingQueryKey?: readonly unknown[]) {
     saveController?.abort();
@@ -172,8 +184,10 @@
 
   function trackValidation(pending: boolean) {
     validating = pending;
-    // Decode can outlive a background refresh. Keep the revision the user saw.
-    if (pending) candidateRevision = draft?.revision ?? read.data?.revision;
+    if (pending) {
+      savedRevision = undefined;
+      candidateRevision = draft?.revision ?? read.data?.revision;
+    }
   }
   function selectFile(file: File | undefined) {
     if (!file || !candidateRevision || frozen || !read.data?.uploadsEnabled)
@@ -187,6 +201,7 @@
   }
   function selectGradient(value: GradientSelection) {
     if (!read.data || frozen || validating) return;
+    savedRevision = undefined;
     const change: SaveProjectBanner["change"] =
       value === "automatic"
         ? { kind: "remove" }
@@ -219,8 +234,7 @@
     cache.setQueryData(readKey, data);
     invalidateProjectBannerViews({ cache, userId, projectSlugId, data });
     clearDraft();
-    open = false;
-    saved = true;
+    savedRevision = data.revision;
   }
   async function check() {
     if (!isCurrent() || busy || issue?.kind !== "checking") return;
@@ -234,7 +248,12 @@
   async function checkOutcome(attempt: Extract<Issue, { kind: "checking" }>) {
     await cache.cancelQueries({ queryKey: readKey, exact: true });
     if (!isCurrent() || attempt !== issue) return;
-    const response = await read.refetch();
+    let response;
+    try {
+      response = await read.refetch({ throwOnError: true });
+    } catch {
+      return;
+    }
     if (
       !isCurrent() ||
       attempt !== issue ||
@@ -336,220 +355,210 @@
 
 <svelte:window ononline={check} />
 
-<div class="flex flex-wrap items-center gap-3">
-  <Button
-    data-project-banner
-    type="button"
-    aria-haspopup="dialog"
-    variant="neutral"
-    size="control"
-    bind:ref={opener}
-    disabled={disabled || !session.client || session.userId !== userId}
-    onclick={() => {
-      saved = false;
-      open = true;
-    }}>{m.project_banner_title()}</Button
-  >
-  <span role="status" class="text-sm text-ink-light">
-    {saved ? m.project_banner_saved() : ""}
-  </span>
-</div>
-
-<EditorDialog
-  internal
-  reopen={() => {
-    if (!disabled) open = true;
-  }}
-  bind:open
-  dirty={draft !== undefined}
-  {busy}
-  title={m.project_banner_title()}
-  description={m.project_banner_description()}
-  closeLabel={m.workspace_dialog_close()}
-  dir={getTextDirection()}
-  onLocalClose={close}
-  onNavigationDiscard={close}
-  contentProps={{
-    onCloseAutoFocus: (event: Event) => {
-      event.preventDefault();
-      opener?.focus();
-    },
-  }}
+<section
+  aria-labelledby={`${id}-heading`}
+  class="grid min-w-0 grid-cols-1 gap-4"
 >
-  <div class="grid min-w-0 grid-cols-1 gap-4 p-1">
-    {@render settingsReadIssue?.()}
-    {#if read.data === null}
-      <p role="status">{m.project_create_not_found()}</p>
-    {:else if showReadRetry(read) && issue?.kind !== "checking" && !busy}
+  <div class="grid gap-1">
+    <h3
+      id={`${id}-heading`}
+      data-project-banner
+      tabindex="-1"
+      class="text-lg font-semibold"
+    >
+      {m.project_banner_title()}
+    </h3>
+    <p class="text-ink-light">{m.project_banner_description()}</p>
+  </div>
+  {#if read.data === null}
+    <p role="status">{m.project_create_not_found()}</p>
+  {:else if showReadRetry(read) && issue?.kind !== "checking" && !busy}
+    <div id={`${id}-retry`} data-banner-recovery>
       <ReadRetry
         message={m.project_banner_read_failed()}
         loading={read.isFetching}
         retry={() => void read.refetch()}
       />
-    {:else if !read.data}
-      <div
-        role="progressbar"
-        aria-label={m.project_banner_title()}
-        class="@container grid gap-3"
-      >
-        <Skeleton class="w-36" />
-        <Skeleton class="aspect-project-banner h-auto w-full rounded-xl" />
-        <div class="flex items-center justify-between">
-          <Skeleton class="w-20" />
-          <Skeleton class="h-10 w-28 rounded-full" />
-        </div>
-        <div
-          class="
-            grid grid-cols-2 gap-3
-            @2xs:grid-cols-3
-          "
-        >
-          {#each gradients as gradient (gradient.value)}
-            <div class="grid justify-items-center gap-1.5">
-              <Skeleton
-                class="
-                  h-12 w-full rounded-xl
-                  @sm:h-14
-                "
-              />
-              <Skeleton class="h-5 w-1/2" />
-            </div>
-          {/each}
-        </div>
-        <Skeleton class="h-10 w-36" />
-        <Skeleton class="w-3/4" />
+    </div>
+  {:else if !read.data}
+    <div
+      role="progressbar"
+      aria-label={m.project_banner_title()}
+      class="@container grid gap-3"
+    >
+      <Skeleton class="aspect-project-banner h-auto w-full rounded-xl" />
+      <div class="flex items-center justify-between">
+        <Skeleton class="w-20" />
+        <Skeleton class="h-10 w-28 rounded-full" />
       </div>
-    {/if}
+      <div
+        class="
+          grid grid-cols-2 gap-3
+          @2xs:grid-cols-3
+        "
+      >
+        {#each gradients as gradient (gradient.value)}
+          <div class="grid justify-items-center gap-1.5">
+            <Skeleton
+              class="
+                h-12 w-full rounded-xl
+                @sm:h-14
+              "
+            />
+            <Skeleton class="h-5 w-1/2" />
+          </div>
+        {/each}
+      </div>
+      <Skeleton class="h-10 w-36" />
+      <Skeleton class="w-3/4" />
+    </div>
+  {/if}
 
-    {#if read.data}
-      {#if issue?.kind === "checking" && !saving}
+  {#if read.data}
+    {#if issue?.kind === "checking" && !saving}
+      <p role="status" tabindex="-1" {@attach focusStatus}
+        >{m.project_banner_unconfirmed()}</p
+      >
+      <Button
+        type="button"
+        variant="neutral"
+        size="control"
+        loading={checking}
+        data-banner-action
+        disabled={!checking && read.isFetching}
+        onclick={check}>{m.project_create_check_again()}</Button
+      >
+    {:else if issue?.kind === "conflict"}
+      <div class="grid gap-2 rounded-xl border border-sky-lighter p-4">
         <p role="status" tabindex="-1" {@attach focusStatus}
-          >{m.project_banner_unconfirmed()}</p
+          >{m.project_banner_conflict()}</p
         >
+        <p class="font-semibold">{m.mapping_draft_current()}</p>
+        <ProjectBanner
+          class="aspect-project-banner w-full rounded-xl"
+          gradient={read.data.gradient ?? read.data.automaticGradient}
+          src={read.data.banner?.url}
+          previewAlt={m.project_header_background_preview()}
+        />
+        {#if !read.data.banner}
+          {@const current = read.data.gradient}
+          <p class="text-sm text-ink-light">
+            {current
+              ? gradients.find((item) => item.value === current)?.label
+              : m.project_banner_automatic()}
+          </p>
+        {/if}
+        <div class="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="neutral"
+            size="control"
+            onclick={useSaved}>{m.project_banner_use_saved()}</Button
+          >
+          <Button
+            type="button"
+            variant="neutral"
+            size="control"
+            data-banner-action
+            onclick={keepEdit}>{m.project_banner_keep_edit()}</Button
+          >
+        </div>
+      </div>
+    {:else if issue && issue.kind !== "checking"}
+      <p role="alert" tabindex="-1" {@attach focusStatus}
+        >{issue.kind === "invalid-image"
+          ? m.org_image_requirements()
+          : m.project_banner_save_failed()}</p
+      >
+    {/if}
+    <div id={`${id}-controls`} data-banner-recovery>
+      <ImagePicker
+        {id}
+        label={m.project_header_background()}
+        hideLabel
+        value={file}
+        hasImage={shownUrl !== undefined}
+        alternativeSelection={selection ?? "image"}
+        disabled={frozen || !read.data.uploadsEnabled}
+        maxBytes={organizationImageMaxBytes}
+        dropArea={{
+          compactPreview: "above",
+          label: m.org_drop(),
+          types: organizationImageTypes,
+          requirements: m.org_image_requirements(),
+        }}
+        onValueChange={selectFile}
+        onPendingChange={trackValidation}
+      >
+        {#snippet renderPreview(attachPreview)}
+          <div class="grid min-w-0 grid-cols-1 gap-3 pb-2">
+            <ProjectBanner
+              class="aspect-project-banner w-full rounded-xl"
+              gradient={selection && selection !== "automatic"
+                ? selection
+                : read.data?.automaticGradient}
+              src={shownUrl}
+              {attachPreview}
+              previewAlt={m.project_header_background_preview()}
+            />
+            <GradientPicker
+              label={m.project_banner_gradient()}
+              items={gradients}
+              automatic={{
+                value: "automatic",
+                label: m.project_banner_automatic(),
+              }}
+              value={selection}
+              disabled={frozen || validating}
+              onValueChange={selectGradient}
+            />
+            {#if !read.data?.uploadsEnabled}
+              <p role="status">{m.org_profile_uploads_disabled()}</p>
+            {/if}
+          </div>
+        {/snippet}
+        {#snippet actions()}
+          {#if file ?? shownUrl}
+            <Button
+              type="button"
+              variant="quiet"
+              size="control"
+              disabled={frozen || validating}
+              onclick={remove}>{m.image_picker_remove()}</Button
+            >
+          {/if}
+        {/snippet}
+      </ImagePicker>
+    </div>
+  {/if}
+  {#if draft}
+    <div class="flex flex-wrap items-center justify-end gap-3">
+      {#if issue?.kind !== "conflict" && issue?.kind !== "checking"}
         <Button
           type="button"
           variant="neutral"
           size="control"
-          loading={checking}
-          disabled={!checking && read.isFetching}
-          onclick={check}>{m.project_create_check_again()}</Button
-        >
-      {:else if issue?.kind === "conflict"}
-        <div class="grid gap-2 rounded-xl border border-sky-lighter p-4">
-          <p role="status" tabindex="-1" {@attach focusStatus}
-            >{m.project_banner_conflict()}</p
-          >
-          <p class="font-semibold">{m.mapping_draft_current()}</p>
-          <ProjectBanner
-            class="aspect-project-banner w-full rounded-xl"
-            gradient={read.data.gradient ?? read.data.automaticGradient}
-            src={read.data.banner?.url}
-            previewAlt={m.project_header_background_preview()}
-          />
-          {#if !read.data.banner}
-            {@const current = read.data.gradient}
-            <p class="text-sm text-ink-light">
-              {current
-                ? gradients.find((item) => item.value === current)?.label
-                : m.project_banner_automatic()}
-            </p>
-          {/if}
-          <div class="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              variant="neutral"
-              size="control"
-              onclick={useSaved}>{m.project_banner_use_saved()}</Button
-            >
-            <Button
-              type="button"
-              variant="neutral"
-              size="control"
-              onclick={keepEdit}>{m.project_banner_keep_edit()}</Button
-            >
-          </div>
-        </div>
-      {:else if issue && issue.kind !== "checking"}
-        <p role="alert" tabindex="-1" {@attach focusStatus}
-          >{issue.kind === "invalid-image"
-            ? m.org_image_requirements()
-            : m.project_banner_save_failed()}</p
+          disabled={busy || validating}
+          onclick={useSaved}>{m.project_banner_use_saved()}</Button
         >
       {/if}
-      <div id={`${id}-controls`}>
-        <ImagePicker
-          {id}
-          label={m.project_header_background()}
-          value={file}
-          hasImage={shownUrl !== undefined}
-          alternativeSelection={selection ?? "image"}
-          disabled={frozen || !read.data.uploadsEnabled}
-          maxBytes={organizationImageMaxBytes}
-          dropArea={{
-            compactPreview: "above",
-            label: m.image_picker_choose(),
-            types: organizationImageTypes,
-            requirements: m.org_image_requirements(),
-          }}
-          onValueChange={selectFile}
-          onPendingChange={trackValidation}
-        >
-          {#snippet renderPreview(attachPreview)}
-            <div class="grid min-w-0 grid-cols-1 gap-3 pb-2">
-              <ProjectBanner
-                class="aspect-project-banner w-full rounded-xl"
-                gradient={selection && selection !== "automatic"
-                  ? selection
-                  : read.data?.automaticGradient}
-                src={shownUrl}
-                {attachPreview}
-                previewAlt={m.project_header_background_preview()}
-              />
-              <GradientPicker
-                label={m.project_banner_gradient()}
-                items={gradients}
-                automatic={{
-                  value: "automatic",
-                  label: m.project_banner_automatic(),
-                }}
-                value={selection}
-                disabled={frozen || validating}
-                onValueChange={selectGradient}
-              />
-              {#if !read.data?.uploadsEnabled}
-                <p role="status">{m.org_profile_uploads_disabled()}</p>
-              {/if}
-            </div>
-          {/snippet}
-          {#snippet actions()}
-            {#if file ?? shownUrl}
-              <Button
-                type="button"
-                variant="quiet"
-                size="control"
-                disabled={frozen || validating}
-                onclick={remove}>{m.image_picker_remove()}</Button
-              >
-            {/if}
-          {/snippet}
-        </ImagePicker>
-      </div>
-    {/if}
-  </div>
-  {#snippet footer(requestCancel)}
-    <Button
-      type="button"
-      variant="neutral"
-      size="control"
-      disabled={busy}
-      onclick={requestCancel}>{m.project_create_cancel()}</Button
+      <Button
+        type="button"
+        size="control"
+        loading={saving}
+        data-banner-action
+        disabled={!saving && !canSave}
+        onclick={save}>{m.project_banner_save()}</Button
+      >
+    </div>
+  {:else if savedRevision && savedRevision === read.data?.revision}
+    <p
+      role="status"
+      tabindex="-1"
+      class="text-sm text-ink-light"
+      {@attach focusStatus}
     >
-    <Button
-      type="button"
-      size="control"
-      loading={saving}
-      disabled={!saving && !canSave}
-      onclick={save}>{m.project_banner_save()}</Button
-    >
-  {/snippet}
-</EditorDialog>
+      {m.project_banner_saved()}
+    </p>
+  {/if}
+</section>

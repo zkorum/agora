@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { guestReview } from "../src/service/guestReview.js";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
@@ -83,9 +84,7 @@ describe("QV explicit saved responses", () => {
         });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -305,10 +304,6 @@ describe("QV explicit saved responses", () => {
                 conversationTitle: f.content.title,
                 isIndexed: f.conversation.isIndexed,
                 participationMode: f.conversation.participationMode,
-                multilingualSetting: {
-                    additionalLanguageCodes: [],
-                    dynamicTranslationEnabled: false,
-                },
                 conversationTypeConfig: {
                     conversationType: "prioritizing",
                     prioritizationType: "qv",
@@ -1490,6 +1485,19 @@ describe("QV explicit saved responses", () => {
                     },
                 })).resolves.toMatchObject({ success: true });
             }
+            const review = await db.transaction((tx) =>
+                guestReview({
+                    db: tx,
+                    guestUserId: f.actor.userId,
+                    userId: hard.userId,
+                    attemptId: randomUUID(),
+                }),
+            );
+            expect(review.counts).toContainEqual({
+                category: "qv",
+                transfer: destination === "withdrawn" ? 1 : 0,
+                conflict: destination === "withdrawn" ? 0 : 1,
+            });
             await mergeGuest({ guestUserId: f.actor.userId, verifiedUserId: hard.userId });
             const { response } = await f.load(hard);
             if (destination === "withdrawn") {

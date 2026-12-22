@@ -23,9 +23,36 @@ const opening: ProjectManagementSettings = {
   preModerationEnabled: false,
   participationMode: "guest",
   emailUpdatesEnabled: false,
+  canConfigureEmailUpdates: true,
+  contactRemovalBlocked: false,
   surveyRevision: 0,
   surveyQuestionSlugIds: {},
 };
+
+it("keeps current email defaults unless the draft explicitly changed them", () => {
+  const current: ProjectManagementSettings = {
+    ...opening,
+    participationMode: "email_verification",
+    emailUpdatesEnabled: true,
+  };
+  const draft = createProjectSettingsDraft(opening);
+  draft.defaults.preModerationEnabled = true;
+  expect(reviewProjectSettings({ draft, current })).toMatchObject({
+    kind: "ready",
+    draft: {
+      defaults: { emailUpdatesEnabled: true, preModerationEnabled: true },
+    },
+  });
+  const disabling = createProjectSettingsDraft(current);
+  disabling.defaults.emailUpdatesEnabled = false;
+  disabling.defaults.participationMode = "guest";
+  expect(reviewProjectSettings({ draft: disabling, current })).toMatchObject({
+    kind: "ready",
+    draft: {
+      defaults: { emailUpdatesEnabled: false, participationMode: "guest" },
+    },
+  });
+});
 
 it("keeps updated contact fields but asks before removing a changed contact", () => {
   const draft = createProjectSettingsDraft(opening);
@@ -110,7 +137,7 @@ it("does not restore a retired question, weaken saved privacy or drop invalidati
     survey: { questions: [one] },
   });
   draft.survey = {
-    questions: [{ ...one, prompt: "Plant oaks?", promptSemanticVersion: 2 }],
+    questions: [{ ...one, prompt: "Plant oaks?", textChangeIsSemantic: true }],
   };
   for (const survey of [
     undefined,
@@ -150,7 +177,7 @@ it("preserves explicit answer invalidation against a newer wording version", () 
     survey: { questions: [one] },
   });
   draft.survey = {
-    questions: [{ ...one, prompt: "Plant oaks?", promptSemanticVersion: 2 }],
+    questions: [{ ...one, prompt: "Plant oaks?", textChangeIsSemantic: true }],
   };
   const current = {
     ...opening,
@@ -159,7 +186,6 @@ it("preserves explicit answer invalidation against a newer wording version", () 
         {
           ...one,
           prompt: "Plant maples?",
-          promptSemanticVersion: 2,
           semanticVersion: 2,
         },
       ],
@@ -175,7 +201,7 @@ it("preserves explicit answer invalidation against a newer wording version", () 
   if (review.kind !== "ready") throw new Error("Missing resolution");
   expect(review.draft.survey?.questions[0]).toMatchObject({
     prompt: "Plant oaks?",
-    promptSemanticVersion: 3,
+    textChangeIsSemantic: true,
     semanticVersion: 3,
   });
   expect(
@@ -183,5 +209,5 @@ it("preserves explicit answer invalidation against a newer wording version", () 
       previous: current.survey,
       next: review.draft.survey,
     }),
-  ).toBe("review");
+  ).toEqual({ required: [], optional: ["Plant oaks?"], removed: [] });
 });

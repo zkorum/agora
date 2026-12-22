@@ -1,4 +1,3 @@
-import { replaceEqualDeep } from "@tanstack/svelte-query";
 import { createContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
@@ -23,11 +22,16 @@ export interface DraftSettingsEdit {
   preferences: Partial<
     Pick<
       Settings,
-      "language" | "isIndexed" | "conversationEmailUpdateEnabledOverride"
+      "isIndexed" | "shareWhenClosed" | "conversationEmailUpdateEnabledOverride"
     >
   >;
   approval?: boolean | null;
-  survey?: { submitted: Settings["surveyConfig"] };
+  survey?: {
+    submitted: Settings["surveyConfig"];
+    // Draft rows can lack server IDs. These keys belong to this exact
+    // submission, never to a separate read or a merged review.
+    editorIds?: { question: string; options: string[] }[];
+  };
 }
 
 export function reviewStagedSettings({
@@ -76,20 +80,9 @@ export function stageReviewedSettings({
   };
 }
 
-export function draftSettingsConflict({
-  baseline,
-  current,
-}: {
-  baseline: DraftSettingsSnapshot;
-  current: DraftSettingsSnapshot;
-}) {
-  return (
-    baseline.draft.revision !== current.draft.revision &&
-    replaceEqualDeep(baseline.settings, current.settings) !== baseline.settings
-  );
-}
-export const [getDraftSettingsEdits, setDraftSettingsEdits] =
+const [getDraftSettingsEdits, setDraftSettingsEdits] =
   createContext<SvelteMap<string, DraftSettingsEdit>>();
+export { getDraftSettingsEdits };
 export function provideDraftSettingsEdits() {
   const edits = new SvelteMap<string, DraftSettingsEdit>();
   setDraftSettingsEdits(edits);

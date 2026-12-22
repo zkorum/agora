@@ -108,11 +108,11 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
                     opinion_count=0,
                     vote_count=0,
                     participant_count=0,
-                    total_opinion_count=0,
-                    total_vote_count=0,
-                    total_participant_count=0,
-                    moderated_opinion_count=0,
-                    hidden_opinion_count=0,
+                    total_opinion_count=2,
+                    total_vote_count=revision + 1,
+                    total_participant_count=revision,
+                    moderated_opinion_count=1,
+                    hidden_opinion_count=1,
                     activated_at=None if revision == 2 else now,
                     created_at=now,
                 )
@@ -143,6 +143,9 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
 
         def result(job: Job):
             frame = served_frame(session, job=job)
+            assert frame.total_participant_count == job.snapshot_id
+            assert frame.total_vote_count == job.snapshot_id + 1
+            assert frame.total_statement_count == frame.moderated_statement_count == 2
             return frame.analysis_snapshot_id, frame.input_mode, frame.survey_aggregate_snapshot_id
 
         assert result(pin()) == (3, "live", None)

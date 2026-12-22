@@ -52,8 +52,12 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("language settings after premium expiry", () => {
-  it("shows existing translation as enabled and allows disabling it without clearing languages", async () => {
+describe("project language settings", () => {
+  it("requires translation for new targets and preserves legacy manual languages after premium expiry", async () => {
+    const entitled = ref(true);
+    const legacyManualLanguageCodes = ref<
+      ConversationMultilingualSetting["additionalLanguageCodes"]
+    >([]);
     const setting = ref<ConversationMultilingualSetting>({
       dynamicTranslationEnabled: true,
       additionalLanguageCodes: ["fr"],
@@ -65,7 +69,8 @@ describe("language settings after premium expiry", () => {
         () => () =>
           h(ConversationLanguageSettingDialog, {
             showDialog: true,
-            canUseDynamicTranslation: false,
+            canUseDynamicTranslation: entitled.value,
+            legacyManualLanguageCodes: legacyManualLanguageCodes.value,
             multilingualSetting: setting.value,
             "onUpdate:multilingualSetting": (value) => {
               setting.value = value;
@@ -86,18 +91,29 @@ describe("language settings after premium expiry", () => {
       "QToggle",
       Object.assign(
         (
-          props: { modelValue: boolean },
+          props: { modelValue: boolean; disable: boolean },
           { emit }: Parameters<FunctionalComponent>[1]
         ) =>
           h("button", {
             "data-translation": props.modelValue,
+            disabled: props.disable,
             onClick: () => emit("update:modelValue", !props.modelValue),
           }),
-        { props: ["modelValue"], emits: ["update:modelValue"] }
+        { props: ["modelValue", "disable"], emits: ["update:modelValue"] }
       )
     );
     app.mount(host);
-    expect(host.querySelector('[data-translation="true"]')).not.toBeNull();
+    const toggle = () =>
+      host.querySelector<HTMLButtonElement>('[data-translation="true"]');
+    expect(toggle()?.disabled).toBe(true);
+    legacyManualLanguageCodes.value = ["fr"];
+    setting.value = { ...setting.value, additionalLanguageCodes: ["fr", "es"] };
+    await nextTick();
+    expect(toggle()?.disabled).toBe(true);
+    setting.value = { ...setting.value, additionalLanguageCodes: ["fr"] };
+    entitled.value = false;
+    await nextTick();
+    expect(toggle()?.disabled).toBe(false);
     expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
       false
     );
@@ -108,5 +124,18 @@ describe("language settings after premium expiry", () => {
       additionalLanguageCodes: ["fr"],
     });
     expect(host.querySelector("[data-translation]")).toBeNull();
+    entitled.value = true;
+    setting.value = { ...setting.value, additionalLanguageCodes: [] };
+    await nextTick();
+    expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
+      true
+    );
+    host
+      .querySelector<HTMLButtonElement>('[data-translation="false"]')
+      ?.click();
+    await nextTick();
+    expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
+      false
+    );
   });
 });

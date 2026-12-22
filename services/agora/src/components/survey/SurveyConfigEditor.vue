@@ -1076,8 +1076,7 @@ function removeOption({
     displayOrder: index,
   }));
   question.constraints = normalizeChoiceSurveyQuestionConstraints({
-    minSelections: question.constraints.minSelections,
-    maxSelections: question.constraints.maxSelections,
+    constraints: question.constraints,
     optionCount: question.options.length,
   });
 }
@@ -1142,8 +1141,11 @@ function updateChoiceConstraints({
   );
   const parsedMaxSelections = parseOptionalInteger(maxSelections ?? null);
   question.constraints = normalizeChoiceSurveyQuestionConstraints({
-    minSelections: parsedMinSelections,
-    maxSelections: parsedMaxSelections,
+    constraints: {
+      ...question.constraints,
+      minSelections: parsedMinSelections,
+      maxSelections: parsedMaxSelections,
+    },
     optionCount: question.options.length,
   });
 }

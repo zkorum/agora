@@ -22,11 +22,6 @@ def test_saturated_ingestion_cannot_starve_completion_or_timeout_cleanup() -> No
             "formData": {
                 "participationMode": "guest",
                 "isIndexed": True,
-                "languageTargetPolicy": {
-                    "source": "conversation_override",
-                    "dynamicTranslationEnabled": False,
-                    "manualTargetLanguageCodes": [],
-                },
             },
         },
     )

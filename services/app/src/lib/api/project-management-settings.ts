@@ -155,6 +155,8 @@ export function projectDefaultsMatch({
     defaults.languageSettings;
   return (
     settings.participationMode === defaults.participationMode &&
+    (defaults.emailUpdatesEnabled === undefined ||
+      settings.emailUpdatesEnabled === defaults.emailUpdatesEnabled) &&
     (defaults.preModerationEnabled === undefined ||
       settings.preModerationEnabled === defaults.preModerationEnabled) &&
     settings.languageSettings.dynamicTranslationEnabled ===
@@ -223,6 +225,7 @@ export function projectSettingsMatches({
             finalizeSurveyEdit({
               confirmedSurvey: previous,
               survey: proposal,
+              saved: true,
             }),
           );
     const revision =

@@ -5,7 +5,7 @@ import { test } from "vitest";
 import {
     ensureAddEmailSecurityNotification,
     getNotifications,
-    markAllNotificationsAsRead,
+    markNotificationsAsRead,
 } from "../src/service/notification.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
@@ -31,12 +31,16 @@ test("backfills and maintains one sticky security notification until email verif
     const { client } = await pg.start();
     await client.unsafe(`
         ${schema}
-        CREATE TYPE notification_type_enum AS ENUM ('new_opinion');
+        CREATE TYPE notification_type_enum AS ENUM (
+            'new_opinion', 'opinion_vote', 'export_started', 'export_completed',
+            'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed'
+        );
         CREATE TABLE notification (
             id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             slug_id varchar(8) NOT NULL UNIQUE,
             user_id uuid NOT NULL,
             notification_type notification_type_enum NOT NULL,
+            follow_up_conversation_id integer,
             is_read boolean NOT NULL DEFAULT false,
             created_at timestamp NOT NULL DEFAULT now()
         );
@@ -112,7 +116,14 @@ test("backfills and maintains one sticky security notification until email verif
     assert.equal(pending.stickyNotificationList.length, 1);
     assert.equal(pending.stickyNotificationList[0]?.isSticky, true);
     assert.equal(pending.notificationList.length, 0);
-    await markAllNotificationsAsRead({ db, userId: phoneUserId });
+    await markNotificationsAsRead({
+        db,
+        userId: phoneUserId,
+        scope: "legacy",
+        notificationSlugIds: pending.stickyNotificationList.map(
+            (item) => item.slugId,
+        ),
+    });
     const [notification] = await client<
         { is_read: boolean }[]
     >`SELECT is_read FROM notification WHERE user_id = ${phoneUserId}`;

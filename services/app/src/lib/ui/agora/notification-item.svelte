@@ -12,10 +12,13 @@
 
   import { contentAuthorClock } from "./content-author-clock.js";
   import ContentAvatar from "./content-avatar.svelte";
+  import ConversationBadge from "./conversation-badge.svelte";
   import type { NotificationItemProps } from "./view-types.js";
 
   let {
     title,
+    linkLabel,
+    conversation,
     href,
     dialog,
     leading,
@@ -45,8 +48,11 @@
       "><Icon name={leading} size={20} /></span
     >
   {/if}
-  <div class="grid min-w-0 flex-1 gap-1">
-    <h2 class="flex items-baseline gap-2 text-base font-semibold wrap-anywhere">
+  <div class="grid min-w-0 flex-1 grid-cols-1 gap-1">
+    <h2
+      class="flex items-baseline gap-2 text-base font-semibold wrap-anywhere"
+      title={href || dialog ? conversation?.title : undefined}
+    >
       {#if unread}
         <span
           class="size-2 shrink-0 self-center rounded-full bg-primary-base"
@@ -55,7 +61,9 @@
         <span class="sr-only">{m.notification_unread()}</span>
       {/if}
       {#if href}
-        <CollectionPrimaryLink {href}>{title}</CollectionPrimaryLink>
+        <CollectionPrimaryLink {href} label={linkLabel}
+          >{title}</CollectionPrimaryLink
+        >
       {:else if dialog}
         <Button
           variant="unstyled"
@@ -81,18 +89,30 @@
     {#if detail}
       <p class="text-sm wrap-anywhere text-ink-light">{detail}</p>
     {/if}
-    <time
-      class="text-xs text-ink-light"
-      datetime={createdAt}
-      title={$contentAuthorClock === undefined ? createdAt : exact}
-    >
-      {$contentAuthorClock === undefined
-        ? createdAt
-        : formatRelativeTime({
-            timestamp,
-            locale,
-            now: Math.max(timestamp, $contentAuthorClock),
-          })}
-    </time>
+    <div class="flex min-w-0 items-center gap-1 text-xs text-ink-light">
+      {#if conversation}
+        <ConversationBadge kind={conversation.kind} variant="inline" />
+        <span class="min-w-0 truncate" dir="auto" title={conversation.title}>
+          {conversation.title}
+        </span>
+        <span class="shrink-0" aria-hidden="true">·</span>
+      {/if}
+      <time
+        class={[
+          "shrink-0 wrap-anywhere",
+          conversation ? "max-w-[calc(100%-3rem)]" : "max-w-full",
+        ]}
+        datetime={createdAt}
+        title={$contentAuthorClock === undefined ? createdAt : exact}
+      >
+        {$contentAuthorClock === undefined
+          ? createdAt
+          : formatRelativeTime({
+              timestamp,
+              locale,
+              now: Math.max(timestamp, $contentAuthorClock),
+            })}
+      </time>
+    </div>
   </div>
 </article>

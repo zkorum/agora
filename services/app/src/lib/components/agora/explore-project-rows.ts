@@ -26,6 +26,7 @@ export function exploreProjectRows(
       name: credit.displayName,
       organizationHandle: credit.organizationHandle,
       organizationSlugId: credit.organizationSlugId,
+      websiteUrl: credit.websiteUrl,
       image: credit.imageUrl,
     })),
     project: {

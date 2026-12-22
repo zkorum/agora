@@ -1,4 +1,5 @@
-import { reportCleanupFailure } from "./cleanupLogger.js";
+import { log, reportCleanupFailure } from "./cleanupLogger.js";
+import { initializeValkey, parseValkeyUrl } from "@/shared-backend/valkey.js";
 import { isAbsolute } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -17,7 +18,11 @@ async function main() {
       ACCOUNT_PURGE_PAGE_BUDGET: z.coerce.number().int().min(1).max(1000).default(100),
     })
     .parse(process.env);
+  const valkeyUrl = journalOnly
+    ? undefined
+    : parseValkeyUrl(z.string().min(1).parse(process.env.QUEUE_VALKEY_URL));
   const client = postgres(config.DELETION_WORKER_CONNECTION_STRING, {
+    onnotice: () => undefined,
     max: 1,
     connect_timeout: 10,
     connection: {
@@ -33,24 +38,32 @@ async function main() {
   };
   process.once("SIGTERM", stop);
   process.once("SIGINT", stop);
+  let valkey;
   try {
+    if (valkeyUrl) {
+      valkey = await initializeValkey({ valkeyUrl, log, type: "Queue" });
+      if (!valkey) throw new Error("Account history store unavailable");
+    }
     const db = drizzle({ client });
     for (let i = 0; i < config.ACCOUNT_PURGE_PAGE_BUDGET && !stopping; i++) {
       const expired = journalOnly ? 0 : await expireReceipts(db);
-      const phase = await runAccountPage({
+      if (stopping) break;
+      const outcome = await runAccountPage({
         db,
         directory: config.ACCOUNT_DELETION_JOURNAL,
         journalId: config.ACCOUNT_DELETION_JOURNAL_ID,
         journalOnly,
+        valkey,
       });
-      if (phase === "failed") {
-        if (process.exitCode !== 1) reportCleanupFailure({ job: "accounts" });
+      if (outcome.phase === "failed") {
+        if (process.exitCode !== 1) reportCleanupFailure({ job: "accounts", error: outcome.error });
         process.exitCode = 1;
       }
-      if (phase === "idle" && !expired) return;
+      if (outcome.phase === "idle" && !expired) return;
     }
     process.exitCode ??= 4;
   } finally {
+    valkey?.close();
     await client.end({ timeout: 5 });
   }
 }

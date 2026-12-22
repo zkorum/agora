@@ -137,7 +137,7 @@ export function personalQvRanking(
   );
 }
 
-export interface QvAnalysis {
+interface QvAnalysis {
   readonly method: "qv";
   readonly allowOpposition: boolean;
   readonly rankingOptions: QvRankingOptions;

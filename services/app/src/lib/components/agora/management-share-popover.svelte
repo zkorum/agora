@@ -1,39 +1,43 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { browser } from "$app/env";
   import { afterNavigate } from "$app/navigation";
+  import { navigating } from "$app/state";
   import {
     participantConversationHref,
     participantProjectHref,
   } from "$logic/agora/participant-paths.js";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
-  import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Popover from "$ui/shared/popover.svelte";
 
   import EmbedDialog from "./embed-dialog.svelte";
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import ParticipantShareActions from "./participant-share-actions.svelte";
+  import {
+    dismissProjectShareChanged,
+    notifyProjectShareChanged,
+  } from "./project-share-notice.js";
 
   let {
     destination,
     title,
-    open = $bindable(false),
     triggerRef = $bindable(null),
     onopen,
     children,
   }: {
     destination:
-      | { kind: "project"; address?: string; publishing: boolean }
+      | { kind: "project"; address?: string }
       | {
           kind: "activity";
           conversationSlugId: string;
+          publicSlug?: string;
           status: "open" | "closed" | "unknown";
         };
     title: string;
-    open?: boolean;
     triggerRef?: HTMLButtonElement | null;
     onopen?: () => void;
     children: Snippet<[links: Snippet, close: CloseActionMenu]>;
@@ -51,26 +55,51 @@
           ? m.project_create_check_again()
           : undefined,
   );
-  // Management, preview and project invitation addresses must never leak into
-  // an activity link, including when sharing from Analysis or Moderation.
   const href = $derived(
     destination.kind === "activity"
       ? participantConversationHref({
           conversationSlugId: destination.conversationSlugId,
+          publicSlug: destination.publicSlug,
         })
       : destination.address && participantProjectHref(destination.address),
   );
   const url = $derived(
     browser && href ? new URL(href, location.origin).href : undefined,
   );
-  let qrUrl = $state<string>();
+  let open = $state(false);
+  let qr = $state.raw<{ url: string; pending: boolean }>();
   let embed = $state(false);
   let afterClose: (() => void) | undefined;
+  let sharedProjectUrl: string | undefined;
+
+  export function activeSurface(): "menu" | "qr" | undefined {
+    return open ? "menu" : qr ? "qr" : undefined;
+  }
 
   function close(next?: () => void) {
     afterClose = next;
     open = false;
   }
+  function retireStaleShare() {
+    const staleQr = qr !== undefined && qr.url !== url;
+    if (staleQr) qr = undefined;
+    if (destination.kind !== "project") return;
+    const staleMenu =
+      open && sharedProjectUrl !== undefined && sharedProjectUrl !== url;
+    sharedProjectUrl = open ? url : undefined;
+    if (staleMenu) close();
+    if ((staleMenu || staleQr) && !navigating.to)
+      untrack(notifyProjectShareChanged);
+  }
+  $effect.pre(retireStaleShare);
+
+  function prepareQr() {
+    if (url) qr = { url, pending: true };
+  }
+  function showQr() {
+    if (qr?.pending && qr.url === url) qr = { url, pending: false };
+  }
+
   function onCloseAutoFocus(event: Event) {
     const next = afterClose;
     afterClose = undefined;
@@ -81,7 +110,7 @@
   }
   afterNavigate(() => {
     close();
-    qrUrl = undefined;
+    qr = undefined;
     embed = false;
   });
 </script>
@@ -90,31 +119,23 @@
   {#if href && url}
     {#key url}
       <ParticipantShareActions
-        variant="workspace"
+        variant={destination.kind === "project" ? "participant" : "workspace"}
         {title}
         {url}
         {open}
         onclose={close}
-        onqr={() => (qrUrl = url)}
+        onqrpending={prepareQr}
+        onqr={showQr}
         onembed={destination.kind === "activity"
           ? () => (embed = true)
           : undefined}
       />
     {/key}
-    <Button
+    <ManagementLivePageLink
       {href}
-      target="_blank"
-      rel="noopener noreferrer"
-      variant="quiet"
-      size="control"
       class="min-h-10 w-full justify-start px-2 text-start whitespace-normal"
-    >
-      <span
-        class="icon-[lucide--external-link] size-5 shrink-0 text-ink-light"
-        aria-hidden="true"
-      ></span>
-      {m.project_workspace_view_live_page()}
-    </Button>
+      iconClass="size-5 shrink-0 text-ink-light"
+    />
   {/if}
 {/snippet}
 
@@ -135,15 +156,14 @@
   onOpenChange={(next) => {
     if (!next) return;
     afterClose = undefined;
+    if (qr?.pending) qr = undefined;
+    if (destination.kind === "project") dismissProjectShareChanged();
     onopen?.();
     triggerRef?.focus({ preventScroll: true });
   }}
   contentProps={{
     dir: getTextDirection(),
-    class:
-      destination.kind === "project" && destination.publishing
-        ? "w-84"
-        : "w-66",
+    class: "w-66",
     onCloseAutoFocus,
   }}
 >
@@ -168,16 +188,17 @@
   {@render children(links, close)}
 </Popover>
 
-{#if qrUrl}
+{#if qr && !qr.pending}
   <ParticipantShareActions
     variant="qr"
-    url={qrUrl}
+    url={qr.url}
     open
-    onclose={() => (qrUrl = undefined)}
+    onclose={() => (qr = undefined)}
   />
 {:else if embed && destination.kind === "activity"}
   <EmbedDialog
     conversationSlugId={destination.conversationSlugId}
+    publicSlug={destination.publicSlug}
     bind:open={embed}
   />
 {/if}

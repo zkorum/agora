@@ -47,7 +47,6 @@ export interface LinkedContribution {
   id: string;
   content: string;
   answers?: { fieldId: string; value: string }[];
-  isSeed?: boolean;
 }
 
 export type LinkedSourceAtPublish = Pick<

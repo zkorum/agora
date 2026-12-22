@@ -28,7 +28,7 @@ export type SurveyWriteResponse =
   | SurveyResponseWithdrawResponse;
 export type SurveyWriteSource = Pick<
   SurveyFormSnapshot,
-  "surveyConfigId" | "projectSurvey"
+  "surveyConfigId" | "projectSurvey" | "currentRevision" | "reviewToken"
 >;
 type SurveyVersion = Pick<
   SurveyFormSnapshot,
@@ -41,18 +41,32 @@ interface SurveyCacheContext {
   readonly viewerScope: ViewerQueryScope;
 }
 
-export function isNewerSurveyVersion({
+function compareSurveyVersions({
   current,
   incoming,
 }: {
   current: SurveyVersion;
   incoming: SurveyVersion;
-}): boolean {
+}): number {
+  const a = current.currentRevision;
+  const b = incoming.currentRevision;
+  if (typeof a === "number" || typeof b === "number") {
+    if (typeof a !== "number") return 1;
+    if (typeof b !== "number") return -1;
+    return current.surveyConfigId - incoming.surveyConfigId || a - b;
+  }
   return (
-    current.surveyConfigId > incoming.surveyConfigId ||
-    (current.surveyConfigId === incoming.surveyConfigId &&
-      current.currentRevision > incoming.currentRevision)
+    a.assignmentRevision - b.assignmentRevision ||
+    a.projectRevision - b.projectRevision ||
+    a.activityRevision - b.activityRevision
   );
+}
+
+export function isNewerSurveyVersion(input: {
+  current: SurveyVersion;
+  incoming: SurveyVersion;
+}): boolean {
+  return compareSurveyVersions(input) > 0;
 }
 
 export function getCachedSurveyForm({
@@ -91,9 +105,8 @@ export function isObsoleteSurveyResult({
     return (
       latest !== undefined &&
       source !== undefined &&
-      latest.surveyConfigId > source.surveyConfigId
+      isNewerSurveyVersion({ current: latest, incoming: source })
     );
-  // A single-question acknowledgement only applies to the submitted form.
   const form = recovery?.form;
   const incoming =
     form ??
@@ -145,27 +158,32 @@ export function updateSurveyGateViewerCaches({
 
 export function applySurveyAnswer({
   response,
+  reviewedToken,
   ...context
 }: SurveyCacheContext & {
   response: Extract<SurveyAnswerSaveResponse, { success: true }>;
+  reviewedToken?: string;
 }): void {
   const { queryClient, conversationSlugId, viewerScope } = context;
   const matchesViewer = (queryKey: readonly unknown[]) =>
     isQueryForViewerScope({ queryKey, viewerScope });
-  // An answer delta only describes this exact questionnaire revision. Older
-  // language caches must refresh their other questions before advancing revision.
   const isSameVersion = (form: SurveyFormSnapshot) =>
-    form.surveyConfigId === response.surveyConfigId &&
-    form.currentRevision === response.currentRevision;
+    compareSurveyVersions({ current: form, incoming: response }) === 0;
   queryClient.setQueriesData<SurveyFormSnapshot>(
     {
       queryKey: ["survey-form", conversationSlugId],
       predicate: (query) => matchesViewer(query.queryKey),
     },
     (form) => {
-      if (form === undefined || !isSameVersion(form)) return form;
+      if (
+        form === undefined ||
+        !isSameVersion(form) ||
+        form.reviewToken !== reviewedToken
+      )
+        return form;
       return {
         ...form,
+        reviewToken: response.reviewToken,
         surveyGate: response.surveyGate,
         questions: form.questions.map((question) =>
           question.questionSlugId === response.savedQuestion.questionSlugId
@@ -184,7 +202,8 @@ export function applySurveyAnswer({
     if (
       form !== undefined &&
       matchesViewer(queryKey) &&
-      isNewerSurveyVersion({ current: response, incoming: form })
+      (isNewerSurveyVersion({ current: response, incoming: form }) ||
+        (isSameVersion(form) && form.reviewToken !== response.reviewToken))
     ) {
       void queryClient.invalidateQueries({
         queryKey,
@@ -208,10 +227,7 @@ function mergeRecoveryForm({
   incoming: SurveyFormSnapshot;
 }): SurveyFormSnapshot {
   if (isNewerSurveyVersion({ current: previous, incoming })) return previous;
-  if (
-    previous.surveyConfigId !== incoming.surveyConfigId ||
-    previous.currentRevision !== incoming.currentRevision
-  )
+  if (compareSurveyVersions({ current: previous, incoming }) !== 0)
     return incoming;
   const displayByQuestion = new Map(
     previous.questions.map((question) => [

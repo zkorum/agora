@@ -1,14 +1,16 @@
 import {
     and,
     count,
-    desc,
+    getColumns,
     eq,
+    exists,
     gt,
     inArray,
     isNotNull,
     isNull,
     lte,
     sql,
+    type SQLWrapper,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type pino from "pino";
@@ -21,6 +23,7 @@ import {
 } from "@/shared-backend/db.js";
 import {
     conversationTable,
+    gatheringResponseTable,
     conversationViewSnapshotCheckpointReasonTable,
     conversationViewSnapshotTable,
     analysisSnapshotResultTable,
@@ -50,6 +53,10 @@ import {
 } from "./realtimeSSE.js";
 import { authStateChangedPayload } from "./authSession.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import {
+    latestConversationDisplaySnapshot,
+    snapshotCountFields,
+} from "./conversationDisplayCounts.js";
 import { getCommunityResultsRestriction } from "./communityResultsRestriction.js";
 import { readWithinRealtimeReplayWindow } from "./realtimeReplayWindow.js";
 import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
@@ -619,21 +626,81 @@ export async function queueOpinionVoteCountsUpdatedEvent({
     });
 }
 
-export async function queueConversationSurveyUpdatedEvent({
-    db,
+function surveyUpdatedEvent({
     conversationSlugId,
     configChanged,
-}: QueueConversationSurveyUpdatedEventProps): Promise<void> {
+}: Omit<QueueConversationSurveyUpdatedEventProps, "db">) {
     const payload: SSEEventDataByType["conversation_survey_updated"] = {
         conversationSlugId,
         configChanged,
         timestamp: Date.now(),
     };
+    return { eventType: "conversation_survey_updated", payload };
+}
 
-    await db.insert(realtimeEventOutboxTable).values({
-        eventType: "conversation_survey_updated",
-        payload,
-    });
+export async function queueConversationSurveyUpdatedEvent({
+    db,
+    ...change
+}: QueueConversationSurveyUpdatedEventProps): Promise<void> {
+    await db
+        .insert(realtimeEventOutboxTable)
+        .values(surveyUpdatedEvent(change));
+}
+
+export async function queueProjectSurveyUpdatedEvents({
+    db,
+    projectId,
+    userId,
+}: {
+    db: PostgresTransaction;
+    projectId: number;
+    userId?: string;
+}): Promise<void> {
+    const activities = await db
+        .select({ conversationSlugId: conversationTable.slugId })
+        .from(conversationTable)
+        .where(
+            and(
+                eq(conversationTable.projectId, projectId),
+                userId === undefined
+                    ? undefined
+                    : and(
+                          eq(conversationTable.conversationType, "gathering"),
+                          exists(
+                              db
+                                  .select({ id: gatheringResponseTable.id })
+                                  .from(gatheringResponseTable)
+                                  .where(
+                                      and(
+                                          eq(
+                                              gatheringResponseTable.conversationId,
+                                              conversationTable.id,
+                                          ),
+                                          eq(
+                                              gatheringResponseTable.authorId,
+                                              userId,
+                                          ),
+                                          isNull(
+                                              gatheringResponseTable.moderation,
+                                          ),
+                                      ),
+                                  ),
+                          ),
+                      ),
+                isNotNull(conversationTable.currentContentId),
+                isNull(conversationTable.deletedAt),
+                eq(conversationTable.isImporting, false),
+            ),
+        );
+    if (activities.length === 0) return;
+    await db.insert(realtimeEventOutboxTable).values(
+        activities.map(({ conversationSlugId }) =>
+            surveyUpdatedEvent({
+                conversationSlugId,
+                configChanged: userId === undefined,
+            }),
+        ),
+    );
 }
 
 export async function queueOpinionRedactedEvent({
@@ -699,25 +766,27 @@ export async function queueSourceInvalidationEvent(
     });
 }
 
-// These selections double as the public fields of the corresponding SSE payloads.
 const snapshotStatsFields = {
     conversationSlugId: conversationTable.slugId,
-    conversationViewSnapshotId: conversationViewSnapshotTable.id,
-    opinionCount: conversationViewSnapshotTable.opinionCount,
-    voteCount: conversationViewSnapshotTable.voteCount,
-    participantCount: conversationViewSnapshotTable.participantCount,
-    totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-    totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-    totalParticipantCount: conversationViewSnapshotTable.totalParticipantCount,
-    moderatedOpinionCount: conversationViewSnapshotTable.moderatedOpinionCount,
-    hiddenOpinionCount: conversationViewSnapshotTable.hiddenOpinionCount,
-    isClosed: conversationViewSnapshotTable.isClosed,
+    ...snapshotCountFields,
+    isClosed: conversationTable.isClosed,
 };
 
-const analysisSnapshotFields = {
-    ...snapshotStatsFields,
-    analysisSnapshotId: conversationViewSnapshotTable.analysisSnapshotId,
-};
+function hasCheckpoint({
+    db,
+    viewId,
+}: {
+    db: PostgresJsDatabase;
+    viewId: SQLWrapper;
+}) {
+    const reason = conversationViewSnapshotCheckpointReasonTable;
+    return exists(
+        db
+            .select({ id: reason.id })
+            .from(reason)
+            .where(eq(reason.conversationViewSnapshotId, viewId)),
+    ).mapWith((value: unknown) => value === true);
+}
 
 export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
     db,
@@ -729,7 +798,15 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
 
     const primaryDb = getPrimaryDatabase(db);
     const rows = await primaryDb
-        .select(analysisSnapshotFields)
+        .select({
+            ...snapshotStatsFields,
+            analysisSnapshotId:
+                conversationViewSnapshotTable.analysisSnapshotId,
+            checkpointChanged: hasCheckpoint({
+                db: primaryDb,
+                viewId: conversationViewSnapshotTable.id,
+            }),
+        })
         .from(conversationViewSnapshotTable)
         .innerJoin(
             conversationTable,
@@ -749,25 +826,12 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
             ),
         );
 
-    const checkpointRows = await primaryDb
-        .select({
-            conversationViewSnapshotId:
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-        })
-        .from(conversationViewSnapshotCheckpointReasonTable)
-        .where(
-            inArray(
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-                conversationViewSnapshotIds,
-            ),
-        );
-    const checkpointViewSnapshotIds = new Set(
-        checkpointRows.map((row) => row.conversationViewSnapshotId),
-    );
     const displayableGroupCountsByViewSnapshotId =
         await fetchDisplayableGroupCountsByViewSnapshotId({
             db: primaryDb,
-            conversationViewSnapshotIds,
+            conversationViewSnapshotIds: rows.map(
+                (row) => row.conversationViewSnapshotId,
+            ),
         });
 
     const timestamp = Date.now();
@@ -780,9 +844,6 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
             ...row,
             analysisSnapshotId: row.analysisSnapshotId,
             changeKind: "snapshot",
-            checkpointChanged: checkpointViewSnapshotIds.has(
-                row.conversationViewSnapshotId,
-            ),
             displayableGroupCounts:
                 displayableGroupCountsByViewSnapshotId.get(
                     row.conversationViewSnapshotId,
@@ -818,9 +879,12 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
             ),
         )
         .where(
-            inArray(
-                conversationViewSnapshotTable.id,
-                conversationViewSnapshotIds,
+            and(
+                isNotNull(conversationViewSnapshotTable.activatedAt),
+                inArray(
+                    conversationViewSnapshotTable.id,
+                    conversationViewSnapshotIds,
+                ),
             ),
         );
 
@@ -866,32 +930,24 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
     conversationSlugId: string;
 }): Promise<SSEEventDataByType["conversation_analysis_updated"] | undefined> {
     const primaryDb = getPrimaryDatabase(db);
+    const served = latestConversationDisplaySnapshot(primaryDb);
     const rows = await primaryDb
-        .selectDistinctOn(
-            [conversationViewSnapshotTable.conversationId],
-            analysisSnapshotFields,
-        )
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTable.id,
-                conversationViewSnapshotTable.conversationId,
-            ),
-        )
+        .select({
+            ...getColumns(served),
+            conversationSlugId: conversationTable.slugId,
+            isClosed: conversationTable.isClosed,
+            checkpointChanged: hasCheckpoint({
+                db: primaryDb,
+                viewId: served.conversationViewSnapshotId,
+            }),
+        })
+        .from(conversationTable)
+        .innerJoinLateral(served, sql`true`)
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-                isNotNull(conversationViewSnapshotTable.analysisSnapshotId),
+                readableAnalysisConversationCondition(primaryDb),
             ),
-        )
-        .orderBy(
-            conversationViewSnapshotTable.conversationId,
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
         )
         .limit(1);
 
@@ -903,19 +959,6 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
         return undefined;
     }
 
-    const checkpointRows = await primaryDb
-        .select({
-            conversationViewSnapshotId:
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-        })
-        .from(conversationViewSnapshotCheckpointReasonTable)
-        .where(
-            eq(
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-                row.conversationViewSnapshotId,
-            ),
-        )
-        .limit(1);
     const displayableGroupCountsByViewSnapshotId =
         await fetchDisplayableGroupCountsByViewSnapshotId({
             db: primaryDb,
@@ -926,7 +969,6 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
         ...row,
         analysisSnapshotId: row.analysisSnapshotId,
         changeKind: "latest_state",
-        checkpointChanged: checkpointRows.length > 0,
         displayableGroupCounts:
             displayableGroupCountsByViewSnapshotId.get(
                 row.conversationViewSnapshotId,
@@ -1513,7 +1555,7 @@ export function createRealtimeEventOutboxBridge({
                     } else {
                         realtimeSSEManager.closeAllForResync();
                         log.warn(
-                            `[RealtimeOutbox] Ignoring unsupported event type ${row.eventType}`,
+                            "[RealtimeOutbox] Ignoring unsupported event type",
                         );
                     }
                 } catch (error: unknown) {

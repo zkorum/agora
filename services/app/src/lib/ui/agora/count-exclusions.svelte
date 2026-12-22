@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
 
   let {
     title,
@@ -22,7 +22,7 @@
       {title}
     </h3>
     <p class="font-medium text-ink-dark tabular-nums">
-      <bdi>{formatExactAmount(count)}</bdi>
+      <AnimatedAmount amount={count} exact />
     </p>
   </header>
   <ul class="grid list-disc gap-2 ps-5 text-sm wrap-anywhere text-ink-base">

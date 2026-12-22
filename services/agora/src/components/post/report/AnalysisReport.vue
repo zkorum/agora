@@ -638,8 +638,8 @@
 
 <script setup lang="ts">
 import ClusterVisualization from "src/components/post/analysis/opinionGroupTab/ClusterVisualization.vue";
-import SurveySuppressedQuestionNotice from "src/components/survey/SurveySuppressedQuestionNotice.vue";
 import SurveyScopeLabel from "src/components/survey/SurveyScopeLabel.vue";
+import SurveySuppressedQuestionNotice from "src/components/survey/SurveySuppressedQuestionNotice.vue";
 import SurveyVisibilityToggle from "src/components/survey/SurveyVisibilityToggle.vue";
 import {
   type VoteLegendTranslations,

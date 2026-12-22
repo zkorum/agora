@@ -6,21 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from solidago.aggregation import EntitywiseQrQuantile
 from solidago.pipeline import Pipeline
 from solidago.post_process import NoPostProcess
-from solidago.preference_learning import PreferenceLearning, UniformGBT
 from solidago.scaling import NoScaling
 from solidago.trust_propagation import TrustPropagation
 from solidago.voting_rights import AffineOvertrust
 
-try:
-    from solidago.preference_learning import LBFGSUniformGBT
-except ImportError:
-    LBFGSUniformGBT = None
-
 from scoring_worker.maxdiff_joint import CHOICE_SCALE, JointMaxDiffLearning
 
-PAIRWISE_PREFERENCE_LEARNING_NAME = (
-    "LBFGSUniformGBT" if LBFGSUniformGBT is not None else "UniformGBT"
-)
 # Bump when normalization or the numerical recipe changes; never reinterpret old captures.
 SCORING_ALGORITHM_VERSION = 1
 SOLIDAGO_VERSION = version("solidago")
@@ -70,10 +61,10 @@ class ComparisonRecipe(BaseModel):
             max_iter=self.max_iter,
         )
 
-    def create_pipeline(self, *, learner: PreferenceLearning | None = None) -> Pipeline:
+    def create_pipeline(self) -> Pipeline:
         return Pipeline(
             trust_propagation=_IdentityTrustPropagation(),
-            preference_learning=self.create_learner() if learner is None else learner,
+            preference_learning=self.create_learner(),
             voting_rights=AffineOvertrust(
                 privacy_penalty=self.privacy_penalty,
                 min_overtrust=self.min_overtrust,
@@ -88,7 +79,6 @@ class ComparisonRecipe(BaseModel):
 
 
 COMPARISON_RECIPE = ComparisonRecipe()
-MAXDIFF_PREFERENCE_LEARNING_NAME = COMPARISON_RECIPE.preference_learning
 
 
 class _IdentityTrustPropagation(TrustPropagation):
@@ -96,15 +86,3 @@ class _IdentityTrustPropagation(TrustPropagation):
 
     def __call__(self, users: pd.DataFrame, vouches: pd.DataFrame) -> pd.DataFrame:
         return users
-
-
-def create_pairwise_preference_learning() -> PreferenceLearning:
-    if LBFGSUniformGBT is None:
-        return UniformGBT(
-            prior_std_dev=COMPARISON_RECIPE.prior_std_dev,
-            convergence_error=COMPARISON_RECIPE.convergence_error,
-        )
-    return LBFGSUniformGBT(
-        prior_std_dev=COMPARISON_RECIPE.prior_std_dev,
-        convergence_error=COMPARISON_RECIPE.convergence_error,
-    )

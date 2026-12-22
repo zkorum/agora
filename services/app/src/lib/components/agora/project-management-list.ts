@@ -14,6 +14,7 @@ interface ProjectManagementList {
   readonly sessionRecovery: Snippet | undefined;
   readonly accountFilters: ProjectListFilters | undefined;
   readonly projects: readonly ManagedProject[] | undefined;
+  readonly denied: boolean;
   readonly failed: boolean;
   readonly showRetry: boolean;
   readonly rechecking: boolean;

@@ -108,6 +108,58 @@ test("compact Select keeps a small trigger and a readable menu", async ({
   expect(menu?.width).toBeLessThan(400);
 });
 
+test.describe("Select focus feedback", () => {
+  test.use({ hasTouch: true });
+
+  test("selection keeps focus and shows the ring only for keyboard input", async ({
+    page,
+  }) => {
+    await page.goto("/iframe.html?id=shared-select--compact&viewMode=story");
+    const trigger = page.getByRole("combobox", { name: "Fruit" });
+    const border = await trigger.evaluate(
+      (el) => getComputedStyle(el).borderColor,
+    );
+
+    await trigger.tap();
+    await expect(trigger).not.toHaveCSS("border-color", border);
+    await page.getByRole("option", { name: "Banana" }).tap();
+    await expect(trigger).toHaveText("Banana");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("border-color", border);
+    await expect(trigger).toHaveCSS("box-shadow", "none");
+
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).not.toHaveCSS("box-shadow", "none");
+
+    await trigger.dispatchEvent("pointerdown", { pointerType: "touch" });
+    await trigger.dispatchEvent("pointercancel", { pointerType: "touch" });
+    await expect(trigger).not.toHaveCSS("box-shadow", "none");
+
+    await page.keyboard.press("Enter");
+    await page.getByRole("option", { name: "Apple" }).click();
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveCSS("box-shadow", "none");
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(trigger).toBeFocused();
+    await expect(trigger).not.toHaveCSS("box-shadow", "none");
+  });
+});
+
+test("Combobox keeps a visible keyboard outline in forced colors", async ({
+  page,
+}) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.goto("/iframe.html?id=shared-combobox--default&viewMode=story");
+  const input = page.getByRole("combobox", { name: "Fruit" });
+  await expect(input).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(input).toBeFocused();
+  await expect(input.locator("..")).toHaveCSS("outline-style", "solid");
+});
+
 test("Combobox query does not replace selection until an option is chosen", async ({
   page,
 }) => {

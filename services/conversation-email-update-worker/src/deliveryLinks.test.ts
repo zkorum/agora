@@ -10,7 +10,7 @@ const row: DeliveryLinkRow = {
     slugId: "plan_01",
     listed: "listed",
     publicSlug: "river",
-    autoProvisionedForOrganizationId: null,
+    isLegacyVueNoProject: false,
     conversationUrlSnapshot: `${projectUrl}conversation/plan_01/`,
 };
 const review = {
@@ -29,6 +29,45 @@ const review = {
 } satisfies Parameters<typeof resolveDeliveryLinks>[0];
 
 describe("delivery link safety", () => {
+    it("keeps unlisted activity branding only while the project owns the address", () => {
+        const snapshot = `${projectUrl}activity/plan_01/`;
+        const resolve = (publicSlug: string | null) =>
+            resolveDeliveryLinks({
+                ...review,
+                rows: [
+                    {
+                        ...row,
+                        listed: "unlisted",
+                        publicSlug,
+                        conversationUrlSnapshot: snapshot,
+                    },
+                ],
+            });
+        expect(resolve("river")?.conversations[0].url).toBe(snapshot);
+        expect(resolve("renamed")?.conversations[0].url).toBe(
+            `${origin}/activity/plan_01/`,
+        );
+        expect(resolve(null)?.branding?.projectUrl).toBeUndefined();
+    });
+
+    it("checks permanent project links against the stable project ID", () => {
+        const permanent = `${origin}/project/p_abcdefg/`;
+        const resolve = (projectSlugId: string) =>
+            resolveDeliveryLinks({
+                ...review,
+                branding: { ...review.branding, projectUrl: permanent },
+                rows: [
+                    {
+                        ...row,
+                        projectSlugId,
+                        publicSlug: null,
+                        conversationUrlSnapshot: `${origin}/activity/plan_01/`,
+                    },
+                ],
+            });
+        expect(resolve("abcdefg")?.branding?.projectUrl).toBe(permanent);
+        expect(resolve("another")).toBeUndefined();
+    });
     it("retains a current listed address on the reviewed origin", () => {
         expect(resolveDeliveryLinks(review)).toMatchObject({
             origin,
@@ -114,17 +153,29 @@ describe("delivery link safety", () => {
         }
     });
 
-    it("reconstructs a missing legacy URL without exposing an unlisted slug", () => {
-        const links = resolveDeliveryLinks({
-            ...review,
-            branding: undefined,
-            templateVersion: null,
-            rows: [
-                { ...row, conversationUrlSnapshot: null, listed: "unlisted" },
-            ],
-        });
-        expect(links?.conversations[0].url).toBe(
-            "https://current.example/conversation/plan_01/",
-        );
-    });
+    it.each([
+        ["listed", false, "/project/river/conversation/plan_01/"],
+        ["listed", true, "/conversation/plan_01/"],
+        ["unlisted", false, "/conversation/plan_01/"],
+    ] as const)(
+        "reconstructs a missing legacy URL for %s, No Project: %s",
+        (listed, isLegacyVueNoProject, path) => {
+            const links = resolveDeliveryLinks({
+                ...review,
+                branding: undefined,
+                templateVersion: null,
+                rows: [
+                    {
+                        ...row,
+                        conversationUrlSnapshot: null,
+                        listed,
+                        isLegacyVueNoProject,
+                    },
+                ],
+            });
+            expect(links?.conversations[0].url).toBe(
+                `https://current.example${path}`,
+            );
+        },
+    );
 });

@@ -57,13 +57,14 @@ def _normalize_legacy_import_payload(raw: JsonValue) -> JsonValue:
     if not isinstance(raw, dict):
         return raw
     form_data = raw.get("formData")
-    if not isinstance(form_data, dict) or "requiresEventTicket" not in form_data:
+    if not isinstance(form_data, dict):
         return raw
-    # Keep old queued imports while validating every other setting strictly.
     return {
         **raw,
         "formData": {
-            key: value for key, value in form_data.items() if key != "requiresEventTicket"
+            key: value
+            for key, value in form_data.items()
+            if key not in {"requiresEventTicket", "languageTargetPolicy"}
         },
     }
 

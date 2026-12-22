@@ -1,7 +1,14 @@
+import { httpErrors } from "@fastify/sensible";
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Dto } from "@/shared/types/dto.js";
+import {
+    geographyRequest,
+    geographyResponse,
+} from "@/shared/surveyGeography.js";
+import { readGeography } from "@/service/survey/geography.js";
+import { getReplicaDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import { requireConversationCapabilityBySlug } from "@/service/organizationAuthorization.js";
@@ -9,14 +16,12 @@ import {
     getRequestDisplayLanguage,
     type RequestAuthentication,
 } from "./request.js";
-import { z } from "zod";
 import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { getPersonalizationUserId } from "@/service/authUtil.js";
 import { requirePublicCommunityResults } from "@/service/communityResultsVisibility.js";
 import type { ConversationEmailUpdateService } from "@/service/conversationEmailUpdate.js";
 import type { createSurveyPresentationService } from "@/service/surveyPresentation.js";
 import { readActivitySurveyReport } from "@/service/activitySurveyReport.js";
-import { withdrawProjectSurveyResponse } from "@/service/participantProjectSurvey.js";
 import {
     fetchProjectSurvey,
     saveProjectSurvey,
@@ -29,10 +34,7 @@ import {
     saveParticipantOnboardingConsent,
     toParticipantStatus,
 } from "@/service/conversationOnboarding.js";
-import {
-    readPublishedActivitySurvey,
-    savePublishedActivitySurvey,
-} from "@/service/publishedActivitySurvey.js";
+import { readPublishedActivitySurvey } from "@/service/publishedActivitySurvey.js";
 import * as surveyService from "@/service/survey.js";
 import { getSurveyParticipationStatus } from "@/service/surveyParticipation.js";
 import {
@@ -102,6 +104,22 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
 
     api.route({
         method: "POST",
+        url: "/survey/geography/search",
+        config: { rateLimit: { max: 120, timeWindow: 60000 } },
+        schema: {
+            body: geographyRequest,
+            response: { 200: geographyResponse },
+        },
+        handler: async (request) =>
+            readGeography({
+                db: getReplicaDatabase(db),
+                displayLanguage: getRequestDisplayLanguage(request),
+                input: request.body,
+            }),
+    });
+
+    api.route({
+        method: "POST",
         url: "/survey/form/fetch",
         schema: {
             body: Dto.surveyFormFetchRequest,
@@ -111,6 +129,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             reply.header("Cache-Control", "private, no-store");
             const form = await surveyPresentation.readForm({
                 conversationSlugId: request.body.conversationSlugId,
+                scopedRevision: request.body.scopedRevision ?? false,
                 personalizationUserId: await auth.getOptionalReaderId(request),
                 headerDisplayLanguage: getRequestDisplayLanguage(request),
             });
@@ -127,7 +146,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         schema: {
             summary: "Read the current participant survey",
             security: [{ BearerAuth: [] }, {}],
-            body: Dto.participantOnboardingStatusRequest,
+            body: Dto.surveyFormFetchRequest,
             response: { 200: Dto.participantOnboardingSurveyReadResponse },
         },
         handler: async (request, reply) => {
@@ -139,6 +158,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             const deviceStatus = await auth.getOptionalDeviceStatus(request);
             return await surveyPresentation.readOnboardingSurvey({
                 deviceStatus,
+                scopedRevision: request.body.scopedRevision ?? false,
                 conversationSlugId: request.body.conversationSlugId,
                 personalizationUserId: getPersonalizationUserId(deviceStatus),
                 headerDisplayLanguage: getRequestDisplayLanguage(request),
@@ -308,6 +328,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                 expectedQuestionSemanticVersion:
                     request.body.expectedQuestionSemanticVersion,
                 knownSurveyRevision: request.body.knownSurveyRevision,
+                reviewToken: request.body.reviewToken,
                 answer: request.body.answer,
                 didWrite,
                 userAgent: request.headers["user-agent"] ?? "Unknown device",
@@ -354,6 +375,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             });
             return {
                 saved: result.success,
+                reviewToken: result.success ? result.reviewToken : undefined,
                 participationStatus: toParticipantStatus(
                     result.participationStatus,
                 ),
@@ -368,33 +390,26 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             response: { 200: Dto.projectSurveyResponseWithdrawResponse },
         },
         handler: async (request) => {
-            const { didWrite, deviceStatus } =
-                await auth.requireGuestOrLoggedIn(request);
-            if (request.body.activity) {
-                const result = await surveyService.withdrawSurveyResponse({
-                    db,
-                    ...request.body.activity,
-                    projectId: request.body.projectId,
-                    didWrite,
-                    now: nowZeroMs(),
-                    userAgent:
-                        request.headers["user-agent"] ?? "Unknown device",
-                    currentDisplayLanguage: getRequestDisplayLanguage(request),
-                    valkey: queueValkeyRef.current,
-                    getEmailUpdateOnboardingAction:
-                        conversationEmailUpdateService.getParticipationOnboardingAction,
-                });
-                return acceptsSurveyWriteIns(request)
-                    ? result
-                    : legacySurveyWithdrawal(result);
-            }
-            await withdrawProjectSurveyResponse({
+            const { didWrite } = await auth.requireGuestOrLoggedIn(request);
+            if (!request.body.activity?.expectedForm?.reviewToken)
+                throw httpErrors.conflict(
+                    "Review survey answers before withdrawal",
+                );
+            const result = await surveyService.withdrawSurveyResponse({
                 db,
-                userId: deviceStatus.userId,
-                ...request.body,
+                ...request.body.activity,
+                projectId: request.body.projectId,
+                didWrite,
                 now: nowZeroMs(),
+                userAgent: request.headers["user-agent"] ?? "Unknown device",
+                currentDisplayLanguage: getRequestDisplayLanguage(request),
+                valkey: queueValkeyRef.current,
+                getEmailUpdateOnboardingAction:
+                    conversationEmailUpdateService.getParticipationOnboardingAction,
             });
-            return { success: true as const };
+            return acceptsSurveyWriteIns(request)
+                ? result
+                : legacySurveyWithdrawal(result);
         },
     });
     api.route({
@@ -406,6 +421,10 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         },
         handler: async (request) => {
             const { didWrite } = await auth.verifyUcan(request);
+            if (!request.body.expectedForm?.reviewToken)
+                throw httpErrors.conflict(
+                    "Review survey answers before withdrawal",
+                );
             const result = await surveyService.withdrawSurveyResponse({
                 db,
                 conversationSlugId: request.body.conversationSlugId,
@@ -436,8 +455,9 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                 request,
                 conversationSlugId: request.body.conversationSlugId,
             });
-            return await surveyService.updateSurveyConfigByAuthor({
+            return await surveyService.saveSurveyConfigByAuthor({
                 db,
+                expectedVersion: request.body.expectedVersion,
                 conversationSlugId: request.body.conversationSlugId,
                 userId,
                 surveyConfig: request.body.surveyConfig,
@@ -460,17 +480,21 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
                 request,
                 conversationSlugId: request.body.conversationSlugId,
             });
-            const surveyConfigDeleteResult =
-                await surveyService.deleteSurveyConfigByAuthor({
+            const { surveyGate } = await surveyService.saveSurveyConfigByAuthor(
+                {
                     db,
+                    expectedVersion: request.body.expectedVersion,
                     conversationSlugId: request.body.conversationSlugId,
                     userId,
+                    surveyConfig: null,
+                    enqueueTranslationWork,
                     now: nowZeroMs(),
                     valkey: queueValkeyRef.current,
-                });
+                },
+            );
             return {
                 success: true as const,
-                surveyGate: surveyConfigDeleteResult.surveyGate,
+                surveyGate,
             };
         },
     });
@@ -568,49 +592,6 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             });
         },
     );
-    api.post(
-        "/conversation/management/survey/save",
-        {
-            schema: {
-                body: Dto.savePublishedActivitySurvey,
-                response: { 200: z.strictObject({ success: z.literal(true) }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await savePublishedActivitySurvey({
-                ...request.body,
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                now: nowZeroMs(),
-                googleCloudCredentials,
-                enqueueTranslationWork,
-                valkey: queueValkeyRef.current,
-            });
-        },
-    );
-    api.post(
-        "/conversation/management/qv/survey/save",
-        {
-            schema: {
-                body: Dto.savePublishedQvSurvey,
-                response: { 200: z.strictObject({ success: z.literal(true) }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await surveyService.savePublishedQvSurvey({
-                ...request.body,
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                now: nowZeroMs(),
-                googleCloudCredentials,
-                enqueueTranslationWork,
-                valkey: queueValkeyRef.current,
-            });
-        },
-    );
-
     api.route({
         method: "POST",
         url: "/project/survey/fetch",
@@ -637,6 +618,7 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
         },
         handler: async (request) =>
             saveProjectSurvey({
+                valkey: queueValkeyRef.current,
                 db,
                 enqueueTranslationWork,
                 userId: await auth.requireAuthenticatedUserId(request),

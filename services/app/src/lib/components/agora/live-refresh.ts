@@ -25,6 +25,9 @@ import { createTranslationRecovery } from "./translation-recovery.js";
 const streamPath = "/api/v1/realtime/stream";
 const maxTopics = 32;
 const conversationParam = "conversationSlugId";
+const mappingWakeup = zodSSEEventDataByType.conversation_comment_stats_updated
+  .pick({ conversationSlugId: true })
+  .strip();
 const reportEvents = {
   conversation_ranking_stats_updated: "comparisons",
   comparison_items_updated: "comparisons",
@@ -48,6 +51,7 @@ interface Subscription {
   topic: string;
   conversationSlugId: string;
   onReconnect: () => void;
+  onGap?: () => void;
   onAnalysis?: (data: SSEConversationAnalysisUpdatedData) => void;
   onNewOpinion?: (data: SSENewOpinionData) => void;
   onOpinionStats?: (data: SSEConversationCommentStatsUpdatedData) => void;
@@ -218,15 +222,16 @@ export function createLiveRefresh({
     closeActivity = connect({
       url,
       register: listenForActivity,
-      onReady({ topics: ready, gap }) {
-        // A new stream cannot rule out a missed redaction in frozen data.
-        invalidateGap(
-          new Set([...ready].filter((topic) => gap || replaced.has(topic))),
+      onReady({ topics: ready, gap, interrupted }) {
+        const gaps = new Set(
+          [...ready].filter((topic) => gap || replaced.has(topic)),
         );
+        invalidateGap(gaps);
+        if (interrupted)
+          for (const subscription of subscriptions)
+            if (ready.has(subscription.topic) && !gaps.has(subscription.topic))
+              subscription.onReconnect();
         replaced.clear();
-        for (const subscription of subscriptions) {
-          if (ready.has(subscription.topic)) subscription.onReconnect();
-        }
       },
     });
   }
@@ -240,9 +245,24 @@ export function createLiveRefresh({
     }
     for (const conversationSlugId of slugs)
       onReportInvalidation({ conversationSlugId, reason: "gap" });
+    for (const subscription of subscriptions)
+      if (topics.has(subscription.topic))
+        (subscription.onGap ?? subscription.onReconnect)();
   }
 
   function listenForActivity({ listen }: Connection) {
+    // An older or incomplete payload can wake an authoritative read, but
+    // must never supply counters, vote counts or a selection directly.
+    function incompleteMappingUpdate(input: unknown) {
+      const target = mappingWakeup.safeParse(input);
+      if (!target.success) return;
+      for (const subscription of subscriptions)
+        if (
+          subscription.conversationSlugId === target.data.conversationSlugId &&
+          (subscription.onOpinionStats || subscription.onAnalysis)
+        )
+          subscription.onReconnect();
+    }
     listen("new_opinion", (input) => {
       const result = zodSSEEventDataByType.new_opinion.safeParse(input);
       if (!result.success) return;
@@ -255,7 +275,10 @@ export function createLiveRefresh({
         zodSSEEventDataByType.conversation_comment_stats_updated.safeParse(
           input,
         );
-      if (!result.success) return;
+      if (!result.success) {
+        incompleteMappingUpdate(input);
+        return;
+      }
       for (const subscription of subscriptions) {
         if (subscription.conversationSlugId !== result.data.conversationSlugId)
           continue;
@@ -280,7 +303,10 @@ export function createLiveRefresh({
     });
     listen("conversation_analysis_updated", (data) => {
       const result = zodSSEConversationAnalysisUpdatedData.safeParse(data);
-      if (!result.success) return;
+      if (!result.success) {
+        incompleteMappingUpdate(data);
+        return;
+      }
       const topic = buildRealtimeConversationTopic(result.data);
       for (const subscription of subscriptions) {
         if (subscription.topic === topic)
@@ -325,8 +351,6 @@ export function createLiveRefresh({
               kind === "comparison_items_updated" &&
               subscription.onComparisonItems
             ) {
-              // The report reset and the ballot's item reset already refetch
-              // active queries. A ranking wakeup would cancel those reads.
               subscription.onComparisonItems();
               continue;
             }
@@ -376,9 +400,6 @@ export function createLiveRefresh({
       if (!zodSSEEventDataByType.resync_required.safeParse(data).success)
         return;
       invalidateGap(new Set([...subscriptions].map(({ topic }) => topic)));
-      // A replay gap can also hide settings or managed results that are not
-      // covered by the immediate participant-content reset.
-      for (const subscription of subscriptions) subscription.onReconnect();
     });
   }
 
@@ -514,14 +535,20 @@ export function createLiveRead(read: () => Promise<unknown>) {
   }
   document.addEventListener("visibilitychange", schedule);
   window.addEventListener("online", schedule);
+  function clearPending() {
+    pending = false;
+    window.clearTimeout(timer);
+    timer = undefined;
+  }
   return {
+    clearPending,
     wake() {
       pending = true;
       schedule();
     },
     dispose() {
       disposed = true;
-      window.clearTimeout(timer);
+      clearPending();
       document.removeEventListener("visibilitychange", schedule);
       window.removeEventListener("online", schedule);
     },
@@ -534,15 +561,17 @@ export function subscribeToReport({
   method,
   surveyLocale,
   refresh,
+  onGap,
   onVisibilityChange,
   onQvStats,
   onComparisonItems,
 }: {
   liveRefresh: ReturnType<typeof getLiveRefresh>;
   conversationSlugId: string;
-  method: Exclude<ReportEvent, "visibility" | "qv-stats">;
+  method: Exclude<ReportEvent, "visibility" | "qv-stats"> | "survey-settings";
   surveyLocale?: Locale;
   refresh: () => Promise<void>;
+  onGap?: () => void;
   onVisibilityChange?: () => void;
   onQvStats?: () => Promise<void>;
   onComparisonItems?: () => void;
@@ -558,29 +587,40 @@ export function subscribeToReport({
     full = true;
     reads.wake();
   }
+  const resetWithComparisons = method === "comparisons" || method === "survey";
+  const survey = method === "survey" || method === "survey-settings";
+  function afterReset() {
+    full = false;
+    reads.clearPending();
+    onGap?.();
+  }
   const unsubscribe = liveRefresh.subscribe({
     topic: buildRealtimeConversationTopic({ conversationSlugId }),
     conversationSlugId,
     onReconnect: wakeup,
-    onComparisonItems,
+    onGap: resetWithComparisons || onGap ? afterReset : undefined,
+    onComparisonItems: resetWithComparisons
+      ? () => {
+          if (full) afterReset();
+          onComparisonItems?.();
+        }
+      : onComparisonItems,
     onSourceInvalidation: (change) => {
       if (!change) onComparisonItems?.();
     },
     onSettings: wakeup,
-    // Both Survey surfaces show participation counts. Only the aggregate
-    // report also renders localized group descriptions.
-    onAnalysis:
-      method === "survey"
-        ? (event) => {
-            if (
-              event.changeKind !== "descriptions" ||
-              (surveyLocale &&
-                (event.locales.includes("en") ||
-                  event.locales.includes(displayLanguageCode(surveyLocale))))
-            )
-              wakeup();
-          }
-        : undefined,
+    onAnalysis: survey
+      ? (event) => {
+          if (event.changeKind === "latest_state") return;
+          if (
+            event.changeKind !== "descriptions" ||
+            (surveyLocale &&
+              (event.locales.includes("en") ||
+                event.locales.includes(displayLanguageCode(surveyLocale))))
+          )
+            wakeup();
+        }
+      : undefined,
     onReport: (kind, configChanged) => {
       if (kind === "visibility") {
         onVisibilityChange?.();
@@ -588,7 +628,7 @@ export function subscribeToReport({
         if (onQvStats) reads.wake();
       } else if (
         kind === method ||
-        method === "survey" ||
+        survey ||
         (kind === "survey" && configChanged)
       )
         wakeup();

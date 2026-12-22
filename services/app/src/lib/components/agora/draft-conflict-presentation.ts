@@ -1,10 +1,10 @@
+import type { VisibilityMethod } from "#lib/api/results-visibility.js";
 import * as m from "#lib/paraglide/messages.js";
 import type {
   DraftEditConflict,
   Settings,
 } from "$logic/agora/draft-edit-comparison.js";
 import type { EditValues } from "$logic/shared/compare-edit.js";
-import { displayLanguages } from "$logic/shared/display-language.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
 import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
 
@@ -14,6 +14,10 @@ import {
   describeSurveyOption,
   projectParticipationModeLabel,
 } from "./project-presentation.js";
+import {
+  visibilityLabel,
+  visibilityQuestion,
+} from "./published-result-review.js";
 
 type Question = NonNullable<Settings["surveyConfig"]>["questions"][number];
 const toggle = (enabled: boolean | undefined) =>
@@ -46,28 +50,14 @@ function describeQuestion(q: Question) {
     .join("\n");
 }
 
-function describeLanguage(
-  value: Extract<
-    Settings["language"],
-    { languageSettingsSource: "conversation_override" }
-  >["multilingualSetting"],
-) {
-  return [
-    `${m.project_create_dynamic_translation()}: ${toggle(value.dynamicTranslationEnabled)}`,
-    value.additionalLanguageCodes
-      .map((code) => displayLanguages[code].label)
-      .join(", "),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
 export function presentDraftConflict({
   conflict,
   itemLabels,
+  visibilityMethod = "gathering",
 }: {
   conflict: DraftEditConflict;
   itemLabels?: ReadonlyMap<string, string>;
+  visibilityMethod?: VisibilityMethod;
 }) {
   function present<T>({
     label,
@@ -88,10 +78,12 @@ export function presentDraftConflict({
       current: show(values.current),
       mine: show(values.mine),
       mineUnavailable: conflict.mineUnavailable
-        ? conflict.field === "surveyConfig" ||
-          conflict.field === "surveyQuestion"
-          ? m.project_survey_conflict_restricted()
-          : m.mapping_draft_statement_refused()
+        ? conflict.field === "preModerationEnabledOverride"
+          ? m.mapping_draft_conflict()
+          : conflict.field === "surveyConfig" ||
+              conflict.field === "surveyQuestion"
+            ? m.project_survey_conflict_restricted()
+            : m.mapping_draft_statement_refused()
         : undefined,
     };
   }
@@ -120,6 +112,24 @@ export function presentDraftConflict({
         values: conflict,
         format: (value) => value && prioritizationMethodLabel(value),
       });
+    case "votingPresentation":
+      return present({
+        label: m.published_mapping_presentation(),
+        values: conflict,
+        format: (value) =>
+          value === "list"
+            ? m.published_mapping_list()
+            : m.published_mapping_one_at_a_time(),
+      });
+    case "preferredOpinionGroupCount":
+      return present({
+        label: m.conversation_settings_preferred_groups(),
+        values: conflict,
+        format: (count) =>
+          count === null
+            ? m.polis_controls_auto()
+            : m.polis_controls_groups({ count }),
+      });
     case "itemOrder":
       return present({
         label: `${m.authoring_seed_items()} · ${m.project_order_button()}`,
@@ -141,34 +151,18 @@ export function presentDraftConflict({
             ? projectParticipationModeLabel(value.participationMode)
             : m.pre_moderation_default(),
       });
-    case "language":
-      return present({
-        label: m.project_create_languages(),
-        values: conflict,
-        format: (value) =>
-          value.languageSettingsSource === "conversation_override"
-            ? describeLanguage(value.multilingualSetting)
-            : m.pre_moderation_default(),
-      });
-    case "languageChoice":
-      return present({
-        label: m.project_create_languages(),
-        values: conflict,
-        format: (value) =>
-          value.source === "conversation_override"
-            ? describeLanguage(value.setting)
-            : m.pre_moderation_default(),
-      });
     case "preModerationEnabledOverride":
       return present({
         label: m.pre_moderation_heading(),
         values: conflict,
         format: (value) =>
-          value == null
-            ? m.pre_moderation_default()
-            : value
-              ? m.pre_moderation_on()
-              : m.pre_moderation_off(),
+          value === undefined && conflict.mineUnavailable
+            ? m.draft_preview_qv()
+            : value == null
+              ? m.pre_moderation_default()
+              : value
+                ? m.pre_moderation_on()
+                : m.pre_moderation_off(),
       });
     case "conversationEmailUpdateEnabledOverride":
       return present({
@@ -201,56 +195,46 @@ export function presentDraftConflict({
       return present({
         label: m.draft_preview_format(),
         values: conflict,
-        format: ({ responseFormat, seedGatheringResponses }) =>
-          [
-            ...responseFormat.map(
+        format: ({ responseFormat }) =>
+          responseFormat
+            .map(
               (f) =>
                 `${f.label}${f.required ? ` (${m.gathering_format_required()})` : ""} · ${m.gathering_format_max_characters({ limit: formatExactAmount(f.characterLimit) })}`,
-            ),
-            ...seedGatheringResponses.map((answers, index) => {
-              const byField = new Map(
-                answers.map((answer) => [answer.fieldId, answer.value]),
-              );
-              return [
-                `${m.gathering_analysis_seed()} ${formatExactAmount(index + 1)}`,
-                ...responseFormat.map((f) => {
-                  const value = byField.get(f.fieldId);
-                  return `${f.label}: ${value?.length ? value : m.editor_conflict_empty()}`;
-                }),
-              ].join("\n");
-            }),
-          ].join("\n\n"),
+            )
+            .join("\n\n"),
       });
     case "communityResultsVisibility":
+      return present({
+        label: visibilityQuestion(visibilityMethod),
+        values: conflict,
+        format: (value) =>
+          value && visibilityLabel({ method: visibilityMethod, value }),
+      });
     case "responseVisibility":
-      return present<
-        | "everyone"
-        | "while_closed"
-        | "facilitators"
-        | "facilitators_only"
-        | undefined
-      >({
+      return present({
         label: m.conversation_settings_visibility(),
         values: conflict,
         format: (value) =>
           value === "everyone"
             ? m.conversation_settings_everyone()
-            : value === "while_closed"
-              ? m.gathering_visibility_while_closed()
-              : m.conversation_settings_facilitators(),
+            : m.conversation_settings_facilitators(),
       });
+    case "aiLabelingEnabled":
     case "allowParticipantStatements":
     case "allowOpposition":
     case "allowNewResponses":
     case "closeSourceOnPublish":
     case "isIndexed":
+    case "shareWhenClosed":
       return present({
         label: {
+          aiLabelingEnabled: m.conversation_settings_ai_labels,
           allowParticipantStatements: m.conversation_settings_allow_opinions,
           allowOpposition: m.authoring_opposition,
-          allowNewResponses: m.conversation_settings_allow_responses,
+          allowNewResponses: m.gathering_additional_participants,
           closeSourceOnPublish: m.project_conversation_actions_close,
           isIndexed: m.conversation_settings_discovery,
+          shareWhenClosed: m.conversation_settings_share_when_closed,
         }[conflict.field](),
         values: conflict,
         format: toggle,

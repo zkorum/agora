@@ -12,7 +12,6 @@ import { formatExactAmount } from "$logic/shared/format-amount.js";
 
 import {
   finalizeSurveyEdit,
-  nextSurveySemanticVersion,
   type ProjectSurvey,
   type ProjectSurveyQuestion,
 } from "../../../../../shared/src/projectSurvey.js";
@@ -44,16 +43,21 @@ export function contactFields(contact: Settings["contact"]) {
 
 export type ProjectDefaults = Pick<
   Settings,
-  "participationMode" | "preModerationEnabled" | "languageSettings"
+  | "participationMode"
+  | "emailUpdatesEnabled"
+  | "preModerationEnabled"
+  | "languageSettings"
 >;
 
 function projectDefaults({
   participationMode,
+  emailUpdatesEnabled,
   preModerationEnabled,
   languageSettings,
 }: ProjectDefaults): ProjectDefaults {
   return {
     participationMode,
+    emailUpdatesEnabled,
     preModerationEnabled,
     languageSettings: {
       ...languageSettings,
@@ -179,6 +183,10 @@ export function reviewProjectDefaults({
       ].join("\n"),
   });
   // A two-valued switch can only be untouched, changed locally or satisfied.
+  const emailUpdatesEnabled =
+    draft.emailUpdatesEnabled === opening.emailUpdatesEnabled
+      ? current.emailUpdatesEnabled
+      : draft.emailUpdatesEnabled;
   const preModerationEnabled =
     draft.preModerationEnabled === opening.preModerationEnabled
       ? current.preModerationEnabled
@@ -188,6 +196,7 @@ export function reviewProjectDefaults({
     kind: "ready",
     draft: projectDefaults({
       participationMode,
+      emailUpdatesEnabled,
       preModerationEnabled,
       languageSettings,
     }),
@@ -260,8 +269,8 @@ function describeSurvey({
         const previous = before.get(question.id);
         return [
           question.prompt,
-          ...((question.promptSemanticVersion ?? 1) >
-          (previous?.promptSemanticVersion ?? 1)
+          ...(question.textChangeIsSemantic &&
+          previous?.prompt !== question.prompt
             ? [m.survey_invalidate_question()]
             : []),
           question.multiple
@@ -275,7 +284,7 @@ function describeSurvey({
               label: option.label,
               allowsText: option.allowsText,
               invalidatesAnswers:
-                (option.semanticVersion ?? 1) > (prior?.semanticVersion ?? 1),
+                !!option.textChangeIsSemantic && prior?.label !== option.label,
             });
           }),
         ].join("\n");
@@ -315,21 +324,12 @@ function reviewSurvey({
           !question.isPublicAggregateSuppressionEnabled)
       )
         return m.project_survey_conflict_restricted();
-      // The server can invalidate answers only alongside a change to that
-      // wording. Never offer an invalidation that finalization would drop.
       if (!latest) continue;
-      if (
-        question.prompt === latest.prompt &&
-        (question.promptSemanticVersion ?? 1) >
-          (latest.promptSemanticVersion ?? 1)
-      )
+      if (question.prompt === latest.prompt && question.textChangeIsSemantic)
         return m.project_survey_conflict_invalidation();
       for (const option of question.options) {
         const now = latest.options.find(({ id }) => id === option.id);
-        if (
-          now?.label === option.label &&
-          (option.semanticVersion ?? 1) > (now.semanticVersion ?? 1)
-        )
+        if (now?.label === option.label && option.textChangeIsSemantic)
           return m.project_survey_conflict_invalidation();
       }
     }
@@ -382,37 +382,7 @@ function reviewSurvey({
   });
   const selected = structure(order);
   if (!selected) return;
-  // Retain explicit invalidation intent even if someone else advanced a
-  // wording version. The server still assigns the final semantic versions.
-  return finalizeSurveyEdit({
-    confirmedSurvey: current,
-    survey: {
-      questions: selected.questions.map((question) => {
-        const latest = saved.get(question.id);
-        const previous = before.get(question.id);
-        if (!latest || !previous || question === latest) return question;
-        return {
-          ...question,
-          promptSemanticVersion:
-            (question.promptSemanticVersion ?? 1) >
-            (previous.promptSemanticVersion ?? 1)
-              ? nextSurveySemanticVersion(latest.promptSemanticVersion)
-              : latest.promptSemanticVersion,
-          options: question.options.map((option) => {
-            const prior = previous.options.find(({ id }) => id === option.id);
-            const now = latest.options.find(({ id }) => id === option.id);
-            return {
-              ...option,
-              semanticVersion:
-                (option.semanticVersion ?? 1) > (prior?.semanticVersion ?? 1)
-                  ? nextSurveySemanticVersion(now?.semanticVersion)
-                  : now?.semanticVersion,
-            };
-          }),
-        };
-      }),
-    },
-  });
+  return finalizeSurveyEdit({ confirmedSurvey: current, survey: selected });
 }
 
 export function reviewProjectSettings({

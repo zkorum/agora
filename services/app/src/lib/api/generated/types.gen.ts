@@ -1978,6 +1978,8 @@ export type PostApiV1NotificationInboxResponses = {
             numVotes: number;
             message: string;
             isSeed: boolean;
+            conversationTitle?: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -1990,6 +1992,8 @@ export type PostApiV1NotificationInboxResponses = {
             };
             username: string;
             message: string;
+            conversationTitle?: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2001,6 +2005,7 @@ export type PostApiV1NotificationInboxResponses = {
                 exportSlugId: string;
             };
             conversationTitle: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2012,6 +2017,7 @@ export type PostApiV1NotificationInboxResponses = {
                 exportSlugId: string;
             };
             conversationTitle: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2024,6 +2030,7 @@ export type PostApiV1NotificationInboxResponses = {
             };
             conversationTitle: string;
             failureReason?: 'processing_error' | 'timeout' | 'server_restart' | 'snapshot_deleted' | 'snapshot_incomplete';
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2036,6 +2043,7 @@ export type PostApiV1NotificationInboxResponses = {
             };
             conversationTitle: string;
             cancellationReason: string;
+            publicSlug?: string;
         } | {
             slugId: string;
             isRead: boolean;
@@ -2079,12 +2087,23 @@ export type PostApiV1NotificationInboxResponses = {
             reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
             explanation: string;
         } | {
+            type: 'follow_up_published';
+            slugId: string;
+            createdAt: string;
+            isRead: boolean;
+            target?: {
+                publicSlug?: string;
+                conversationSlugId: string;
+                conversationTitle: string;
+            };
+        } | {
             type: 'contribution_decision';
             slugId: string;
             createdAt: string;
             isRead: boolean;
             target?: {
                 decision: 'approved' | 'rejected' | 'moved' | 'restored';
+                publicSlug?: string;
                 conversationSlugId: string;
                 conversationTitle: string;
             };
@@ -2110,14 +2129,14 @@ export type PostApiV1NotificationInboxResponses = {
 
 export type PostApiV1NotificationInboxResponse = PostApiV1NotificationInboxResponses[keyof PostApiV1NotificationInboxResponses];
 
-export type PostApiV1NotificationMarkAllReadData = {
+export type PostApiV1NotificationInboxMarkAllReadData = {
     body?: never;
     path?: never;
     query?: never;
-    url: '/api/v1/notification/mark-all-read';
+    url: '/api/v1/notification/inbox/mark-all-read';
 };
 
-export type PostApiV1NotificationMarkAllReadResponses = {
+export type PostApiV1NotificationInboxMarkAllReadResponses = {
     /**
      * Default Response
      */
@@ -2167,8 +2186,8 @@ export type PostApiV1ParticipantHistoryListResponses = {
         next?: number;
         visits: Array<{
             kind: 'project';
+            projectSlugId?: string;
             projectAddress: string | string;
-            invitationExpiresAt?: number;
             title: string;
             conversationCount: number;
             participated: boolean;
@@ -2177,6 +2196,7 @@ export type PostApiV1ParticipantHistoryListResponses = {
             visitedAt: number;
         } | {
             kind: 'activity';
+            projectSlugId?: string;
             conversationSlugId: string;
             title: string;
             conversationType: 'polis' | 'gathering' | 'prioritizing';
@@ -2184,7 +2204,6 @@ export type PostApiV1ParticipantHistoryListResponses = {
             participated: boolean;
             method?: 'pairwise' | 'bws' | 'qv';
             projectAddress?: string | string;
-            invitationExpiresAt?: number;
             projectTitle?: string;
             description?: string;
             visitedAt: number;
@@ -2221,8 +2240,8 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
         next?: number;
         visits: Array<{
             kind: 'project';
+            projectSlugId?: string;
             projectAddress: string | string;
-            invitationExpiresAt?: number;
             title: string;
             conversationCount: number;
             participated: boolean;
@@ -2231,6 +2250,7 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
             visitedAt: number;
         } | {
             kind: 'activity';
+            projectSlugId?: string;
             conversationSlugId: string;
             title: string;
             conversationType: 'polis' | 'gathering' | 'prioritizing';
@@ -2238,7 +2258,6 @@ export type PostApiV1ParticipantHistoryResolveResponses = {
             participated: boolean;
             method?: 'pairwise' | 'bws' | 'qv';
             projectAddress?: string | string;
-            invitationExpiresAt?: number;
             projectTitle?: string;
             description?: string;
             visitedAt: number;
@@ -2951,7 +2970,7 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -2981,14 +3000,14 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
                 translated?: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -3018,14 +3037,14 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original?: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
                 translated: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -3280,7 +3299,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                         bodyPlainText?: string;
                     };
                 };
-                publicSlug: string;
+                publicSlug: string | string;
                 title: string;
                 description?: string;
                 sourceVersion: string;
@@ -3294,6 +3313,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                     displayName: string;
                     organizationHandle?: string & string;
                     organizationSlugId?: string;
+                    websiteUrl?: string;
                     imageUrl?: string;
                 }>;
             }>;
@@ -3313,7 +3333,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                         bodyPlainText?: string;
                     };
                 };
-                publicSlug: string;
+                publicSlug: string | string;
                 title: string;
                 description?: string;
                 sourceVersion: string;
@@ -3327,6 +3347,7 @@ export type PostApiV1ExploreProjectsShelvesResponses = {
                     displayName: string;
                     organizationHandle?: string & string;
                     organizationSlugId?: string;
+                    websiteUrl?: string;
                     imageUrl?: string;
                 }>;
             }>;
@@ -3373,7 +3394,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
                     bodyPlainText?: string;
                 };
             };
-            publicSlug: string;
+            publicSlug: string | string;
             title: string;
             description?: string;
             sourceVersion: string;
@@ -3387,6 +3408,7 @@ export type PostApiV1ExploreProjectsPageResponses = {
                 displayName: string;
                 organizationHandle?: string & string;
                 organizationSlugId?: string;
+                websiteUrl?: string;
                 imageUrl?: string;
             }>;
         }>;
@@ -3395,6 +3417,31 @@ export type PostApiV1ExploreProjectsPageResponses = {
 };
 
 export type PostApiV1ExploreProjectsPageResponse = PostApiV1ExploreProjectsPageResponses[keyof PostApiV1ExploreProjectsPageResponses];
+
+export type PostApiV1ProjectParticipantPageNavigationData = {
+    body: {
+        projectAddress: string | string;
+        expectedIdentity: string;
+        conversationSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/participant/page/navigation';
+};
+
+export type PostApiV1ProjectParticipantPageNavigationResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        matches: Array<{
+            sourceVersion: string;
+            conversationSlugId: string;
+        }>;
+    };
+};
+
+export type PostApiV1ProjectParticipantPageNavigationResponse = PostApiV1ProjectParticipantPageNavigationResponses[keyof PostApiV1ProjectParticipantPageNavigationResponses];
 
 export type PostApiV1ProjectParticipantPageFetchData = {
     body: {
@@ -3453,6 +3500,7 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
             createdAt: string;
             method: 'polis' | 'gathering' | 'bws' | 'pairwise' | 'qv';
             isIndexed: false;
+            conversationSlugId?: string;
         }>;
         nextCursor?: {
             position: number;
@@ -3460,6 +3508,9 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
         };
         project: {
             sourceVersion: string;
+            publicSlug?: string;
+            projectSlugId?: string;
+            directoryVisibility?: 'listed' | 'unlisted';
             title: string;
             subtitle?: string;
             bodyHtml?: string;
@@ -3520,6 +3571,8 @@ export type PostApiV1ProjectParticipantPageFetchResponses = {
                 organizationSlugId?: string;
             }>;
             conversationCount: number;
+            participationCount: number;
+            voteCount: number;
             documentCount?: number;
         };
     };
@@ -3631,6 +3684,7 @@ export type PostApiV1ProjectParticipantPageConversationsFetchResponses = {
             createdAt: string;
             method: 'polis' | 'gathering' | 'bws' | 'pairwise' | 'qv';
             isIndexed: false;
+            conversationSlugId?: string;
         }>;
         nextCursor?: {
             position: number;
@@ -3694,6 +3748,17 @@ export type PostApiV1ConversationPageBrandedResponses = {
                 conversationType: 'gathering';
             };
             isClosed: boolean;
+            linkedConversation?: {
+                conversationType: 'gathering' | 'polis';
+                title?: string;
+                conversationSlugId?: string;
+            };
+            followUpConversations?: Array<{
+                conversationType: 'gathering' | 'polis' | 'prioritizing';
+                conversationSlugId: string;
+                title: string;
+            }>;
+            projectSlugId?: string;
             projectTitle?: string;
             publicProjectSlug?: string;
             bannerImageUrl?: string;
@@ -3737,9 +3802,6 @@ export type PostApiV1ConversationPageBrandedResponses = {
                 } | null;
             };
         };
-    } | {
-        kind: 'standalone';
-        conversationSlugId: string;
     };
 };
 
@@ -3795,6 +3857,17 @@ export type PostApiV1ConversationPageFetchResponses = {
             conversationType: 'gathering';
         };
         isClosed: boolean;
+        linkedConversation?: {
+            conversationType: 'gathering' | 'polis';
+            title?: string;
+            conversationSlugId?: string;
+        };
+        followUpConversations?: Array<{
+            conversationType: 'gathering' | 'polis' | 'prioritizing';
+            conversationSlugId: string;
+            title: string;
+        }>;
+        projectSlugId?: string;
         projectTitle?: string;
         publicProjectSlug?: string;
         bannerImageUrl?: string;
@@ -3841,30 +3914,6 @@ export type PostApiV1ConversationPageFetchResponses = {
 };
 
 export type PostApiV1ConversationPageFetchResponse = PostApiV1ConversationPageFetchResponses[keyof PostApiV1ConversationPageFetchResponses];
-
-export type PostApiV1ConversationProjectMatchData = {
-    body: {
-        conversationSlugIds: Array<string>;
-        projectInvitationAddresses: Array<string>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/project/match';
-};
-
-export type PostApiV1ConversationProjectMatchResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        matches: Array<{
-            conversationSlugId: string;
-            projectInvitationAddress: string;
-        }>;
-    };
-};
-
-export type PostApiV1ConversationProjectMatchResponse = PostApiV1ConversationProjectMatchResponses[keyof PostApiV1ConversationProjectMatchResponses];
 
 export type PostApiV1ConversationFetchRecentData = {
     body: {
@@ -6879,7 +6928,6 @@ export type PostApiV1ConversationManagementModerationFeedResponses = {
             responses: Array<{
                 responseSlugId: string;
                 sourceVersion: string;
-                isSeed: boolean;
                 isOwn: boolean;
                 authorUsername?: string;
                 moderation?: 'hide' | 'move';
@@ -7546,8 +7594,20 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
             canonicalView: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             resolvedGroupCount: number | null;
             options: Array<{
-                view: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
+                view: 'facilitator_preference' | 'auto';
                 status: 'recommended' | 'available' | 'discouraged' | 'unavailable';
+                groupCount: number | null;
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'unavailable';
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'recommended' | 'available' | 'discouraged';
+                scores: {
+                    overall: number;
+                    clarity: number | null;
+                    balance: number | null;
+                };
             }>;
         };
         servedInputMode?: 'closing' | 'live';
@@ -7755,8 +7815,20 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
             canonicalView: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             resolvedGroupCount: number | null;
             options: Array<{
-                view: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
+                view: 'facilitator_preference' | 'auto';
                 status: 'recommended' | 'available' | 'discouraged' | 'unavailable';
+                groupCount: number | null;
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'unavailable';
+            } | {
+                view: '2' | '3' | '4' | '5' | '6';
+                status: 'recommended' | 'available' | 'discouraged';
+                scores: {
+                    overall: number;
+                    clarity: number | null;
+                    balance: number | null;
+                };
             }>;
         };
         servedInputMode?: 'closing' | 'live';
@@ -8715,7 +8787,6 @@ export type PostApiV1GatheringResponsesListResponses = {
         responses: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -8983,7 +9054,6 @@ export type PostApiV1GatheringResponsesReadResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9107,7 +9177,6 @@ export type PostApiV1GatheringResponsesHistoryResponses = {
     200: Array<{
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9236,7 +9305,6 @@ export type PostApiV1ConversationParticipantGatheringReadResponses = {
         response?: {
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -9376,7 +9444,6 @@ export type PostApiV1ConversationParticipantGatheringSaveResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -9491,12 +9558,6 @@ export type PostApiV1GatheringResponsesSaveData = {
                 value: string;
             }>;
         } | {
-            action: 'seed';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
             action: 'edit';
             responseSlugId: string;
             sourceVersion: string;
@@ -9518,7 +9579,6 @@ export type PostApiV1GatheringResponsesSaveResponses = {
     200: {
         responseSlugId: string;
         sourceVersion: string;
-        isSeed: boolean;
         isOwn: boolean;
         authorUsername?: string;
         moderation?: 'hide' | 'move';
@@ -10122,6 +10182,7 @@ export type PostApiV1RankingBwsResultsResponses = {
             displayContent: null;
             externalUrl: null;
         }>;
+        rankingStatsSnapshotId?: number;
         closedAnalysisSelection?: {
             closeId: number;
             selectionRevision: number;
@@ -10225,6 +10286,7 @@ export type PostApiV1PrioritizationComparisonsResultsResponses = {
             displayContent: null;
             externalUrl: null;
         }>;
+        rankingStatsSnapshotId?: number;
         closedAnalysisSelection?: {
             closeId: number;
             selectionRevision: number;
@@ -10271,6 +10333,7 @@ export type PostApiV1RankingBwsStatsCheckpointsResponses = {
      */
     200: Array<{
         rankingStatsSnapshotId: number;
+        hasSurvey?: boolean;
         createdAt: string;
         itemCount: number;
         voteCount: number;
@@ -10311,6 +10374,7 @@ export type PostApiV1PrioritizationComparisonsStatsCheckpointsResponses = {
      */
     200: Array<{
         rankingStatsSnapshotId: number;
+        hasSurvey?: boolean;
         createdAt: string;
         itemCount: number;
         voteCount: number;
@@ -10431,6 +10495,7 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
                 displayContent: null;
                 externalUrl: null;
             }>;
+            surveyFrame?: string;
             counts: {
                 itemCount: number;
                 comparisonCount: number;
@@ -10541,6 +10606,7 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
                 displayContent: null;
                 externalUrl: null;
             }>;
+            surveyFrame?: string;
             counts: {
                 itemCount: number;
                 comparisonCount: number;
@@ -12041,9 +12107,95 @@ export type PostApiV1PrioritizationComparisonsStatementsCreateResponses = {
 
 export type PostApiV1PrioritizationComparisonsStatementsCreateResponse = PostApiV1PrioritizationComparisonsStatementsCreateResponses[keyof PostApiV1PrioritizationComparisonsStatementsCreateResponses];
 
+export type PostApiV1SurveyGeographySearchData = {
+    body: {
+        edition?: string;
+        coverage: Array<string>;
+        level?: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        overrides?: Array<{
+            code: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        }>;
+        answers?: {
+            edition: string;
+            coverage: Array<string>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            resolved?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            overrides?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            outside: boolean;
+            outsideLabel?: string;
+        };
+        selected?: string;
+        offset?: number;
+        search?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/survey/geography/search';
+};
+
+export type PostApiV1SurveyGeographySearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        edition: string;
+        coverage: Array<{
+            code: string;
+            name: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            ancestors: Array<string>;
+        }>;
+        levels: Array<'region' | 'country' | 'subdivision' | 'district' | 'municipality'>;
+        areas: Array<{
+            code: string;
+            name: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            ancestors: Array<string>;
+        }>;
+        nextOffset?: number;
+        defaultLevel: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        mappings: Array<{
+            area: {
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            };
+            levels: Array<'region' | 'country' | 'subdivision' | 'district' | 'municipality'>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            adapted: boolean;
+        }>;
+        configuration?: {
+            edition: string;
+            coverage: Array<string>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            resolved?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            overrides?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            outside: boolean;
+            outsideLabel?: string;
+        };
+    };
+};
+
+export type PostApiV1SurveyGeographySearchResponse = PostApiV1SurveyGeographySearchResponses[keyof PostApiV1SurveyGeographySearchResponses];
+
 export type PostApiV1SurveyFormFetchData = {
     body: {
         conversationSlugId: string;
+        scopedRevision?: boolean;
     };
     path?: never;
     query?: never;
@@ -12057,11 +12209,16 @@ export type PostApiV1SurveyFormFetchResponses = {
     200: {
         success: true;
         surveyConfigId: number;
+        reviewToken?: string;
         projectSurvey?: {
             projectId: number;
             revision: number;
         };
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         questions: Array<{
             questionSlugId: string | string;
             questionText: string;
@@ -12070,14 +12227,30 @@ export type PostApiV1SurveyFormFetchResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12089,7 +12262,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12104,7 +12277,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12121,7 +12294,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12158,6 +12331,7 @@ export type PostApiV1SurveyFormFetchResponse = PostApiV1SurveyFormFetchResponses
 export type PostApiV1ConversationParticipantOnboardingSurveyReadData = {
     body: {
         conversationSlugId: string;
+        scopedRevision?: boolean;
     };
     path?: never;
     query?: never;
@@ -12170,7 +12344,11 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
      */
     200: {
         success: true;
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         surveyGate: {
             hasSurvey: boolean;
             canParticipate: boolean;
@@ -12187,14 +12365,30 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12206,7 +12400,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12221,7 +12415,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12238,7 +12432,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12517,13 +12711,18 @@ export type PostApiV1SurveyAnswerSaveData = {
         conversationSlugId: string;
         questionSlugId: string | string;
         expectedQuestionSemanticVersion: number;
-        knownSurveyRevision: number;
+        knownSurveyRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
+        reviewToken?: string;
         answer: {
             questionType: 'choice';
             optionTextValues?: {
                 [key: string]: string;
             };
-            optionSlugIds: Array<string | string>;
+            optionSlugIds: Array<string | string | string>;
         } | null;
         skipEmailUpdateConsent?: boolean;
     };
@@ -12544,8 +12743,13 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             status: 'no_survey' | 'not_started' | 'in_progress' | 'needs_update' | 'complete_valid';
         };
         justCompleted: boolean;
+        reviewToken?: string;
         surveyConfigId: number;
-        currentRevision: number;
+        currentRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
         savedQuestion: {
             questionSlugId: string | string;
             questionText: string;
@@ -12554,14 +12758,30 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
+                multiple?: true;
                 minSelections: number;
                 maxSelections?: number;
             };
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12573,7 +12793,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12595,11 +12815,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -12608,14 +12833,30 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -12627,7 +12868,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -12642,7 +12883,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12659,7 +12900,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12816,11 +13057,16 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -12829,14 +13075,30 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -12848,7 +13110,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -12863,7 +13125,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12880,7 +13142,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12936,15 +13198,19 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveData = {
         conversationSlugId: string;
         questionSlugId: string | string;
         expectedQuestionSemanticVersion: number;
-        knownSurveyRevision: number;
+        knownSurveyRevision: {
+            assignmentRevision: number;
+            projectRevision: number;
+            activityRevision: number;
+        } | number;
+        reviewToken?: string;
         answer: {
             questionType: 'choice';
             optionTextValues?: {
                 [key: string]: string;
             };
-            optionSlugIds: Array<string | string>;
+            optionSlugIds: Array<string | string | string>;
         } | null;
-        reviewToken?: string;
     };
     path?: never;
     query?: never;
@@ -12957,6 +13223,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveResponses = {
      */
     200: {
         saved: boolean;
+        reviewToken?: string;
         participationStatus: {
             status: 'ready';
         } | {
@@ -12994,7 +13261,12 @@ export type PostApiV1ProjectSurveyResponseWithdrawData = {
             conversationSlugId: string;
             expectedForm?: {
                 surveyConfigId: number;
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
+                reviewToken?: string;
             };
             skipEmailUpdateConsent?: boolean;
         };
@@ -13049,11 +13321,16 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -13062,14 +13339,30 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -13081,7 +13374,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -13096,7 +13389,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13113,7 +13406,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13206,7 +13499,12 @@ export type PostApiV1SurveyResponseWithdrawData = {
         conversationSlugId: string;
         expectedForm?: {
             surveyConfigId: number;
-            currentRevision: number;
+            currentRevision: {
+                assignmentRevision: number;
+                projectRevision: number;
+                activityRevision: number;
+            } | number;
+            reviewToken?: string;
         };
         skipEmailUpdateConsent?: boolean;
     };
@@ -13260,11 +13558,16 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
             form: {
                 success: true;
                 surveyConfigId: number;
+                reviewToken?: string;
                 projectSurvey?: {
                     projectId: number;
                     revision: number;
                 };
-                currentRevision: number;
+                currentRevision: {
+                    assignmentRevision: number;
+                    projectRevision: number;
+                    activityRevision: number;
+                } | number;
                 questions: Array<{
                     questionSlugId: string | string;
                     questionText: string;
@@ -13273,14 +13576,30 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -13292,7 +13611,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -13307,7 +13626,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13324,7 +13643,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13413,6 +13732,7 @@ export type PostApiV1SurveyResponseWithdrawResponse = PostApiV1SurveyResponseWit
 export type PostApiV1SurveyConfigUpdateData = {
     body: {
         conversationSlugId: string;
+        expectedVersion: string;
         surveyConfig: {
             questions: Array<{
                 questionSlugId?: string;
@@ -13422,7 +13742,23 @@ export type PostApiV1SurveyConfigUpdateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -13462,6 +13798,7 @@ export type PostApiV1SurveyConfigUpdateResponse = PostApiV1SurveyConfigUpdateRes
 export type PostApiV1SurveyConfigDeleteData = {
     body: {
         conversationSlugId: string;
+        expectedVersion: string;
     };
     path?: never;
     query?: never;
@@ -13487,6 +13824,9 @@ export type PostApiV1SurveyConfigDeleteResponse = PostApiV1SurveyConfigDeleteRes
 export type PostApiV1ConversationParticipantSurveyReportData = {
     body: {
         conversationSlugId: string;
+        comparison?: {
+            checkpointSlugId?: string;
+        };
         mapping?: {
             analysisView?: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             checkpointSlugId?: string;
@@ -13528,13 +13868,19 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
             isSuppressed: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
+            geographicPath?: Array<{
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            }>;
         }>;
         questionDisplayContents?: Array<{
             questionSlugId: string | string;
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13545,7 +13891,7 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13562,7 +13908,7 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13592,6 +13938,9 @@ export type PostApiV1ConversationParticipantSurveyReportResponse = PostApiV1Conv
 export type PostApiV1ConversationManagementSurveyReportData = {
     body: {
         conversationSlugId: string;
+        comparison?: {
+            checkpointSlugId?: string;
+        };
         mapping?: {
             analysisView?: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
             checkpointSlugId?: string;
@@ -13633,13 +13982,19 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
             isSuppressed: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
+            geographicPath?: Array<{
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            }>;
         }>;
         questionDisplayContents?: Array<{
             questionSlugId: string | string;
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13650,7 +14005,7 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13667,7 +14022,7 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13711,6 +14066,20 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
      */
     200: {
         hasSurvey: boolean;
+        comparisonFrame?: {
+            rankingStatsSnapshotId: number;
+            counters: {
+                opinionCount: number;
+                voteCount: number;
+                participantCount: number;
+                totalOpinionCount: number;
+                totalVoteCount: number;
+                totalParticipantCount: number;
+                moderatedOpinionCount: number;
+                hiddenOpinionCount: number;
+                isClosed: boolean;
+            };
+        };
         accessLevel: 'public' | 'owner';
         suppressionThreshold: number;
         suppressedRows: Array<{
@@ -13761,7 +14130,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13772,7 +14141,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13789,7 +14158,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13864,32 +14233,62 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
         projectSurvey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -13905,7 +14304,23 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -13936,120 +14351,6 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
 
 export type PostApiV1ConversationManagementSurveyGetResponse = PostApiV1ConversationManagementSurveyGetResponses[keyof PostApiV1ConversationManagementSurveyGetResponses];
 
-export type PostApiV1ConversationManagementSurveySaveData = {
-    body: {
-        conversationSlugId: string;
-        expectedVersion: string;
-        saveId: string;
-        surveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    type: 'choice';
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/survey/save';
-};
-
-export type PostApiV1ConversationManagementSurveySaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PostApiV1ConversationManagementSurveySaveResponse = PostApiV1ConversationManagementSurveySaveResponses[keyof PostApiV1ConversationManagementSurveySaveResponses];
-
-export type PostApiV1ConversationManagementQvSurveySaveData = {
-    body: {
-        conversationSlugId: string;
-        expectedSurveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    type: 'choice';
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-        surveyConfig: {
-            questions: Array<{
-                questionSlugId?: string;
-                questionText: string;
-                isRequired: boolean;
-                displayOrder: number;
-                textChangeIsSemantic?: boolean;
-                questionType: 'choice';
-                constraints: {
-                    type: 'choice';
-                    minSelections: number;
-                    maxSelections?: number;
-                };
-                choiceDisplay: 'auto' | 'list' | 'dropdown';
-                isPublicAggregateSuppressionEnabled?: boolean;
-                options: Array<{
-                    optionSlugId?: string;
-                    optionText: string;
-                    allowsText?: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                }>;
-            }>;
-        } | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/survey/save';
-};
-
-export type PostApiV1ConversationManagementQvSurveySaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        success: true;
-    };
-};
-
-export type PostApiV1ConversationManagementQvSurveySaveResponse = PostApiV1ConversationManagementQvSurveySaveResponses[keyof PostApiV1ConversationManagementQvSurveySaveResponses];
-
 export type PostApiV1ProjectSurveyFetchData = {
     body: {
         projectSlug: string;
@@ -14069,32 +14370,62 @@ export type PostApiV1ProjectSurveyFetchResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -14114,32 +14445,62 @@ export type PostApiV1ProjectSurveySaveData = {
         survey: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled?: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections?: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled?: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections?: number;
@@ -14162,32 +14523,62 @@ export type PostApiV1ProjectSurveySaveResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -14480,6 +14871,12 @@ export type PostApiV1ConversationDraftLinkedSaveData = {
                     sourceVersion: string;
                 }>;
             } | null;
+            standaloneFormat?: Array<{
+                fieldId: string;
+                label: string;
+                required: boolean;
+                characterLimit: number;
+            }>;
         } | {
             kind: 'suggestion';
             review: {
@@ -14593,6 +14990,7 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
+                communityResultsVisibility: 'while_closed' | 'facilitators_only';
                 conversationTitle: string;
                 conversationBody?: string;
                 allowOpposition: boolean;
@@ -14602,11 +15000,8 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -14614,21 +15009,13 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -14639,7 +15026,23 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -14666,6 +15069,21 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -14675,6 +15093,21 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -14753,6 +15186,7 @@ export type PostApiV1ConversationDraftQvDuplicateResponse = PostApiV1Conversatio
 export type PostApiV1ConversationDraftQvPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -14828,21 +15262,13 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -14853,7 +15279,23 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -14886,72 +15328,6 @@ export type PostApiV1ConversationDraftSettingsSaveResponses = {
 
 export type PostApiV1ConversationDraftSettingsSaveResponse = PostApiV1ConversationDraftSettingsSaveResponses[keyof PostApiV1ConversationDraftSettingsSaveResponses];
 
-export type PostApiV1ConversationDraftQvSettingsSaveData = {
-    body: {
-        draftSlugId: string;
-        expectedRevision: number;
-        saveId: string;
-        settings: {
-            preModerationEnabledOverride?: boolean | null;
-            isIndexed?: boolean;
-            conversationEmailUpdateEnabledOverride?: boolean | null;
-            participation?: {
-                participationModeSettingsSource: 'project_inherited';
-            } | {
-                participationModeSettingsSource: 'conversation_override';
-                participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
-            surveyConfig?: {
-                questions: Array<{
-                    questionSlugId?: string;
-                    questionText: string;
-                    isRequired: boolean;
-                    displayOrder: number;
-                    textChangeIsSemantic?: boolean;
-                    questionType: 'choice';
-                    constraints: {
-                        type: 'choice';
-                        minSelections: number;
-                        maxSelections?: number;
-                    };
-                    choiceDisplay: 'auto' | 'list' | 'dropdown';
-                    isPublicAggregateSuppressionEnabled?: boolean;
-                    options: Array<{
-                        optionSlugId?: string;
-                        optionText: string;
-                        allowsText?: boolean;
-                        displayOrder: number;
-                        textChangeIsSemantic?: boolean;
-                    }>;
-                }>;
-            } | null;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/draft/qv/settings/save';
-};
-
-export type PostApiV1ConversationDraftQvSettingsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        revision: number;
-    };
-};
-
-export type PostApiV1ConversationDraftQvSettingsSaveResponse = PostApiV1ConversationDraftQvSettingsSaveResponses[keyof PostApiV1ConversationDraftQvSettingsSaveResponses];
-
 export type PostApiV1ConversationDraftQvSaveData = {
     body: {
         draftSlugId: string;
@@ -14960,21 +15336,13 @@ export type PostApiV1ConversationDraftQvSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -14985,7 +15353,23 @@ export type PostApiV1ConversationDraftQvSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15002,9 +15386,15 @@ export type PostApiV1ConversationDraftQvSaveData = {
             } | null;
         };
         change: {
+            communityResultsVisibility?: 'while_closed' | 'facilitators_only';
             conversationTitle?: string;
             conversationBody?: string | null;
             allowOpposition?: boolean;
+            linkedPrioritizingItemEdits?: Array<{
+                sourceVersion: string;
+                content: string;
+            }>;
+            removedLinkedVersions?: Array<string>;
             items?: Array<{
                 kind: 'save';
                 draftSeedItemSlugId: string;
@@ -15032,6 +15422,7 @@ export type PostApiV1ConversationDraftQvSaveResponses = {
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
+            communityResultsVisibility: 'while_closed' | 'facilitators_only';
             conversationTitle: string;
             conversationBody?: string;
             allowOpposition: boolean;
@@ -15085,6 +15476,7 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
             revision: number;
             draftSeedItemSlugIds: Array<string>;
             change: {
+                communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
                 preModerationEnabledOverride?: boolean | null;
                 conversationTitle: string;
                 conversationBody?: string;
@@ -15095,11 +15487,8 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         };
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -15107,21 +15496,13 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -15132,7 +15513,23 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15156,6 +15553,21 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15165,6 +15577,21 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15247,6 +15674,7 @@ export type PostApiV1ConversationDraftComparisonsDiscardResponse = PostApiV1Conv
 export type PostApiV1ConversationDraftComparisonsPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -15298,21 +15726,13 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -15323,7 +15743,23 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15340,11 +15776,17 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
             } | null;
         };
         change: {
+            communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             conversationTitle?: string;
             conversationBody?: string | null;
             comparisonMethod?: 'bws' | 'pairwise';
             allowParticipantStatements?: boolean;
+            linkedPrioritizingItemEdits?: Array<{
+                sourceVersion: string;
+                content: string;
+            }>;
+            removedLinkedVersions?: Array<string>;
             items?: Array<{
                 kind: 'save';
                 draftSeedItemSlugId: string;
@@ -15372,6 +15814,7 @@ export type PostApiV1ConversationDraftComparisonsSaveResponses = {
         revision: number;
         draftSeedItemSlugIds: Array<string>;
         change: {
+            communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             conversationTitle: string;
             conversationBody?: string;
@@ -15441,10 +15884,6 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     required: boolean;
                     characterLimit: number;
                 }>;
-                seedGatheringResponses: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
                 allowNewResponses: boolean;
                 responseVisibility: 'everyone' | 'facilitators';
                 communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
@@ -15455,23 +15894,11 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     participationModeSettingsSource: 'conversation_override';
                     participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
                 };
-                languageChoice: {
-                    source: 'project_inherited';
-                } | {
-                    source: 'conversation_override';
-                    setting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
             };
         };
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -15479,21 +15906,13 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -15504,7 +15923,23 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15524,6 +15959,7 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
         responseVisibility: 'everyone' | 'facilitators';
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         amendmentSource?: {
+            eligibleResponseCount: number;
             conversationSlugId: string;
             title: string;
             responseVisibility: 'everyone' | 'facilitators';
@@ -15539,6 +15975,21 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15548,6 +15999,21 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15583,21 +16049,13 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -15608,7 +16066,23 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -15638,15 +16112,6 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            languageChoice?: {
-                source: 'project_inherited';
-            } | {
-                source: 'conversation_override';
-                setting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             responseSetup?: {
                 responseFormat: Array<{
                     fieldId: string;
@@ -15654,10 +16119,6 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     required: boolean;
                     characterLimit: number;
                 }>;
-                seedGatheringResponses: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         };
     };
@@ -15684,10 +16145,6 @@ export type PostApiV1ConversationDraftGatheringSaveResponses = {
                 required: boolean;
                 characterLimit: number;
             }>;
-            seedGatheringResponses: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
             allowNewResponses: boolean;
             responseVisibility: 'everyone' | 'facilitators';
             communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
@@ -15697,15 +16154,6 @@ export type PostApiV1ConversationDraftGatheringSaveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            languageChoice: {
-                source: 'project_inherited';
-            } | {
-                source: 'conversation_override';
-                setting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
         };
     };
@@ -15810,6 +16258,7 @@ export type PostApiV1ConversationDraftGatheringDuplicateResponse = PostApiV1Conv
 export type PostApiV1ConversationDraftGatheringPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -15898,6 +16347,11 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         kind: 'draft';
         draft: {
             draftSlugId: string;
+            votingPresentation: 'list' | 'one_at_a_time';
+            allowParticipantStatements: boolean;
+            aiLabelingEnabled: boolean;
+            preferredOpinionGroupCount: number | null;
+            communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
             preModerationEnabledOverride?: boolean | null;
             projectSlugId: string;
             revision: number;
@@ -15910,11 +16364,8 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         };
         projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -15922,21 +16373,13 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         settings: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             participation: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -15947,7 +16390,23 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16003,6 +16462,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         emailUpdatesEnabled: boolean;
         activitySurvey?: Array<{
+            geography?: {
+                edition: string;
+                coverage: Array<string>;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                resolved?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                overrides?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                outside: boolean;
+                outsideLabel?: string;
+            };
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
@@ -16012,6 +16486,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
             }>;
             multiple: false;
         } | {
+            geography?: {
+                edition: string;
+                coverage: Array<string>;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                resolved?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                overrides?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                outside: boolean;
+                outsideLabel?: string;
+            };
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
@@ -16030,6 +16519,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -16039,6 +16543,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -16067,6 +16586,7 @@ export type PostApiV1ConversationDraftMappingPreviewResponse = PostApiV1Conversa
 export type PostApiV1ConversationDraftMappingPublishData = {
     body: {
         draftSlugId: string;
+        expectedRevision: number;
         organizationSlugId?: string;
     };
     path?: never;
@@ -16118,21 +16638,13 @@ export type PostApiV1ConversationDraftMappingSaveData = {
         settings?: {
             preModerationEnabledOverride?: boolean | null;
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride?: boolean | null;
             participation?: {
                 participationModeSettingsSource: 'project_inherited';
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -16143,7 +16655,23 @@ export type PostApiV1ConversationDraftMappingSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16173,6 +16701,16 @@ export type PostApiV1ConversationDraftMappingSaveData = {
             draftSeedSlugId: string;
         } | {
             kind: 'batch';
+            votingPresentation?: 'list' | 'one_at_a_time';
+            allowParticipantStatements?: boolean;
+            aiLabelingEnabled?: boolean;
+            preferredOpinionGroupCount?: number | null;
+            communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
+            mappingSuggestionReviews?: Array<{
+                suggestionId: string;
+                content: string;
+                accepted: boolean;
+            }>;
             conversationTitle?: string;
             conversationBody?: string | null;
             seeds?: Array<{
@@ -16196,6 +16734,11 @@ export type PostApiV1ConversationDraftMappingSaveResponses = {
      */
     200: {
         draftSlugId: string;
+        votingPresentation: 'list' | 'one_at_a_time';
+        allowParticipantStatements: boolean;
+        aiLabelingEnabled: boolean;
+        preferredOpinionGroupCount: number | null;
+        communityResultsVisibility: 'everyone' | 'while_closed' | 'facilitators_only';
         preModerationEnabledOverride?: boolean | null;
         projectSlugId: string;
         revision: number;
@@ -16235,14 +16778,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16253,7 +16792,23 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16272,7 +16827,7 @@ export type PostApiV1ConversationDraftCreateResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -16280,10 +16835,6 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -16293,22 +16844,14 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -16320,7 +16863,23 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16344,14 +16903,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16362,7 +16917,23 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16383,14 +16954,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -16402,7 +16969,23 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16430,14 +17013,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16448,7 +17027,23 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16539,14 +17134,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16557,7 +17148,23 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16576,7 +17183,7 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -16584,10 +17191,6 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -16597,22 +17200,14 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -16624,7 +17219,23 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16648,14 +17259,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16666,7 +17273,23 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16687,14 +17310,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -16706,7 +17325,23 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -16734,14 +17369,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -16752,7 +17383,23 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17002,14 +17649,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17020,7 +17663,23 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17039,7 +17698,7 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17047,10 +17706,6 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17060,22 +17715,14 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17087,7 +17734,23 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17111,14 +17774,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17129,7 +17788,23 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17150,14 +17825,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17169,7 +17840,23 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17197,14 +17884,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17215,7 +17898,23 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17302,14 +18001,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17320,7 +18015,23 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17339,7 +18050,7 @@ export type PostApiV1ConversationDraftGetResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17347,10 +18058,6 @@ export type PostApiV1ConversationDraftGetResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17360,22 +18067,14 @@ export type PostApiV1ConversationDraftGetResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17387,7 +18086,23 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17411,14 +18126,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17429,7 +18140,23 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17450,14 +18177,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17469,7 +18192,23 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17497,14 +18236,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17515,7 +18250,23 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17585,14 +18336,10 @@ export type PostApiV1ConversationDraftSaveData = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17603,7 +18350,23 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17622,7 +18385,7 @@ export type PostApiV1ConversationDraftSaveData = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17630,10 +18393,6 @@ export type PostApiV1ConversationDraftSaveData = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17643,22 +18402,14 @@ export type PostApiV1ConversationDraftSaveData = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17670,7 +18421,23 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17694,14 +18461,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17712,7 +18475,23 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17733,14 +18512,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17752,7 +18527,23 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17780,14 +18571,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17798,7 +18585,23 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17875,14 +18678,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17893,7 +18692,23 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17912,7 +18727,7 @@ export type PostApiV1ConversationDraftSaveResponses = {
             conversationType: 'gathering';
             gathering?: {
                 gatheringMode: 'new';
-                allowNewResponses?: boolean;
+                allowNewResponses?: true;
                 responseVisibility?: 'everyone' | 'facilitators';
                 responseFormat?: Array<{
                     fieldId: string;
@@ -17920,10 +18735,6 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     required?: boolean;
                     characterLimit?: number;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             } | {
                 gatheringMode: 'amend';
                 allowNewResponses?: boolean;
@@ -17933,22 +18744,14 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     responseSlugId: string;
                     sourceVersion: string;
                 }>;
-                seedGatheringResponses?: Array<Array<{
-                    fieldId: string;
-                    value: string;
-                }>>;
             };
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17960,7 +18763,23 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -17984,14 +18803,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18002,7 +18817,23 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18023,14 +18854,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18042,7 +18869,23 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18070,14 +18913,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18088,7 +18927,23 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18256,15 +19111,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList?: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -18276,7 +19127,23 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18294,7 +19161,7 @@ export type PostApiV1ConversationCreateData = {
         conversationType: 'gathering';
         gathering: {
             gatheringMode: 'new';
-            allowNewResponses?: boolean;
+            allowNewResponses?: true;
             responseVisibility: 'everyone' | 'facilitators';
             responseFormat: Array<{
                 fieldId: string;
@@ -18302,10 +19169,6 @@ export type PostApiV1ConversationCreateData = {
                 required: boolean;
                 characterLimit: number;
             }>;
-            seedGatheringResponses?: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
         } | {
             gatheringMode: 'amend';
             allowNewResponses?: boolean;
@@ -18315,24 +19178,16 @@ export type PostApiV1ConversationCreateData = {
                 responseSlugId: string;
                 sourceVersion: string;
             }>;
-            seedGatheringResponses?: Array<Array<{
-                fieldId: string;
-                value: string;
-            }>>;
         };
     } | {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -18344,7 +19199,23 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18368,15 +19239,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -18388,7 +19255,23 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18416,15 +19299,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
+        shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList?: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -18436,7 +19315,23 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -18601,6 +19496,21 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -18610,6 +19520,21 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -18631,25 +19556,14 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
         emailUpdatesEnabled: boolean;
         participation: {
             defaults: {
+                preModerationEnabled: boolean;
                 directoryVisibility: 'listed' | 'unlisted';
-                language: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
                 emailUpdatesEnabled: boolean;
                 hasContactEmail: boolean;
                 canConfigureEmailUpdates: boolean;
             };
             preferences: {
-                language: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
+                shareWhenClosed?: boolean;
                 conversationEmailUpdateEnabledOverride: boolean | null;
                 isIndexed: boolean;
             };
@@ -18679,28 +19593,12 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -18733,7 +19631,23 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18804,28 +19718,12 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -18858,7 +19756,23 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18910,28 +19824,12 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -18964,7 +19862,23 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -18987,26 +19901,6 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                 conversationBody: string | null;
                 expectedSourceVersion: string;
             };
-            seeds?: Array<{
-                responseSlugId: string;
-                change: {
-                    action: 'add';
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                } | {
-                    action: 'edit';
-                    expectedSourceVersion: string;
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                } | {
-                    action: 'remove';
-                    expectedSourceVersion: string;
-                };
-            }>;
             admission?: {
                 allowNewResponses: boolean;
                 expected: boolean;
@@ -19022,28 +19916,12 @@ export type PostApiV1ConversationManagementActivitySaveData = {
         participation?: {
             preferences?: {
                 expected: {
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
+                    shareWhenClosed?: boolean;
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -19075,7 +19953,23 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -19099,7 +19993,23 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
+                        multiple?: true;
                         minSelections: number;
                         maxSelections?: number;
                     };
@@ -19186,92 +20096,13 @@ export type PostApiV1ConversationManagementActivityOutcomeResponses = {
 
 export type PostApiV1ConversationManagementActivityOutcomeResponse = PostApiV1ConversationManagementActivityOutcomeResponses[keyof PostApiV1ConversationManagementActivityOutcomeResponses];
 
-export type PostApiV1ConversationManagementMappingSetupSaveData = {
-    body: {
-        conversationSlugId: string;
-        saveId: string;
-        conversationTitle?: string;
-        description?: {
-            expectedSourceVersion: string;
-            conversationBody: string | null;
-        };
-        newSeedOpinionList?: Array<string>;
-        seedOpinionChanges?: Array<{
-            action: 'edit';
-            slugId: string;
-            sourceVersion: string;
-            content: string;
-        } | {
-            action: 'delete';
-            slugId: string;
-            sourceVersion: string;
-        }>;
-        votingPresentation?: {
-            expected: 'list' | 'one_at_a_time';
-            value: 'list' | 'one_at_a_time';
-        };
-        allowParticipantStatements?: {
-            expected: boolean;
-            value: boolean;
-        };
-        aiLabelingEnabled?: {
-            expected: boolean;
-            value: boolean;
-        };
-        preferredOpinionGroupCount?: {
-            expected: number | null;
-            value: number | null;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/setup/save';
-};
-
-export type PostApiV1ConversationManagementMappingSetupSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-    };
-};
-
-export type PostApiV1ConversationManagementMappingSetupSaveResponse = PostApiV1ConversationManagementMappingSetupSaveResponses[keyof PostApiV1ConversationManagementMappingSetupSaveResponses];
-
-export type PostApiV1ConversationManagementMappingSetupConfirmData = {
-    body: {
-        conversationSlugId: string;
-        saveId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/setup/confirm';
-};
-
-export type PostApiV1ConversationManagementMappingSetupConfirmResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        saved: boolean;
-    };
-};
-
-export type PostApiV1ConversationManagementMappingSetupConfirmResponse = PostApiV1ConversationManagementMappingSetupConfirmResponses[keyof PostApiV1ConversationManagementMappingSetupConfirmResponses];
-
 export type PostApiV1ConversationImportData = {
     body: {
         polisUrl: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        multilingualSetting?: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         aiLabelingEnabled?: boolean;
         preferredOpinionGroupCount?: number | null;
     };
@@ -19753,149 +20584,6 @@ export type PostApiV1ConversationSeedSuggestionUseResponses = {
      */
     200: unknown;
 };
-
-export type PostApiV1ConversationManagementMappingTitleSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/title/save';
-};
-
-export type PostApiV1ConversationManagementMappingTitleSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementMappingTitleSaveResponse = PostApiV1ConversationManagementMappingTitleSaveResponses[keyof PostApiV1ConversationManagementMappingTitleSaveResponses];
-
-export type PostApiV1ConversationManagementQvContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/content/save';
-};
-
-export type PostApiV1ConversationManagementQvContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementQvContentSaveResponse = PostApiV1ConversationManagementQvContentSaveResponses[keyof PostApiV1ConversationManagementQvContentSaveResponses];
-
-export type PostApiV1ConversationManagementComparisonsContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/comparisons/content/save';
-};
-
-export type PostApiV1ConversationManagementComparisonsContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementComparisonsContentSaveResponse = PostApiV1ConversationManagementComparisonsContentSaveResponses[keyof PostApiV1ConversationManagementComparisonsContentSaveResponses];
-
-export type PostApiV1ConversationManagementGatheringContentSaveData = {
-    body: {
-        conversationSlugId: string;
-        conversationTitle: string;
-        conversationBody: string | null;
-        expectedSourceVersion: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/content/save';
-};
-
-export type PostApiV1ConversationManagementGatheringContentSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        conversationTitle: string;
-    } | {
-        kind: 'locked';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringContentSaveResponse = PostApiV1ConversationManagementGatheringContentSaveResponses[keyof PostApiV1ConversationManagementGatheringContentSaveResponses];
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveData = {
-    body: {
-        conversationSlugId: string;
-        change: {
-            action: 'add';
-            itemSlugId: string;
-            content: string;
-        } | {
-            action: 'edit';
-            itemSlugId: string;
-            sourceVersion: string;
-            content: string;
-        } | {
-            action: 'remove';
-            itemSlugId: string;
-            sourceVersion: string;
-        } | {
-            action: 'set_policy';
-            expectedEnabled: boolean;
-            enabled: boolean;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/comparisons/setup/save';
-};
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-    } | {
-        kind: 'rejected';
-        reason: 'changed' | 'ranked' | 'not_allowed' | 'invalid_content' | 'duplicate';
-    };
-};
-
-export type PostApiV1ConversationManagementComparisonsSetupSaveResponse = PostApiV1ConversationManagementComparisonsSetupSaveResponses[keyof PostApiV1ConversationManagementComparisonsSetupSaveResponses];
 
 export type PostApiV1OrganizationManagementCreateData = {
     body: {
@@ -20620,6 +21308,8 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
      */
     200: {
         projectSlugId: string;
+        canConfigureEmailUpdates: boolean;
+        contactRemovalBlocked: boolean;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20641,32 +21331,62 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -20690,6 +21410,7 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
             body: string;
         };
         defaults?: {
+            emailUpdatesEnabled?: boolean;
             preModerationEnabled?: boolean;
             participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             languageSettings: {
@@ -20709,32 +21430,62 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
             survey: {
                 questions: Array<{
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled?: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: false;
                     minSelections?: 1;
                     maxSelections?: 1;
                 } | {
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
-                    promptSemanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                     required: boolean;
                     isPublicAggregateSuppressionEnabled?: boolean;
                     options: Array<{
                         id: string;
                         label: string;
                         allowsText?: boolean;
-                        semanticVersion?: number;
+                        textChangeIsSemantic?: boolean;
                     }>;
                     multiple: true;
                     minSelections?: number;
@@ -20754,6 +21505,8 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
      */
     200: {
         projectSlugId: string;
+        canConfigureEmailUpdates: boolean;
+        contactRemovalBlocked: boolean;
         preModerationEnabled: boolean;
         projectTitle: string;
         body: string;
@@ -20775,32 +21528,62 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: false;
                 minSelections: 1;
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
-                promptSemanticVersion?: number;
+                textChangeIsSemantic?: boolean;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
                 options: Array<{
                     id: string;
                     label: string;
                     allowsText?: boolean;
-                    semanticVersion?: number;
+                    textChangeIsSemantic?: boolean;
                 }>;
                 multiple: true;
                 minSelections: number;
@@ -20814,95 +21597,6 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
 };
 
 export type PostApiV1ProjectManagementSettingsSaveResponse = PostApiV1ProjectManagementSettingsSaveResponses[keyof PostApiV1ProjectManagementSettingsSaveResponses];
-
-export type PostApiV1ProjectManagementSettingsDefaultsSaveData = {
-    body: {
-        projectSlugId: string;
-        preModerationEnabled?: boolean;
-        editToken: string;
-        participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        languageSettings: {
-            dynamicTranslationEnabled: boolean;
-            targetLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/project/management/settings/defaults/save';
-};
-
-export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        settings: {
-            projectSlugId: string;
-            preModerationEnabled: boolean;
-            projectTitle: string;
-            body: string;
-            editToken: string;
-            languageSettings: {
-                dynamicTranslationEnabled: boolean;
-                targetLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            };
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            emailUpdatesEnabled: boolean;
-            contact?: {
-                email?: string;
-                firstName?: string;
-                lastName?: string;
-                roleLabel?: string;
-                websiteUrl?: string;
-            };
-            surveyRevision: number;
-            survey?: {
-                questions: Array<{
-                    id: string;
-                    prompt: string;
-                    semanticVersion?: number;
-                    promptSemanticVersion?: number;
-                    required: boolean;
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        id: string;
-                        label: string;
-                        allowsText?: boolean;
-                        semanticVersion?: number;
-                    }>;
-                    multiple: false;
-                    minSelections: 1;
-                    maxSelections?: 1;
-                } | {
-                    id: string;
-                    prompt: string;
-                    semanticVersion?: number;
-                    promptSemanticVersion?: number;
-                    required: boolean;
-                    isPublicAggregateSuppressionEnabled: boolean;
-                    options: Array<{
-                        id: string;
-                        label: string;
-                        allowsText?: boolean;
-                        semanticVersion?: number;
-                    }>;
-                    multiple: true;
-                    minSelections: number;
-                    maxSelections?: number;
-                }>;
-            };
-            surveyQuestionSlugIds: {
-                [key: string]: string;
-            };
-        };
-    } | {
-        kind: 'blocked';
-        reason: 'email_updates';
-    };
-};
-
-export type PostApiV1ProjectManagementSettingsDefaultsSaveResponse = PostApiV1ProjectManagementSettingsDefaultsSaveResponses[keyof PostApiV1ProjectManagementSettingsDefaultsSaveResponses];
 
 export type PostApiV1ProjectManagementDeletionReadData = {
     body: {
@@ -21013,13 +21707,15 @@ export type PostApiV1ProjectManagementShareListingData = {
         projectSlugId: string;
         change: {
             kind: 'publish';
-            publicSlug: string;
         } | {
             kind: 'unpublish';
         } | {
             kind: 'rename';
-            expectedPublicSlug: string;
+            expectedPublicSlug?: string;
             publicSlug: string;
+        } | {
+            kind: 'remove';
+            expectedPublicSlug: string;
         };
     };
     path?: never;
@@ -21071,46 +21767,6 @@ export type PostApiV1ConversationManagementMappingResultPreferenceGetResponses =
 
 export type PostApiV1ConversationManagementMappingResultPreferenceGetResponse = PostApiV1ConversationManagementMappingResultPreferenceGetResponses[keyof PostApiV1ConversationManagementMappingResultPreferenceGetResponses];
 
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveData = {
-    body: {
-        conversationSlugId: string;
-        expected: {
-            lifecycleVersion: string;
-            isClosed: boolean;
-            scope: 'future' | 'current_and_future';
-            defaultInputMode: 'closing' | 'live';
-            selectionRevision?: number;
-        };
-        inputMode: 'closing' | 'live';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/result-preference/save';
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        version: {
-            lifecycleVersion: string;
-            isClosed: boolean;
-            scope: 'future' | 'current_and_future';
-            defaultInputMode: 'closing' | 'live';
-            selectionRevision?: number;
-        };
-        isLocked: boolean;
-        currentResult?: {
-            status: 'ready' | 'pending' | 'failed';
-            servedInputMode: 'closing' | 'live';
-            requestedInputMode: 'closing' | 'live';
-        };
-    };
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceSaveResponse = PostApiV1ConversationManagementMappingResultPreferenceSaveResponses[keyof PostApiV1ConversationManagementMappingResultPreferenceSaveResponses];
-
 export type PostApiV1ConversationManagementParticipationModeGetData = {
     body: {
         conversationSlugId: string;
@@ -21126,25 +21782,14 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
      */
     200: {
         defaults: {
+            preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
         };
         preferences: {
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
+            shareWhenClosed?: boolean;
             conversationEmailUpdateEnabledOverride: boolean | null;
             isIndexed: boolean;
         };
@@ -21165,105 +21810,6 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
 };
 
 export type PostApiV1ConversationManagementParticipationModeGetResponse = PostApiV1ConversationManagementParticipationModeGetResponses[keyof PostApiV1ConversationManagementParticipationModeGetResponses];
-
-export type PostApiV1ConversationManagementParticipationModeSaveData = {
-    body: {
-        conversationSlugId: string;
-        preferences?: {
-            expected: {
-                language: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
-                conversationEmailUpdateEnabledOverride: boolean | null;
-                isIndexed: boolean;
-            };
-            changes: {
-                language?: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
-                conversationEmailUpdateEnabledOverride?: boolean | null;
-                isIndexed?: boolean;
-            };
-        };
-        preModeration?: {
-            expected: boolean | null;
-            override: boolean | null;
-        };
-        expected: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-        choice: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/participation-mode/save';
-};
-
-export type PostApiV1ConversationManagementParticipationModeSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        defaults: {
-            directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
-            emailUpdatesEnabled: boolean;
-            hasContactEmail: boolean;
-            canConfigureEmailUpdates: boolean;
-        };
-        preferences: {
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
-            conversationEmailUpdateEnabledOverride: boolean | null;
-            isIndexed: boolean;
-        };
-        preModeration?: {
-            projectDefault: boolean;
-            override: boolean | null;
-        };
-        choice: {
-            participationModeSettingsSource: 'project_inherited';
-        } | {
-            participationModeSettingsSource: 'conversation_override';
-            participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        };
-        effectiveParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        projectParticipationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        isLocked: boolean;
-    };
-};
-
-export type PostApiV1ConversationManagementParticipationModeSaveResponse = PostApiV1ConversationManagementParticipationModeSaveResponses[keyof PostApiV1ConversationManagementParticipationModeSaveResponses];
 
 export type PostApiV1ProjectManagementConversationOrderReadData = {
     body: {
@@ -21484,7 +22030,23 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
+                    multiple?: true;
                     minSelections: number;
                     maxSelections?: number;
                 };
@@ -21504,62 +22066,6 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
 
 export type PostApiV1ConversationManagementQvSetupResponse = PostApiV1ConversationManagementQvSetupResponses[keyof PostApiV1ConversationManagementQvSetupResponses];
 
-export type PostApiV1ConversationManagementQvItemsSaveData = {
-    body: {
-        expectedRevision: number;
-        changes: Array<{
-            action: 'add';
-            content: {
-                content: string;
-            };
-        } | {
-            action: 'edit';
-            slugId: string;
-            sourceVersion: string;
-            content: {
-                content: string;
-            };
-        } | {
-            action: 'delete';
-            slugId: string;
-            sourceVersion: string;
-        }>;
-        order?: Array<string>;
-        conversationSlugId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/qv/items/save';
-};
-
-export type PostApiV1ConversationManagementQvItemsSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'saved';
-        itemSet: {
-            revision: number;
-            editing: {
-                allowed: true;
-            } | {
-                allowed: false;
-                reason: 'participation_started' | 'closed' | 'not_allowed';
-            };
-            items: Array<{
-                slugId: string;
-                sourceVersion: string;
-                content: string;
-            }>;
-        };
-    } | {
-        kind: 'rejected';
-        reason: 'closed' | 'participation_started' | 'version_conflict' | 'not_found' | 'invalid_changes' | 'not_allowed';
-    };
-};
-
-export type PostApiV1ConversationManagementQvItemsSaveResponse = PostApiV1ConversationManagementQvItemsSaveResponses[keyof PostApiV1ConversationManagementQvItemsSaveResponses];
-
 export type PostApiV1GatheringMyResponseData = {
     body: {
         conversationSlugId: string;
@@ -21578,7 +22084,6 @@ export type PostApiV1GatheringMyResponseResponses = {
         response: {
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -21686,287 +22191,10 @@ export type PostApiV1GatheringMyResponseResponses = {
 
 export type PostApiV1GatheringMyResponseResponse = PostApiV1GatheringMyResponseResponses[keyof PostApiV1GatheringMyResponseResponses];
 
-export type PostApiV1ConversationManagementGatheringSeedReadData = {
-    body: {
-        conversationSlugId: string;
-        responseSlugId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/seed/read';
-};
-
-export type PostApiV1ConversationManagementGatheringSeedReadResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'seed';
-        response: {
-            responseSlugId: string;
-            sourceVersion: string;
-            isSeed: boolean;
-            isOwn: boolean;
-            authorUsername?: string;
-            moderation?: 'hide' | 'move';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-            displayContent: {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'original';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'translated';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            };
-            savedAt: string;
-            baseline?: {
-                sourceVersion: string;
-                answers: Array<{
-                    fieldId: string;
-                    value: string;
-                }>;
-                displayContent: {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'original';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'translated';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'not_requested' | 'pending' | 'running' | 'failed';
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                };
-            };
-        };
-    } | {
-        kind: 'removed';
-        responseSlugId: string;
-    } | {
-        kind: 'missing';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringSeedReadResponse = PostApiV1ConversationManagementGatheringSeedReadResponses[keyof PostApiV1ConversationManagementGatheringSeedReadResponses];
-
-export type PostApiV1ConversationManagementGatheringSeedSaveData = {
-    body: {
-        conversationSlugId: string;
-        responseSlugId: string;
-        change: {
-            action: 'add';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
-            action: 'edit';
-            expectedSourceVersion: string;
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-        } | {
-            action: 'remove';
-            expectedSourceVersion: string;
-        };
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/gathering/seed/save';
-};
-
-export type PostApiV1ConversationManagementGatheringSeedSaveResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        kind: 'seed';
-        response: {
-            responseSlugId: string;
-            sourceVersion: string;
-            isSeed: boolean;
-            isOwn: boolean;
-            authorUsername?: string;
-            moderation?: 'hide' | 'move';
-            answers: Array<{
-                fieldId: string;
-                value: string;
-            }>;
-            displayContent: {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'original';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'available';
-                mode: 'translated';
-                content: {
-                    answers: Array<{
-                        fieldId: string;
-                        value: string;
-                    }>;
-                };
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            } | {
-                sourceVersion: string;
-                status: 'not_requested' | 'pending' | 'running' | 'failed';
-                translationControl: {
-                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                    sourceLanguageLabel?: string;
-                    alternateMode: 'original' | 'translated';
-                    canRequestAlternate: boolean;
-                } | null;
-            };
-            savedAt: string;
-            baseline?: {
-                sourceVersion: string;
-                answers: Array<{
-                    fieldId: string;
-                    value: string;
-                }>;
-                displayContent: {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'original';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'available';
-                    mode: 'translated';
-                    content: {
-                        answers: Array<{
-                            fieldId: string;
-                            value: string;
-                        }>;
-                    };
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                } | {
-                    sourceVersion: string;
-                    status: 'not_requested' | 'pending' | 'running' | 'failed';
-                    translationControl: {
-                        status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
-                        sourceLanguageLabel?: string;
-                        alternateMode: 'original' | 'translated';
-                        canRequestAlternate: boolean;
-                    } | null;
-                };
-            };
-        };
-    } | {
-        kind: 'removed';
-        responseSlugId: string;
-    } | {
-        kind: 'missing';
-    };
-};
-
-export type PostApiV1ConversationManagementGatheringSeedSaveResponse = PostApiV1ConversationManagementGatheringSeedSaveResponses[keyof PostApiV1ConversationManagementGatheringSeedSaveResponses];
-
 export type PostApiV1ConversationManagementGatheringResponsesData = {
     body: {
         conversationSlugId: string;
-        view: 'analysis' | 'moderation' | 'moderated' | 'all' | 'seeds';
+        view: 'analysis' | 'moderation' | 'moderated' | 'all';
         beforeResponseSlugId?: string;
     };
     path?: never;
@@ -21993,7 +22221,6 @@ export type PostApiV1ConversationManagementGatheringResponsesResponses = {
         responses: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -22123,7 +22350,6 @@ export type PostApiV1ConversationManagementGatheringResponseHistoryResponses = {
         versions: Array<{
             responseSlugId: string;
             sourceVersion: string;
-            isSeed: boolean;
             isOwn: boolean;
             authorUsername?: string;
             moderation?: 'hide' | 'move';
@@ -22356,6 +22582,8 @@ export type PostApiV1ProjectManagementNavigationResponses = {
      */
     200: {
         access: 'managing';
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         conversations: Array<{
             title: string;
@@ -22367,16 +22595,22 @@ export type PostApiV1ProjectManagementNavigationResponses = {
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
         }>;
     } | {
         access: 'moderating';
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         conversations: Array<{
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
         }>;
@@ -22404,6 +22638,8 @@ export type PostApiV1ProjectManagementOverviewResponses = {
      * Default Response
      */
     200: {
+        publicSlug?: string;
+        directoryVisibility?: 'listed' | 'unlisted';
         title: string;
         translation?: {
             sourceVersion: string | string;
@@ -22428,6 +22664,8 @@ export type PostApiV1ProjectManagementOverviewResponses = {
             title: string;
             conversationType: 'polis' | 'prioritizing' | 'gathering';
             prioritizationMethod?: 'pairwise' | 'bws' | 'qv';
+            isIndexed?: boolean;
+            shareWhenClosed?: boolean;
             status: 'open' | 'closed';
             conversationSlugId: string;
             pendingSubmissionCount?: number;
@@ -23036,7 +23274,7 @@ export type PostApiV1OrganizationProfileResponses = {
                     bodyPlainText?: string;
                 };
             };
-            publicSlug: string;
+            publicSlug: string | string;
             title: string;
             description?: string;
             sourceVersion: string;
@@ -23050,6 +23288,7 @@ export type PostApiV1OrganizationProfileResponses = {
                 displayName: string;
                 organizationHandle?: string & string;
                 organizationSlugId?: string;
+                websiteUrl?: string;
                 imageUrl?: string;
             }>;
         }>;
@@ -23366,6 +23605,33 @@ export type PostApiV1OrganizationMembershipsListResponses = {
 };
 
 export type PostApiV1OrganizationMembershipsListResponse = PostApiV1OrganizationMembershipsListResponses[keyof PostApiV1OrganizationMembershipsListResponses];
+
+export type PostApiV1OrganizationMembershipsStatusData = {
+    body: {
+        organizationSlugId: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/organization/memberships/status';
+};
+
+export type PostApiV1OrganizationMembershipsStatusResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'active';
+        role: 'admin' | 'manager' | 'moderator';
+    } | {
+        status: 'organization_deleted';
+    } | {
+        status: 'membership_ended';
+    } | {
+        status: 'unavailable';
+    };
+};
+
+export type PostApiV1OrganizationMembershipsStatusResponse = PostApiV1OrganizationMembershipsStatusResponses[keyof PostApiV1OrganizationMembershipsStatusResponses];
 
 export type PostApiV1OrganizationMembersGetData = {
     body: {
@@ -26056,6 +26322,22 @@ export type PostApiV1WebhookGithubData = {
 };
 
 export type PostApiV1WebhookGithubResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
+export type PostApiV1NotificationMarkReadData = {
+    body: {
+        notificationSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification/mark-read';
+};
+
+export type PostApiV1NotificationMarkReadResponses = {
     /**
      * Default Response
      */

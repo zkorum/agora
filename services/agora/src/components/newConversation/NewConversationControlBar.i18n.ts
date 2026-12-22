@@ -11,9 +11,6 @@ export interface NewConversationControlBarTranslations {
   aiOff: string;
   recommendedDefault: string;
   groupsLabel: string;
-  languagesLabel: string;
-  languagePrimaryAuto: string;
-  languageTranslateSuffix: string;
   requiresAccount: string;
   requiresLogin: string;
   requiresEmailVerification: string;
@@ -39,10 +36,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM off",
     recommendedDefault: "Groups: Auto",
     groupsLabel: "{count} groups",
-    languagesLabel:
-      "Languages: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "Auto",
-    languageTranslateSuffix: " · Translate",
     requiresAccount: "Requires account",
     requiresLogin: "Requires strong verification",
     requiresEmailVerification: "Requires email verification",
@@ -64,10 +57,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM aus",
     recommendedDefault: "Gruppen: Automatisch",
     groupsLabel: "{count} Gruppen",
-    languagesLabel:
-      "Sprachen: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "Automatisch",
-    languageTranslateSuffix: " · Übersetzen",
     requiresAccount: "Konto erforderlich",
     requiresLogin: "Starke Verifizierung erforderlich",
     requiresEmailVerification: "E-Mail-Verifizierung erforderlich",
@@ -88,10 +77,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM बंद",
     recommendedDefault: "समूह: स्वचालित",
     groupsLabel: "{count} समूह",
-    languagesLabel:
-      "भाषाएँ: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "स्वचालित",
-    languageTranslateSuffix: " · अनुवाद करें",
     requiresAccount: "खाता आवश्यक है",
     requiresLogin: "मजबूत सत्यापन आवश्यक है",
     requiresEmailVerification: "ईमेल सत्यापन आवश्यक है",
@@ -111,10 +96,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM معطّل",
     recommendedDefault: "المجموعات: تلقائي",
     groupsLabel: "{count} مجموعات",
-    languagesLabel:
-      "اللغات: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "تلقائي",
-    languageTranslateSuffix: " · ترجمة",
     requiresAccount: "يتطلب حسابًا",
     requiresLogin: "يتطلب تحققًا قويًا",
     requiresEmailVerification: "يتطلب التحقق من البريد الإلكتروني",
@@ -135,10 +116,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM desactivado",
     recommendedDefault: "Grupos: Auto",
     groupsLabel: "{count} grupos",
-    languagesLabel:
-      "Idiomas: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "Auto",
-    languageTranslateSuffix: " · Traducir",
     requiresAccount: "Requiere cuenta",
     requiresLogin: "Requiere verificación fuerte",
     requiresEmailVerification: "Requiere verificación por correo electrónico",
@@ -159,10 +136,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM غیرفعال",
     recommendedDefault: "گروه‌ها: خودکار",
     groupsLabel: "{count} گروه",
-    languagesLabel:
-      "زبان‌ها: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "خودکار",
-    languageTranslateSuffix: " · ترجمه",
     requiresAccount: "نیاز به حساب کاربری",
     requiresLogin: "نیاز به تأیید هویت قوی",
     requiresEmailVerification: "نیاز به تأیید ایمیل",
@@ -183,10 +156,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM désactivé",
     recommendedDefault: "Groupes : auto",
     groupsLabel: "{count} groupes",
-    languagesLabel:
-      "Langues : {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "auto",
-    languageTranslateSuffix: " · Traduire",
     requiresAccount: "Compte requis",
     requiresLogin: "Vérification renforcée requise",
     requiresEmailVerification: "Vérification par email requise",
@@ -207,10 +176,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM 关闭",
     recommendedDefault: "组：自动",
     groupsLabel: "{count} 个组",
-    languagesLabel:
-      "语言：{primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "自动",
-    languageTranslateSuffix: " · 翻译",
     requiresAccount: "需要账户",
     requiresLogin: "需要强验证",
     requiresEmailVerification: "需要邮箱验证",
@@ -231,10 +196,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM 關閉",
     recommendedDefault: "群組：自動",
     groupsLabel: "{count} 個群組",
-    languagesLabel:
-      "語言：{primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "自動",
-    languageTranslateSuffix: " · 翻譯",
     requiresAccount: "需要帳戶",
     requiresLogin: "需要強驗證",
     requiresEmailVerification: "需要電郵驗證",
@@ -255,10 +216,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM כבוי",
     recommendedDefault: "קבוצות: אוטומטי",
     groupsLabel: "{count} קבוצות",
-    languagesLabel:
-      "שפות: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "אוטומטי",
-    languageTranslateSuffix: " · תרגום",
     requiresAccount: "נדרש חשבון",
     requiresLogin: "נדרש אימות חזק",
     requiresEmailVerification: 'נדרש אימות דוא"ל',
@@ -279,10 +236,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM オフ",
     recommendedDefault: "グループ: 自動",
     groupsLabel: "{count} グループ",
-    languagesLabel:
-      "言語: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "自動",
-    languageTranslateSuffix: " · 翻訳",
     requiresAccount: "アカウントが必要",
     requiresLogin: "強力な認証が必要",
     requiresEmailVerification: "メール認証が必要",
@@ -303,10 +256,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM өчүрүлгөн",
     recommendedDefault: "Топтор: авто",
     groupsLabel: "{count} топ",
-    languagesLabel:
-      "Тилдер: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "авто",
-    languageTranslateSuffix: " · Которуу",
     requiresAccount: "Аккаунт талап кылынат",
     requiresLogin: "Күчтүү текшерүү талап кылынат",
     requiresEmailVerification: "Электрондук почта текшерүүсү талап кылынат",
@@ -327,10 +276,6 @@ export const newConversationControlBarTranslations: Record<
     aiOff: "LLM выключена",
     recommendedDefault: "Группы: авто",
     groupsLabel: "Групп: {count}",
-    languagesLabel:
-      "Языки: {primaryLanguage}{additionalLanguageSuffix}{translateSuffix}",
-    languagePrimaryAuto: "авто",
-    languageTranslateSuffix: " · Перевод",
     requiresAccount: "Требуется аккаунт",
     requiresLogin: "Требуется усиленная проверка",
     requiresEmailVerification: "Требуется подтверждение электронной почты",

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import {
     getTextDirection,
@@ -31,6 +33,7 @@
     variant?: LanguageSelectVariant;
   } = $props();
 
+  let mounted = $state(false);
   let open = $state(false);
   const dir = $derived(getTextDirection(value));
   const label = $derived(m.language_label());
@@ -48,6 +51,10 @@
   const items = $derived(
     getDisplayLanguageItems({ displayLocale: value, codes: locales }),
   );
+
+  onMount(() => {
+    mounted = true;
+  });
 </script>
 
 <div {dir} class="inline-flex min-w-0">
@@ -56,7 +63,7 @@
     raised
     bind:open
     triggerProps={{
-      disabled: onchange === undefined,
+      disabled: !mounted || onchange === undefined,
       class: "min-w-0 pointer-coarse:min-h-11 [&&]:px-3",
     }}
     contentProps={{

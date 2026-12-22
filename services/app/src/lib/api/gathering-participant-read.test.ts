@@ -15,7 +15,6 @@ it("a restricted Gathering window retires the paused participant Survey", async 
       responseSlugId: `r${String(101 - i)}`,
       sourceVersion,
       answers,
-      isSeed: false,
       isOwn: false,
       savedAt: "2026-01-01T00:00:00Z",
       displayContent: {

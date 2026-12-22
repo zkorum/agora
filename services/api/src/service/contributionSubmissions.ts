@@ -256,7 +256,6 @@ export async function saveContributionSubmission({
                             conversationId,
                         ),
                         eq(gatheringResponseTable.authorId, authorId),
-                        eq(gatheringResponseTable.isSeed, false),
                         isNull(gatheringResponseTable.deletedAt),
                     ),
                 );
@@ -822,6 +821,8 @@ export async function approveContributionSubmission({
                 .select({ fieldId: answer.fieldId, value: answer.value })
                 .from(answer)
                 .where(eq(answer.submissionId, id));
+            if (!fields.some(({ value }) => value.trim().length > 0))
+                throw httpErrors.conflict("Cannot approve a blank Gathering response");
             const answers = parseGatheringAnswers({
                 format: await readGatheringFormat({ tx, configId }),
                 answers: fields,
@@ -837,7 +838,6 @@ export async function approveContributionSubmission({
                                 conversationId,
                             ),
                             eq(gatheringResponseTable.authorId, authorId),
-                            eq(gatheringResponseTable.isSeed, false),
                             isNull(gatheringResponseTable.deletedAt),
                         ),
                     )
@@ -867,7 +867,7 @@ export async function approveContributionSubmission({
                       conversationId,
                       configId,
                       answers,
-                      owner: { isSeed: false, authorId },
+                      authorId,
                   });
             await tx
                 .update(gatheringResponseSubmissionTable)

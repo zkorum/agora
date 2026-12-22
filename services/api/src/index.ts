@@ -54,7 +54,6 @@ import { projectManagementRoutes } from "@/controller/projectManagement.js";
 import { projectManagementOverviewRoutes } from "@/controller/projectManagementOverview.js";
 import { projectOwnershipRoutes } from "@/controller/projectOwnership.js";
 import { projectUpdateRoutes } from "@/controller/projectUpdate.js";
-import { publishedContentRoutes } from "@/controller/publishedContent.js";
 import { qvRoutes } from "@/controller/qv.js";
 import { realtimeRoutes } from "@/controller/realtime.js";
 import { createRequestAuthentication } from "@/controller/requestAuthentication.js";
@@ -218,6 +217,7 @@ const images = {
 };
 const projectWrite = createProjectWriteService({
     db,
+    queueValkeyRef,
     googleCloudCredentials,
     enqueueTranslationWork,
 });
@@ -297,6 +297,7 @@ server.register(exploreProjectRoutes, {
     ...images,
 });
 server.register(participantProjectPageRoutes, {
+    queueValkeyRef,
     prefix: `${apiPrefix}/project/participant/page`,
     db,
     auth,
@@ -315,6 +316,7 @@ server.register(participantContributionRoutes, {
 });
 server.register(opinionRoutes, {
     ...api,
+    queueValkeyRef,
     voteBuffer,
     googleCloudCredentials,
     realtimeSSEManager,
@@ -437,11 +439,6 @@ server.register(seedSuggestionRoutes, {
     }),
     legacy: seedSuggestionsEnabled ? seedSuggestionService : undefined,
 });
-server.register(publishedContentRoutes, {
-    prefix: `${apiPrefix}/conversation/management`,
-    auth,
-    service: conversationWriteService,
-});
 
 // Projects and organizations
 server.register(managementRoutes, api);
@@ -461,7 +458,6 @@ server.register(projectManagementRoutes, {
 });
 server.register(projectManagementOverviewRoutes, {
     ...api,
-    saveSettings: conversationWriteService.saveSettings,
     seedSuggestionsEnabled,
     getContentDisplayLanguagePreferences,
 });

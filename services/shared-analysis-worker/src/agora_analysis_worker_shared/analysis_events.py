@@ -8,6 +8,7 @@ from sqlalchemy import and_, insert, or_, select
 from sqlalchemy.orm import aliased
 
 from agora_analysis_worker_shared.analysis_lifecycle import current_polis_close_condition
+from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.generated_models import (
     AnalysisInputMode,
     AnalysisResultOutcomeEnum,
@@ -122,9 +123,7 @@ def _fetch_displayable_group_counts_by_view_snapshot_id(
         .where(
             ConversationViewSnapshot.id.in_(view_ids),
             AnalysisSnapshotResult.outcome == AnalysisResultOutcomeEnum.success,
-            OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-            OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-            OpinionGroupCandidateAssessment.selection_score.is_not(None),
+            displayable_candidate_condition(),
         )
         .order_by(ConversationViewSnapshot.id, OpinionGroupVariant.group_count)
     )

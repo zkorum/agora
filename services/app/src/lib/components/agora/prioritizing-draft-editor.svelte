@@ -11,7 +11,6 @@
   import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import {
     linkedDraftCanPublish,
-    linkedPrioritizingStatements,
     linkedReviewForPreview,
     linkedReviewOptions,
   } from "#lib/api/linked-draft.js";
@@ -27,11 +26,13 @@
   import { goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { qvDraftVisibility } from "$logic/agora/draft-edit-review.js";
+  import type {
+    LinkedContributionReviewChange,
+    LinkedStatementRow,
+  } from "$logic/agora/linked-conversation.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import {
-    formatCharacterCount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { getDraftSettingsEdits } from "$state/agora/draft-settings.js";
   import {
     getPrioritizingDraftEdits,
@@ -43,28 +44,22 @@
   import DeletionConfirmationBody from "$ui/agora/deletion-confirmation-body.svelte";
   import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
-  import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import {
     htmlToCountedText,
     normalizeRichTextInput,
   } from "../../../../../shared/src/richText.js";
-  import {
-    countPlainTextCharacters,
-    MAX_LENGTH_CONVERSATION_BODY,
-    MAX_LENGTH_CONVERSATION_TITLE,
-  } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { activityPreviewInput } from "./activity-preview-input.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
   import type { AuthoringContent } from "./conversation-authoring.js";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import type { ParticipationSettings } from "./conversation-settings.js";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftSaveCheck from "./draft-save-check.svelte";
-  import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
@@ -83,9 +78,15 @@
     qvSettings,
     reviewPrioritizingEdit,
   } from "./prioritizing-draft-review.js";
-  import { createPrioritizingDraftSave } from "./prioritizing-draft-save.svelte.js";
+  import {
+    createPrioritizingDraftSave,
+    type PrioritizingStatementEdit,
+    type StatementRemoval,
+  } from "./prioritizing-draft-save.svelte.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SeedContentPanel from "./seed-content-panel.svelte";
+  import StatementRemovalReview from "./statement-removal-review.svelte";
+  import VotingDraftSettings from "./voting-draft-settings.svelte";
 
   let {
     draftSlugId,
@@ -175,7 +176,13 @@
       });
   }
   $effect(resolveDestination);
-  let linkedEditor = $state<{ blocksPublication(): boolean }>();
+  let linkedEditor = $state<{
+    blocksPublication(): boolean;
+    changeSelection(): void;
+  }>();
+  let removalReview = $state<{
+    confirm(rows: readonly StatementRemoval[]): Promise<boolean>;
+  }>();
   const linked = createQuery(() => ({
     ...linkedReviewOptions({
       projectSlugId: draft?.projectSlugId,
@@ -189,8 +196,41 @@
     enabled: draft !== undefined,
   }));
   const previewReview = $derived(linkedReviewForPreview(linked));
-  const linkedStatements = $derived(
-    linkedPrioritizingStatements(previewReview),
+  const edit = $derived<PrioritizingStatementEdit | undefined>(
+    scope?.edits.get(draftSlugId),
+  );
+  type LinkedEdit = NonNullable<PrioritizingStatementEdit["linked"]>;
+  const selected = $derived(
+    previewReview?.kind === "selected" &&
+      linked.data?.draftSlugId === draftSlugId &&
+      linked.data.revision === draft?.revision
+      ? previewReview
+      : undefined,
+  );
+  const staleLinked = $derived(
+    !!edit?.linked && (!selected || edit.linked.revision !== draft?.revision),
+  );
+  const linkedRows = $derived<LinkedEdit["rows"]>(
+    edit?.linked?.rows ??
+      selected?.linkedItems?.map(({ sourceVersion, content, originKind }) => ({
+        id: sourceVersion,
+        content,
+        original: content,
+        adaptation: originKind === "adaptation",
+        removed: false,
+      })) ??
+      [],
+  );
+  const linkedStatements = $derived<LinkedStatementRow[]>(
+    linkedRows
+      .filter((row) => !row.removed)
+      .map((row) => ({
+        id: row.id,
+        content: row.content,
+        accepted: true,
+        originalContent: row.adaptation ? undefined : row.original,
+        latestContent: row.original,
+      })),
   );
   const linkedSourceId = $derived(
     linked.data?.review.kind === "selected" &&
@@ -212,7 +252,6 @@
   const publishedHref = $derived(
     published && managementConversationHref(published.conversationSlugId),
   );
-  const edit = $derived(scope?.edits.get(draftSlugId));
   function followPublishedBookmark() {
     const href = publishedHref;
     if (href && !edit && !keptSettings)
@@ -250,42 +289,40 @@
       mode: "conversation",
     }),
   );
-  const descriptionCountLabel = $derived(
-    !description.success && description.reason === "html_too_long"
-      ? ""
-      : formatCharacterCount({
-          count: description.success
-            ? countPlainTextCharacters(description.content.plainText)
-                .characterCount
-            : description.count,
-          limit: MAX_LENGTH_CONVERSATION_BODY,
-        }),
-  );
-  const descriptionError = $derived(
-    description.success
-      ? undefined
-      : description.reason === "html_too_long"
-        ? m.authoring_item_too_large()
-        : m.conversation_settings_description_too_long({
-            limit: formatExactAmount(MAX_LENGTH_CONVERSATION_BODY),
-          }),
-  );
   const savedStatements = $derived(
     opening ? prioritizingDraftItems(opening) : [],
   );
   let modalBase = $state.raw<{
     original: PrioritizingDraftEdit["original"];
     statements: AuthoringContent["statements"];
+    linkedRevision: number | undefined;
   }>();
   const content = $derived<AuthoringContent>({
     statements:
       modalBase?.statements ?? edit?.patch.statements ?? savedStatements,
     format: [],
-    responses: [],
   });
+  const removedManual = $derived(edit?.removedManual ?? []);
+  const removalCount = $derived(
+    removedManual.length + linkedRows.filter((row) => row.removed).length,
+  );
   const participation = $derived(
     draftParticipation({ change: opening?.change, patch: edit?.patch }),
   );
+  const issue = $derived.by(() => {
+    if (!previewReview || !participation.method) return;
+    const count = content.statements.length + linkedStatements.length;
+    return participationIssue(
+      participation.method === "qv"
+        ? { method: "qv", count, allowSubmissions: false }
+        : {
+            method: "comparisons",
+            count,
+            allowSubmissions:
+              participation.allowParticipantStatements && !linkedSourceId,
+          },
+    );
+  });
   const editing = $derived(!!modalBase || !!details);
   let discardVisit = $state.raw<{
     owner: PrioritizingDraftEditScope;
@@ -309,6 +346,8 @@
         ? { ...scope, key: draftSlugId, settingsKey }
         : undefined,
     getResult: () => draftResult,
+    confirmRemovals: async (rows) =>
+      removalReview ? await removalReview.confirm(rows) : false,
     read: async () => {
       const { data } = await query.refetch({
         throwOnError: true,
@@ -318,6 +357,7 @@
     },
     disabled: () =>
       discardOpen ||
+      staleLinked ||
       editing ||
       page.params.section === "settings" ||
       (!!edit && !title.trim()),
@@ -325,7 +365,7 @@
   const pending = $derived(saver.locked || discardBusy);
   const recovery = $derived(saver.recovery);
   const previewDisabled = $derived(
-    !previewReview || pending || editing || !saver.preview,
+    !previewReview || staleLinked || pending || editing || !saver.preview,
   );
 
   onDestroy(
@@ -361,6 +401,8 @@
     const statements =
       patch?.statements ?? prioritizingDraftItems(draftResult.draft);
     return activityPreviewInput({
+      draftVotingVisibility:
+        patch?.communityResultsVisibility ?? change.communityResultsVisibility,
       activitySurveyDisplays: preview.displays,
       settings: {
         title:
@@ -378,7 +420,10 @@
       }),
       content: {
         ...content,
-        statements: [...linkedStatements, ...statements],
+        statements: [
+          ...linkedStatements.map(({ id, content }) => ({ id, content })),
+          ...statements,
+        ],
       },
       linkedSource: undefined,
       linkedGathering: linkedSourceId !== undefined,
@@ -397,24 +442,44 @@
         ? {
             original: opening,
             statements: content.statements,
+            linkedRevision: selected ? linked.data?.revision : undefined,
           }
         : undefined;
   }
 
   function stage(patch: PrioritizingDraftPatch) {
-    const owner = scope;
-    if (!owner || !userFor(owner) || !draft || pending) return false;
-    const next = {
+    return stageChanges({
       original:
         edit?.original ?? modalBase?.original ?? details?.original ?? draft,
+      patch,
+    });
+  }
+
+  function stageChanges({
+    original,
+    patch,
+    linked = edit?.linked,
+    removedManual = edit?.removedManual,
+  }: {
+    original: PrioritizingDraftEdit["original"] | undefined;
+    patch: PrioritizingDraftPatch;
+    linked?: LinkedEdit | null;
+    removedManual?: PrioritizingStatementEdit["removedManual"];
+  }) {
+    const owner = scope;
+    if (!owner || !userFor(owner) || !draft || !original || pending)
+      return false;
+    const next: PrioritizingStatementEdit = {
+      original,
       patch: { ...edit?.patch, ...patch },
+      linked: linked ?? undefined,
+      removedManual,
     };
-    // Returning to the saved method or switch value should also restore Publish.
     const review = reviewPrioritizingEdit({
       edit: next,
       current: { draft: next.original },
     });
-    if (review.kind === "satisfied") {
+    if (review.kind === "satisfied" && !next.linked && !removedManual?.length) {
       owner.edits.delete(draftSlugId);
       if (
         "allowOpposition" in next.original.change &&
@@ -427,6 +492,83 @@
     } else owner.edits.set(draftSlugId, next);
     saver.edited();
     return true;
+  }
+
+  function stageLinked(rows: LinkedEdit["rows"]) {
+    if (
+      !selected ||
+      !draft ||
+      staleLinked ||
+      (modalBase && modalBase.linkedRevision !== draft.revision)
+    )
+      return false;
+    return stageChanges({
+      original: opening,
+      patch: {},
+      linked: rows.some((row) => row.removed || row.content !== row.original)
+        ? { revision: draft.revision, rows }
+        : null,
+    });
+  }
+
+  function changeLinked(change: LinkedContributionReviewChange) {
+    if (!linkedRows.some((row) => row.id === change.id)) return false;
+    return stageLinked(
+      linkedRows.map((row) =>
+        row.id !== change.id
+          ? row
+          : change.accepted
+            ? { ...row, content: change.content }
+            : { ...row, removed: true },
+      ),
+    );
+  }
+
+  function removeManual(ids: string[]) {
+    if (!scope || !opening) return;
+    const removing = new Set(ids);
+    const rows = [...removedManual];
+    const statements: AuthoringContent["statements"] = [];
+    for (const row of content.statements) {
+      if (removing.has(row.id)) rows.push({ ...row, index: statements.length });
+      else statements.push(row);
+    }
+    stageChanges({
+      original: opening,
+      patch: { statements },
+      removedManual: rows,
+    });
+  }
+
+  function undoRemovals() {
+    const statements = [...content.statements];
+    for (const { id, content, index } of removedManual.toReversed())
+      statements.splice(index, 0, { id, content });
+    const linked = edit?.linked;
+    stageChanges({
+      original: opening,
+      patch: removedManual.length ? { statements } : {},
+      removedManual: [],
+      linked: linked?.rows.some((row) => row.content !== row.original)
+        ? {
+            ...linked,
+            rows: linked.rows.map((row) => ({ ...row, removed: false })),
+          }
+        : null,
+    });
+  }
+
+  function stageVisibility({ original, patch }: PrioritizingDraftEdit) {
+    const owner = scope;
+    const previous = edit;
+    if (!owner || !stageChanges({ original, patch })) return;
+    const next = owner.edits.get(draftSlugId);
+    return () => {
+      if (!userFor(owner) || !draft || owner.edits.get(draftSlugId) !== next)
+        return;
+      if (previous) owner.edits.set(draftSlugId, previous);
+      else owner.edits.delete(draftSlugId);
+    };
   }
 
   function showDetails({
@@ -582,19 +724,29 @@
 {:else if draftResult && draft}
   <!-- A query observer can outlive this branch for a tick when access is lost. -->
   {@const projectSlugId = untrack(() => draft.projectSlugId)}
-  {@const emptyQv =
-    participation.method === "qv" &&
-    content.statements.length + linkedStatements.length === 0}
   <div
     class="min-w-0"
     {@attach toolbar.register({ projectSlugId: () => projectSlugId })}
   >
     {#if page.params.section === "settings" && session.userId}
-      <DraftSettings
+      {@const original = edit?.original ?? draft}
+      {@const visibility =
+        edit?.patch.communityResultsVisibility ??
+        original.change.communityResultsVisibility}
+      <VotingDraftSettings
         {settingsKey}
         result={prioritizingSettingsBaseline(draftResult)}
         {query}
         {pending}
+        {original}
+        options={{
+          method: participation.method === "qv" ? "qv" : "comparisons",
+          communityResultsVisibility:
+            participation.method === "qv"
+              ? qvDraftVisibility(visibility)
+              : visibility,
+        }}
+        onstage={stageVisibility}
         setupDirty={!!edit || editing}
         showApproval={participation.allowParticipantStatements}
       />
@@ -643,32 +795,12 @@
           done();
         }}
       >
-        <Field
-          label={m.conversation_settings_name()}
-          bind:value={nextTitle}
-          readonly={pending}
-          error={!nextTitle.trim()
-            ? m.conversation_settings_name_required()
-            : undefined}
-          inputProps={{
-            maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-            required: true,
-            dir: "auto",
-          }}
-        />
-        <RichTextEditor
-          label={m.conversation_settings_description()}
-          value={nextDescription}
-          onValueChange={(value: string) => {
-            nextDescription = value;
-          }}
-          onready={(field: HTMLElement) => {
-            if (details?.focusDescription) field.focus();
-          }}
+        <ConversationDetailFields
+          bind:title={nextTitle}
+          bind:descriptionHtml={nextDescription}
+          focusDescription={details.focusDescription}
+          status={description}
           disabled={pending}
-          placeholder={m.conversation_settings_add_description()}
-          invalidMessage={descriptionError}
-          countLabel={descriptionCountLabel}
         />
       </form>
       {#snippet footer(close: () => void)}
@@ -706,6 +838,16 @@
     targetType="prioritizing"
     onsaved={() => void query.refetch()}
   />
+  {#if staleLinked && !linked.isFetching && !recovery}
+    <p role="status">{m.mapping_draft_conflict()}</p>
+    <Button
+      variant="neutral"
+      disabled={pending}
+      onclick={() =>
+        stageChanges({ original: opening, patch: {}, linked: null })}
+      >{m.mapping_draft_use_saved()}</Button
+    >
+  {/if}
   <SeedContentPanel
     {content}
     {participation}
@@ -713,9 +855,26 @@
     createStatementId={() => generateRandomSlugId(16)}
     oneditingchange={trackModal}
     {linkedSourceId}
+    linkedItems={selected
+      ? {
+          sourceId: selected.selection.sourceConversationSlugId,
+          rows: linkedStatements,
+          onchange: changeLinked,
+        }
+      : undefined}
+    onremovealllinked={() =>
+      stageLinked(linkedRows.map((row) => ({ ...row, removed: true })))}
+    onchangeSelection={!edit &&
+    !linked.isError &&
+    !linkedEditor?.blocksPublication()
+      ? () => linkedEditor?.changeSelection()
+      : undefined}
+    onremovemanual={removeManual}
     comparisonSubmissionsLocked={linkedSourceId !== undefined || !previewReview}
     preparingMappingStatements={false}
-    {pending}
+    pending={pending ||
+      staleLinked ||
+      linkedEditor?.blocksPublication() === true}
     status="draft"
     {dir}
     onchange={(next: AuthoringContent) =>
@@ -728,9 +887,34 @@
           : { allowParticipantStatements: next.allowParticipantStatements },
       )}
   />
-  {#if emptyQv}<p>{m.authoring_qv_min()}</p>{/if}
+  {#if removalCount}
+    <div class="flex flex-wrap items-center gap-2">
+      <p role="status"
+        >{m.statement_removals()} ({formatExactAmount(removalCount)})</p
+      >
+      <Button
+        variant="neutral"
+        size="control"
+        disabled={pending || editing}
+        onclick={undoRemovals}>{m.published_activity_review_undo()}</Button
+      >
+    </div>
+  {/if}
+  {#key settingsKey}
+    <StatementRemovalReview bind:this={removalReview} />
+  {/key}
+  {#if issue}
+    <p role="status"
+      >{issue === "qv"
+        ? m.authoring_qv_min()
+        : linkedSourceId
+          ? m.participant_comparison_not_enough_items()
+          : m.authoring_comparison_min()}</p
+    >
+  {/if}
   {#if saver.conflict}
     <DraftConflictDialog
+      visibilityMethod={participation.method === "qv" ? "qv" : "comparisons"}
       conflicts={saver.conflict.review.conflicts}
       itemLabels={saver.conflict.itemLabels}
       onclose={saver.close}
@@ -761,7 +945,7 @@
             query.isFetching ||
             query.isError ||
             !participation.method ||
-            emptyQv}
+            !!issue}
         />
       {/if}
       <Button

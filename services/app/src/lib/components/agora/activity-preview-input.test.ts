@@ -1,12 +1,14 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import type { ParticipantProject } from "#lib/api/agora/participant-project.js";
 import type { ConversationEditorSettings } from "$logic/agora/conversation-settings.js";
 
 import { activityPreviewInput } from "./activity-preview-input.js";
+import { mappingDraftPreviewInput } from "./mapping-draft-preview-input.js";
 import { createPreviewAnalysisReads } from "./preview-analysis-reads.js";
 import {
   type PreviewAnalysisInput,
+  previewSurveyInput,
   previewVotingReportInput,
 } from "./preview-report-input.js";
 
@@ -40,12 +42,6 @@ const gathering = {
   content: {
     format: [],
     statements: [],
-    responses: [
-      {
-        id: "seed",
-        answers: [{ fieldId: "prompt", value: "Seed answer" }],
-      },
-    ],
   },
   linkedSource: {
     id: "source",
@@ -56,6 +52,52 @@ const gathering = {
   closed: false,
   dir: "ltr",
 } satisfies Parameters<typeof activityPreviewInput>[0];
+
+test("Mapping practice uses staged participation and result settings instead of saved preview defaults", () => {
+  const input = mappingDraftPreviewInput({
+    draft: {
+      kind: "draft",
+      revision: 1,
+      conversationTitle: "Park",
+      seedOpinions: [],
+      linkedSeedOpinions: ["A linked statement"],
+      votingPresentation: "list",
+      allowParticipantStatements: true,
+      participationMode: "guest",
+      emailUpdatesEnabled: false,
+      project: {
+        title: "Garden",
+        preModerationEnabled: false,
+        emailUpdatesEnabled: false,
+        attributions: [],
+      },
+    },
+    setup: {
+      draftSlugId: "map_001",
+      projectSlugId: "mEiwYH9",
+      revision: 1,
+      conversationTitle: "Park",
+      seedOpinions: [],
+      votingPresentation: "one_at_a_time",
+      allowParticipantStatements: false,
+      aiLabelingEnabled: false,
+      preferredOpinionGroupCount: 4,
+      communityResultsVisibility: "facilitators_only",
+    },
+    savedPreModerationOverride: undefined,
+    dir: "ltr",
+  });
+  expect(input.activity).toMatchObject({
+    participation: {
+      kind: "polis",
+      votingPresentation: "one_at_a_time",
+      allowNewOpinions: false,
+    },
+    statements: [{ content: "A linked statement" }],
+    preferredOpinionGroupCount: 4,
+    restriction: "facilitators_only",
+  });
+});
 
 test.each([
   { id: "source", responseVisibility: "facilitators", visible: false },
@@ -71,7 +113,6 @@ test.each([
         visibility: "everyone",
         responses: [
           {
-            isSeed: false,
             responseSlugId: "accepted",
             savedAt: "2026-12-11T00:00:00Z",
             answers: [{ fieldId: "prompt", value: "Public source copy" }],
@@ -80,13 +121,11 @@ test.each([
       },
       linkedSource: { ...gathering.linkedSource, id, responseVisibility },
     });
-    // Assert what is actually handed to the iframe, including any nested editor data.
     const snapshot = JSON.stringify(input);
     expect(snapshot).not.toContain("Rejected wording");
     expect(input.activity.collection?.visibility).toBe(
       visible ? "everyone" : "facilitators_only",
     );
-    expect(snapshot.includes("Seed answer")).toBe(visible);
     expect(snapshot.includes("Public source copy")).toBe(visible);
   },
 );
@@ -103,7 +142,7 @@ test.each([
     publishedRestriction: "while_closed",
   },
 ] as const)(
-  "$source Gathering withholds staged answers until close without reporting them as private",
+  "$source Gathering distinguishes results hidden until close from private results",
   ({ draftCollection, publishedRestriction }) => {
     const input = activityPreviewInput({
       ...gathering,
@@ -111,14 +150,12 @@ test.each([
       publishedRestriction,
     });
     expect(input.activity.collection).toEqual({ visibility: "while_closed" });
-    expect(JSON.stringify(input)).not.toContain("Seed answer");
   },
 );
 
 test("an empty public Gathering is still visible", () => {
   const input = activityPreviewInput({
     ...gathering,
-    content: { ...gathering.content, responses: [] },
     draftCollection: { visibility: "everyone", responses: [] },
   });
   expect(input.activity.collection).toEqual({
@@ -163,6 +200,52 @@ test("checkpoint denial retires the timeline and a late frame cannot restore it"
   expect(reads.checkpoint(first.id)).toBeUndefined();
 });
 
+test("Preview ignores a pre-moderation checkpoint that arrives during its replacement", async () => {
+  const late = Promise.withResolvers<PreviewAnalysisInput>();
+  const refreshed = Promise.withResolvers<PreviewAnalysisInput>();
+  let invalidate: (() => void) | undefined;
+  let requested = false;
+  const reads = createPreviewAnalysisReads(async (id, retire) => {
+    invalidate = retire;
+    if (id === undefined)
+      return {
+        kind: "comparisons",
+        current: undefined,
+        hasSurvey: true,
+        survey: { kind: "unavailable", reason: "no_capture" },
+        checkpoints: [
+          { id: "0", day: "2026-12-11", name: "First", reason: "First" },
+        ],
+      };
+    if (requested) return refreshed.promise;
+    requested = true;
+    return late.promise;
+  });
+  await reads.load();
+  const previous = reads.load("0");
+  if (!invalidate) throw new Error("Missing invalidation callback");
+  invalidate();
+  await vi.waitFor(() => {
+    expect(reads.voting?.kind).toBe("comparisons");
+  });
+  const next = reads.load("0");
+  late.resolve({ kind: "checkpoint", frame: {} });
+  await previous;
+  expect(reads.checkpoint("0")).toBeUndefined();
+  expect(reads.loading("0")).toBe(true);
+  refreshed.resolve({
+    kind: "checkpoint",
+    frame: {
+      survey: previewSurveyInput({ kind: "unavailable", reason: "no_capture" }),
+    },
+  });
+  await next;
+  expect(reads.checkpoint("0")?.survey).toEqual({
+    kind: "unavailable",
+    reason: "no_capture",
+  });
+});
+
 test("voting previews receive report choices, not the editor's source pins", () => {
   const conversationId = crypto.randomUUID();
   const optionId = crypto.randomUUID();
@@ -189,7 +272,7 @@ test("voting previews receive report choices, not the editor's source pins", () 
       },
     },
     project,
-    content: { format: [], statements: [], responses: [] },
+    content: { format: [], statements: [] },
     linkedSource: undefined,
     manualStatementCount: undefined,
     closed: false,

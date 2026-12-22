@@ -1,4 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
+import { and, eq } from "drizzle-orm";
+import { conversationTable } from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -18,24 +20,18 @@ import {
 import {
     createNewPost,
     normalizeCreateConversationRichText,
+    tryFlushVotes,
     type ClaimDraftPublication,
 } from "./post.js";
 import { updateConversation } from "./postEdit.js";
 import { savePublishedActivity } from "./publishedActivitySave.js";
-import { savePublishedParticipationSettings } from "./publishedParticipationSettings.js";
-import { savePublishedComparisonSetup } from "./publishedComparisonSetup.js";
-import { savePublishedMappingSetup } from "./publishedMappingSetup.js";
-import {
-    savePublishedActivityContent,
-    savePublishedMappingTitle,
-} from "./publishedMappingTitle.js";
 import {
     canConfigureConversationEmailUpdatesForOrganization,
     getProjectLanguageSettings,
     resolveConversationCreateTargetResult,
 } from "./projectAccess.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
-import { type InheritableProjectLanguageSettingsInput } from "./translationLanguageSetting.js";
+import type { ProjectLanguageSettings } from "./translationLanguageSetting.js";
 import type { ValkeyRef } from "./valkeyRef.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import type { ConversationCreationInput } from "./conversationDraftContent.js";
@@ -74,25 +70,14 @@ export function createConversationWriteService({
         draft?: {
             target: { projectId: number; organizationId: number };
             claim: ClaimDraftPublication;
+            polisSourceSlugId: string | undefined;
             linkedItemCount: number;
-            projectLanguageSettings:
-                | InheritableProjectLanguageSettingsInput
-                | undefined;
+            projectLanguageSettings: ProjectLanguageSettings;
         };
     }): Promise<CreateNewConversationResponse> {
         const normalized = normalizeCreateConversationRichText(request);
         if (!normalized.success) return normalized;
 
-        // Reject invalid requests before resolving a target, which may provision
-        // a personal organization and project.
-        if (
-            request.languageSettingsSource === "project_inherited" &&
-            request.projectSlug === undefined
-        ) {
-            throw httpErrors.badRequest(
-                "Project language inheritance requires a selected project",
-            );
-        }
         if (
             request.conversationType === "prioritizing" &&
             request.prioritizationType === "comparisons" &&
@@ -124,13 +109,11 @@ export function createConversationWriteService({
         }
         const { target } = createTargetResult;
         const projectLanguageSettings =
-            request.languageSettingsSource === "project_inherited"
-                ? (draft?.projectLanguageSettings ??
-                  (await getProjectLanguageSettings({
-                      db,
-                      projectId: target.projectId,
-                  })))
-                : undefined;
+            draft?.projectLanguageSettings ??
+            (await getProjectLanguageSettings({
+                db: getPrimaryDatabase(db),
+                projectId: target.projectId,
+            }));
         async function requireConfigurationAccess(
             reader: PostgresJsDatabase,
         ): Promise<void> {
@@ -148,6 +131,24 @@ export function createConversationWriteService({
             }
         }
         await requireConfigurationAccess(getPrimaryDatabase(db));
+        if (draft?.polisSourceSlugId !== undefined) {
+            const sources = await getPrimaryDatabase(db)
+                .select({ id: conversationTable.id })
+                .from(conversationTable)
+                .where(
+                    and(
+                        eq(conversationTable.slugId, draft.polisSourceSlugId),
+                        eq(conversationTable.projectId, target.projectId),
+                        eq(conversationTable.conversationType, "polis"),
+                    ),
+                );
+            const source = sources.at(0);
+            if (source)
+                await tryFlushVotes({
+                    voteBuffer,
+                    sourceConversationId: source.id,
+                });
+        }
 
         const result = await createNewPost({
             db,
@@ -255,62 +256,9 @@ export function createConversationWriteService({
         };
     }
 
-    async function saveMappingTitle({
-        userId,
-        conversationSlugId,
-        conversationTitle,
-    }: {
-        userId: string;
-        conversationSlugId: string;
-        conversationTitle: string;
-    }) {
-        const result = await savePublishedMappingTitle({
-            db,
-            userId,
-            conversationSlugId,
-            conversationTitle,
-        });
-        if (result.kind !== "saved") return result;
-        await scheduleTranslations(result.workIds);
-        return {
-            kind: result.kind,
-            conversationTitle: result.conversationTitle,
-        };
-    }
-
-    function contentEditor(method: "qv" | "gathering" | "comparisons") {
-        return async ({
-            conversationBody,
-            ...input
-        }: {
-            userId: string;
-            conversationSlugId: string;
-            conversationTitle: string;
-            conversationBody: string | null;
-            expectedSourceVersion: string;
-        }) => {
-            const result = await savePublishedActivityContent({
-                ...input,
-                db,
-                body: conversationBody,
-                method,
-            });
-            if (result.kind !== "saved") return result;
-            await scheduleTranslations(result.workIds);
-            return {
-                kind: result.kind,
-                conversationTitle: result.conversationTitle,
-            };
-        };
-    }
-
     return {
         create,
         update,
-        saveMappingTitle,
-        saveQvContent: contentEditor("qv"),
-        saveGatheringContent: contentEditor("gathering"),
-        saveComparisonContent: contentEditor("comparisons"),
         savePublishedActivity: (
             input: Pick<
                 Parameters<typeof savePublishedActivity>[0],
@@ -321,49 +269,6 @@ export function createConversationWriteService({
                 ...input,
                 db,
                 voteBuffer,
-                valkey: valkeyRef.current,
-                scheduleTranslations,
-            }),
-        saveSettings: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedParticipationSettings>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedParticipationSettings({
-                db,
-                userId,
-                request,
-                googleCloudCredentials,
-                scheduleTranslations,
-            }),
-        saveMappingSetup: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedMappingSetup>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedMappingSetup({
-                db,
-                userId,
-                request,
-                voteBuffer,
-                valkey: valkeyRef.current,
-                scheduleTranslations,
-            }),
-        saveComparisonSetup: ({
-            userId,
-            request,
-        }: Pick<
-            Parameters<typeof savePublishedComparisonSetup>[0],
-            "userId" | "request"
-        >) =>
-            savePublishedComparisonSetup({
-                db,
-                userId,
-                request,
                 valkey: valkeyRef.current,
                 scheduleTranslations,
             }),

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
 import { and, eq } from "drizzle-orm";
 import type { z } from "zod";
@@ -9,30 +8,28 @@ import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
-import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { activitySurveySaveTable } from "@/shared-backend/schema.js";
-import { shouldRecomputeAnalysisForSurveyConfigChange } from "@/shared-backend/surveyAnalysis.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import {
     comparisonContributors,
     gatheringParticipants,
 } from "./activitySurveyReport.js";
-import { wakeTranslationWorker } from "./translationWakeup.js";
 import {
     loadSurveyActivity,
     lockSurveyActivity,
     type SurveyEditorScope,
 } from "./activitySurveyAccess.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
+import { projectSurveyDefinition } from "./survey/questions.js";
 import { queueConversationSurveyUpdatedEvent } from "./realtimeEventOutbox.js";
 import {
     buildSurveyAnalysisRefreshContext,
     lockConversationForSurveyEdit,
-    scheduleConversationAnalysisForSurveyChange,
+    needsSurveyPublication,
+    type PreparedSurveyLanguage,
     saveActivitySurveyDefinition,
-    wakeScheduledConversationAnalysisForSurveyChange,
 } from "./survey.js";
 import {
+    activitySurveyVersion,
     getActiveSurveyConfigRecord,
     surveyQuestionToConfig,
 } from "./surveyParticipation.js";
@@ -48,19 +45,10 @@ async function loadEditor(scope: SurveyEditorScope) {
         db,
         conversationId: activity.conversationId,
     });
-    const latest = definitions.activity;
-    // Revision numbers restart after retirement. Include the generation and
-    // tombstone without putting internal config IDs in the management contract.
-    const version = createHash("sha256")
-        .update(
-            JSON.stringify([
-                activity.slugId,
-                latest?.id,
-                latest?.currentRevision,
-                latest?.deletedAt !== null,
-            ]),
-        )
-        .digest("hex");
+    const version = activitySurveyVersion({
+        conversationSlugId: activity.slugId,
+        latest: definitions.activity,
+    });
     return { activity, definitions, version, access } as const;
 }
 
@@ -78,11 +66,8 @@ export async function readPublishedActivitySurvey({
             const { activity, definitions, version, access } = await loadEditor(
                 { db: tx, userId, conversationSlugId },
             );
-            const {
-                conversationId,
-                conversationType,
-                projectSlugId,
-            } = activity;
+            const { conversationId, conversationType, projectSlugId } =
+                activity;
             const scope = { db: tx, conversationId };
             const confirmed =
                 checkSaveId !== undefined &&
@@ -101,8 +86,6 @@ export async function readPublishedActivitySurvey({
                             ),
                         )
                 ).length > 0;
-            // Count contributors before survey filtering, otherwise people who
-            // need to update an answer disappear from the completion summary.
             const participantIds =
                 definitions.activity?.deletedAt !== null
                     ? undefined
@@ -111,25 +94,29 @@ export async function readPublishedActivitySurvey({
                       : activity.prioritizationType === "comparisons"
                         ? await comparisonContributors(scope)
                         : undefined;
-            // The prioritizing completion query counts comparison answers.
-            // QV edits and receipts need only the definition, not ballot data.
+            const surveyScope = {
+                ...scope,
+                latestActivity: definitions.activity,
+            };
             const context =
                 activity.prioritizationType === "qv"
                     ? undefined
                     : await loadSurveyResultsContext({
-                          ...scope,
+                          ...surveyScope,
                           participantIds,
                           conversationType,
                       });
             const config = context
                 ? context.activeSurveyConfig
-                : await getActiveSurveyConfigRecord(scope);
+                : await getActiveSurveyConfigRecord(surveyScope);
             return {
                 version,
                 access,
                 confirmed,
                 projectSlugId,
-                projectSurvey: definitions.project?.definition ?? undefined,
+                projectSurvey: definitions.project?.config
+                    ? projectSurveyDefinition(definitions.project.config)
+                    : undefined,
                 surveyConfig: config
                     ? {
                           questions: config.questions.map((question) =>
@@ -202,16 +189,14 @@ export async function applyPublishedActivitySurvey({
     userId,
     conversationSlugId,
     survey,
-    legacySaveId,
-    googleCloudCredentials,
+    preparedLanguage,
     now,
 }: {
     db: PostgresTransaction;
     userId: string;
     conversationSlugId: string;
     survey: NonNullable<z.infer<typeof Dto.savePublishedActivity>["survey"]>;
-    legacySaveId?: string;
-    googleCloudCredentials?: GoogleCloudCredentials;
+    preparedLanguage: PreparedSurveyLanguage;
     now: Date;
 }) {
     const scope = { db: tx, userId, conversationSlugId };
@@ -234,80 +219,19 @@ export async function applyPublishedActivitySurvey({
         current: await getActiveSurveyConfigRecord({ db: tx, conversationId }),
         surveyConfig,
     });
-    if (legacySaveId !== undefined) {
-        const receipt = await tx
-            .insert(activitySurveySaveTable)
-            .values({ saveId: legacySaveId, conversationId, userId })
-            .onConflictDoNothing()
-            .returning({ id: activitySurveySaveTable.saveId });
-        if (!receipt.length) throw httpErrors.conflict();
-    }
     const { effect, workIds } = await saveActivitySurveyDefinition({
         db: tx,
         conversationId,
         conversationSlugId,
         surveyConfig,
         now,
-        googleCloudCredentials,
+        preparedLanguage,
     });
     await queueConversationSurveyUpdatedEvent({
         db: tx,
         conversationSlugId,
         configChanged: true,
     });
-    // Mapping captures labels and order alongside results. Even a correction
-    // needs a new current capture; retained checkpoints keep their own text.
-    const refresh =
-        conversation.conversationType === "polis" ||
-        shouldRecomputeAnalysisForSurveyConfigChange(effect);
-    return { workIds, conversation, refresh };
-}
-
-export async function savePublishedActivitySurvey({
-    db,
-    userId,
-    conversationSlugId,
-    expectedVersion,
-    surveyConfig,
-    saveId,
-    googleCloudCredentials,
-    valkey,
-    enqueueTranslationWork,
-    now,
-}: SurveyEditorScope &
-    z.infer<typeof Dto.savePublishedActivitySurvey> & {
-        googleCloudCredentials?: GoogleCloudCredentials;
-        enqueueTranslationWork: (workIds: number[]) => Promise<void>;
-        valkey?: Valkey;
-        now: Date;
-    }) {
-    const scheduled = await getPrimaryDatabase(db).transaction(async (tx) => {
-        const { workIds, conversation, refresh } =
-            await applyPublishedActivitySurvey({
-                db: tx,
-                userId,
-                conversationSlugId,
-                survey: { expectedVersion, surveyConfig },
-                legacySaveId: saveId,
-                googleCloudCredentials,
-                now,
-            });
-        const wake =
-            refresh &&
-            (await scheduleConversationAnalysisForSurveyChange({
-                db: tx,
-                conversation,
-            }));
-        return { workIds, conversation: wake ? conversation : undefined };
-    });
-    await wakeTranslationWorker({
-        workIds: scheduled.workIds,
-        enqueueTranslationWork,
-    });
-    if (scheduled.conversation)
-        await wakeScheduledConversationAnalysisForSurveyChange({
-            conversation: scheduled.conversation,
-            valkey,
-        });
-    return { success: true } as const;
+    const refresh = needsSurveyPublication({ conversation, effect });
+    return { workIds, refresh };
 }

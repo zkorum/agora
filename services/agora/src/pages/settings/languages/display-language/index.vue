@@ -50,8 +50,8 @@ import ZKIcon from "src/components/ui-library/ZKIcon.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import {
-  SupportedDisplayLanguageMetadataList,
   type SupportedDisplayLanguageCodes,
+  SupportedDisplayLanguageMetadataList,
 } from "src/shared/languages";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";

@@ -65,6 +65,18 @@ async function shouldRefreshAuthAfterUnauthorized(
     : !(await isAuthCheckLoginStatusRequestUrl(requestUrl));
 }
 
+async function refreshProfileInBackground(): Promise<void> {
+  try {
+    const { useUserStore } = await import("src/stores/user");
+    await useUserStore().loadUserProfileMetadata();
+  } catch (error) {
+    console.error(
+      "Failed to refresh profile after 401",
+      getErrorLogContext(error)
+    );
+  }
+}
+
 async function refreshAuthStateAfterUnauthorizedRequest(): Promise<void> {
   if (authRefreshAfterUnauthorizedPromise !== undefined) {
     return await authRefreshAfterUnauthorizedPromise;
@@ -75,10 +87,7 @@ async function refreshAuthStateAfterUnauthorizedRequest(): Promise<void> {
       const { refreshAuthStateFromBackend } =
         await import("src/utils/auth/refreshAuthState");
       const result = await refreshAuthStateFromBackend();
-      if (result.needsCacheRefresh) {
-        const { useUserStore } = await import("src/stores/user");
-        await useUserStore().loadUserProfileMetadata();
-      }
+      if (result.needsCacheRefresh) void refreshProfileInBackground();
     } catch (error) {
       console.error(
         "Failed to refresh auth state after 401",

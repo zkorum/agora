@@ -1,0 +1,157 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "54e35083-0d2a-4016-817b-dc7d95d4ea93",
+  "prevIds": [
+    "bfac5b1c-43ed-4b7f-9afc-cd81ef68f4b4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project",
+        "legacy_vue_default_for_organization_id"
+      ],
+      "writes": [
+        "s|col|public.project.legacy_vue_default_for_organization_id",
+        "n|col|public.project.legacy_vue_default_for_organization_id",
+        "e|col|public.project.legacy_vue_default_for_organization_id"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "project",
+        "project_active_default_organization_unique"
+      ],
+      "writes": [
+        "s|idx|public.project_active_default_organization_unique",
+        "n|idx|public.project_active_default_organization_unique",
+        "e|idx|public.project_active_default_organization_unique",
+        "n|rel|public.project_active_default_organization_unique"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.project.legacy_vue_default_for_organization_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "6f9d47ba2cfc6dcc"
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "project"
+      ],
+      "writes": [
+        "s|fk|public.project.project_1vVrmIsGIAkq_fkey",
+        "n|fk|public.project.project_1vVrmIsGIAkq_fkey",
+        "e|fk|public.project.project_1vVrmIsGIAkq_fkey",
+        "n|con|public.project.project_1vVrmIsGIAkq_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.project.legacy_vue_default_for_organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "project"
+      ],
+      "writes": [
+        "s|ck|public.project.project_vue_default_matches_origin",
+        "n|ck|public.project.project_vue_default_matches_origin",
+        "e|ck|public.project.project_vue_default_matches_origin",
+        "n|con|public.project.project_vue_default_matches_origin"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.project.legacy_vue_default_for_organization_id",
+        "n|col|public.project.auto_provisioned_for_organization_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project",
+        "name": "legacy_vue_default_for_organization_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project",
+        "name": "project_1vVrmIsGIAkq_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "legacy_vue_default_for_organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project",
+        "name": "project_vue_default_matches_origin",
+        "value": "(((\"legacy_vue_default_for_organization_id\" is null)) or ((((\"auto_provisioned_for_organization_id\" is not null)) and (\"legacy_vue_default_for_organization_id\" = \"auto_provisioned_for_organization_id\"))))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"project_active_default_organization_unique\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "legacy_vue_default_for_organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -56,20 +56,16 @@ for (const outcome of ["published", "unavailable"] as const) {
             kind: "draft",
             projectParticipationMode: "guest",
             defaults: {
+              preModerationEnabled: false,
               directoryVisibility: "listed",
               emailUpdatesEnabled: false,
               canConfigureEmailUpdates: true,
               hasContactEmail: false,
-              language: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-              },
             },
             settings: {
               participation: {
                 participationModeSettingsSource: "project_inherited",
               },
-              language: { languageSettingsSource: "project_inherited" },
               surveyConfig: null,
               isIndexed: true,
               conversationEmailUpdateEnabledOverride: null,
@@ -79,6 +75,11 @@ for (const outcome of ["published", "unavailable"] as const) {
               projectSlugId,
               revision: 4,
               conversationTitle,
+              votingPresentation: "list",
+              allowParticipantStatements: false,
+              aiLabelingEnabled: true,
+              preferredOpinionGroupCount: null,
+              communityResultsVisibility: "everyone",
               seedOpinions: [
                 {
                   draftSeedSlugId: "tR4eeOTjts8T-Yin-MockQ",
@@ -113,6 +114,7 @@ for (const outcome of ["published", "unavailable"] as const) {
       expect(route.request().postDataJSON()).toEqual({
         draftSlugId,
         organizationSlugId,
+        expectedRevision: 4,
       });
       await route.abort("connectionreset");
     });
@@ -198,7 +200,7 @@ for (const outcome of ["published", "unavailable"] as const) {
     await expect(check).toBeFocused();
     await expect(page).toHaveURL(draftUrl);
     await check.click();
-    await expect(page).toHaveURL(`/manage/conversation/${conversationSlugId}`);
+    await expect(page).toHaveURL(`/manage/activity/${conversationSlugId}`);
     await expect(main.getByText("More shade", { exact: true })).toBeVisible();
     expect(submissions).toBe(1);
     expect(checks).toBe(2);

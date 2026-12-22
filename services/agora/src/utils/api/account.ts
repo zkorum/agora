@@ -24,6 +24,7 @@ import {
 import { api } from "./client";
 import type { AxiosErrorResponse, AxiosSuccessResponse } from "./common";
 import { useCommonApi } from "./common";
+import { getErrorLogContext } from "./errorLog";
 
 export function useBackendAccountApi() {
   const {
@@ -154,12 +155,15 @@ export function useBackendAccountApi() {
         undefined,
         undefined,
         api
-      ).apiV1AccountIsUsernameInUsePost(params);
+      ).apiV1AccountIsUsernameInUsePost(
+        params,
+        createRawAxiosRequestConfig({})
+      );
       return Dto.isUsernameInUseResponse.parse(response.data);
     } catch (e) {
-      console.error(e);
+      console.error("Failed to check username", getErrorLogContext(e));
       showNotifyMessage(t("failedToCheckUsername"));
-      return true;
+      return null;
     }
   }
 
@@ -169,10 +173,12 @@ export function useBackendAccountApi() {
         undefined,
         undefined,
         api
-      ).apiV1AccountGenerateUnusedRandomUsernamePost();
+      ).apiV1AccountGenerateUnusedRandomUsernamePost(
+        createRawAxiosRequestConfig({})
+      );
       return Dto.generateUnusedRandomUsernameResponse.parse(response.data);
     } catch (e) {
-      console.error(e);
+      console.error("Failed to generate username", getErrorLogContext(e));
       showNotifyMessage(t("failedToGenerateRandomUsername"));
       return null;
     }

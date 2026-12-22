@@ -267,7 +267,7 @@ async function run() {
             steps: settings.STEPS,
             seed: settings.SEED,
             rankingStrategy: settings.RANKING_STRATEGY,
-            startsAnonymous: !accounts && !settings.SURVEY,
+            startsAnonymous: !accounts,
             perTurn: settings.PER_TURN,
             scope: settings.SCOPE,
             pause: settings.PAUSE,

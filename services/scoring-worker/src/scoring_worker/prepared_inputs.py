@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from uuid import UUID
 
+    from agora_analysis_worker_shared.survey_publication import SurveySource
+
     from scoring_worker.db import ComparisonRow, RankingItemSnapshotInput
     from scoring_worker.generated_models import RankingMode
     from scoring_worker.pipeline_config import ComparisonRecipe
@@ -42,6 +44,9 @@ class PreparedConversationInputs:
     participants: Mapping[int, ComparisonParticipant]
     total_vote_count: int
     total_participant_count: int
+    survey_sources: tuple[SurveySource, ...] = ()
+    baseline_indices: tuple[int, ...] = ()
+    baseline_id: UUID | None = None
 
     @property
     def observations(self) -> tuple[ComparisonObservation, ...]:

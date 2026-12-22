@@ -13,6 +13,7 @@
   let {
     id = generatedId,
     label,
+    hideLabel = false,
     value,
     onValueChange,
     disabled = false,
@@ -27,6 +28,7 @@
   }: {
     id?: string;
     label: string;
+    hideLabel?: boolean;
     value: File | undefined;
     onValueChange: (file: File | undefined) => void;
     disabled?: boolean;
@@ -90,6 +92,13 @@
     (renderPreview !== undefined || !hint) && issue !== "invalid",
   );
   const compact = $derived(dropArea?.compactPreview);
+  const action = $derived(
+    dropArea && !compact
+      ? dropArea.label
+      : value || hasImage
+        ? m.image_picker_replace()
+        : m.image_picker_choose(),
+  );
   const error = $derived(
     issue === "invalid"
       ? requirements
@@ -101,6 +110,7 @@
     [
       hint && `${id}-hint`,
       compact && `${id}-drop`,
+      value && !previewIssue && `${id}-filename`,
       showRequirements && `${id}-requirements`,
       error && `${id}-error`,
     ]
@@ -209,7 +219,9 @@
 
 {#snippet controls()}
   <div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
-    <Label.Root for={id}><FieldLabel text={label} /></Label.Root>
+    <Label.Root for={id} class={hideLabel ? "sr-only" : undefined}>
+      <FieldLabel id={`${id}-label`} text={label} />
+    </Label.Root>
     {#snippet hintText(text: string)}
       <small class="text-xs wrap-anywhere text-ink-light" id={`${id}-hint`}
         >{text}</small
@@ -229,6 +241,7 @@
             relative overflow-hidden rounded-lg border border-sky-light
             focus-within:outline-2 focus-within:outline-offset-2
             focus-within:outline-primary-base
+            has-[:focus:not(:focus-visible)]:outline-none
             data-disabled:opacity-50
           `,
           compact
@@ -249,13 +262,7 @@
           <span class="icon-[lucide--upload] size-4 shrink-0" aria-hidden="true"
           ></span>
         {/if}
-        <span aria-hidden="true"
-          >{dropArea && !compact
-            ? dropArea.label
-            : value || hasImage
-              ? m.image_picker_replace()
-              : m.image_picker_choose()}</span
-        >
+        <span id={`${id}-action`} aria-hidden="true">{action}</span>
         <input
           class="
             absolute inset-0 size-full cursor-pointer opacity-0
@@ -266,6 +273,7 @@
           title={compact ? dropArea?.label : undefined}
           accept={acceptedTypes.join(",")}
           {disabled}
+          aria-labelledby={`${id}-action ${id}-label`}
           aria-describedby={describedby}
           aria-invalid={error ? "true" : undefined}
           onchange={select}
@@ -308,6 +316,7 @@
     {#if renderPreview}
       <div class="empty:absolute" role="status">
         {#if value && !previewIssue}<small
+            id={`${id}-filename`}
             class="text-xs wrap-anywhere text-ink-light">{value.name}</small
           >{/if}
       </div>
@@ -319,7 +328,10 @@
             {@attach preview(previewScope)}
             alt={m.image_picker_preview({ label })}
           />
-          <figcaption class="text-xs wrap-anywhere text-ink-light">
+          <figcaption
+            id={`${id}-filename`}
+            class="text-xs wrap-anywhere text-ink-light"
+          >
             {value.name}
           </figcaption>
         </figure>

@@ -22,6 +22,54 @@ const question = {
   isPublicAggregateSuppressionEnabled: true,
 } satisfies Row;
 
+test("rolls up geographic choices and checks suppression before filtering", () => {
+  const country = {
+    code: "BR",
+    name: "Brazil",
+    level: "country",
+    ancestors: [],
+  } satisfies NonNullable<Row["geographicPath"]>[number];
+  const rows: Row[] = ["Macapá", "Santana"].map((name) => ({
+    ...question,
+    questionId: "home",
+    question: "Where?",
+    optionId: name,
+    option: name,
+    count: 8,
+    geographicPath: [
+      country,
+      { code: name, name, level: "municipality", ancestors: ["BR"] },
+    ],
+  }));
+  const outside: Row = {
+    ...rows[0],
+    optionId: "outside",
+    option: "Outside",
+    count: 6,
+    geographicPath: [],
+  };
+  const report = { group: overallSurveyGroup, rows: [...rows, outside] };
+  expect(
+    activitySurveyObservations({ ...report, level: "country" }).activity[0],
+  ).toMatchObject({
+    total: 22,
+    answers: [
+      { label: "Brazil", count: 16 },
+      { label: "Outside", count: 6 },
+    ],
+  });
+  expect(
+    activitySurveyObservations({ ...report, area: "BR" }).activity[0],
+  ).toMatchObject({ total: 16 });
+  expect(
+    activitySurveyObservations({
+      ...report,
+      area: "BR",
+      rows: [...rows, { ...outside, isSuppressed: true, count: undefined }],
+    }).activity[0],
+  ).toMatchObject({ kind: "suppressed" });
+});
+
 test("keeps supplied measures without inventing totals or filling missing values", () => {
   const { project, activity } = activitySurveyObservations({
     rows: [

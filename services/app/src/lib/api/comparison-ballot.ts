@@ -1,7 +1,6 @@
 import type { Locale } from "#lib/paraglide/runtime.js";
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 
-import { ApiRequestError } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -10,8 +9,10 @@ import {
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ConversationParticipantComparisonsChangeData,
+  PostApiV1ConversationParticipantComparisonsChangeResponse,
   PostApiV1ConversationParticipantComparisonsReadResponse,
 } from "./generated/types.gen.js";
+import type { ParticipationStatus } from "./participation-onboarding.js";
 import {
   boundedBallotRequest as bounded,
   recheckWrite,
@@ -22,6 +23,35 @@ export type ComparisonBallot =
   PostApiV1ConversationParticipantComparisonsReadResponse;
 export type BallotChange =
   PostApiV1ConversationParticipantComparisonsChangeData["body"];
+
+type Rejection = Extract<
+  PostApiV1ConversationParticipantComparisonsChangeResponse,
+  { success: false }
+>;
+
+export class ComparisonRejectedError extends Error {
+  constructor(readonly rejection: Rejection) {
+    super(rejection.reason);
+  }
+
+  get status(): Exclude<ParticipationStatus, { status: "ready" }> {
+    const status = this.rejection.participationStatus;
+    if (status.status === "blocked") return status;
+    const { nextStep } = status;
+    if (nextStep.kind !== "email_updates")
+      return { status: "onboarding_required", nextStep };
+    return {
+      status: "onboarding_required",
+      nextStep: {
+        kind: "email_updates",
+        scope:
+          nextStep.action.operation === "set_project_preference"
+            ? "project"
+            : "conversation",
+      },
+    };
+  }
+}
 
 export function comparisonStatementIdentity({
   identity,
@@ -120,14 +150,8 @@ export async function submitBallotChange({
             throwOnError: true,
           }),
       });
-      if (!data.success)
-        throw new ApiRequestError({
-          kind: "http",
-          status: 403,
-          retryAfter: null,
-        });
+      if (!data.success) throw new ComparisonRejectedError(data);
     },
   });
-  // Even an acknowledged mutation needs a fresh authorized task before turning.
   return await recheckBallot({ ...scope, operationId: change.operationId });
 }

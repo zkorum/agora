@@ -17,8 +17,8 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import { observePinnedHeight } from "$ui/agora/observe-pinned-height.js";
   import Button from "$ui/shared/button.svelte";
+  import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import Tabs from "$ui/shared/tabs.svelte";
 

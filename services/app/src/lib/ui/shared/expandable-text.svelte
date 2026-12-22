@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { type Snippet, tick } from "svelte";
+  import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
 
-  import Button from "./button.svelte";
+  import ExpansionToggle from "./expansion-toggle.svelte";
 
   const instanceId = $props.id();
   let {
@@ -52,6 +52,22 @@
   );
   const lineCount = $derived(Math.max(1, Math.floor(lines)));
   let toggleButton = $state.raw<HTMLElement | null>(null);
+  let pinnedHeight = $state(0);
+
+  function revealFocusedLink({ target }: FocusEvent) {
+    if (
+      !pinnedHeight ||
+      !toggleButton ||
+      !(target instanceof HTMLAnchorElement) ||
+      !target.matches(":focus-visible")
+    )
+      return;
+    if (
+      target.getBoundingClientRect().bottom >
+      toggleButton.getBoundingClientRect().top
+    )
+      target.scrollIntoView({ block: "center", behavior: "instant" });
+  }
 
   function observeOverflow(element: HTMLElement): () => void {
     function measure(): void {
@@ -101,64 +117,48 @@
       document.fonts.removeEventListener("loadingdone", remeasureWhenVisible);
     };
   }
-
-  async function toggle(event: MouseEvent & { currentTarget: HTMLElement }) {
-    event.stopPropagation();
-    const button = event.currentTarget;
-    if (reader) {
-      // Safari need not focus a pointer-activated button. Moving focus from
-      // this opener into the dialog also cancels a pending automatic advance.
-      button.focus({ preventScroll: true });
-      reader.open(button);
-      return;
-    }
-    expanded = !expanded;
-    // Expansion can move the focused toggle past the viewport. Keep keyboard
-    // focus visible without skipping the newly revealed text for pointer users.
-    if (!expanded || event.detail === 0) {
-      await tick();
-      button.scrollIntoView({ block: "nearest" });
-    }
-  }
 </script>
 
-<div class={["w-full min-w-0", className]} style:--lines={lineCount}>
+<div
+  class={[
+    `
+      w-full min-w-0
+      scroll-mt-[calc(var(--analysis-sticky-top,0px)+var(--statement-sticky-height,0px)+0.5rem)]
+    `,
+    className,
+  ]}
+  style:--lines={lineCount}
+  style:--toggle-height={pinnedHeight ? `${pinnedHeight}px` : undefined}
+>
   <div
     id={contentId}
     tabindex="-1"
+    onfocusin={revealFocusedLink}
     {@attach reader?.label === undefined ? observeOverflow : undefined}
     class={[
       "m-0 wrap-anywhere whitespace-pre-wrap",
       contentClass,
+      pinnedHeight > 0 &&
+        `
+          [&_a]:scroll-mb-[calc(var(--toggle-height)+1rem+env(safe-area-inset-bottom,0px))]
+        `,
       !inlineExpanded && "line-clamp-(--preview-lines,var(--lines))",
     ]}
   >
     {#if children}{@render children()}{:else}{text}{/if}
   </div>
   {#if toggleLabel !== undefined}
-    <Button
-      variant="unstyled"
+    <ExpansionToggle
+      {contentId}
+      label={toggleLabel}
+      openReader={reader?.open}
+      variant={!overflowing && reader?.detailsLabel !== undefined
+        ? "muted"
+        : "text"}
+      bind:expanded
+      bind:pinnedHeight
       bind:ref={toggleButton}
-      class={[
-        `
-          relative z-1 mt-2 block w-fit cursor-pointer rounded-xs bg-transparent
-          p-0 text-start font-medium
-          hover:underline
-          focus-visible:outline-3 focus-visible:outline-offset-3
-          focus-visible:outline-primary-light
-        `,
-        !overflowing && reader?.detailsLabel !== undefined
-          ? "text-ink-light"
-          : "text-primary-base",
-        reader && "min-h-11",
-        toggleClass,
-      ]}
-      type="button"
-      aria-haspopup={reader ? "dialog" : undefined}
-      aria-describedby={reader ? contentId : undefined}
-      aria-expanded={reader ? undefined : expanded}
-      aria-controls={reader ? undefined : contentId}
-      onclick={toggle}>{toggleLabel}</Button
-    >
+      class={toggleClass}
+    />
   {/if}
 </div>

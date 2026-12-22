@@ -1,23 +1,16 @@
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { createEagerTranslationWorkBatch } from "./contentTranslation.js";
 import { readConversationTranslationPolicy } from "./conversationTranslationPolicy.js";
-import {
-    gatheringTranslationBatches,
-    type GatheringTranslationScheduleScope,
-} from "./gatheringTranslationSources.js";
-
-export type { GatheringTranslationScheduleScope };
+import { gatheringTranslationBatches } from "./gatheringTranslationSources.js";
 
 export async function createEagerGatheringTranslationWork({
     tx,
     conversationSlugId,
     now,
-    scope,
 }: {
     tx: PostgresTransaction;
     conversationSlugId: string;
     now: Date;
-    scope: GatheringTranslationScheduleScope;
 }): Promise<number[]> {
     const conversation = await readConversationTranslationPolicy({
         tx,
@@ -32,7 +25,6 @@ export async function createEagerGatheringTranslationWork({
         tx,
         conversationIds: [conversation.conversationId],
         targetLanguageCodes,
-        scope,
     })) {
         workIds.push(
             ...(await createEagerTranslationWorkBatch({ db: tx, inputs, now })),

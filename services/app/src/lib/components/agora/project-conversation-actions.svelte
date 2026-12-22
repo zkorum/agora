@@ -1,27 +1,39 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
 
+  import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
   import type { VisibilityMethod } from "#lib/api/results-visibility.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import { compatibleLinkedSource } from "$logic/agora/linked-conversation.js";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
+  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
+  import ManagementLivePageLink from "./management-live-page-link.svelte";
   import type { ActivityLifecycleAction } from "./management-toolbar.js";
   import ParticipantShareActions from "./participant-share-actions.svelte";
   import PublishedActivityLifecycle from "./published-activity-lifecycle.svelte";
 
   let {
     title,
+    sourceType,
+    canCreate,
+    oncreate,
     published,
     children: cardActions,
   }: {
     title: string;
+    sourceType: DraftType | undefined;
+    canCreate: boolean;
+    oncreate: (targetType: DraftType) => void;
     published?: {
       conversationSlugId: string;
+      publicSlug?: string;
+      expandsVisibility?: boolean;
       method: VisibilityMethod | undefined;
       isClosed: boolean;
       readFresh: () => Promise<
@@ -34,6 +46,7 @@
     published &&
       participantConversationHref({
         conversationSlugId: published.conversationSlugId,
+        publicSlug: published.publicSlug,
         locale: getDisplayLocale(),
       }),
   );
@@ -54,23 +67,14 @@
     {/snippet}
     {#snippet children(open: boolean, close: CloseActionMenu)}
       {#if href}
-        <Button
-          variant="quiet"
-          size="control"
+        <ManagementLivePageLink
+          {href}
           class="
             min-h-11 w-full justify-start gap-3 text-start
             [&&]:px-3 [&&]:whitespace-normal
           "
-          {href}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span
-            class="icon-[lucide--external-link] size-4 shrink-0"
-            aria-hidden="true"
-          ></span>
-          {m.project_workspace_view_live_page()}
-        </Button>
+          iconClass="size-4 shrink-0"
+        />
         <ParticipantShareActions
           {open}
           variant="card"
@@ -83,6 +87,32 @@
           <hr class="my-1 border-sky-lighter" />
         {/if}
       {/if}
+      {#each draftTypes as targetType (targetType)}
+        {#if sourceType && compatibleLinkedSource({ sourceType, targetType })}
+          <Button
+            variant="quiet"
+            size="control"
+            class="
+              min-h-11 w-full justify-start gap-3 text-start
+              [&&]:px-3 [&&]:whitespace-normal
+            "
+            aria-haspopup="dialog"
+            disabled={!canCreate}
+            onclick={() => {
+              close(() => {
+                oncreate(targetType);
+              });
+            }}
+          >
+            <Icon name={targetType} size={16} />
+            {targetType === "gathering"
+              ? m.linked_conversation_project_create_amendment()
+              : m.linked_create_target({
+                  activity: conversationKinds[targetType].label(),
+                })}
+          </Button>
+        {/if}
+      {/each}
       {@render cardActions(close)}
       {#if lifecycle}
         <hr class="my-1 border-sky-lighter" />
@@ -113,8 +143,8 @@
           {lifecycle.status === "unknown"
             ? m.project_create_check_again()
             : lifecycle.status === "closed"
-              ? `${m.project_conversation_actions_reopen()}…`
-              : `${m.project_conversation_actions_close()}…`}
+              ? m.project_conversation_actions_reopen()
+              : m.project_conversation_actions_close()}
         </Button>
       {/if}
     {/snippet}
@@ -127,6 +157,7 @@
     method={published.method}
     conversationSlugId={published.conversationSlugId}
     isClosed={published.isClosed}
+    expandsVisibility={published.expandsVisibility}
     readFresh={published.readFresh}
     trigger={menu}
   />

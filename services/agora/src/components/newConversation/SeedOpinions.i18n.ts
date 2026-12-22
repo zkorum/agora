@@ -176,10 +176,10 @@ export const seedOpinionsTranslations: Record<
     seedOpinionsDescription:
       "يُنصح بإضافة 8 إلى 15 مقترحًا أوليًا تغطي مجموعة من وجهات النظر. هذا له تأثير قوي على المشاركة المبكرة.",
     prioritizationSeedDescription:
-      "يتطلب ترتيب الأولويات 4 مقترحات على الأقل. نوصي بـ 10 إلى 25 للحصول على أفضل تجربة.",
+      "يتطلب ترتيب الأولويات مقترحين على الأقل. نوصي بـ 10 إلى 25 للحصول على أفضل تجربة.",
     addStatementShortcut:
       "اضغط على Shift + Enter أثناء الكتابة لبدء مقترح جديد.",
-    needMinimumForPrioritization: "مطلوب 4 مقترحات على الأقل لترتيب الأولويات.",
+    needMinimumForPrioritization: "أضف مقترحين على الأقل لترتيب الأولويات.",
     addOpinion: "أضف مقترحًا",
     opinionCannotBeEmpty: "لا يمكن أن يكون المقترح فارغًا",
     opinionHtmlTooLong: "تنسيق المقترح كبير جدًا. يرجى تبسيطه.",
@@ -218,11 +218,11 @@ export const seedOpinionsTranslations: Record<
     seedOpinionsDescription:
       "Se recomienda agregar de 8 a 15 proposiciones iniciales que cubran una variedad de puntos de vista. Esto tiene un efecto poderoso en la participación temprana.",
     prioritizationSeedDescription:
-      "La priorización requiere al menos 4 declaraciones. Recomendamos de 10 a 25 para la mejor experiencia.",
+      "La priorización requiere al menos 2 declaraciones. Recomendamos de 10 a 25 para la mejor experiencia.",
     addStatementShortcut:
       "Pulse Mayús + Intro mientras escribe para iniciar otra proposición.",
     needMinimumForPrioritization:
-      "Se requieren al menos 4 declaraciones para la priorización.",
+      "Se requieren al menos 2 declaraciones para la priorización.",
     addOpinion: "Añadir Proposición",
     opinionCannotBeEmpty: "La proposición no puede estar vacía",
     opinionHtmlTooLong:
@@ -347,11 +347,11 @@ export const seedOpinionsTranslations: Record<
     seedOpinionsDescription:
       "Il est recommandé d'ajouter 8 à 15 propositions initiales couvrant un éventail de points de vue. Cela a un effet puissant sur la participation précoce.",
     prioritizationSeedDescription:
-      "La hiérarchisation nécessite au moins 4 propositions. Nous recommandons 10 à 25 pour une meilleure expérience.",
+      "La hiérarchisation nécessite au moins 2 propositions. Nous recommandons 10 à 25 pour une meilleure expérience.",
     addStatementShortcut:
       "Pendant la saisie, appuyez sur Maj + Entrée pour commencer une nouvelle proposition.",
     needMinimumForPrioritization:
-      "Au moins 4 propositions sont requises pour la hiérarchisation.",
+      "Au moins 2 propositions sont requises pour la hiérarchisation.",
     addOpinion: "Ajouter une Proposition",
     opinionCannotBeEmpty: "La proposition ne peut pas être vide",
     opinionHtmlTooLong:

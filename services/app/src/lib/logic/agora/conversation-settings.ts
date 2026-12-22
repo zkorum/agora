@@ -13,6 +13,7 @@ export interface ConversationEditorSettings {
   description: string;
   linkedConversation?: LinkedConversation;
   settings?: {
+    shareWhenClosed?: boolean;
     authentication?: ParticipationMode;
     activitySurvey?: ProjectSurvey;
     emailUpdates?: CreateProjectInput["emailUpdates"];

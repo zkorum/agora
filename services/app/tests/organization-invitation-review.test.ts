@@ -13,14 +13,14 @@ import {
   signedInSession as recipient,
 } from "./scenarios/workspace-session.js";
 
-const slug = "inviteFixture00000001A";
+const invitationSlugId = "inviteFixture00000001A";
 const legacyId = "4bf263f2-fd00-8380-a21a-cd0bb2da4f44";
 const organizationSlugId = "organizationFixture00A";
 const reviewPath = "**/api/v1/organization/invitations/review";
 const respondPath = "**/api/v1/organization/invitations/respond";
 const pending = {
   status: "pending",
-  invitationSlugId: slug,
+  invitationSlugId,
   organizationName: "River Access Association",
   email: "river.reader@example.org",
   role: "manager",
@@ -52,14 +52,14 @@ test("a delivered invitation recovers a lost acceptance on the normal route", as
     return route.fulfill({
       json: {
         status: "accepted",
-        invitationSlugId: slug,
+        invitationSlugId,
         organizationSlugId,
       } satisfies PostApiV1OrganizationInvitationsReviewResponse,
     });
   });
   await page.route(respondPath, (route) => {
     expect(route.request().postDataJSON()).toEqual({
-      invitationSlugId: slug,
+      invitationSlugId,
       decision: "accept",
     });
     expectBearerToken(route.request());
@@ -133,7 +133,7 @@ test("logout clears a pending invitation in both tabs and a different account se
     decisions.push(route.request().method());
     return route.abort();
   });
-  const address = `/fr/invitations/${slug}`;
+  const address = `/fr/invitations/${invitationSlugId}`;
   const second = await context.newPage();
   await page.goto(address);
   await second.goto(address);

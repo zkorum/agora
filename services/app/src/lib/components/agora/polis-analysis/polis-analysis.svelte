@@ -11,6 +11,7 @@
   import { participantSurveyVisibility } from "$logic/agora/polis-survey-visibility.js";
   import { surveyObservations } from "$logic/agora/survey-observations.js";
   import { formatExactAmount as fmt } from "$logic/shared/format-amount.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import AnalysisSectionNavigation from "$ui/agora/analysis-section-navigation.svelte";
@@ -24,9 +25,13 @@
     type MappingReportSection as Section,
     mappingReportSections,
   } from "../mapping-report-presentation.js";
-  import type { ObserveReportFrame } from "../view-types.js";
+  import type {
+    AnalysisOpinionSelection,
+    ObserveReportFrame,
+  } from "../view-types.js";
   import OpinionGroups from "./opinion-groups.svelte";
   import OpinionResult from "./opinion-result.svelte";
+  import OpinionResultDialog from "./opinion-result-dialog.svelte";
   import OutcomeResults from "./outcome-results.svelte";
   import AnalysisControls from "./polis-analysis-controls.svelte";
   import SectionHelp from "./section-help.svelte";
@@ -61,6 +66,10 @@
       "bg-linear-to-r from-primary-base to-sentiment-negative-text bg-clip-text text-transparent",
   };
   const uid = $props.id();
+  let reading = $state.raw<AnalysisOpinionSelection>();
+  function openOpinion(selection: AnalysisOpinionSelection) {
+    reading = selection;
+  }
   let requestedSection = $state<Section>("summary");
   let checkpointId = $state<string>();
   let groupCountView = $state<PolisGroupCountView>("facilitator_preference");
@@ -285,13 +294,15 @@
           <div class="grid min-w-0 gap-2">
             <VoteLegend />
             {#each opinions as opinion (opinion.id)}
-              <OpinionResult
-                participant={access.audience === "participant"}
-                {opinion}
-                groups={candidate?.groups ?? []}
-                total={snapshot.participantCount}
-                showCounts={!hasGroups}
-              />
+              <div class="min-w-0" animate:reorderResult in:revealResult>
+                <OpinionResult
+                  onopen={openOpinion}
+                  {opinion}
+                  groups={candidate?.groups ?? []}
+                  total={snapshot.participantCount}
+                  showCounts={!hasGroups}
+                />
+              </div>
             {/each}
           </div>
         {/snippet}
@@ -319,7 +330,7 @@
       {:else if section.value === "groups"}
         {#key candidate}
           <OpinionGroups
-            participant={access.audience === "participant"}
+            onopen={openOpinion}
             {snapshot}
             {opinionsById}
             {candidate}
@@ -357,7 +368,7 @@
       {:else}
         {#key summary ? undefined : candidate}
           <OutcomeResults
-            participant={access.audience === "participant"}
+            onopen={openOpinion}
             {snapshot}
             {opinionsById}
             {candidate}
@@ -376,3 +387,15 @@
     </AnalysisReportSection>
   {/each}
 </AnalysisReportLayout>
+
+{#if reading && snapshot}
+  <OpinionResultDialog
+    selection={reading}
+    {opinionsById}
+    groups={candidate?.groups ?? []}
+    total={snapshot.participantCount}
+    participant={access.audience === "participant"}
+    headingId={`${uid}-${visible[0]?.value ?? "summary"}`}
+    onclose={() => (reading = undefined)}
+  />
+{/if}

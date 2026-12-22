@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+
 from import_worker import language_detection
+from import_worker.generated_models import DirectoryVisibility, ParticipationMode, Project
 from import_worker.google_language_detection import (
     GoogleLanguageDetectionConfig,
     GoogleLanguageDetectionService,
     detect_language_with_google,
 )
+from import_worker.import_models import PolisComment
 from import_worker.importer import (
-    google_detector_for_import,
+    SEED_DETECTION_BATCH_SIZE,
     imported_opinion_source_language_metadata,
+    imported_opinions_with_detectors,
 )
 from import_worker.language_detection import (
     MANUAL_MAIN_LANGUAGE_HINT_WEIGHT,
@@ -17,7 +25,6 @@ from import_worker.language_detection import (
     detect_source_language_with_lingua,
     infer_chinese_script_language,
 )
-from import_worker.queue import IMPORT_REQUEST_ADAPTER, ImportRequest
 
 
 class FakeDetectedLanguage:
@@ -56,29 +63,6 @@ class FakeLanguageDetectionClient:
         return FakeDetectLanguageResponse(
             languages=[FakeDetectedLanguage(language_code="zh_cn", confidence=0.87)],
         )
-
-
-def _build_import_request(*, dynamic_translation_enabled: bool) -> ImportRequest:
-    return IMPORT_REQUEST_ADAPTER.validate_python(
-        {
-            "importSlugId": "import-1",
-            "userId": "00000000-0000-4000-8000-000000000001",
-            "actorUserId": "00000000-0000-4000-8000-000000000001",
-            "projectId": 1,
-            "formData": {
-                "participationMode": "guest",
-                "isIndexed": True,
-                "languageTargetPolicy": {
-                    "source": "conversation_override",
-                    "dynamicTranslationEnabled": dynamic_translation_enabled,
-                    "manualTargetLanguageCodes": ["fr"],
-                },
-            },
-            "didWrite": "did:key:test",
-            "type": "url",
-            "polisUrl": "https://pol.is/example",
-        },
-    )
 
 
 def test_lingua_detection_returns_unknown_for_empty_text() -> None:
@@ -346,24 +330,51 @@ def test_imported_seed_opinion_can_use_google_when_available() -> None:
     assert google_calls == 1
 
 
-def test_import_google_detector_is_enabled_only_for_dynamic_translation() -> None:
+def test_seed_detection_returns_to_local_only_after_project_opt_out() -> None:
+    engine = create_engine("sqlite://")
+    Project.metadata.tables["project"].create(engine)
+    now = datetime.now(UTC)
+    comments = [
+        PolisComment(
+            statement_id=index,
+            participant_id=1,
+            is_seed=True,
+            txt=(
+                "Aloha kakou. Pehea kakou e malama ai i ka aina a me na kai o "
+                "ko kakou kulanakauhale?"
+            ),
+        )
+        for index in range(SEED_DETECTION_BATCH_SIZE + 1)
+    ]
+
     def google_detector(text: str) -> SourceLanguageMetadata:
-        return SourceLanguageMetadata(language_code=text, confidence=1.0)
+        return SourceLanguageMetadata(language_code="haw", confidence=0.91)
 
-    enabled_request = _build_import_request(dynamic_translation_enabled=True)
-    disabled_request = _build_import_request(dynamic_translation_enabled=False)
-
-    assert (
-        google_detector_for_import(
-            request=enabled_request,
-            google_detector=google_detector,
+    with Session(engine) as session:
+        project = Project(
+            id=1,
+            slug="project",
+            title="Project",
+            directory_visibility=DirectoryVisibility.unlisted,
+            participation_mode=ParticipationMode.account_required,
+            dynamic_translation_enabled=True,
+            created_at=now,
+            updated_at=now,
         )
-        is google_detector
-    )
-    assert (
-        google_detector_for_import(
-            request=disabled_request,
-            google_detector=google_detector,
-        )
-        is None
-    )
+        session.add(project)
+        session.commit()
+        providers: list[str | None] = []
+        for comment, detector in imported_opinions_with_detectors(
+            session, project_id=1, comments=comments, google_detector=google_detector
+        ):
+            metadata = imported_opinion_source_language_metadata(
+                content_plain_text=comment.txt,
+                is_seed=True,
+                content_language_hints=[],
+                google_detector=detector,
+            )
+            providers.append(metadata.provider)
+            if len(providers) == SEED_DETECTION_BATCH_SIZE:
+                project.dynamic_translation_enabled = False
+                session.commit()
+    assert providers == ["google_translate"] * SEED_DETECTION_BATCH_SIZE + ["lingua"]

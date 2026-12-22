@@ -53,14 +53,8 @@ export default defineConfig(({ mode }) => ({
     sourcemap: true,
   },
   ssr: {
-    // Netlify Functions can disable require(ESM). Bundle the CommonJS
-    // sanitizer and its ESM parser together instead of loading them at runtime.
     noExternal: ["sanitize-html", "htmlparser2"],
-    // The Playwright dev server also needs CommonJS conversion before SSR.
-    optimizeDeps:
-      process.env.AGORA_PLAYWRIGHT === "true"
-        ? { include: ["sanitize-html"] }
-        : undefined,
+    optimizeDeps: { include: ["sanitize-html"] },
   },
   resolve: {
     // Netlify installs this app's dependencies, not the sibling shared package.

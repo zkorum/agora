@@ -4,14 +4,16 @@ import logging
 import time
 import uuid
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import wraps
 from itertools import batched
 from typing import TYPE_CHECKING, Literal, TypedDict
 
 from psycopg.errors import SerializationFailure
-from sqlalchemy import and_, case, func, or_, select, tuple_, update
+from sqlalchemy import JSON, Integer, and_, case, column, func, literal, or_, select, tuple_, update
 from sqlalchemy import insert as sqlalchemy_insert
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import OperationalError
@@ -31,6 +33,8 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
     current_polis_work_revision,
     finalize_closed_analysis,
     lock_conversations_and_bind_closing_inputs,
+    minimum_live_generation,
+    newer_live_view_exists,
     vote_buffer_ready_for_analysis,
 )
 from agora_analysis_worker_shared.generated_models import (
@@ -74,16 +78,7 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionModerationAction,
     PolisAnalysisClose,
     PolisConversationConfig,
-    SurveyAggregateOption,
-    SurveyAggregateQuestion,
-    SurveyAggregateResult,
     SurveyAggregateSnapshot,
-    SurveyAnswer,
-    SurveyAnswerOption,
-    SurveyChoiceSelection,
-    SurveyExportAnswer,
-    SurveyQuestionOption,
-    SurveyResponse,
     User,
     Vote,
     VoteContent,
@@ -102,7 +97,11 @@ from agora_analysis_worker_shared.lineage_matching import (
     exact_matching_lineage_ids,
     match_lineages_by_representative_opinions,
 )
-from agora_analysis_worker_shared.mapping_survey_capture import persist_mapping_surveys
+from agora_analysis_worker_shared.mapping_survey_capture import (
+    MappingSurvey,
+    persist_mapping_surveys,
+    prepare_mapping_surveys,
+)
 from agora_analysis_worker_shared.opinion_eligibility import current_opinion_source_condition
 from agora_analysis_worker_shared.retained_inputs import (
     AnalysisResultInput,
@@ -121,15 +120,20 @@ from agora_analysis_worker_shared.retained_inputs import (
 from agora_analysis_worker_shared.survey_aggregates import (
     SurveyAggregateGroupMembership,
     SurveyAggregatePopulation,
-    SurveyAnswerSnapshot,
-    SurveyChoiceAnswer,
     SurveyResponseSnapshot,
-    build_suppressed_survey_choice_results,
-    is_survey_response_complete_valid,
+    survey_eligible_users,
 )
 from agora_analysis_worker_shared.survey_choice_capture import (
-    completed_project_answers,
-    mapping_project_surveys,
+    project_surveys_by_conversation,
+)
+from agora_analysis_worker_shared.survey_publication import (
+    regroup_closing_survey,
+)
+from agora_analysis_worker_shared.survey_responses import (
+    fetch_survey_responses as _fetch_survey_responses,
+)
+from agora_analysis_worker_shared.survey_responses import (
+    population_responses,
 )
 
 PARTICIPANT_MILESTONE_SEEDS = (2,)
@@ -145,7 +149,7 @@ type _LineageDecisionReason = Literal[
 ]
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping, Sequence
 
     from sqlalchemy import Engine
     from sqlalchemy.sql.elements import ColumnElement
@@ -157,7 +161,10 @@ if TYPE_CHECKING:
         ComputedOpinionGroupCandidate,
         JsonObject,
     )
-    from agora_analysis_worker_shared.analysis_lifecycle import AnalysisPublicationAdmission
+    from agora_analysis_worker_shared.analysis_lifecycle import (
+        AnalysisPublicationAdmission,
+        PublicationRejection,
+    )
 
 
 @dataclass(frozen=True)
@@ -190,6 +197,20 @@ class AnalysisInputSources:
     effective: AnalysisInputRows
     complete: AnalysisInputRows
     source_counts: AnalysisSourceCounts
+    hidden_opinion_count: int = 0
+
+    @property
+    def counters(self) -> AnalysisViewCounters:
+        total = len(self.complete.opinions)
+        visible = len(self.effective.opinions)
+        return AnalysisViewCounters(
+            opinion_count=visible,
+            total_opinion_count=total,
+            total_vote_count=self.source_counts.vote_count,
+            total_participant_count=self.source_counts.participant_count,
+            moderated_opinion_count=total - visible - self.hidden_opinion_count,
+            hidden_opinion_count=self.hidden_opinion_count,
+        )
 
 
 @dataclass(frozen=True)
@@ -214,7 +235,8 @@ class PersistComputedAnalysisResult:
     ai_description_work_conversation_ids: list[int]
     ai_description_work_view_snapshot_ids: list[int]
     checkpoint_activation_context: CheckpointActivationContext | None
-    pending_close_conversation_ids: tuple[int, ...] = ()
+    requeue_conversation_ids: tuple[int, ...] = ()
+    rejected: dict[int, PublicationRejection] = field(default_factory=dict)
 
 
 class AnalysisWorkStatePersistenceError(RuntimeError):
@@ -274,6 +296,26 @@ class _LineageDescriptionWorkInsertValue(TypedDict):
 
 def max_rows_per_insert(*, column_count: int) -> int:
     return max(1, POSTGRES_INSERT_BIND_PARAM_LIMIT // column_count)
+
+
+def _insert_opinion_metrics(
+    session: Session,
+    model: type[OpinionGroupCandidateOpinionMetrics] | type[OpinionGroupOpinionStats],
+    rows: Sequence[Mapping[str, object]],
+) -> None:
+    if not rows:
+        return
+    names = list(rows[0])
+    for chunk in batched(rows, max_rows_per_insert(column_count=len(names)), strict=False):
+        if session.get_bind().dialect.name != "postgresql":
+            session.execute(sqlalchemy_insert(model).values([dict(row) for row in chunk]))
+            continue
+        records = (
+            func.json_to_recordset(literal(chunk, type_=JSON))
+            .table_valued(*(column(name, model.__table__.c[name].type) for name in names))
+            .render_derived(with_types=True)
+        )
+        session.execute(sqlalchemy_insert(model).from_select(names, select(records)))
 
 
 def _checkpoint_reason_insert_value(
@@ -348,28 +390,22 @@ def _lock_owned_work_states(*, session: Session, claims: list[ClaimedWorkItem]) 
     return {row.id for row in rows}
 
 
+def lease_clock(engine: Engine) -> ColumnElement[datetime]:
+    if engine.dialect.name == "postgresql":
+        return func.clock_timestamp()
+    return func.current_timestamp()
+
+
 def _ensure_owned_work_states_locked(*, session: Session, claims: list[ClaimedWorkItem]) -> None:
-    try:
-        locked_ids = _lock_owned_work_states(session=session, claims=claims)
-    except OperationalError as error:
-        if not isinstance(error.orig, SerializationFailure):
-            raise
-        # A concurrent lease change invalidates this publication's read snapshot.
-        raise AnalysisWorkStatePersistenceError(
-            "Analysis work state is no longer active in this publication snapshot"
-        ) from error
-    # Lock waits can outlive the lease. PostgreSQL now() would still report the
-    # transaction's start time, so check its wall clock in a subsequent statement.
-    clock = (
-        func.clock_timestamp()
-        if session.get_bind().dialect.name == "postgresql"
-        else func.current_timestamp()
-    )
+    locked_ids = _lock_owned_work_states(session=session, claims=claims)
     active_ids = set(
         session.scalars(
             select(AnalysisWorkState.id).where(
                 AnalysisWorkState.id.in_(locked_ids),
-                AnalysisWorkState.lease_expires_at > clock,
+                AnalysisWorkState.lease_expires_at > lease_clock(session.get_bind().engine),
+                AnalysisWorkState.last_completed_data_generation
+                < AnalysisWorkState.running_data_generation,
+                AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
             )
         )
     )
@@ -908,6 +944,7 @@ def extend_postgres_leases(
         select(AnalysisWorkState.id)
         .where(
             and_(
+                AnalysisWorkState.lease_expires_at > lease_clock(engine),
                 AnalysisWorkState.id.in_(_work_state_ids_for_claims(claims=claims)),
                 tuple_(AnalysisWorkState.id, AnalysisWorkState.lease_token).in_(
                     _work_state_claim_pairs(claims=claims)
@@ -1035,13 +1072,15 @@ def fetch_analysis_input_sources_batch(
         )
         for conversation_id in conversation_ids
     }
+    hidden: Counter[int] = Counter()
+    moderated_opinions: set[int] = set()
     catalogue = session.execute(
         select(
             Opinion.conversation_id,
             PolisConversationConfig.analysis_data_generation,
             Opinion.id,
             Opinion.current_content_id,
-            OpinionModeration.id.label("moderation_id"),
+            OpinionModeration.moderation_action,
         )
         .join(Conversation, Conversation.id == Opinion.conversation_id)
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
@@ -1067,8 +1106,12 @@ def fetch_analysis_input_sources_batch(
             opinion_content_id=row.current_content_id,
         )
         inputs[row.conversation_id].complete.opinions.append(opinion)
-        if row.moderation_id is None:
+        if row.moderation_action is None:
             inputs[row.conversation_id].effective.opinions.append(opinion)
+        else:
+            moderated_opinions.add(row.id)
+            if row.moderation_action == OpinionModerationAction.hide:
+                hidden[row.conversation_id] += 1
 
     voter = aliased(User)
     query = (
@@ -1081,7 +1124,6 @@ def fetch_analysis_input_sources_batch(
             Opinion.current_content_id.label("opinion_content_id"),
             VoteContent.id.label("vote_revision_id"),
             VoteContent.vote,
-            OpinionModeration.id.label("moderation_id"),
         )
         .select_from(Vote)
         .join(VoteContent, VoteContent.id == Vote.current_content_id)
@@ -1098,13 +1140,6 @@ def fetch_analysis_input_sources_batch(
                 ConversationParticipant.user_id == Vote.author_id,
             ),
         )
-        .outerjoin(
-            OpinionModeration,
-            and_(
-                OpinionModeration.opinion_id == Vote.opinion_id,
-                OpinionModeration.deleted_at.is_(None),
-            ),
-        )
         .where(
             and_(
                 Opinion.conversation_id.in_(conversation_ids),
@@ -1116,53 +1151,53 @@ def fetch_analysis_input_sources_batch(
     )
 
     rows = session.execute(query).all()
-    if not rows:
-        return inputs
-    configs_by_conversation_id = _fetch_active_survey_configs(
-        session, conversation_ids=conversation_ids
+    configs_by_conversation_id = (
+        _fetch_active_survey_configs(session, owner_ids=conversation_ids) if rows else {}
     )
     gated_conversation_ids = [
         cid for cid, config in configs_by_conversation_id.items() if config.questions
     ]
     responses_by_conversation_id = _fetch_survey_responses(
         session,
-        conversation_ids=gated_conversation_ids,
+        owner_ids=gated_conversation_ids,
         analysis_voters_only=True,
     )
+    participants_by_conversation_id: dict[int, set[uuid.UUID]] = {}
+    for row in rows:
+        participants_by_conversation_id.setdefault(row.conversation_id, set()).add(row.author_id)
     eligible_participant_ids_by_conversation_id = {
-        conversation_id: {
-            response.participant_id
-            for response in responses_by_conversation_id.get(conversation_id, [])
-            if is_survey_response_complete_valid(
-                config=configs_by_conversation_id[conversation_id], response=response
-            )
-        }
+        conversation_id: survey_eligible_users(
+            candidates=participants_by_conversation_id.get(conversation_id, set()),
+            config=configs_by_conversation_id[conversation_id],
+            responses=responses_by_conversation_id.get(conversation_id, []),
+        )
         for conversation_id in gated_conversation_ids
     }
 
-    project_surveys = mapping_project_surveys(session, conversation_ids)
+    project_surveys = project_surveys_by_conversation(session, conversation_ids) if rows else {}
     if project_surveys:
         accounts_by_project: dict[int, set[uuid.UUID]] = {}
         for row in rows:
             if survey := project_surveys.get(row.conversation_id):
                 accounts_by_project.setdefault(survey.project_id, set()).add(row.author_id)
         eligible_by_project = {
-            pid: set(
-                completed_project_answers(session, survey, accounts_by_project.get(pid, set()))
+            pid: survey_eligible_users(
+                candidates=users,
+                config=survey.config,
+                responses=population_responses(session, owner_id=pid, project=True, users=users),
             )
             for pid, survey in {s.project_id: s for s in project_surveys.values()}.items()
+            if (users := accounts_by_project.get(pid))
         }
         for cid, survey in project_surveys.items():
-            allowed = eligible_by_project[survey.project_id]
+            allowed = eligible_by_project.get(survey.project_id, set())
             eligible_participant_ids_by_conversation_id[cid] = (
                 eligible_participant_ids_by_conversation_id.get(cid, allowed) & allowed
             )
 
     vote_counts: Counter[int] = Counter()
-    participants_by_conversation_id: dict[int, set[uuid.UUID]] = {}
     for row in rows:
         vote_counts[row.conversation_id] += 1
-        participants_by_conversation_id.setdefault(row.conversation_id, set()).add(row.author_id)
         eligible_participant_ids = eligible_participant_ids_by_conversation_id.get(
             row.conversation_id
         )
@@ -1179,13 +1214,14 @@ def fetch_analysis_input_sources_batch(
             vote_revision_id=row.vote_revision_id,
         )
         inputs[row.conversation_id].complete.votes.append(vote)
-        if row.moderation_id is None:
+        if row.opinion_id not in moderated_opinions:
             inputs[row.conversation_id].effective.votes.append(vote)
 
     return {
         conversation_id: AnalysisInputSources(
             effective=source.effective,
             complete=source.complete,
+            hidden_opinion_count=hidden[conversation_id],
             source_counts=AnalysisSourceCounts(
                 vote_count=vote_counts[conversation_id],
                 participant_count=len(participants_by_conversation_id.get(conversation_id, set())),
@@ -1341,31 +1377,69 @@ def upsert_input_snapshots_batch(
 def _persist_export_vote_sources(
     session: Session, *, input_id: int, snapshot: PreparedInputSnapshot
 ) -> None:
-    # Create personal links only when the corresponding analysis result commits.
-    # The numerical input can outlive a failed or superseded computation.
-    for chunk in batched(snapshot.votes, max_rows_per_insert(column_count=4), strict=False):
-        revisions = [vote.revision_id for vote in chunk if vote.revision_id is not None]
-        if not revisions:
+    eligibility = AnalysisInputParticipantEligibility
+    for chunk in batched(snapshot.votes, 15_000, strict=False):
+        cells = [vote for vote in chunk if vote.revision_id is not None]
+        if not cells:
             continue
-        retained = dict(
-            session.execute(
-                select(VoteContent.id, ConversationParticipant.user_id)
-                .join(Vote, Vote.id == VoteContent.vote_id)
-                .outerjoin(
-                    ConversationParticipant,
-                    and_(
-                        ConversationParticipant.id == Vote.participant_id,
-                        ConversationParticipant.user_id == Vote.author_id,
-                    ),
-                )
-                .where(VoteContent.id.in_(revisions), Vote.current_content_id.is_not(None))
-                .order_by(VoteContent.id)
-                .with_for_update(of=VoteContent, read=True, key_share=True)
+        matrix = (
+            func.unnest(
+                literal([v.revision_id for v in cells], type_=ARRAY(Integer)),
+                literal([v.local_participant_index for v in cells], type_=ARRAY(Integer)),
+                literal([v.local_opinion_index for v in cells], type_=ARRAY(Integer)),
             )
-            .tuples()
-            .all()
+            .table_valued(
+                column("revision_id", Integer),
+                column("participant_index", Integer),
+                column("opinion_index", Integer),
+            )
+            .render_derived()
         )
-        if len(retained) != len(revisions):
+        retained = (
+            select(
+                VoteContent.id.label("revision_id"),
+                matrix.c.participant_index,
+                matrix.c.opinion_index,
+                ConversationParticipant.user_id,
+            )
+            .select_from(matrix)
+            .join(VoteContent, VoteContent.id == matrix.c.revision_id)
+            .join(Vote, Vote.id == VoteContent.vote_id)
+            .outerjoin(
+                ConversationParticipant,
+                and_(
+                    ConversationParticipant.id == Vote.participant_id,
+                    ConversationParticipant.conversation_id == snapshot.conversation_id,
+                    ConversationParticipant.user_id == Vote.author_id,
+                ),
+            )
+            .where(Vote.current_content_id.is_not(None))
+            .order_by(VoteContent.id)
+            .with_for_update(of=VoteContent, read=True, key_share=True)
+            .cte()
+        )
+        linked = (
+            sqlalchemy_insert(AnalysisExportVoteSource)
+            .from_select(
+                ["input_snapshot_id", "participant_index", "opinion_index", "revision_id"],
+                select(
+                    literal(input_id),
+                    retained.c.participant_index,
+                    retained.c.opinion_index,
+                    retained.c.revision_id,
+                ).join_from(
+                    retained,
+                    eligibility,
+                    and_(
+                        eligibility.input_snapshot_id == input_id,
+                        eligibility.participant_index == retained.c.participant_index,
+                        eligibility.user_id == retained.c.user_id,
+                    ),
+                ),
+            )
+            .cte()
+        )
+        if session.scalar(select(func.count()).select_from(retained).add_cte(linked)) != len(cells):
             session.execute(
                 update(AnalysisInputSnapshot)
                 .where(
@@ -1373,31 +1447,6 @@ def _persist_export_vote_sources(
                     AnalysisInputSnapshot.export_votes_revoked_at.is_(None),
                 )
                 .values(export_votes_revoked_at=func.now())
-            )
-        values = [
-            {
-                "input_snapshot_id": input_id,
-                "participant_index": vote.local_participant_index,
-                "opinion_index": vote.local_opinion_index,
-                "revision_id": vote.revision_id,
-            }
-            for vote in chunk
-            if vote.revision_id is not None
-            and retained.get(vote.revision_id)
-            == snapshot.participants[vote.local_participant_index].user_id
-        ]
-        if values:
-            statement = pg_insert(AnalysisExportVoteSource).values(values)
-            session.execute(
-                statement.on_conflict_do_update(
-                    index_elements=[
-                        AnalysisExportVoteSource.input_snapshot_id,
-                        AnalysisExportVoteSource.participant_index,
-                        AnalysisExportVoteSource.opinion_index,
-                    ],
-                    set_={"revision_id": statement.excluded.revision_id},
-                    where=AnalysisExportVoteSource.revision_id.is_(None),
-                )
             )
 
 
@@ -1442,6 +1491,13 @@ def persist_analysis_baselines_batch(
         for baseline in baselines
     }
     with Session(engine) as session, session.begin():
+        if engine.dialect.name == "postgresql":
+            session.execute(
+                select(ConversationExportDisclosure.conversation_id)
+                .where(ConversationExportDisclosure.conversation_id.in_(complete))
+                .order_by(ConversationExportDisclosure.conversation_id)
+                .with_for_update(read=True)
+            ).all()
         # Lock in one order even if the effective and complete evidence are shared.
         input_ids = sorted({row.id for row in [*complete.values(), *effective.values()]})
         stored_inputs = {
@@ -1476,17 +1532,12 @@ def persist_analysis_baselines_batch(
                 ).where(AnalysisInputParticipantEligibility.input_snapshot_id.in_(input_batch))
             ).tuples():
                 mappings_by_input_id.setdefault(input_id, {})[participant_index] = user_id
-        persisted_sources: set[int] = set()
         for baseline in baselines:
             conversation_id = baseline.effective.conversation_id
-            pairs = [
-                (baseline.complete, complete[conversation_id]),
-                (baseline.effective, effective[conversation_id]),
-            ]
+            pairs = [(baseline.complete, complete[conversation_id])]
+            if baseline.effective is not baseline.complete:
+                pairs.append((baseline.effective, effective[conversation_id]))
             for prepared, stored in pairs:
-                if stored.id not in persisted_sources:
-                    _persist_export_vote_sources(session, input_id=stored.id, snapshot=prepared)
-                    persisted_sources.add(stored.id)
                 if numerical_by_input_id[stored.id] != RetainedAnalysisInput(
                     conversation_id=prepared.conversation_id,
                     data_generation=prepared.data_generation,
@@ -1504,19 +1555,13 @@ def persist_analysis_baselines_batch(
                     raise AnalysisWorkStatePersistenceError(
                         "Retained analysis input has unavailable or different private sources"
                     )
-            certificates = [
-                (
-                    complete[conversation_id].id,
-                    tuple(range(len(baseline.complete.participants))),
-                    tuple(range(len(baseline.complete.opinions))),
-                ),
-                (
-                    effective[conversation_id].id,
-                    baseline.participant_indices,
-                    baseline.opinion_indices,
-                ),
-            ]
-            for input_id, participants, opinions in certificates:
+                input_id = stored.id
+                if prepared is baseline.complete:
+                    participants = tuple(range(len(prepared.participants)))
+                    opinions = tuple(range(len(prepared.opinions)))
+                else:
+                    participants = baseline.participant_indices
+                    opinions = baseline.opinion_indices
                 existing = certificates_by_id.get(input_id)
                 if existing is not None:
                     if (
@@ -1530,6 +1575,7 @@ def persist_analysis_baselines_batch(
                     ):
                         raise AnalysisWorkStatePersistenceError("Analysis baseline differs")
                     continue
+                _persist_export_vote_sources(session, input_id=input_id, snapshot=prepared)
                 certificate = AnalysisInputBaseline(
                     input_snapshot_id=input_id,
                     baseline_input_snapshot_id=complete[conversation_id].id,
@@ -2454,100 +2500,6 @@ def _fetch_conversation_view_snapshot_state_by_id(
     }
 
 
-def _fetch_conversation_view_snapshot_counters_by_id(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-) -> dict[int, AnalysisViewCounters]:
-    if not conversation_ids:
-        return {}
-
-    unique_conversation_ids = sorted(set(conversation_ids))
-    counter_values_by_conversation_id: dict[int, dict[str, int]] = {
-        conversation_id: {
-            "opinion_count": 0,
-            "total_opinion_count": 0,
-            "total_vote_count": 0,
-            "total_participant_count": 0,
-            "moderated_opinion_count": 0,
-            "hidden_opinion_count": 0,
-        }
-        for conversation_id in unique_conversation_ids
-    }
-
-    opinion_rows = session.execute(
-        select(
-            Opinion.conversation_id,
-            func.count().filter(OpinionModeration.id.is_(None)).label("opinion_count"),
-            func.count().label("total_opinion_count"),
-            func.count()
-            .filter(OpinionModeration.moderation_action == OpinionModerationAction.move)
-            .label("moderated_opinion_count"),
-            func.count()
-            .filter(OpinionModeration.moderation_action == OpinionModerationAction.hide)
-            .label("hidden_opinion_count"),
-        )
-        .select_from(Opinion)
-        .outerjoin(User, User.id == Opinion.author_id)
-        .outerjoin(
-            OpinionModeration,
-            and_(
-                OpinionModeration.opinion_id == Opinion.id, OpinionModeration.deleted_at.is_(None)
-            ),
-        )
-        .where(
-            and_(
-                Opinion.conversation_id.in_(unique_conversation_ids),
-                current_opinion_source_condition(),
-            )
-        )
-        .group_by(Opinion.conversation_id)
-    ).all()
-    for row in opinion_rows:
-        values = counter_values_by_conversation_id[row.conversation_id]
-        values["opinion_count"] = int(row.opinion_count)
-        values["total_opinion_count"] = int(row.total_opinion_count)
-        values["moderated_opinion_count"] = int(row.moderated_opinion_count)
-        values["hidden_opinion_count"] = int(row.hidden_opinion_count)
-
-    voter = aliased(User)
-    vote_rows = session.execute(
-        select(
-            Opinion.conversation_id,
-            func.count().label("total_vote_count"),
-            func.count(func.distinct(Vote.author_id)).label("total_participant_count"),
-        )
-        .select_from(Vote)
-        .join(Opinion, Opinion.id == Vote.opinion_id)
-        .outerjoin(User, User.id == Opinion.author_id)
-        .join(voter, and_(voter.id == Vote.author_id, voter.is_deleted.is_(False)))
-        .where(
-            and_(
-                Opinion.conversation_id.in_(unique_conversation_ids),
-                current_opinion_source_condition(),
-                Vote.current_content_id.is_not(None),
-            )
-        )
-        .group_by(Opinion.conversation_id)
-    ).all()
-    for row in vote_rows:
-        values = counter_values_by_conversation_id[row.conversation_id]
-        values["total_vote_count"] = int(row.total_vote_count)
-        values["total_participant_count"] = int(row.total_participant_count)
-
-    return {
-        conversation_id: AnalysisViewCounters(
-            opinion_count=values["opinion_count"],
-            total_opinion_count=values["total_opinion_count"],
-            total_vote_count=values["total_vote_count"],
-            total_participant_count=values["total_participant_count"],
-            moderated_opinion_count=values["moderated_opinion_count"],
-            hidden_opinion_count=values["hidden_opinion_count"],
-        )
-        for conversation_id, values in counter_values_by_conversation_id.items()
-    }
-
-
 def fetch_previous_selected_view_snapshots_by_pair(
     session: Session,
     *,
@@ -2688,7 +2640,7 @@ def _prepare_analysis_view_counters(
     inputs_by_conversation_id: Mapping[int, AnalysisResultInput],
 ) -> dict[int, AnalysisViewCounters]:
     """Check source provenance under publication locks before writing any result."""
-    live_ids: list[int] = []
+    counters: dict[int, AnalysisViewCounters] = {}
     closing: list[tuple[ClaimedWorkItem, ClosingAnalysisResultInput, int]] = []
     for claim in claims:
         source = inputs_by_conversation_id[claim.conversation_id]
@@ -2698,7 +2650,7 @@ def _prepare_analysis_view_counters(
                 raise AnalysisWorkStatePersistenceError(
                     "Analysis input does not match the bound mode"
                 )
-            live_ids.append(claim.conversation_id)
+            counters[claim.conversation_id] = source.counters
             continue
 
         if claim.uses_closing_inputs:
@@ -2716,7 +2668,6 @@ def _prepare_analysis_view_counters(
         closing.append((claim, source, capture_id))
 
     session.flush()
-    counters = _fetch_conversation_view_snapshot_counters_by_id(session, conversation_ids=live_ids)
     if not closing:
         return counters
 
@@ -3435,29 +3386,16 @@ def _fetch_conversation_content_id_by_conversation_id(
     return {row.id: row.current_content_id for row in rows}
 
 
-def persist_survey_aggregate_snapshots(
+def _prepare_survey_batch(
     session: Session,
     *,
-    claims: list[ClaimedWorkItem],
-    snapshot_id_by_conversation_id: dict[int, int],
     populations_by_conversation_id: dict[int, SurveyAggregatePopulation],
-    initial_close_conversation_ids: frozenset[int] = frozenset(),
-) -> dict[int, int]:
-    if not claims:
+) -> dict[int, MappingSurvey]:
+    if not populations_by_conversation_id:
         return {}
-    session.execute(
-        select(ConversationExportDisclosure.conversation_id)
-        .where(
-            ConversationExportDisclosure.conversation_id.in_(
-                [claim.conversation_id for claim in claims]
-            )
-        )
-        .order_by(ConversationExportDisclosure.conversation_id)
-        .with_for_update(read=True)
-    ).all()
     configs_by_conversation_id = _fetch_active_survey_configs(
         session,
-        conversation_ids=[claim.conversation_id for claim in claims],
+        owner_ids=list(populations_by_conversation_id),
     )
     population_keys = (
         (cid, user)
@@ -3467,74 +3405,90 @@ def persist_survey_aggregate_snapshots(
     responses: dict[int, list[SurveyResponseSnapshot]] = {}
     for members in batched(population_keys, 2000, strict=False):
         batch = _fetch_survey_responses(
-            session, conversation_ids=sorted({cid for cid, _ in members}), population=members
+            session, owner_ids=sorted({cid for cid, _ in members}), population=members
         )
         for cid, rows in batch.items():
             responses.setdefault(cid, []).extend(rows)
-    aggregate_ids = persist_mapping_surveys(
+    return prepare_mapping_surveys(
         session,
         configs=configs_by_conversation_id,
         responses=responses,
+        populations=populations_by_conversation_id,
+    )
+
+
+@dataclass(frozen=True)
+class _PreparedSurveys:
+    revisions: dict[int, int]
+    surveys: dict[int, MappingSurvey]
+
+
+def _prepare_live_surveys(
+    engine: Engine, claims: list[ClaimedWorkItem], inputs: Mapping[int, AnalysisResultInput]
+) -> _PreparedSurveys | None:
+    if engine.dialect.name != "postgresql":
+        return None
+    populations = {
+        claim.conversation_id: SurveyAggregatePopulation(
+            local_index_by_user_id={
+                p.user_id: p.local_participant_index for p in source.numerical.participants
+            },
+            group_memberships=(),
+        )
+        for claim in claims
+        if isinstance(source := inputs[claim.conversation_id], LiveAnalysisResultInput)
+    }
+    if not populations:
+        return None
+    with Session(engine) as session:
+        session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+        disclosure = ConversationExportDisclosure
+        revisions = dict(
+            session.execute(
+                select(disclosure.conversation_id, disclosure.revision).where(
+                    disclosure.conversation_id.in_(populations)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        return _PreparedSurveys(
+            revisions, _prepare_survey_batch(session, populations_by_conversation_id=populations)
+        )
+
+
+def persist_survey_aggregate_snapshots(
+    session: Session,
+    *,
+    claims: list[ClaimedWorkItem],
+    snapshot_id_by_conversation_id: dict[int, int],
+    populations_by_conversation_id: dict[int, SurveyAggregatePopulation],
+    initial_close_conversation_ids: frozenset[int] = frozenset(),
+    prepared: _PreparedSurveys | None = None,
+    disclosure_revisions: Mapping[int, int] | None = None,
+) -> dict[int, int]:
+    if not claims:
+        return {}
+    refresh: dict[int, SurveyAggregatePopulation] = {}
+    surveys: dict[int, MappingSurvey] = {}
+    for cid, population in populations_by_conversation_id.items():
+        if (
+            prepared is None
+            or disclosure_revisions is None
+            or cid not in disclosure_revisions
+            or prepared.revisions.get(cid) != disclosure_revisions[cid]
+        ):
+            refresh[cid] = population
+        elif cid in prepared.surveys:
+            surveys[cid] = prepared.surveys[cid]
+    surveys.update(_prepare_survey_batch(session, populations_by_conversation_id=refresh))
+    return persist_mapping_surveys(
+        session,
+        surveys=surveys,
         snapshots=snapshot_id_by_conversation_id,
         populations=populations_by_conversation_id,
         closing=initial_close_conversation_ids,
     )
-
-    answer_values: list[dict[str, object]] = []
-    for conversation_id, aggregate_id in aggregate_ids.items():
-        config = configs_by_conversation_id.get(conversation_id)
-        if config is None:
-            continue
-        counted = populations_by_conversation_id[conversation_id].local_index_by_user_id
-        for response in responses.get(conversation_id, []):
-            if response.participant_id not in counted or response.withdrawn:
-                continue
-            base: dict[str, object] = {
-                "snapshot_id": aggregate_id,
-                "response_id": response.response_id,
-                "completed": response.completed,
-                "answer_id": None,
-                "question_content_id": None,
-                "option_content_id": None,
-                "option_selection_id": None,
-                "write_in_version": None,
-            }
-            for question in config.questions:
-                answer = response.answers_by_question_id.get(question.id)
-                if (
-                    answer is None
-                    or answer.answered_question_semantic_version
-                    != question.current_semantic_version
-                ):
-                    continue
-                fields = {
-                    **base,
-                    "answer_id": answer.answer_id,
-                    "question_content_id": question.content_id,
-                }
-                if answer.option_slug_ids:
-                    for option in question.options:
-                        selection = answer.selections.get(option.slug_id)
-                        if selection is not None:
-                            answer_values.append(
-                                {
-                                    **fields,
-                                    "option_content_id": option.content_id,
-                                    "option_selection_id": selection,
-                                    "write_in_version": answer.write_in_versions.get(
-                                        option.slug_id
-                                    ),
-                                }
-                            )
-                elif not question.is_required:
-                    answer_values.append(fields)
-            # Completion survives clearing the last answer, but not withdrawal of the response.
-            if response.completed:
-                answer_values.append(base)
-    for chunk in batched(answer_values, max_rows_per_insert(column_count=8), strict=False):
-        session.execute(sqlalchemy_insert(SurveyExportAnswer).values(chunk))
-
-    return aggregate_ids
 
 
 def _survey_group_memberships[ParticipantKey](
@@ -3578,10 +3532,7 @@ def _persist_regrouped_closing_survey(
     source: ClosingAnalysisResultInput,
     input_snapshot_id: int,
     analysis_snapshot_id: int,
-    bundle: ComputedAnalysisBundle,
-    candidate_id_by_conversation_variant: dict[tuple[int, int], int],
-    allowed_candidate_ids: set[int],
-    group_id_by_candidate_key: dict[tuple[int, str], int],
+    memberships: tuple[SurveyAggregateGroupMembership[int], ...] = (),
 ) -> int | None:
     snapshot = SurveyAggregateSnapshot
     capture = AnalysisSurveyChoiceCapture
@@ -3607,221 +3558,34 @@ def _persist_regrouped_closing_survey(
     if frozen is None:
         return None
     original, participant_indices = frozen
-    # Pre-capture reports retain their original aggregates. They cannot
-    # describe a replacement grouping without the frozen individual choices.
     if original.survey_choice_capture_id is None:
         return None
-    memberships = _survey_group_memberships(
-        claim=claim,
-        participant_key_by_local_index=dict(enumerate(participant_indices)),
-        bundle=bundle,
-        candidate_id_by_conversation_variant=candidate_id_by_conversation_variant,
-        allowed_candidate_ids=allowed_candidate_ids,
-        group_id_by_candidate_key=group_id_by_candidate_key,
+
+    return regroup_closing_survey(
+        session,
+        original=original,
+        participant_indices=participant_indices,
+        memberships=memberships,
+        replacement_snapshot_id=analysis_snapshot_id,
     )
-    if not memberships:
-        return None
-
-    question = SurveyAggregateQuestion
-    option = SurveyAggregateOption
-    catalogue = session.execute(
-        select(question.id, option.id)
-        .select_from(question)
-        .join(option, option.survey_aggregate_question_id == question.id)
-        .where(question.capture_id == original.survey_choice_capture_id)
-        .order_by(question.id, option.option_order, option.id)
-    ).tuples()
-    question_ids: dict[str, int] = {}
-    option_slugs_by_question: dict[str, list[str]] = {}
-    option_ids: dict[tuple[str, str], int] = {}
-    for question_id, option_id in catalogue:
-        question_slug, option_slug = str(question_id), str(option_id)
-        question_ids[question_slug] = question_id
-        option_slugs_by_question.setdefault(question_slug, []).append(option_slug)
-        option_ids[question_slug, f"{question_slug}:{option_slug}"] = option_id
-
-    selection = SurveyChoiceSelection
-    grouped: dict[tuple[int, int], list[str]] = {}
-    for index, qid, oid in session.execute(
-        select(selection.participant_index, selection.question_id, selection.option_id).where(
-            selection.capture_id == original.survey_choice_capture_id
-        )
-    ).tuples():
-        grouped.setdefault((index, qid), []).append(str(oid))
-    answers = [
-        SurveyChoiceAnswer(index, str(qid), tuple(values))
-        for (index, qid), values in grouped.items()
-    ]
-    group_results = build_suppressed_survey_choice_results(
-        option_slugs_by_question=option_slugs_by_question,
-        answers=answers,
-        group_memberships=memberships,
-        suppression_threshold=original.suppression_threshold,
-        include_overall=False,
-    )
-    regrouped_id = session.execute(
-        sqlalchemy_insert(snapshot)
-        .values(
-            conversation_id=claim.conversation_id,
-            analysis_snapshot_id=analysis_snapshot_id,
-            survey_config_id=original.survey_config_id,
-            survey_config_revision=original.survey_config_revision,
-            survey_choice_capture_id=original.survey_choice_capture_id,
-            suppression_threshold=original.suppression_threshold,
-            source_survey_aggregate_snapshot_id=original.id,
-        )
-        .returning(snapshot.id)
-    ).scalar_one()
-
-    # The API reads overall rows through the original snapshot reference.
-    values: list[dict[str, object]] = [
-        {
-            "survey_aggregate_snapshot_id": regrouped_id,
-            "candidate_id": row.candidate_id,
-            "group_id": row.group_id,
-            "scope": row.scope,
-            "survey_aggregate_question_id": question_ids[row.question_key],
-            "survey_aggregate_option_id": option_ids[row.question_key, row.option_key],
-            "suppressed_count": row.suppressed_count,
-            "suppressed_percentage": row.suppressed_percentage,
-            "full_count": row.full_count,
-            "respondent_count": row.respondent_count,
-            "full_percentage": row.full_percentage,
-            "is_suppressed": row.is_suppressed,
-            "suppression_reason": row.suppression_reason,
-        }
-        for row in group_results
-    ]
-    for chunk in batched(values, max_rows_per_insert(column_count=12), strict=False):
-        session.execute(sqlalchemy_insert(SurveyAggregateResult).values(chunk))
-    return regrouped_id
 
 
-def _fetch_survey_responses(
-    session: Session,
-    *,
-    conversation_ids: list[int],
-    analysis_voters_only: bool = False,
-    population: tuple[tuple[int, uuid.UUID], ...] | None = None,
-) -> dict[int, list[SurveyResponseSnapshot]]:
-    if not conversation_ids:
-        return {}
-    response_query = (
-        select(
-            SurveyResponse.id,
-            SurveyResponse.conversation_id,
-            SurveyResponse.participant_id,
-            SurveyResponse.withdrawn_at,
-            SurveyResponse.completed_at,
-        )
-        .join(User, User.id == SurveyResponse.participant_id)
-        .where(
-            and_(
-                SurveyResponse.conversation_id.in_(sorted(set(conversation_ids))),
-                User.is_deleted.is_(False),
-            )
-        )
-    )
-    if population is not None:
-        response_query = response_query.where(
-            tuple_(SurveyResponse.conversation_id, SurveyResponse.participant_id).in_(population)
-        )
-    if analysis_voters_only:
-        response_query = response_query.where(
-            select(Vote.id)
-            .join(Opinion, Opinion.id == Vote.opinion_id)
-            .where(
-                Vote.author_id == SurveyResponse.participant_id,
-                Opinion.conversation_id == SurveyResponse.conversation_id,
-                Vote.current_content_id.is_not(None),
-                Opinion.current_content_id.is_not(None),
-            )
-            .exists()
-        )
-    response_ids_query = response_query.with_only_columns(SurveyResponse.id)
-    response_rows = session.execute(response_query).all()
-    response_ids = [row.id for row in response_rows]
-    answers_by_response_id: dict[int, dict[int, SurveyAnswerSnapshot]] = {
-        response_id: {} for response_id in response_ids
-    }
-    if response_ids:
-        answer_rows = session.execute(
-            select(
-                SurveyAnswer.id,
-                SurveyAnswer.survey_response_id,
-                SurveyAnswer.survey_question_id,
-                SurveyAnswer.answered_question_semantic_version,
-            ).where(
-                and_(
-                    SurveyAnswer.survey_response_id.in_(response_ids_query),
-                    SurveyAnswer.deleted_at.is_(None),
-                )
-            )
-        ).all()
-        answer_ids = [row.id for row in answer_rows]
-        option_slug_ids_by_answer_id: dict[int, list[str]] = {
-            answer_id: [] for answer_id in answer_ids
-        }
-        selections: dict[int, dict[str, int]] = {}
-        write_in_versions: dict[int, dict[str, uuid.UUID]] = {}
-        if answer_ids:
-            option_rows = session.execute(
-                select(
-                    SurveyAnswerOption.survey_answer_id,
-                    SurveyQuestionOption.slug_id,
-                    SurveyAnswerOption.id,
-                    SurveyAnswerOption.write_in_version,
-                )
-                .join(
-                    SurveyQuestionOption,
-                    SurveyAnswerOption.survey_question_option_id == SurveyQuestionOption.id,
-                )
-                .join(SurveyAnswer, SurveyAnswer.id == SurveyAnswerOption.survey_answer_id)
-                .where(
-                    and_(
-                        SurveyAnswer.survey_response_id.in_(response_ids_query),
-                        SurveyAnswer.deleted_at.is_(None),
-                        SurveyAnswerOption.deleted_at.is_(None),
-                    )
-                )
-            ).all()
-            for row in option_rows:
-                option_slug_ids_by_answer_id.setdefault(row.survey_answer_id, []).append(
-                    row.slug_id
-                )
-                selections.setdefault(row.survey_answer_id, {})[row.slug_id] = row.id
-                if row.write_in_version is not None:
-                    write_in_versions.setdefault(row.survey_answer_id, {})[row.slug_id] = (
-                        row.write_in_version
-                    )
-        for row in answer_rows:
-            answers_by_response_id.setdefault(row.survey_response_id, {})[
-                row.survey_question_id
-            ] = SurveyAnswerSnapshot(
-                question_id=row.survey_question_id,
-                answered_question_semantic_version=(row.answered_question_semantic_version),
-                option_slug_ids=option_slug_ids_by_answer_id.get(row.id, []),
-                answer_id=row.id,
-                selections=selections.get(row.id, {}),
-                write_in_versions=write_in_versions.get(row.id, {}),
-            )
+def _retry_publication[**P, T](publish: Callable[P, T]) -> Callable[P, T]:
+    @wraps(publish)
+    def retry(*args: P.args, **kwargs: P.kwargs) -> T:
+        for attempt in range(1, 3):
+            try:
+                return publish(*args, **kwargs)
+            except OperationalError as error:
+                if not isinstance(error.orig, SerializationFailure):
+                    raise
+                log.info("[MathUpdaterDB] Publication serialization conflict retry=%d", attempt)
+        return publish(*args, **kwargs)
 
-    responses_by_conversation_id: dict[int, list[SurveyResponseSnapshot]] = {
-        conversation_id: [] for conversation_id in conversation_ids
-    }
-    for row in response_rows:
-        responses_by_conversation_id.setdefault(row.conversation_id, []).append(
-            SurveyResponseSnapshot(
-                participant_id=row.participant_id,
-                withdrawn=row.withdrawn_at is not None,
-                response_id=row.id,
-                completed=row.completed_at is not None,
-                answers_by_question_id=answers_by_response_id.get(row.id, {}),
-            )
-        )
-    return responses_by_conversation_id
+    return retry
 
 
+@_retry_publication
 def persist_empty_vote_matrix_results_batch(
     engine: Engine,
     *,
@@ -3836,13 +3600,14 @@ def persist_empty_vote_matrix_results_batch(
     opinion_group_spec_ids = sorted({claim.opinion_group_spec_id for claim in claims})
 
     with Session(engine) as session:
-        if engine.dialect.name == "postgresql":
-            session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         admission = admit_analysis_publication(session, claims=claims)
         claims = [claim for claim in claims if claim.id in admission.claim_ids]
+        pending = list(admission.requeue_conversation_ids)
+        if admission.rejected:
+            log.info("[MathUpdaterDB] Empty publication rejected=%s", admission.rejected)
         if not claims:
             session.commit()
-            return []
+            return pending
         _ensure_owned_work_states_locked(session=session, claims=claims)
         counters_by_conversation_id = _prepare_analysis_view_counters(
             session,
@@ -3980,6 +3745,19 @@ def persist_empty_vote_matrix_results_batch(
             },
             initial_close_conversation_ids=admission.initial_close_conversation_ids,
         )
+        for claim in claims:
+            cid = claim.conversation_id
+            source = inputs_by_conversation_id[cid]
+            if isinstance(source, ClosingAnalysisResultInput):
+                aggregate_id = _persist_regrouped_closing_survey(
+                    session,
+                    claim=claim,
+                    source=source,
+                    input_snapshot_id=stored_input_snapshots_by_conversation_id[cid].id,
+                    analysis_snapshot_id=snapshot_id_by_conversation_id[cid],
+                )
+                if aggregate_id is not None:
+                    survey_aggregate_snapshot_id_by_conversation_id[cid] = aggregate_id
         pairs = [(claim.conversation_id, claim.opinion_group_spec_id) for claim in claims]
         persisted_view_snapshots_by_pair = _persist_conversation_view_snapshot_rows(
             session,
@@ -3998,13 +3776,13 @@ def persist_empty_vote_matrix_results_batch(
                 if claim.uses_closing_inputs
             },
         )
-        pending_close_ids = _complete_staged_polis_close_work(
-            session=session, claims=claims, admission=admission
+        pending.extend(
+            _complete_staged_polis_close_work(session=session, claims=claims, admission=admission)
         )
         claims = [claim for claim in claims if not claim.uses_closing_inputs]
         if not claims:
             session.commit()
-            return pending_close_ids
+            return pending
         ordinary_pairs = {(claim.conversation_id, claim.opinion_group_spec_id) for claim in claims}
         finalize_closed_analysis(
             session, conversation_ids=[claim.conversation_id for claim in claims]
@@ -4068,11 +3846,10 @@ def persist_empty_vote_matrix_results_batch(
             newer_generation_count,
             _format_claims_for_log(claims),
         )
-    return pending_close_ids + [
-        row.conversation_id for row in completed_rows if row.newer_generation_exists
-    ]
+    return pending + [row.conversation_id for row in completed_rows if row.newer_generation_exists]
 
 
+@_retry_publication
 def persist_computed_analysis_results_batch(
     engine: Engine,
     *,
@@ -4090,9 +3867,8 @@ def persist_computed_analysis_results_batch(
         )
 
     computed_at = datetime.now(UTC)
+    prepared_surveys = _prepare_live_surveys(engine, claims, inputs_by_conversation_id)
     with Session(engine) as session:
-        if engine.dialect.name == "postgresql":
-            session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         admission = admit_analysis_publication(session, claims=claims)
         claims = [claim for claim in claims if claim.id in admission.claim_ids]
         if not claims:
@@ -4101,6 +3877,8 @@ def persist_computed_analysis_results_batch(
                 ai_description_work_conversation_ids=[],
                 ai_description_work_view_snapshot_ids=[],
                 checkpoint_activation_context=None,
+                rejected=admission.rejected,
+                requeue_conversation_ids=admission.requeue_conversation_ids,
             )
         log.info(
             "[MathUpdaterDB] Persist computed batch start claims=%s",
@@ -4368,23 +4146,9 @@ def persist_computed_analysis_results_batch(
                     )
                     in snapshot_opinion_id_by_conversation_local_index
                 )
-        if candidate_opinion_metric_values:
-            log.info(
-                "[MathUpdaterDB] Inserting opinion_group_candidate_opinion_metrics rows=%d",
-                len(candidate_opinion_metric_values),
-            )
-            chunk_size = max_rows_per_insert(column_count=10)
-            if len(candidate_opinion_metric_values) > chunk_size:
-                log.info(
-                    "[MathUpdaterDB] Chunking opinion_group_candidate_opinion_metrics "
-                    "rows=%d max_rows_per_chunk=%d",
-                    len(candidate_opinion_metric_values),
-                    chunk_size,
-                )
-            for chunk in batched(candidate_opinion_metric_values, chunk_size, strict=False):
-                session.execute(
-                    sqlalchemy_insert(OpinionGroupCandidateOpinionMetrics).values(chunk)
-                )
+        _insert_opinion_metrics(
+            session, OpinionGroupCandidateOpinionMetrics, candidate_opinion_metric_values
+        )
 
         assessment_values: list[dict[str, object]] = []
         for claim in claims:
@@ -4561,20 +4325,7 @@ def persist_computed_analysis_results_batch(
                 len(duplicates),
                 invalid_representative_count,
             )
-            chunk_size = max_rows_per_insert(column_count=9)
-            if len(group_opinion_values) > chunk_size:
-                log.info(
-                    "[MathUpdaterDB] Chunking opinion_group_opinion_stats rows=%d "
-                    "max_rows_per_chunk=%d",
-                    len(group_opinion_values),
-                    chunk_size,
-                )
-            for chunk in batched(group_opinion_values, chunk_size, strict=False):
-                session.execute(
-                    sqlalchemy_insert(OpinionGroupOpinionStats).values(
-                        [dict(value) for value in chunk]
-                    )
-                )
+            _insert_opinion_metrics(session, OpinionGroupOpinionStats, group_opinion_values)
             log.info(
                 "[MathUpdaterDB] Inserted opinion_group_opinion_stats rows=%d",
                 len(group_opinion_values),
@@ -4593,6 +4344,8 @@ def persist_computed_analysis_results_batch(
         survey_aggregate_snapshot_id_by_conversation_id = persist_survey_aggregate_snapshots(
             session,
             claims=live_claims,
+            prepared=prepared_surveys,
+            disclosure_revisions=admission.disclosure_revisions,
             snapshot_id_by_conversation_id=snapshot_id_by_conversation_id,
             populations_by_conversation_id={
                 claim.conversation_id: SurveyAggregatePopulation(
@@ -4636,12 +4389,20 @@ def persist_computed_analysis_results_batch(
                     claim.conversation_id
                 ].id,
                 analysis_snapshot_id=snapshot_id_by_conversation_id[claim.conversation_id],
-                bundle=bundles_by_conversation_id[claim.conversation_id],
-                candidate_id_by_conversation_variant=candidate_id_by_conversation_variant,
-                allowed_candidate_ids=allowed_candidate_ids_by_pair.get(
-                    (claim.conversation_id, claim.opinion_group_spec_id), set()
+                memberships=tuple(
+                    _survey_group_memberships(
+                        claim=claim,
+                        participant_key_by_local_index={
+                            i: i for i in range(source.numerical.participant_count)
+                        },
+                        bundle=bundles_by_conversation_id[claim.conversation_id],
+                        candidate_id_by_conversation_variant=candidate_id_by_conversation_variant,
+                        allowed_candidate_ids=allowed_candidate_ids_by_pair.get(
+                            (claim.conversation_id, claim.opinion_group_spec_id), set()
+                        ),
+                        group_id_by_candidate_key=group_id_by_candidate_key,
+                    )
                 ),
-                group_id_by_candidate_key=group_id_by_candidate_key,
             )
             if regrouped_survey_id is not None:
                 survey_aggregate_snapshot_id_by_conversation_id[claim.conversation_id] = (
@@ -4682,7 +4443,8 @@ def persist_computed_analysis_results_batch(
                 ai_description_work_conversation_ids=[],
                 ai_description_work_view_snapshot_ids=[],
                 checkpoint_activation_context=None,
-                pending_close_conversation_ids=tuple(pending_close_ids),
+                rejected=admission.rejected,
+                requeue_conversation_ids=(*admission.requeue_conversation_ids, *pending_close_ids),
             )
         ordinary_pairs = {(claim.conversation_id, claim.opinion_group_spec_id) for claim in claims}
         persisted_view_snapshots_by_pair = {
@@ -4785,7 +4547,8 @@ def persist_computed_analysis_results_batch(
         )
         if first_pass_checkpoint_view_snapshots_by_pair
         else None,
-        pending_close_conversation_ids=tuple(pending_close_ids),
+        rejected=admission.rejected,
+        requeue_conversation_ids=(*admission.requeue_conversation_ids, *pending_close_ids),
     )
 
 
@@ -4812,11 +4575,15 @@ def complete_computed_analysis_work_items_batch(
         AnalysisWorkState.running_data_generation == completed_generation,
     ]
     if require_display_safe_activation:
-        unactivated_current_generation_snapshot_exists = (
+        pending_first_pass = (
             select(ConversationViewSnapshot.id)
             .join(
                 AnalysisSnapshot,
                 AnalysisSnapshot.id == ConversationViewSnapshot.analysis_snapshot_id,
+            )
+            .join(Conversation, Conversation.id == ConversationViewSnapshot.conversation_id)
+            .join(
+                PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id
             )
             .where(
                 and_(
@@ -4828,16 +4595,13 @@ def complete_computed_analysis_work_items_batch(
                     == ConversationViewSnapshotReasonEnum.analysis_completed,
                     ConversationViewSnapshot.activated_at.is_(None),
                     AnalysisSnapshot.data_generation == completed_generation,
+                    AnalysisSnapshot.data_generation >= minimum_live_generation(),
+                    ~newer_live_view_exists(),
                 )
             )
             .exists()
         )
-        completion_filters.append(
-            or_(
-                current_generation > completed_generation,
-                ~unactivated_current_generation_snapshot_exists,
-            )
-        )
+        completion_filters.append(~pending_first_pass)
     work_state_update = (
         update(AnalysisWorkState)
         .where(and_(*completion_filters))
@@ -4871,7 +4635,7 @@ def complete_computed_analysis_work_items_batch(
     )
 
     with Session(engine) as session:
-        _lock_owned_work_states(session=session, claims=claims)
+        owned = _lock_owned_work_states(session=session, claims=claims)
         completed_rows = session.execute(work_state_update).all()
         completed_row_ids = [row.id for row in completed_rows]
         completed_generation_by_id = {claim.id: claim.data_generation for claim in claims}
@@ -4901,12 +4665,12 @@ def complete_computed_analysis_work_items_batch(
         newer_generation_count,
         _format_claims_for_log(claims),
     )
-    if len(completed_rows) != len(claims) and newer_generation_count == 0:
+    if len(completed_rows) != len(claims):
         log.warning(
-            "[MathUpdaterDB] Computed analysis completion was blocked rows=%d claims=%d "
-            "reason=display_safe_activation_pending claims=%s",
-            len(completed_rows),
-            len(claims),
+            "[MathUpdaterDB] Computed analysis completion blocked activation_pending=%d "
+            "lease_lost=%d claims=%s",
+            len(owned) - len(completed_rows),
+            len(claims) - len(owned),
             _format_claims_for_log(claims),
         )
     return newer_generation_conversation_ids
@@ -4935,6 +4699,7 @@ def release_retryable_work_items_batch(
                 AnalysisWorkState.id.in_([claim.id for claim in claims]),
                 tuple_(AnalysisWorkState.id, AnalysisWorkState.lease_token).in_(claim_pairs),
                 AnalysisWorkState.running_data_generation == failed_generation,
+                AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
             )
         )
         .values(
@@ -4995,6 +4760,7 @@ def mark_non_retryable_work_items_batch(
                     [(claim.id, claim.lease_token) for claim in claims]
                 ),
                 AnalysisWorkState.running_data_generation == failed_generation,
+                AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
             )
         )
         .values(

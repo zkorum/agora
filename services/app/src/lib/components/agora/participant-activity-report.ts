@@ -17,12 +17,16 @@ export function isInitialReportRead(
   return query.isPending && !query.isPaused && !query.isFetched;
 }
 
-// One control for the current frame. Never retry a disabled checkpoint or
-// replace a successful live read just because the labels failed.
-export function reportReadRetry(queries: readonly CreateQueryResult[]) {
-  const failed = queries.filter(
-    (query) => query.isEnabled && showReadRetry(query),
-  );
+export function reportReadRetry(
+  queries: readonly (
+    CreateQueryResult | { manual: CreateQueryResult | undefined }
+  )[],
+) {
+  const failed: CreateQueryResult[] = [];
+  for (const entry of queries) {
+    const query = "manual" in entry ? entry.manual : entry.isEnabled && entry;
+    if (query && showReadRetry(query)) failed.push(query);
+  }
   if (!failed.length) return;
   return {
     loading: failed.some((query) => query.isFetching),

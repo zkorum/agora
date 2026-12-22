@@ -4,7 +4,6 @@ import {
     fetchBrandedConversationPage,
     fetchConversationPage,
 } from "@/service/conversationPage.js";
-import { matchConversationProjects } from "@/service/projectLinks.js";
 import { Dto } from "@/shared/types/dto.js";
 import {
     getRequestDisplayLanguage,
@@ -64,22 +63,5 @@ export const conversationPageRoutes: FastifyPluginCallbackZod<
         },
     });
 
-    api.route({
-        method: "POST",
-        url: "/project/match",
-        schema: {
-            summary: "Match known project invitations to published activities",
-            security: [],
-            body: Dto.matchConversationProjectsRequest,
-            response: { 200: Dto.matchConversationProjectsResponse },
-        },
-        handler: async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await matchConversationProjects({
-                db,
-                request: request.body,
-            });
-        },
-    });
     done();
 };

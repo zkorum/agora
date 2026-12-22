@@ -9,11 +9,13 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import MetaData, Table, func, insert, select, update
+from project_survey_fixture import publish_project_questions, save_project_answer
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from test_stats import current_count, seed
 
+from credit_voting_worker.calculation_worker import run_calculations
 from credit_voting_worker.capture import capture_inputs
 from credit_voting_worker.generated_models import (
     AnalysisInputMode,
@@ -21,8 +23,6 @@ from credit_voting_worker.generated_models import (
     Conversation,
     ConversationAnalysisClose,
     CreditVotingConfig,
-    ProjectSurveyAnswer,
-    ProjectSurveyRevision,
     QvAllocation,
     QvCalculation,
     QvCalculationState,
@@ -37,6 +37,9 @@ from credit_voting_worker.generated_models import (
     RankingItem,
     RankingItemContent,
     RealtimeEventOutbox,
+    SurveyQuestion,
+    SurveyQuestionOption,
+    SurveyResponse,
     User,
 )
 from credit_voting_worker.plural_tally import (
@@ -333,40 +336,30 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
     options = [str(uuid4()), str(uuid4())]
     with Session(engine) as session, session.begin():
         project_id = session.scalars(select(Conversation.project_id)).one()
-        identity = Table(
-            "project_survey_question_identity", MetaData(), autoload_with=session.connection()
+        publish_project_questions(
+            session.connection(),
+            project_id=project_id,
+            revision=1,
+            definition={
+                "questions": [
+                    {
+                        "id": str(q),
+                        "prompt": "District",
+                        "required": q == required,
+                        "multiple": q == required,
+                        "minSelections": 2 if q == required else 1,
+                        "options": [{"id": o, "label": str(i)} for i, o in enumerate(options)],
+                    }
+                    for q in (required, optional)
+                ]
+            },
         )
-        session.execute(
-            insert(identity),
-            [{"project_id": project_id, "question_id": q} for q in (required, optional)],
-        )
-        session.execute(
-            insert(ProjectSurveyRevision).values(
-                project_id=project_id,
-                revision=1,
-                definition={
-                    "questions": [
-                        {
-                            "id": str(q),
-                            "prompt": "District",
-                            "required": q == required,
-                            "multiple": q == required,
-                            "minSelections": 2 if q == required else 1,
-                            "options": [{"id": o, "label": str(i)} for i, o in enumerate(options)],
-                        }
-                        for q in (required, optional)
-                    ]
-                },
-            )
-        )
-        session.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=project_id,
-                user_id=fixture.user_id,
-                question_id=required,
-                semantic_version=1,
-                selected_option_ids=options,
-            )
+        save_project_answer(
+            session.connection(),
+            project_id=project_id,
+            user_id=fixture.user_id,
+            question_id=required,
+            selected_option_ids=options,
         )
     initialize_missing_stats(engine=engine)
 
@@ -374,16 +367,14 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
         refresh_next_stats(engine=engine, reconcile_seconds=0)
         return current_count(engine)[0]
 
-    assert live_count() == 0  # Missing an optional response differs from explicitly skipping.
+    assert live_count() == 1
     with Session(engine) as session, session.begin():
-        session.execute(
-            insert(ProjectSurveyAnswer).values(
-                project_id=project_id,
-                user_id=fixture.user_id,
-                question_id=optional,
-                semantic_version=1,
-                selected_option_ids=[],
-            )
+        save_project_answer(
+            session.connection(),
+            project_id=project_id,
+            user_id=fixture.user_id,
+            question_id=optional,
+            selected_option_ids=[],
         )
     assert live_count() == 1
     close(engine=engine, conversation_id=fixture.conversation_id)
@@ -392,9 +383,9 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
     assert publish(engine=engine, work=original, snapshot=frozen)
     with Session(engine) as session, session.begin():
         session.execute(
-            update(ProjectSurveyAnswer)
-            .where(ProjectSurveyAnswer.question_id == optional)
-            .values(deleted_at=datetime.now())
+            update(SurveyResponse)
+            .where(SurveyResponse.project_id == project_id)
+            .values(withdrawn_at=datetime.now())
         )
         session.execute(update(QvCalculationState).values(generation=original.generation + 1))
         session.execute(
@@ -411,6 +402,28 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
         assert original_capture.participant_count == 1
         assert original_capture.survey_report == {
             "version": 1,
+            "project": {
+                "id": project_id,
+                "revision": 1,
+                "questionContentIds": list(
+                    session.scalars(
+                        select(SurveyQuestion.current_content_id)
+                        .where(SurveyQuestion.project_id == project_id)
+                        .order_by(SurveyQuestion.display_order)
+                    )
+                ),
+                "optionContentIds": list(
+                    session.scalars(
+                        select(SurveyQuestionOption.current_content_id)
+                        .join(
+                            SurveyQuestion,
+                            SurveyQuestion.id == SurveyQuestionOption.survey_question_id,
+                        )
+                        .where(SurveyQuestion.project_id == project_id)
+                        .order_by(SurveyQuestion.display_order, SurveyQuestionOption.display_order)
+                    )
+                ),
+            },
             "questions": [
                 {
                     "questionId": str(question_id),
@@ -727,16 +740,25 @@ def test_expired_lease_recovery_prevents_stale_worker_writes(engine: Engine) -> 
     assert publish(engine=engine, work=current, snapshot=snapshot)
 
 
-def test_missing_live_document_does_not_create_a_legacy_snapshot(engine: Engine) -> None:
-    fixture = seed(engine)
-    close(engine=engine, conversation_id=fixture.conversation_id)
-    work = claim(engine)
+def test_missing_document_fails_only_its_calculation_without_a_snapshot(engine: Engine) -> None:
+    invalid = seed(engine)
+    close(engine=engine, conversation_id=invalid.conversation_id)
     with Session(engine) as session, session.begin():
         session.execute(update(RankingItemContent).values(content=None, content_plain_text=None))
-    with pytest.raises(ValueError, match="missing its backfilled document"):
-        capture(engine=engine, work=work)
+    healthy = seed(engine)
+    close(engine=engine, conversation_id=healthy.conversation_id)
+    stopping = Event()
+    with patch.object(stopping, "wait", side_effect=lambda _: stopping.set()):
+        run_calculations(engine=engine, stopping=stopping, lease_seconds=120)
     with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(QvInputSnapshot)) == 0
+        failed, ready = session.scalars(
+            select(QvCalculation).order_by(QvCalculation.conversation_id)
+        )
+        assert failed.status == "failed"
+        assert failed.error_code == "invalid_input"
+        assert failed.input_snapshot_id is None
+        assert ready.status == "ready"
+        assert session.scalars(select(QvInputSnapshot.id)).one() == ready.input_snapshot_id
 
 
 def test_interrupted_capture_rolls_back_partial_input_and_can_resume(engine: Engine) -> None:

@@ -2,8 +2,8 @@
   import photoNicolas from "#lib/assets/team/nicolas.png?enhanced";
   import photoYuting from "#lib/assets/team/yuting.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
-  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const members = [
@@ -26,9 +26,7 @@
 
 <section id="team" class="px-8 py-20">
   <div class="mx-auto max-w-[1120px]">
-    <Text element="h2" size="base" weight="bold" class="mb-12 text-center">
-      <GradientText>{m.team_label()}</GradientText>
-    </Text>
+    <SectionHeading label={m.team_label()} class="mb-12 text-center" />
 
     <div
       class="

@@ -54,7 +54,8 @@ WITH affected_conversations AS (
     WHERE respondent.is_deleted
 ), refreshed AS (
     UPDATE polis_conversation_config config
-    SET analysis_data_generation = config.analysis_data_generation + 1
+    SET analysis_data_generation = config.analysis_data_generation + 1,
+        analysis_invalidation_generation = config.analysis_data_generation + 1
     FROM conversation c
     WHERE c.polis_config_id = config.id
       AND c.id IN (SELECT conversation_id FROM affected_conversations)

@@ -2,6 +2,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import {
     changeOrganizationMemberRole,
+    getOrganizationMembershipStatus,
     listOrganizationMemberRoster,
     listRosterOrganizationMemberships,
     removeOrganizationMember,
@@ -162,6 +163,22 @@ export const organizationRosterRoutes: FastifyPluginCallbackZod<
                 displayLanguage: getRequestDisplayLanguage(request),
                 baseImageServiceUrl,
                 mediaOrigin,
+            }),
+    );
+    api.post(
+        "/memberships/status",
+        {
+            schema: {
+                tags: ["organization"],
+                body: dto.organizationRosterRequest,
+                response: { 200: dto.organizationMembershipStatusResponse },
+            },
+        },
+        async (request) =>
+            await getOrganizationMembershipStatus({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                ...request.body,
             }),
     );
     api.post(

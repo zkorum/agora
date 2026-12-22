@@ -5,7 +5,12 @@ import {
     logContextSchema,
     type LogContext,
 } from "../shared-backend/logPrivacy.js";
-import { logMessageTemplates, errorMessageTemplates } from "./messages.js";
+import {
+    logMessageTemplates,
+    errorMessageTemplates,
+    applicationErrorMessages,
+    dependencyErrorMessages,
+} from "./messages.js";
 import type { SeedSuggestionEvent } from "../service/seedSuggestion.js";
 
 const count = z.number().nonnegative().optional();
@@ -113,9 +118,13 @@ type ApiErrorEvent =
           conversationSlugId: string;
       }
     | { event: "email_deliverability_check_failed"; provider: "reacher" }
-    | { event: "application_error" }
+    | {
+          event: "application_error";
+          failure?: keyof typeof applicationErrorMessages;
+      }
     | {
           event: "dependency_failed";
+          failure?: keyof typeof dependencyErrorMessages;
           attemptCount?: number;
           retryDelayMs?: number;
       }
@@ -160,8 +169,13 @@ export function logApiError({
     error: unknown;
     level: "error" | "warn";
 }): void {
+    let message = apiErrorMessages[event.event];
+    if (event.event === "application_error" && event.failure !== undefined)
+        message = applicationErrorMessages[event.failure];
+    if (event.event === "dependency_failed" && event.failure !== undefined)
+        message = dependencyErrorMessages[event.failure];
     logger[level](
         { ...event, err: error } satisfies LogContext & { err: unknown },
-        apiErrorMessages[event.event],
+        message,
     );
 }

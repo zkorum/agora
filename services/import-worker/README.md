@@ -14,6 +14,10 @@ Python worker that consumes conversation import jobs from Valkey and imports Pol
 
 The API remains responsible for auth, request validation, creating import rows, enqueueing jobs, and broadcasting worker events to connected clients.
 
+For the [project language upgrade](../api/database/flyway/README.md#project-languages),
+drain imports before migration and start the matching worker release before
+accepting new jobs. Older workers require a language policy in each job.
+
 ## Configuration
 
 Environment variables use the `IMPORT_WORKER_` prefix.

@@ -2,13 +2,11 @@ import {
     and,
     desc,
     eq,
-    exists,
     ilike,
     isNull,
     lt,
     ne,
     or,
-    notInArray,
     sql,
     type SQL,
 } from "drizzle-orm";
@@ -19,14 +17,12 @@ import {
     projectContentTranslationTable as translation,
     projectPublicSlugTable as address,
     projectTable as project,
-    projectTranslationTargetLanguageTable as target,
 } from "@/shared-backend/schema.js";
 import {
     managedMediaUrl,
     resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
-import { ZodSupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import { getImplicitDefaultDisplayLanguage } from "../projectLanguage.js";
+import { configuredProjectLanguage } from "../projectTranslationTarget.js";
 import { resolveProjectBannerGradient } from "../projectBannerGradient.js";
 import { readProjectReadingSummaries } from "../projectReadingSummaries.js";
 import { discoverableProjectConversation } from "./activity.js";
@@ -47,41 +43,17 @@ export interface ProjectCursor extends ProjectPosition {
 export function localizedProjectContent({
     db,
     displayLanguage,
-    requirePublicAddress,
-}: Pick<ExploreReader, "db" | "displayLanguage" | "requirePublicAddress">) {
-    // The detected project language is a configured target even without a target row.
-    // An absent or unsupported source language gets the implicit project default.
-    const defaultLanguage = getImplicitDefaultDisplayLanguage();
-    const matchesDefault =
-        displayLanguage === defaultLanguage
-            ? or(
-                  isNull(content.sourceLanguageCode),
-                  notInArray(
-                      content.sourceLanguageCode,
-                      ZodSupportedDisplayLanguageCodes.options.filter(
-                          (code) => code !== defaultLanguage,
-                      ),
-                  ),
-              )
-            : eq(content.sourceLanguageCode, displayLanguage);
-    const configuredLanguage = db
-        .select({ id: target.id })
-        .from(target)
-        .where(
-            and(
-                eq(target.projectId, project.id),
-                eq(target.languageCode, displayLanguage),
-                isNull(target.deletedAt),
-            ),
-        );
+    includeMachineTranslations,
+}: Pick<ExploreReader, "db" | "displayLanguage" | "includeMachineTranslations">) {
+    const configuredLanguage = configuredProjectLanguage({ db, displayLanguage });
     return {
-        configuredLanguage: or(matchesDefault, exists(configuredLanguage)),
+        configuredLanguage,
         translationMatch: and(
             eq(translation.projectContentId, content.id),
             eq(translation.displayLanguageCode, displayLanguage),
             or(
                 eq(translation.sourceKind, "manual"),
-                requirePublicAddress
+                includeMachineTranslations
                     ? and(
                           eq(project.dynamicTranslationEnabled, true),
                           eq(translation.sourceKind, "machine"),
@@ -94,7 +66,7 @@ export function localizedProjectContent({
                     : undefined,
             ),
             isNull(translation.deletedAt),
-            or(matchesDefault, exists(configuredLanguage)),
+            configuredLanguage,
         ),
         title: sql<string>`coalesce(${translation.translatedTitle}, ${content.title})`,
         description: sql<
@@ -147,6 +119,7 @@ export async function readExploreProjects({
     const rows = await db
         .select({
             projectId: project.id,
+            projectSlugId: project.slugId,
             publicSlug: address.slug,
             sourceVersion: content.publicId,
             title,
@@ -160,7 +133,7 @@ export async function readExploreProjects({
         })
         .from(project)
         .innerJoin(content, eq(content.id, project.currentContentId))
-        .innerJoin(address, currentProjectAddress)
+        .leftJoin(address, currentProjectAddress)
         .leftJoin(mediaAsset, eq(mediaAsset.id, content.bannerMediaAssetId))
         .leftJoin(translation, translationMatch)
         .where(and(directoryProject(), scope, matches, after))
@@ -181,7 +154,8 @@ export async function readExploreProjects({
         }),
     ]);
     const projects = page.map((row) => ({
-        publicSlug: row.publicSlug,
+        projectSlugId: row.projectSlugId,
+        publicSlug: row.publicSlug ?? `p_${row.projectSlugId}`,
         sourceVersion: row.sourceVersion,
         title: summaries.get(row.projectId)?.title ?? row.title,
         description: summaries.get(row.projectId)?.description,

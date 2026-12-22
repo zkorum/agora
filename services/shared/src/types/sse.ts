@@ -69,7 +69,6 @@ export const zodSSENotificationData = z
         notification: zodRegularNotificationItem,
     })
     .strict();
-export type SSENotificationData = z.infer<typeof zodSSENotificationData>;
 
 /**
  * Data sent when a new conversation should appear in feeds.
@@ -79,7 +78,6 @@ export const zodSSENewConversationData = z
         timestamp: z.number(),
     })
     .strict();
-export type SSENewConversationData = z.infer<typeof zodSSENewConversationData>;
 
 /**
  * Data sent when a new opinion should appear in a conversation.
@@ -101,9 +99,6 @@ export const zodSSEPopularConversationData = z
         topConversationSlugIdList: z.array(zodSlugId),
     })
     .strict();
-export type SSEPopularConversationData = z.infer<
-    typeof zodSSEPopularConversationData
->;
 
 /**
  * Data sent when a conversation has a newer analysis snapshot available.
@@ -270,9 +265,6 @@ export const zodSSEConversationSettingsData = z
             message: "Gathering settings require a Gathering conversation",
         },
     );
-export type SSEConversationSettingsData = z.infer<
-    typeof zodSSEConversationSettingsData
->;
 
 export const zodSSEConversationSettingsUpdatedData = z
     .object({
@@ -299,9 +291,6 @@ export const zodSSEConversationSurveyUpdatedData = z
         timestamp: z.number(),
     })
     .strict();
-export type SSEConversationSurveyUpdatedData = z.infer<
-    typeof zodSSEConversationSurveyUpdatedData
->;
 
 const zodSSEContentTranslationSubject = z.discriminatedUnion("kind", [
     z
@@ -362,9 +351,6 @@ export const zodSSESubscriptionReadyData = z
         timestamp: z.number(),
     })
     .strict();
-export type SSESubscriptionReadyData = z.infer<
-    typeof zodSSESubscriptionReadyData
->;
 
 /**
  * Data sent when the server is shutting down
@@ -384,9 +370,6 @@ export const zodSSEConversationQvStatsUpdatedData = z
         participantCount: z.number().int().nonnegative(),
     })
     .strict();
-export type SSEConversationQvStatsUpdatedData = z.infer<
-    typeof zodSSEConversationQvStatsUpdatedData
->;
 
 export const zodSSEEventDataByType = {
     conversation_results_visibility_updated: z

@@ -6,14 +6,9 @@ import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { Dto, ImportConversationResponse } from "@/shared/types/dto.js";
 import type { CsvFiles } from "../csvImport.js";
 import type { ImportBuffer } from "../importBuffer.js";
-import type { ImportRequest } from "../importQueueContract.js";
-import {
-    getProjectLanguageSettings,
-    resolveConversationCreateTargetResult,
-} from "../projectAccess.js";
+import { resolveConversationCreateTargetResult } from "../projectAccess.js";
 import { getAutoProvisionedDefaultLanguage } from "../projectLanguage.js";
 import type { RealtimeSSEManager } from "../realtimeSSE.js";
-import { getProjectTranslationTargetLanguagePolicy } from "../translationLanguageSetting.js";
 import { requestConversationImport, requestUrlImport } from "./index.js";
 
 type ImportInput =
@@ -21,39 +16,6 @@ type ImportInput =
     | (z.infer<typeof Dto.importCsvConversationFormRequest> & {
           files: CsvFiles;
       });
-
-async function resolveLanguageTargetPolicy({
-    db,
-    projectId,
-    input,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-    input: ImportInput;
-}): Promise<ImportRequest["formData"]["languageTargetPolicy"]> {
-    if (input.languageSettingsSource !== "project_inherited") {
-        return {
-            source: "conversation_override",
-            dynamicTranslationEnabled:
-                input.multilingualSetting.dynamicTranslationEnabled,
-            manualTargetLanguageCodes:
-                input.multilingualSetting.additionalLanguageCodes,
-        };
-    }
-    if (input.projectSlug === undefined) {
-        throw httpErrors.badRequest(
-            "Project language inheritance requires a selected project",
-        );
-    }
-    const policy = getProjectTranslationTargetLanguagePolicy({
-        languageSettings: await getProjectLanguageSettings({ db, projectId }),
-    });
-    return {
-        source: "project_inherited",
-        dynamicTranslationEnabled: policy.dynamicTranslationEnabled,
-        effectiveTargetLanguageCodes: policy.effectiveTargetLanguageCodes,
-    };
-}
 
 export function createConversationImportService({
     db,
@@ -122,11 +84,6 @@ export function createConversationImportService({
                 isIndexed: input.isIndexed,
                 aiLabelingEnabled: input.aiLabelingEnabled,
                 preferredOpinionGroupCount: input.preferredOpinionGroupCount,
-                languageTargetPolicy: await resolveLanguageTargetPolicy({
-                    db,
-                    projectId,
-                    input,
-                }),
             },
         };
         const { importSlugId } =

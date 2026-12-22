@@ -5,6 +5,7 @@
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet, tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
 
   import { ApiRequestError, httpStatus } from "#lib/api/api-request-error.js";
   import {
@@ -19,6 +20,7 @@
   import { postApiV1ConversationDraftSettingsSave } from "#lib/api/generated/sdk.gen.js";
   import {
     linkedDraftCanPublish,
+    linkedReviewForPreview,
     linkedReviewOptions,
   } from "#lib/api/linked-draft.js";
   import {
@@ -61,34 +63,35 @@
   } from "$state/agora/mapping-draft-setup.js";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
+  import SettingRow from "$ui/shared/setting-row.svelte";
   import { dismissToast, showSuccessToast } from "$ui/shared/toast.js";
 
+  import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
   import {
     htmlToCountedText,
     normalizeRichTextInput,
   } from "../../../../../shared/src/richText.js";
   import {
+    getDuplicateSeedOpinionIndexes,
     getSeedOpinionComparisonKey,
     MAX_SEED_OPINIONS_PER_SUBMISSION,
   } from "../../../../../shared/src/seedOpinions.js";
   import {
     countPlainTextCharacters,
-    MAX_LENGTH_CONVERSATION_BODY,
     MAX_LENGTH_CONVERSATION_TITLE,
     MAX_LENGTH_OPINION,
   } from "../../../../../shared/src/shared.js";
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
+  import ConversationDetailFields from "./conversation-detail-fields.svelte";
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import DraftConflictDialog from "./draft-conflict-dialog.svelte";
   import DraftMethodGuide from "./draft-method-guide.svelte";
   import DraftSaveCheck from "./draft-save-check.svelte";
-  import DraftSettings from "./draft-settings.svelte";
   import { draftSettingsPreview } from "./draft-settings-preview.js";
   import EditorDialog from "./editor-dialog.svelte";
   import LiveLinkedDraftReview from "./live-linked-draft-review.svelte";
@@ -99,6 +102,10 @@
   import MappingDraftPublication from "./mapping-draft-publication.svelte";
   import MappingDraftSeedSuggestions from "./mapping-draft-seed-suggestions.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import StatementGroup from "./statement-group.svelte";
+  import StatementGroupActions from "./statement-group-actions.svelte";
+  import StatementRemovalReview from "./statement-removal-review.svelte";
+  import VotingDraftSettings from "./voting-draft-settings.svelte";
 
   let {
     draftSlugId,
@@ -137,7 +144,15 @@
   const setup = $derived(
     draft && staged ? mappingDraftWithChanges(staged) : draft,
   );
-  let linkedEditor = $state<{ blocksPublication(): boolean }>();
+  let linkedEditor = $state<{
+    blocksPublication(): boolean;
+    changeSelection(): void;
+  }>();
+  let removalReview = $state<{
+    confirm(
+      rows: readonly { content: string; linked: boolean; edited?: boolean }[],
+    ): Promise<boolean>;
+  }>();
   const linked = createQuery(() => ({
     ...linkedReviewOptions({
       projectSlugId: draft?.projectSlugId,
@@ -150,6 +165,70 @@
     }),
     enabled: draft !== undefined,
   }));
+  type Seed = MappingDraft["seedOpinions"][number];
+  type Suggestion = NonNullable<
+    MappingDraftChanges["mappingSuggestionReviews"]
+  >[number];
+  type Statement = Seed | Suggestion;
+  type LocalChanges = MappingDraftChanges & { removedSeeds?: Seed[] };
+  const local: LocalChanges = $derived(staged?.changes ?? {});
+  const linkedReview = $derived(linkedReviewForPreview(linked));
+  const suggestions = $derived(
+    linkedReview?.kind === "selected"
+      ? (linkedReview.mappingSuggestions?.filter((row) => row.accepted) ?? [])
+      : [],
+  );
+  const originals = $derived(
+    new Map(suggestions.map((row) => [row.suggestionId, row])),
+  );
+  const linkedChanges = $derived(
+    new Map(
+      local.mappingSuggestionReviews?.map((row) => [row.suggestionId, row]),
+    ),
+  );
+  const linkedSeeds = $derived(
+    suggestions
+      .map((row) => linkedChanges.get(row.suggestionId) ?? row)
+      .filter((row) => row.accepted),
+  );
+  const manualSeeds = $derived(setup?.seedOpinions ?? []);
+  const statements = $derived([...linkedSeeds, ...manualSeeds]);
+  const overLimit = $derived(
+    statements.length > MAX_SEED_OPINIONS_PER_SUBMISSION,
+  );
+  const duplicateIndexes = $derived(
+    new Set(
+      getDuplicateSeedOpinionIndexes({
+        opinions: statements.map(({ content }, index) => ({
+          index,
+          plainText: htmlToCountedText(content),
+        })),
+        existingOpinions: [],
+      }),
+    ),
+  );
+  const removedLinked = $derived(
+    local.mappingSuggestionReviews?.filter((row) => !row.accepted) ?? [],
+  );
+  const removalCount = $derived(
+    removedLinked.length + (local.removedSeeds?.length ?? 0),
+  );
+  function linkedCurrent(current: MappingDraft) {
+    return (
+      !linkedChanges.size ||
+      (staged?.original.revision === current.revision &&
+        linked.data?.revision === current.revision &&
+        [...linkedChanges.keys()].every((id) => originals.has(id)))
+    );
+  }
+  const issue = $derived.by(() => {
+    if (!setup || !linkedDraftCanPublish(linkedReview)) return;
+    return participationIssue({
+      method: "polis",
+      count: statements.length,
+      allowSubmissions: setup.allowParticipantStatements,
+    });
+  });
   let wasMapping = $state(false);
   let operation = $state<DraftSaveOperation>();
   const busy = $derived(operation !== undefined);
@@ -165,10 +244,8 @@
   });
   const locked = $derived(busy || needsCheck || !!review);
   const previewVisit = getActivityPreviewVisit();
-  // Preview may incorporate unrelated remote changes, but never combine
-  // conflicting input or replace the original snapshot used on Save.
   const previewChanges = $derived.by(() => {
-    if (result?.kind !== "draft") return;
+    if (result?.kind !== "draft" || !linkedCurrent(result.draft)) return;
     const { activity, preferences } = compare(result);
     if (
       preferences.kind === "blocked" ||
@@ -195,6 +272,7 @@
               }),
             })
           : undefined,
+      savedShareWhenClosed: result.settings.shareWhenClosed,
     };
   });
   const previewQuery = createQuery(() =>
@@ -261,7 +339,12 @@
         previewDraft &&
         previewChanges &&
         mappingDraftPreviewInput({
-          draft: previewDraft,
+          draft: linkedChanges.size
+            ? {
+                ...previewDraft,
+                linkedSeedOpinions: linkedSeeds.map((row) => row.content),
+              }
+            : previewDraft,
           ...previewChanges,
           savedPreModerationOverride: draft?.preModerationEnabledOverride,
           dir: getTextDirection(),
@@ -277,8 +360,6 @@
     }),
   );
 
-  // The dialog owns its input until Done; cancelling never mutates the
-  // staged batch. Pin the version shown at opening, even before typing.
   type Editor = { original: MappingDraft; value: string; initial: string } & (
     | {
         kind: "title";
@@ -286,8 +367,7 @@
         initialDescription: string;
         focusDescription: boolean;
       }
-    | { kind: "seedOpinion"; draftSeedSlugId: string; adding: boolean }
-    | { kind: "removeSeedOpinion"; draftSeedSlugId: string }
+    | { kind: "seedOpinion"; opinion: Statement; adding: boolean }
   );
   let editor = $state.raw<Editor>();
   let returnFocus = $state<HTMLElement>();
@@ -315,23 +395,22 @@
     if (!setup || editor?.kind !== "seedOpinion" || !seed?.success)
       return false;
     const key = getSeedOpinionComparisonKey(seed.content.plainText);
-    const id = editor.draftSeedSlugId;
-    return setup.seedOpinions.some(
+    const id = statementKey(editor.opinion);
+    return statements.some(
       (other) =>
-        other.draftSeedSlugId !== id &&
+        statementKey(other) !== id &&
         getSeedOpinionComparisonKey(htmlToCountedText(other.content)) === key,
     );
   });
   const valid = $derived(
-    editor?.kind === "removeSeedOpinion" ||
-      (changed &&
-        !!editor &&
-        (editor.kind === "title"
-          ? !!editor.value.trim() &&
-            editor.value.length <= MAX_LENGTH_CONVERSATION_TITLE &&
-            (editor.initialDescription === editor.descriptionHtml ||
-              description.success)
-          : seed?.success === true && !duplicate)),
+    changed &&
+      !!editor &&
+      (editor.kind === "title"
+        ? !!editor.value.trim() &&
+          editor.value.length <= MAX_LENGTH_CONVERSATION_TITLE &&
+          (editor.initialDescription === editor.descriptionHtml ||
+            description.success)
+        : seed?.success === true && !duplicate),
   );
 
   function startTitle({
@@ -360,11 +439,9 @@
   function startSeed({
     opener,
     opinion,
-    remove,
   }: {
     opener: HTMLElement;
-    opinion?: MappingDraft["seedOpinions"][number];
-    remove?: boolean;
+    opinion?: Statement;
   }) {
     if (!draft || locked) return;
     returnFocus = opener;
@@ -373,10 +450,12 @@
       original: staged?.original ?? draft,
       initial,
       value: initial,
-      draftSeedSlugId: opinion?.draftSeedSlugId ?? generateRandomSlugId(16),
-      ...(remove
-        ? { kind: "removeSeedOpinion" }
-        : { kind: "seedOpinion", adding: !opinion }),
+      opinion: opinion ?? {
+        draftSeedSlugId: generateRandomSlugId(16),
+        content: "",
+      },
+      kind: "seedOpinion",
+      adding: !opinion,
     };
   }
   function updateText(value: string) {
@@ -412,32 +491,132 @@
           ? description.content.html
           : null;
     } else {
-      const { kind, draftSeedSlugId } = editor;
-      if (kind === "removeSeedOpinion")
-        patch.seeds = [{ kind, draftSeedSlugId }];
-      else if (seed?.success)
-        patch.seeds = [{ kind, draftSeedSlugId, content: seed.content.html }];
-      else return;
+      if (!seed?.success) return;
+      const { kind, opinion } = editor;
+      if ("suggestionId" in opinion)
+        patch.mappingSuggestionReviews = [
+          { ...opinion, content: seed.content.html },
+        ];
+      else
+        patch.seeds = [
+          {
+            kind,
+            draftSeedSlugId: opinion.draftSeedSlugId,
+            content: seed.content.html,
+          },
+        ];
     }
-    const next = stageMappingDraft({
-      original: editor.original,
-      changes: staged?.changes,
-      patch,
-    });
-    if (next) edits().set(draftSlugId, next);
-    else edits().delete(draftSlugId);
-    notice = undefined;
+    stage({ original: editor.original, patch });
     void closeEditor();
   }
 
+  function statementKey(row: Statement) {
+    return "suggestionId" in row
+      ? `linked-${row.suggestionId}`
+      : `manual-${row.draftSeedSlugId}`;
+  }
+  function removeStatements(rows: readonly Statement[]) {
+    const manual = rows.filter((row) => "draftSeedSlugId" in row);
+    stage({
+      original: staged?.original ?? draft,
+      patch: {
+        seeds: manual.map(({ draftSeedSlugId }) => ({
+          kind: "removeSeedOpinion",
+          draftSeedSlugId,
+        })),
+        removedSeeds: [...(local.removedSeeds ?? []), ...manual],
+        mappingSuggestionReviews: rows
+          .filter((row) => "suggestionId" in row)
+          .map((row) => ({ ...row, accepted: false })),
+      },
+    });
+  }
+  function useSavedLinkedStatements() {
+    if (locked || staged?.state !== "editing" || !draft || linkedCurrent(draft))
+      return;
+    const changes = { ...local };
+    delete changes.mappingSuggestionReviews;
+    if (Object.keys(changes).length)
+      edits().set(draftSlugId, { ...staged, changes });
+    else edits().delete(draftSlugId);
+    notice = undefined;
+  }
+  function undoRemovals() {
+    stage({
+      original: staged?.original,
+      patch: {
+        mappingSuggestionReviews: removedLinked.map((row) => ({
+          ...row,
+          accepted: true,
+        })),
+        seeds: local.removedSeeds?.map((row) => ({
+          kind: "seedOpinion",
+          ...row,
+        })),
+        removedSeeds: [],
+      },
+    });
+  }
+  function stage({
+    original,
+    patch,
+  }: {
+    original: MappingDraft | undefined;
+    patch: LocalChanges;
+  }) {
+    if (locked || !original || !draft) return;
+    const store = edits();
+    const previous = staged;
+    const ordinary = stageMappingDraft({
+      original,
+      changes: previous?.changes,
+      patch,
+    });
+    const reviews = new SvelteMap(linkedChanges);
+    for (const row of patch.mappingSuggestionReviews ?? []) {
+      if (
+        row.accepted &&
+        originals.get(row.suggestionId)?.content === row.content
+      )
+        reviews.delete(row.suggestionId);
+      else reviews.set(row.suggestionId, row);
+    }
+    const removedSeeds = patch.removedSeeds ?? local.removedSeeds;
+    const changes: LocalChanges = {
+      ...(ordinary?.state === "editing" ? ordinary.changes : {}),
+      ...(reviews.size && { mappingSuggestionReviews: [...reviews.values()] }),
+      ...(removedSeeds?.length && { removedSeeds }),
+    };
+    const next = Object.keys(changes).length
+      ? { state: "editing" as const, original, changes }
+      : undefined;
+    if (next) store.set(draftSlugId, next);
+    else store.delete(draftSlugId);
+    notice = undefined;
+    return () => {
+      if (
+        store !== edits() ||
+        store.get(draftSlugId) !== next ||
+        result?.kind !== "draft"
+      )
+        return;
+      if (previous) store.set(draftSlugId, previous);
+      else store.delete(draftSlugId);
+    };
+  }
+
   function preserveRefusedEdit() {
-    // Drop the private opening snapshot on denial. Only retain authored text.
     const changes = staged?.changes;
     const text = [
       changes?.conversationTitle,
       changes?.conversationBody && htmlToCountedText(changes.conversationBody),
       ...(changes?.seeds?.map((row) =>
         row.kind === "seedOpinion" ? htmlToCountedText(row.content) : undefined,
+      ) ?? []),
+      ...(changes?.mappingSuggestionReviews?.map((row) =>
+        row.accepted && row.content !== originals.get(row.suggestionId)?.content
+          ? htmlToCountedText(row.content)
+          : undefined,
       ) ?? []),
       editor && editor.value !== editor.initial
         ? editor.kind === "title"
@@ -543,17 +722,42 @@
             changes: settingsResult.changes,
           })
         : undefined;
+    const changes = reviewedChanges(setupResult);
+    const retained = withRemovedSeeds(changes);
     discard();
-    if (setupResult.kind === "ready")
+    if (changes)
       edits().set(draftSlugId, {
         state: "editing",
         original: current.draft,
-        changes: setupResult.changes,
+        changes: retained,
       });
     if (kept) settingsEdits.set(settingsKey, kept);
   }
+  function reviewedChanges(activity: ReturnType<typeof compare>["activity"]) {
+    const ordinary = activity.kind === "ready" ? activity.changes : undefined;
+    return local.mappingSuggestionReviews
+      ? {
+          ...ordinary,
+          mappingSuggestionReviews: local.mappingSuggestionReviews,
+        }
+      : ordinary;
+  }
+  function withRemovedSeeds(
+    changes: MappingDraftChanges | undefined,
+  ): LocalChanges {
+    const ids = new Set(
+      changes?.seeds
+        ?.filter((row) => row.kind === "removeSeedOpinion")
+        .map((row) => row.draftSeedSlugId),
+    );
+    const removedSeeds = local.removedSeeds?.filter((row) =>
+      ids.has(row.draftSeedSlugId),
+    );
+    return { ...changes, ...(removedSeeds?.length && { removedSeeds }) };
+  }
   function needsReview(comparison: ReturnType<typeof compare>) {
     if (
+      !linkedCurrent(comparison.current.draft) ||
       comparison.activity.kind === "blocked" ||
       comparison.preferences.kind === "blocked"
     ) {
@@ -643,8 +847,7 @@
         const comparison = compare(current);
         if (needsReview(comparison)) return;
         const { activity, preferences } = comparison;
-        const changes =
-          activity.kind === "ready" ? activity.changes : undefined;
+        const changes = reviewedChanges(activity);
         const settingsPatch =
           preferences.kind === "ready" ? preferences.changes : undefined;
         if (!changes && !settingsPatch) {
@@ -652,8 +855,41 @@
           notice = m.published_mapping_changes_saved();
           return;
         }
-        // Both reviews used this same authorized snapshot. Persist the exact
-        // attempt in the account workspace before sending a single write.
+        const retained = withRemovedSeeds(changes);
+        const removed = [
+          ...(changes?.mappingSuggestionReviews
+            ?.filter((row) => !row.accepted)
+            .map((row) => ({
+              content: row.content,
+              linked: true,
+              edited: row.content !== originals.get(row.suggestionId)?.content,
+            })) ?? []),
+          ...(retained.removedSeeds?.map((row) => ({
+            content: row.content,
+            linked: false,
+            edited:
+              row.content !==
+              current.draft.seedOpinions.find(
+                (seed) => seed.draftSeedSlugId === row.draftSeedSlugId,
+              )?.content,
+          })) ?? []),
+        ];
+        if (removed.length) {
+          if (!(await removalReview?.confirm(removed))) return;
+          if (
+            !active() ||
+            opening !== staged ||
+            settingsOpening !== keptSettings
+          )
+            return;
+          if (
+            draft.revision !== current.draft.revision ||
+            !linkedCurrent(current.draft)
+          ) {
+            notice = m.mapping_draft_conflict();
+            return;
+          }
+        }
         const receipt = {
           draftSlugId,
           expectedRevision: current.draft.revision,
@@ -663,7 +899,7 @@
           state: "unconfirmed",
           saveId: receipt.saveId,
           original: current.draft,
-          changes: changes ?? {},
+          changes: retained,
         });
         const kept =
           settingsPatch &&
@@ -819,10 +1055,19 @@
       />
     </div>
     {#if settings}
-      <DraftSettings
+      <VotingDraftSettings
         {settingsKey}
         {result}
         {query}
+        original={staged?.original ?? draft}
+        options={{
+          method: "mapping",
+          aiLabelingEnabled: setup.aiLabelingEnabled,
+          preferredOpinionGroupCount: setup.preferredOpinionGroupCount,
+          communityResultsVisibility: setup.communityResultsVisibility,
+        }}
+        onstage={stage}
+        showApproval={setup.allowParticipantStatements}
         pending={locked}
         setupDirty={!!staged}
       />
@@ -836,118 +1081,222 @@
       {:else if notice}
         <p role="status">{notice}</p>
       {/if}
-      <!-- Presentation is read-only and only returned by the preview read. -->
       <DraftMethodGuide
         kind="polis"
-        selected={previewDraft?.votingPresentation}
+        selected={setup.votingPresentation}
+        disabled={locked}
+        onselect={(votingPresentation: MappingDraft["votingPresentation"]) => {
+          stage({
+            original: staged?.original ?? draft,
+            patch: { votingPresentation },
+          });
+        }}
         dir={getTextDirection()}
+      />
+      <LiveLinkedDraftReview
+        bind:this={linkedEditor}
+        query={linked}
+        disabled={locked || dirty}
+        {projectSlugId}
+        targetType="polis"
+        onsaved={() => {
+          void query.refetch();
+          void previewQuery.refetch();
+        }}
       />
       <Panel appearance="activity" labelledby={`${formId}-seeds`}>
         <header class="mb-4 grid gap-1.5">
-          <h2
-            id={`${formId}-seeds`}
-            class="
-              flex flex-wrap items-center gap-3 text-panel-title font-semibold
-            "
-            tabindex="-1"
-            {@attach (node: HTMLHeadingElement) => {
-              seedHeading = node;
-              return () => {
-                seedHeading = undefined;
-              };
-            }}
-          >
-            {m.authoring_seed_opinions()}
-            <span class="text-base font-normal text-ink-light"
-              >{formatAmount(setup.seedOpinions.length)}</span
+          <div class="flex items-center justify-between gap-2">
+            <h2
+              id={`${formId}-seeds`}
+              class="
+                flex flex-wrap items-center gap-3 text-panel-title font-semibold
+              "
+              tabindex="-1"
+              {@attach (node: HTMLHeadingElement) => {
+                seedHeading = node;
+                return () => {
+                  seedHeading = undefined;
+                };
+              }}
             >
-          </h2>
+              {m.authoring_seed_opinions()}
+              <span class="text-base font-normal text-ink-light"
+                >{formatAmount(statements.length)}</span
+              >
+            </h2>
+            {#if !linkedSeeds.length && manualSeeds.length}
+              <StatementGroupActions
+                name={m.authoring_seed_opinions()}
+                disabled={locked}
+                onremoveall={() => {
+                  removeStatements(manualSeeds);
+                }}
+              />
+            {/if}
+          </div>
           <p class="text-base/6 text-ink-light">{m.authoring_seed_help()}</p>
+          {#if overLimit || duplicateIndexes.size}
+            <div role="status" class="font-medium text-red-darkest">
+              {#if overLimit}
+                <p
+                  >{m.project_survey_limit_max()}
+                  {formatExactAmount(MAX_SEED_OPINIONS_PER_SUBMISSION)}</p
+                >
+              {/if}
+              {#if duplicateIndexes.size}
+                <p
+                  >{m.abuse_duplicate()} ({formatExactAmount(
+                    duplicateIndexes.size,
+                  )})</p
+                >
+              {/if}
+            </div>
+          {/if}
         </header>
         <div class="grid min-w-0 gap-3">
-          <LiveLinkedDraftReview
-            bind:this={linkedEditor}
-            query={linked}
-            disabled={locked || dirty}
-            {projectSlugId}
-            targetType="polis"
-            onsaved={() => {
-              void query.refetch();
-              void previewQuery.refetch();
-            }}
+          <SettingRow
+            title={m.conversation_settings_allow_opinions()}
+            description={m.conversation_settings_participant_submissions_help()}
+            icon="message"
+            disabled={locked}
+            bind:checked={
+              () => setup.allowParticipantStatements,
+              (allowParticipantStatements: boolean) => {
+                stage({
+                  original: staged?.original ?? draft,
+                  patch: { allowParticipantStatements },
+                });
+              }
+            }
           />
-          {#if setup.seedOpinions.length}
-            <ul class="grid min-w-0 gap-2">
-              {#each setup.seedOpinions as opinion (opinion.draftSeedSlugId)}
-                {@const textId = `${formId}-${opinion.draftSeedSlugId}`}
-                <li
-                  class="
-                    flex min-w-0 items-center gap-2 rounded-xl border
-                    border-sky-lighter bg-sky-white pe-3
-                  "
-                >
-                  <div
+          {#if staged?.state === "editing" && !linked.isPending && !linkedCurrent(draft)}
+            <div class="flex flex-wrap items-center gap-2">
+              <span id={`${formId}-linked-origin`}
+                >{m.linked_statement_origin()}</span
+              >
+              <Button
+                variant="neutral"
+                size="control"
+                aria-describedby={`${formId}-linked-origin`}
+                disabled={locked}
+                onclick={useSavedLinkedStatements}
+              >
+                {m.mapping_draft_use_saved()}
+              </Button>
+            </div>
+          {/if}
+          {#each [true, false] as isLinked (isLinked)}
+            {@const rows = isLinked ? linkedSeeds : manualSeeds}
+            {@const disabled =
+              locked ||
+              (isLinked &&
+                (linked.isError || setup.revision !== draft.revision))}
+            {#snippet rowList()}
+              <ul class="grid min-w-0 gap-2">
+                {#each rows as opinion, index (statementKey(opinion))}
+                  {@const textId = `${formId}-${statementKey(opinion)}`}
+                  <li
                     class="
-                      relative isolate min-w-0 flex-1 rounded-lg p-4
-                      has-[button:hover]:bg-sky-lightest
+                      flex min-w-0 items-center gap-2 rounded-xl border
+                      border-sky-lighter bg-sky-white pe-3
                     "
                   >
-                    <div id={textId} class="[&_a]:relative [&_a]:z-1">
-                      <RichTextDisplay
-                        html={opinion.content}
-                        presentation="statement"
-                      />
+                    <div
+                      class="
+                        relative isolate min-w-0 flex-1 rounded-lg p-4
+                        has-[button:hover]:bg-sky-lightest
+                      "
+                    >
+                      <div id={textId} class="[&_a]:relative [&_a]:z-1">
+                        {#if duplicateIndexes.has(isLinked ? index : linkedSeeds.length + index)}
+                          <p class="text-sm font-medium text-red-darkest"
+                            >{m.abuse_duplicate()}</p
+                          >
+                        {/if}
+                        <RichTextDisplay
+                          html={opinion.content}
+                          presentation="statement"
+                        />
+                      </div>
+                      <Button
+                        variant="unstyled"
+                        class="
+                          absolute inset-0 cursor-pointer rounded-lg
+                          focus-visible:outline-2
+                          focus-visible:outline-primary-base
+                          disabled:cursor-not-allowed
+                        "
+                        {disabled}
+                        aria-haspopup="dialog"
+                        aria-describedby={textId}
+                        onclick={(
+                          event: MouseEvent & {
+                            currentTarget: HTMLButtonElement;
+                          },
+                        ) => {
+                          startSeed({ opener: event.currentTarget, opinion });
+                        }}
+                      >
+                        <span class="sr-only"
+                          >{m.authoring_edit_statement()}</span
+                        >
+                      </Button>
                     </div>
                     <Button
-                      variant="unstyled"
-                      class="
-                        absolute inset-0 cursor-pointer rounded-lg
-                        focus-visible:outline-2
-                        focus-visible:outline-primary-base
-                        disabled:cursor-not-allowed
-                      "
-                      disabled={locked}
-                      aria-haspopup="dialog"
+                      {disabled}
+                      variant="quiet"
+                      size="icon"
+                      aria-label={m.authoring_delete_statement()}
                       aria-describedby={textId}
-                      onclick={(
-                        event: MouseEvent & {
-                          currentTarget: HTMLButtonElement;
-                        },
-                      ) => {
-                        startSeed({ opener: event.currentTarget, opinion });
+                      onclick={() => {
+                        removeStatements([opinion]);
                       }}
                     >
-                      <span class="sr-only">{m.authoring_edit_statement()}</span
-                      >
+                      <span
+                        class="icon-[lucide--trash-2] size-4 text-ink-light"
+                        aria-hidden="true"
+                      ></span>
                     </Button>
-                  </div>
-                  <Button
-                    disabled={locked}
-                    variant="quiet"
-                    size="icon"
-                    aria-haspopup="dialog"
-                    aria-label={m.authoring_delete_statement()}
-                    aria-describedby={textId}
-                    onclick={(
-                      event: MouseEvent & { currentTarget: HTMLButtonElement },
-                    ) => {
-                      startSeed({
-                        opener: event.currentTarget,
-                        opinion,
-                        remove: true,
-                      });
-                    }}
-                  >
-                    <span
-                      class="icon-[lucide--trash-2] size-4 text-ink-light"
-                      aria-hidden="true"
-                    ></span>
-                  </Button>
-                </li>
-              {/each}
-            </ul>
+                  </li>
+                {/each}
+              </ul>
+            {/snippet}
+            {#if linkedSeeds.length}
+              <StatementGroup
+                linked={isLinked}
+                count={rows.length}
+                {disabled}
+                onremoveall={() => {
+                  removeStatements(rows);
+                }}
+                onchangeSelection={isLinked && !dirty
+                  ? () => linkedEditor?.changeSelection()
+                  : undefined}
+              >
+                {@render rowList()}
+              </StatementGroup>
+            {:else if rows.length}
+              {@render rowList()}
+            {/if}
+          {/each}
+          {#if removalCount}
+            <div class="flex flex-wrap items-center gap-2">
+              <p role="status"
+                >{m.statement_removals()} ({formatExactAmount(removalCount)})</p
+              >
+              <Button
+                variant="neutral"
+                size="control"
+                disabled={locked ||
+                  (removedLinked.length > 0 && !linkedCurrent(draft))}
+                onclick={undoRemovals}
+              >
+                {m.published_activity_review_undo()}
+              </Button>
+            </div>
           {/if}
-          {#if setup.seedOpinions.length < MAX_SEED_OPINIONS_PER_SUBMISSION}
+          {#if manualSeeds.length < MAX_SEED_OPINIONS_PER_SUBMISSION}
             <Button
               class="justify-self-start"
               disabled={locked}
@@ -965,11 +1314,17 @@
           {/if}
         </div>
       </Panel>
+      {#if issue}
+        <p role="status">{m.authoring_mapping_min()}</p>
+      {/if}
       {#if result.publicationOwners?.length}
         <MappingDraftPublication
           {result}
           disabled={locked ||
             dirty ||
+            !!issue ||
+            overLimit ||
+            duplicateIndexes.size > 0 ||
             !!editor ||
             linkedEditor?.blocksPublication() === true ||
             linked.isError ||
@@ -992,11 +1347,9 @@
           ? editor.focusDescription
             ? m.conversation_settings_edit_description()
             : m.conversation_settings_edit_name()
-          : editor.kind === "removeSeedOpinion"
-            ? m.authoring_delete_statement()
-            : editor.adding
-              ? m.authoring_add_statement()
-              : m.authoring_edit_statement()}
+          : editor.adding
+            ? m.authoring_add_statement()
+            : m.authoring_edit_statement()}
         dir={getTextDirection()}
         closeLabel={m.workspace_dialog_close()}
         variant="composer"
@@ -1010,49 +1363,20 @@
           }}
         >
           {#if editor.kind === "title"}
-            <Field
-              label={m.conversation_settings_name()}
-              bind:value={() => editor?.value ?? "", updateText}
-              inputProps={{
-                maxlength: MAX_LENGTH_CONVERSATION_TITLE,
-                required: true,
-                dir: "auto",
-              }}
-            />
-            <RichTextEditor
-              label={m.conversation_settings_description()}
-              value={editor.descriptionHtml}
-              onValueChange={(descriptionHtml: string) => {
-                if (editor?.kind === "title")
-                  editor = { ...editor, descriptionHtml };
-              }}
-              onready={(field: HTMLElement) => {
-                if (editor?.kind === "title" && editor.focusDescription)
-                  field.focus();
-              }}
+            <ConversationDetailFields
+              bind:title={() => editor?.value ?? "", updateText}
+              bind:descriptionHtml={
+                () => (editor?.kind === "title" ? editor.descriptionHtml : ""),
+                (descriptionHtml: string) => {
+                  if (editor?.kind === "title")
+                    editor = { ...editor, descriptionHtml };
+                }
+              }
+              focusDescription={editor.focusDescription}
+              showTitleError={false}
+              status={description}
               disabled={locked}
-              placeholder={m.conversation_settings_add_description()}
-              invalidMessage={description.success
-                ? undefined
-                : description.reason === "html_too_long"
-                  ? m.authoring_item_too_large()
-                  : m.conversation_settings_description_too_long({
-                      limit: formatExactAmount(MAX_LENGTH_CONVERSATION_BODY),
-                    })}
-              countLabel={!description.success &&
-              description.reason === "html_too_long"
-                ? ""
-                : formatCharacterCount({
-                    count: description.success
-                      ? countPlainTextCharacters(description.content.plainText)
-                          .characterCount
-                      : description.count,
-                    limit: MAX_LENGTH_CONVERSATION_BODY,
-                  })}
             />
-          {:else if editor.kind === "removeSeedOpinion"}
-            <p>{m.authoring_delete_statement_confirm()}</p>
-            <RichTextDisplay html={editor.value} presentation="statement" />
           {:else}
             <RichTextEditor
               label={m.authoring_statement()}
@@ -1085,7 +1409,7 @@
                   expectedRevision: editor.original.revision,
                 }}
                 conversationTitle={setup.conversationTitle}
-                seedOpinions={setup.seedOpinions.map(({ content }) => content)}
+                seedOpinions={statements.map(({ content }) => content)}
                 editorValue={editor.value}
                 disabled={locked || editor.original.revision !== draft.revision}
                 onadd={(text: string) => {
@@ -1115,10 +1439,12 @@
     {/if}
     {#if review}
       <DraftConflictDialog
+        visibilityMethod="mapping"
         conflicts={review.conflicts}
         onclose={applyChoices}
       />
     {/if}
+    <StatementRemovalReview bind:this={removalReview} />
   {:else}
     <ActivityReadFeedback {query} pending />
   {/if}

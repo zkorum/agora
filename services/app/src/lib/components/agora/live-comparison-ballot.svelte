@@ -11,6 +11,7 @@
     type BallotChange,
     type BallotRecoveryScope,
     type ComparisonBallot,
+    ComparisonRejectedError,
     comparisonStatementIdentity,
     readBallot,
     recheckBallot,
@@ -18,7 +19,10 @@
   } from "#lib/api/comparison-ballot.js";
   import { comparisonReportOptions } from "#lib/api/comparison-report.js";
   import type { Client } from "#lib/api/generated/client/index.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
@@ -62,12 +66,16 @@
   import PublishedComparisonReport from "./published-comparison-report.svelte";
   import RoutedActivityTabs from "./routed-activity-tabs.svelte";
   import { getStatementRemoval } from "./statement-removal.js";
-  import type { ParticipantStatementFilter } from "./view-types.js";
+  import type {
+    LiveStatementComposerHandle,
+    ParticipantStatementFilter,
+  } from "./view-types.js";
   import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
     activityTitle,
     conversationSlugId,
+    sharePublicSlug,
     viewerId,
     locale,
     client,
@@ -81,6 +89,7 @@
   }: {
     activityTitle: string;
     conversationSlugId: string;
+    sharePublicSlug: string | undefined;
     viewerId: string | undefined;
     locale: Locale;
     client: Client | undefined;
@@ -171,15 +180,18 @@
     return { kind: "comparisons", displayed, latest: displayed };
   });
   const liveRefresh = getLiveRefresh();
-  function refreshCounts() {
-    // Analysis owns the report while the ballot stays mounted for personal rankings.
-    return report.isEnabled ? report.refetch() : undefined;
+  function refreshWithdrawal() {
+    if (!closed || !viewerId) return;
+    return cache.invalidateQueries({
+      queryKey: ["comparisons-withdrawal", conversationSlugId, viewerId],
+    });
   }
   function observe() {
     return subscribeToReport({
       liveRefresh,
       conversationSlugId,
       method: "comparisons",
+      onGap: () => void refreshWithdrawal(),
       onComparisonItems: () => {
         rememberTurn();
         void cache.resetQueries({
@@ -190,27 +202,13 @@
       refresh: async () => {
         await Promise.all([
           query.isEnabled && query.refetch(),
-          closed &&
-            viewerId &&
-            cache.invalidateQueries({
-              queryKey: [
-                "comparisons-withdrawal",
-                conversationSlugId,
-                viewerId,
-              ],
-            }),
-          refreshCounts(),
+          refreshWithdrawal(),
+          report.isEnabled && report.refetch(),
         ]);
-      },
-      onVisibilityChange: () => {
-        void refreshCounts();
       },
     });
   }
-  let composer = $state<{
-    isOpen: () => boolean;
-    begin: (opener: HTMLElement) => Promise<void>;
-  }>();
+  let composer = $state.raw<LiveStatementComposerHandle>();
   let selectionMode = $state<"voting" | "moderated" | "my_statements">(
     "voting",
   );
@@ -729,6 +727,7 @@
         const choice = local.selection;
         const admission = await entry.requestParticipation({
           action: "vote",
+          allowRecentReady: true,
           opener,
         });
         if (!stillEditing()) return;
@@ -863,9 +862,21 @@
       } else if (!paused) void send(local);
     } catch (error) {
       if (!current()) return;
+      forgetParticipationStatus({ cache, conversationSlugId });
       cancelChoice();
-      session.reportSessionError(error);
       interrupt(local);
+      if (error instanceof ComparisonRejectedError) {
+        if (
+          editing === local &&
+          !paused &&
+          opener instanceof HTMLElement &&
+          opener === document.activeElement
+        )
+          entry?.showParticipationRejection({ status: error.status, opener });
+        else refresh();
+        return;
+      }
+      session.reportSessionError(error);
       if (access.reportRestriction(error)) return;
       changed = true;
       refresh();
@@ -916,6 +927,7 @@
 />
 <div {@attach observe} style:--analysis-sticky-top={`${tabBarHeight}px`}>
   <RoutedActivityTabs
+    {sharePublicSlug}
     bind:pinnedHeight={tabBarHeight}
     {conversationSlugId}
     {href}
@@ -954,19 +966,7 @@
           )
             selectionMode = value;
         },
-        add:
-          closed || !allowStatements
-            ? undefined
-            : {
-                disabled:
-                  !access.canContribute ||
-                  session.identityStatus !== "ready" ||
-                  !entry ||
-                  !session.client ||
-                  !composer,
-                open: (trigger: HTMLButtonElement) =>
-                  void composer?.begin(trigger),
-              },
+        add: active ? composer?.addControl() : undefined,
       }}
     >
       {#snippet panels()}

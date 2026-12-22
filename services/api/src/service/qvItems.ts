@@ -21,6 +21,7 @@ import {
     type NormalizedRankingItemContent,
 } from "./rankingItem.js";
 import { requireRankingItemDocument } from "@/shared/prioritizationItemContent.js";
+import { getDuplicateSeedOpinionIndexes } from "@/shared/seedOpinions.js";
 import {
     resolveContentLanguageMetadata,
     type ContentLanguageMetadataResolver,
@@ -103,19 +104,25 @@ function reject(changeFailure: Failure["changeFailure"]): Failure {
 async function loadItems({
     db,
     conversationId,
-    editedSlugs,
+    changes,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
-    editedSlugs: string[];
+    changes: NormalizedItemChange[];
 }) {
+    const editedSlugs = changes.flatMap((change) =>
+        change.action === "edit" ? [change.slugId] : [],
+    );
+    const checkWording = changes.some((change) => change.action !== "delete");
     return await db
         .select({
             id: rankingItemTable.id,
             slugId: rankingItemTable.slugId,
             sourceVersion: rankingItemContentTable.publicId,
             originKind: rankingItemContentTable.originKind,
-            // The full order needs every slug, but only edits compare document text.
+            ...(checkWording && {
+                plainText: rankingItemContentTable.contentPlainText,
+            }),
             content: sql<
                 string | null
             >`case when ${inArray(rankingItemTable.slugId, editedSlugs)} then ${rankingItemContentTable.content} end`,
@@ -248,9 +255,7 @@ export async function prepareQvItemUpdate({
     const items = await loadItems({
         db,
         conversationId,
-        editedSlugs: update.changes.flatMap((change) =>
-            change.action === "edit" ? [change.slugId] : [],
-        ),
+        changes: update.changes,
     });
     const bySlug = new Map(items.map((item) => [item.slugId, item]));
     const seen = new Set<string>();
@@ -289,6 +294,28 @@ export async function prepareQvItemUpdate({
         bySlug.size +
         changes.filter((change) => change.action === "add").length;
     if (resultingCount === 0) return reject("invalid_changes");
+    const wording = changes.flatMap((change, index) =>
+        change.action === "delete"
+            ? []
+            : [{ index, plainText: change.content.document.contentPlainText }],
+    );
+    if (wording.length) {
+        const replaced = new Set(
+            changes.flatMap((change) =>
+                change.action === "edit" ? [change.id] : [],
+            ),
+        );
+        const existingOpinions = [...bySlug.values()]
+            .filter((item) => !replaced.has(item.id))
+            .map((item) => requireRankingItemDocument(item.plainText ?? null));
+        if (
+            getDuplicateSeedOpinionIndexes({
+                opinions: wording,
+                existingOpinions,
+            }).length
+        )
+            return reject("invalid_changes");
+    }
     const positions: { id: number; position: number }[] = [];
     const order = update.order ?? [...bySlug.keys()];
     for (const [position, slug] of order.entries()) {

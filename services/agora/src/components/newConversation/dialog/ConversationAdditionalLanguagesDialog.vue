@@ -2,7 +2,7 @@
   <q-dialog v-model="showDialog" position="bottom">
     <ZKBottomDialogContainer
       :title="t('languagesTitle')"
-      :subtitle="props.subtitle ?? t('additionalLanguagesDescription')"
+      :subtitle="t('additionalLanguagesDescription')"
     >
       <template #leadingAction>
         <ZKBottomDialogBackButton @click="emit('back')" />
@@ -72,7 +72,6 @@
           </q-item>
         </q-list>
       </div>
-      <slot name="actions" />
     </ZKBottomDialogContainer>
   </q-dialog>
 </template>
@@ -93,10 +92,9 @@ import {
 import { getLanguageOptions } from "./conversationLanguageSettings.utils";
 
 const props = defineProps<{
-  canEditLanguages: boolean;
+  canAddLanguages: boolean;
   showAutoLanguage: boolean;
   autoLanguageCaption: string;
-  subtitle?: string;
   detectedLanguageCode: SupportedDisplayLanguageCodes | null | undefined;
 }>();
 
@@ -155,20 +153,15 @@ function isLanguageSelected(
 function isLanguageOptionDisabled(
   languageCode: SupportedDisplayLanguageCodes
 ): boolean {
-  if (!props.canEditLanguages && !isLanguageSelected(languageCode)) return true;
   return (
-    multilingualSetting.value.additionalLanguageCodes.length >= 2 &&
-    !multilingualSetting.value.additionalLanguageCodes.includes(languageCode)
+    !isLanguageSelected(languageCode) &&
+    (!props.canAddLanguages ||
+      multilingualSetting.value.additionalLanguageCodes.length >= 2)
   );
 }
 
 function selectLanguage(languageCode: SupportedDisplayLanguageCodes): void {
-  if (
-    (!props.canEditLanguages && !isLanguageSelected(languageCode)) ||
-    isLanguageOptionDisabled(languageCode)
-  ) {
-    return;
-  }
+  if (isLanguageOptionDisabled(languageCode)) return;
 
   if (
     multilingualSetting.value.additionalLanguageCodes.includes(languageCode)

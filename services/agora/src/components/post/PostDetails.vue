@@ -24,6 +24,7 @@
           "
           :total-vote-count="displayedActionBarStats.totalVoteCount"
           :is-loading="isActionBarLoading"
+          :counts-unavailable="checkpointStatsUnavailable"
           :conversation-slug-id="conversationData.metadata.conversationSlugId"
           :conversation-title="conversationData.payload.title"
           :conversation-type-config="conversationData.metadata"
@@ -64,6 +65,7 @@
           :conversation-scroll-context="conversationScrollContext"
           :conversation-route-context="conversationRouteContext"
           @update:live-analysis-paused="setLiveAnalysisPaused"
+          @live-pause-stats="setAnalysisStats"
         />
 
         <CommentSection
@@ -282,13 +284,18 @@ const isCurrentTabLoading = computed((): boolean => {
   return false;
 });
 
-const { actionBarStats, isLoadingCheckpointStats, isLoadingCommentStats } =
-  useConversationActionBarStats({
-    conversationData: computed(() => props.conversationData),
-    currentTab,
-    routeQuery: computed(() => route.query),
-    enableCommentStats: computed(() => !props.compactMode),
-  });
+const {
+  actionBarStats,
+  setAnalysisStats,
+  checkpointStatsUnavailable,
+  isLoadingCheckpointStats,
+  isLoadingCommentStats,
+} = useConversationActionBarStats({
+  conversationData: computed(() => props.conversationData),
+  currentTab,
+  routeQuery: computed(() => route.query),
+  enableCommentStats: computed(() => !props.compactMode),
+});
 
 const displayedActionBarStats = computed<ConversationActionBarStats>(() => {
   const stats = actionBarStats.value;

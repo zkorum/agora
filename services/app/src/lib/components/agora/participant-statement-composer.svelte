@@ -6,6 +6,7 @@
   import { formatCharacterCount } from "$logic/shared/format-amount.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
   import {
+    type MergedStatementDraft,
     readStatementDraft,
     removeStatementDraft,
     saveStatementDraft,
@@ -36,6 +37,7 @@
   let {
     method,
     draftScope,
+    ondraftchange,
     focusTarget,
     onsubmit,
     original,
@@ -50,6 +52,7 @@
       | "unavailable"
       | "cleanup-failed"
       | { owner: StatementDraftOwner; conversationId: string };
+    ondraftchange?: () => void;
     focusTarget: () => HTMLElement | undefined;
     // An interrupted admission did not attempt a write. Only false is a failure.
     onsubmit: (
@@ -77,6 +80,18 @@
   // Signing in can change the storage owner while keeping the editor open.
   // The visitor's previous save is not a save in the new account.
   let stored = $state.raw<{ slot: string; body: string }>();
+  export function acceptMergedDraft(merged: MergedStatementDraft) {
+    // Only the exact draft copied by this merge can follow the editor.
+    if (
+      open &&
+      stored?.slot === `${merged.guestUserId}:${merged.conversationId}` &&
+      stored.body === merged.body
+    )
+      stored = {
+        slot: `${merged.userId}:${merged.conversationId}`,
+        body: merged.body,
+      };
+  }
   const saved = $derived(stored?.slot === slot ? stored.body : undefined);
   let draft = $state("");
   // A saved draft can be reopened after editing another statement. Only the
@@ -88,6 +103,12 @@
   );
   let failure = $state<"submit" | "storage" | "session" | "cleanup">();
   const cleanupPending = $derived(failure === "cleanup");
+  const resumedDraft = $derived(
+    original === undefined &&
+      typeof draftScope === "object" &&
+      saved !== undefined &&
+      !cleanupPending,
+  );
   const storageError = $derived(
     failure === "session" && draftScope === "unavailable"
       ? m.auth_session_error()
@@ -98,7 +119,10 @@
         : undefined,
   );
   type CloseDecision =
-    | { mode: "statement-draft"; afterClose?: () => void }
+    | {
+        mode: "statement-draft" | "discard-statement-draft";
+        afterClose?: () => void;
+      }
     | { mode: "discard"; afterClose?: never };
   let decision = $state.raw<CloseDecision>();
   const mode = $derived(method === "polis" ? "opinion" : "ranking_item");
@@ -156,6 +180,8 @@
   }
 
   function persist(next: string) {
+    const storageChanged =
+      typeof draftScope === "object" && next !== (saved ?? "");
     try {
       if (next === "") {
         if (typeof draftScope === "object" && saved)
@@ -172,13 +198,14 @@
         }
         saveStatementDraft({ ...draftScope, body: next });
       }
-      stored = next ? { slot, body: next } : undefined;
-      failure = undefined;
-      return true;
     } catch {
       if (!cleanupPending) failure = "storage";
       return false;
     }
+    stored = next ? { slot, body: next } : undefined;
+    failure = undefined;
+    if (storageChanged) ondraftchange?.();
+    return true;
   }
 
   function close(afterClose?: () => void) {
@@ -198,13 +225,18 @@
 
   function requestDecision(request: CloseDecision) {
     if (!open || decision || busy) return;
-    if (dirty) decision = request;
+    if (dirty || request.mode === "discard-statement-draft") decision = request;
     else close(request.afterClose);
   }
 
   export function requestClose(afterClose?: () => void) {
     if (dismissTips) dismissTips();
-    else requestDecision({ mode: "statement-draft", afterClose });
+    else
+      requestDecision({
+        mode:
+          resumedDraft && !body ? "discard-statement-draft" : "statement-draft",
+        afterClose,
+      });
   }
 
   function saveDraft(afterClose?: () => void) {
@@ -324,9 +356,11 @@
     }
   }
   dir={getTextDirection()}
-  title={original === undefined
-    ? m.participant_statement_add()
-    : m.authoring_edit_statement()}
+  title={resumedDraft
+    ? m.participant_statement_draft_resume()
+    : original === undefined
+      ? m.participant_statement_add()
+      : m.authoring_edit_statement()}
   closeLabel={m.workspace_dialog_close()}
   variant="composer"
   contentProps={{
@@ -368,7 +402,7 @@
           draft = value;
           if (failure === "submit") failure = undefined;
         }}
-        disabled={busy || !!oncheck || !canSubmit}
+        disabled={busy || !!oncheck || (!canSubmit && !resumedDraft)}
         placeholder={method === "polis"
           ? m.opinion_placeholder()
           : m.participant_statement_placeholder()}
@@ -385,7 +419,7 @@
           role="alert"
           class="text-red-darkest">{m.participant_statement_failed()}</p
         >{/if}
-      {#if approvalRequired && canSubmit && !oncheck}<p role="status"
+      {#if approvalRequired && canSubmit && !closed && !oncheck}<p role="status"
           >{m.submission_hint()}</p
         >{/if}
     {/if}
@@ -402,7 +436,7 @@
   <EditorDecisionDialog
     mode={decision?.mode}
     dir={getTextDirection()}
-    errorMessage={decision?.mode === "statement-draft" && failure
+    errorMessage={decision?.mode !== "discard" && failure
       ? storageError
       : undefined}
     oncancel={() => {
@@ -424,7 +458,17 @@
         : m.project_create_cancel()}</Button
     >
     {#if !cleanupPending}
-      {#if (closed || !canSubmit) && dirty}
+      {#if resumedDraft && !oncheck}
+        <Button
+          variant="danger"
+          size="control"
+          disabled={busy}
+          onclick={() => {
+            requestDecision({ mode: "discard-statement-draft" });
+          }}>{m.participant_statement_draft_discard()}</Button
+        >
+      {/if}
+      {#if (closed || !canSubmit) && dirty && (!resumedDraft || body)}
         <Button
           variant="neutral"
           size="control"

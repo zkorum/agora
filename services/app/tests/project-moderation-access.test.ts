@@ -7,6 +7,7 @@ import {
 import messages from "../messages/en.json" with { type: "json" };
 import type {
   PostApiV1ConversationManagementModerationFeedResponse,
+  PostApiV1ConversationPageFetchResponse,
   PostApiV1ProjectManagementListResponse,
   PostApiV1ProjectManagementNavigationResponse,
 } from "../src/lib/api/generated/types.gen.js";
@@ -54,7 +55,7 @@ async function openFeed({
       } satisfies PostApiV1ConversationManagementModerationFeedResponse,
     }),
   );
-  await page.goto(`/manage/conversation/${conversationSlugId}/moderation`);
+  await page.goto(`/manage/activity/${conversationSlugId}/moderation`);
 }
 
 async function reviewContribution({
@@ -287,7 +288,6 @@ test("Gathering checks a lost move reply without waiting for pre-write history",
   const response = {
     responseSlugId: contributionSlugId,
     sourceVersion,
-    isSeed: false,
     isOwn: false,
     answers,
     displayContent: {
@@ -414,6 +414,9 @@ test("a moderator can find closed activities but cannot open the project editor"
     });
     return route.fulfill({ json: { method: "qv", projectSlugId } });
   });
+  await page.route("**/management/moderation/changes", (route) =>
+    route.fulfill({ json: { count: 0, reported: 0 } }),
+  );
   const resume = Promise.withResolvers<undefined>();
   let failFeed = true;
   await page.route("**/management/moderation/feed", async (route) => {
@@ -455,7 +458,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   await moderated.press("Enter");
   await expect(
     main.getByRole("link", { name: "Public transport" }),
-  ).toHaveAttribute("href", "/manage/conversation/budget01/moderation");
+  ).toHaveAttribute("href", "/manage/activity/budget01/moderation");
   await expect(
     main.getByText(messages.conversation_status_closed),
   ).toBeVisible();
@@ -485,8 +488,49 @@ test("a moderator can find closed activities but cannot open the project editor"
     page.getByRole("link", { name: messages.conversation_settings_title }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole("link", { name: messages.draft_preview_setup }),
-  ).toHaveCount(0);
+    page.getByRole("button", { name: messages.draft_preview_setup }),
+  ).toBeDisabled();
+  await expect(
+    page.getByRole("link", { name: messages.opinion_feed_title, exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.route("**/conversation/page/fetch", (route) =>
+    route.fulfill({
+      json: {
+        conversationSlugId: "budget01",
+        isClosed: true,
+        preModerationEnabled: false,
+        participantStatements: { supported: false },
+        presentation: {
+          conversationType: "prioritizing",
+          prioritizationType: "qv",
+          creditPricing: "quadratic",
+          allowOpposition: true,
+        },
+        displayContent: {
+          sourceVersion,
+          status: "available",
+          mode: "original",
+          content: { title: "Public transport" },
+          translationControl: null,
+        },
+      } satisfies PostApiV1ConversationPageFetchResponse,
+    }),
+  );
+  await page
+    .getByRole("link", { name: messages.draft_preview_analysis })
+    .click();
+  await expect(page).toHaveURL("/activity/budget01?tab=analysis");
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: messages.opinion_feed_title })
+    .click();
+  await expect(page).toHaveURL("/manage/activity/budget01/moderation");
+  await page.goto("/manage/activity/budget01/settings?from=moderation");
+  await expect(
+    main.getByRole("heading", { name: messages.management_unavailable_title }),
+  ).toBeVisible();
+  await expect(main.getByText(messages.submission_no_results)).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto(`/manage/project/${projectSlugId}/settings`);
   await expect(
     main.getByRole("heading", { name: messages.management_unavailable_title }),

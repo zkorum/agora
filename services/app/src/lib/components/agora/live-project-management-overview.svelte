@@ -3,6 +3,7 @@
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
+  import type { DraftType } from "#lib/api/agora/projects.js";
   import {
     hasHttpStatus,
     isUncertainWrite,
@@ -33,10 +34,13 @@
   import { afterNavigate, goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
-  import { managementActivityKey } from "$logic/agora/linked-conversation.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import {
+    type LinkedConversationSuggestion,
+    managementActivityKey,
+  } from "$logic/agora/linked-conversation.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -47,6 +51,7 @@
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
+  import { closingExpandsVisibility } from "./conversation-preferences.js";
   import CreateActivityDraft from "./create-activity-draft.svelte";
   import EmailUpdateLink from "./email-update-link.svelte";
   import { createLinkedConversationCatalog } from "./linked-conversation-catalog.svelte.js";
@@ -87,6 +92,10 @@
   const deletion = getDeletionDialog();
   const cache = useQueryClient();
   const linkedSources = createLinkedConversationCatalog(() => projectSlugId);
+  let activityCreator = $state.raw<{
+    canOpenPicker: () => boolean;
+    openPicker: (option: LinkedConversationSuggestion) => void;
+  }>();
   const catalog = $derived(linkedSources.sources);
   const linkedSourceById = $derived(
     new Map(catalog?.map((source) => [source.id, source])),
@@ -542,7 +551,7 @@
   {#if !unavailable && session.userId}
     {@const userId = session.userId}
     <LiveProjectShare {projectSlugId} {userId} projectTitle={title}>
-      {#snippet children(share: Snippet, linkSettings: Snippet)}
+      {#snippet children(share: Snippet, linkSettings: Snippet | undefined)}
         <LiveProjectSettings
           {projectSlugId}
           {userId}
@@ -605,13 +614,13 @@
             <div class="flex items-center gap-1">
               <dt>{m.project_management_drafts()}</dt>
               <dd class="rounded-sm bg-sky-lighter px-1 text-xs"
-                >{formatAmount(overview.draftCount)}</dd
+                ><AnimatedAmount amount={overview.draftCount} /></dd
               >
             </div>
             <div class="flex items-center gap-1">
               <dt>{m.project_management_published()}</dt>
               <dd class="rounded-sm bg-sky-lighter px-1 text-xs"
-                >{formatAmount(overview.publishedCount)}</dd
+                ><AnimatedAmount amount={overview.publishedCount} /></dd
               >
             </div>
           </dl>
@@ -660,7 +669,12 @@
                 disabled={false}
               />
             {/if}
-            <CreateActivityDraft userId={session.userId} {projectSlugId} />
+            <CreateActivityDraft
+              bind:this={activityCreator}
+              userId={session.userId}
+              {projectSlugId}
+              {catalog}
+            />
           </div>
         {/if}
       </header>
@@ -751,10 +765,24 @@
                   {#key `${session.userId}:${projectSlugId}`}
                     <ProjectConversationActions
                       title={cardTitle}
+                      sourceType={linkedCard?.conversationType}
+                      canCreate={activityCreator?.canOpenPicker() ?? false}
+                      oncreate={(targetType: DraftType) => {
+                        activityCreator?.openPicker({
+                          targetType,
+                          sourceId: anchorId,
+                        });
+                      }}
                       published={conversation.status === "draft"
                         ? undefined
                         : {
                             conversationSlugId: conversation.conversationSlugId,
+                            publicSlug: overview.publicSlug,
+                            expandsVisibility: closingExpandsVisibility({
+                              directoryVisibility: overview.directoryVisibility,
+                              isIndexed: conversation.isIndexed,
+                              shareWhenClosed: conversation.shareWhenClosed,
+                            }),
                             isClosed: conversation.status === "closed",
                             method: method === "polis" ? "mapping" : method,
                             readFresh: () =>
@@ -862,26 +890,22 @@
                   {/key}
                 {/if}
               {/snippet}
-              {#snippet next()}
+              {#snippet pendingSubmissions()}
                 {#if conversation.status !== "draft" && method && method !== "qv" && conversation.pendingSubmissionCount}
-                  <Button
-                    variant="neutral"
-                    size="control"
+                  <p
                     class="
-                      max-w-full flex-wrap justify-self-start wrap-anywhere
-                      whitespace-normal
+                      flex min-w-0 flex-wrap items-center gap-2 text-sm
+                      wrap-anywhere text-ink-light
                     "
-                    href={managementConversationHref(
-                      conversation.conversationSlugId,
-                      "moderation",
-                    )}
                   >
                     {m.submission_pending()}
                     <ModerationCount
                       count={conversation.pendingSubmissionCount}
                     />
-                  </Button>
+                  </p>
                 {/if}
+              {/snippet}
+              {#snippet next()}
                 {#if session.userId && catalog}
                   <CreateActivityDraft
                     {projectSlugId}

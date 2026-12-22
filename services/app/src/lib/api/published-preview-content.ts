@@ -32,6 +32,7 @@ interface ParticipantContent {
   sourceVersion: string;
   projectTitle?: string;
   statements: Statement[];
+  statementsComplete: boolean;
 }
 
 async function participantStatements({
@@ -46,8 +47,9 @@ async function participantStatements({
   locale: Locale;
   signal: AbortSignal;
   method: VisibilityMethod;
-}): Promise<Statement[]> {
-  if (method === "gathering") return [];
+}): Promise<Pick<ParticipantContent, "statements" | "statementsComplete">> {
+  if (method === "gathering")
+    return { statements: [], statementsComplete: false };
   const options = {
     client,
     headers: apiLanguageHeaders(locale),
@@ -63,7 +65,7 @@ async function participantStatements({
       locale,
       signal,
     });
-    return items.flatMap((item) => {
+    const statements = items.flatMap((item) => {
       const { slugId, displayContent } = item;
       return displayContent.status === "available"
         ? [
@@ -76,13 +78,18 @@ async function participantStatements({
           ]
         : [];
     });
+    // A missing translation doesn't mean the item is no longer active.
+    return {
+      statements,
+      statementsComplete: statements.length === items.length,
+    };
   }
   if (method === "qv") {
     const { data } = await postApiV1PrioritizationItemsFetch({
       ...options,
       body: { conversationSlugId, lifecycleFilter: "active" },
     });
-    return data.items.flatMap(({ slugId, displayContent }) =>
+    const statements = data.items.flatMap(({ slugId, displayContent }) =>
       displayContent.status === "available"
         ? [
             {
@@ -93,6 +100,10 @@ async function participantStatements({
           ]
         : [],
     );
+    return {
+      statements,
+      statementsComplete: statements.length === data.items.length,
+    };
   }
   const statements: Statement[] = [];
   let cursor: Extract<
@@ -120,7 +131,7 @@ async function participantStatements({
       throw new Error("Unexpected Mapping opinion cursor");
     cursor = data.nextCursor;
   } while (cursor);
-  return statements;
+  return { statements, statementsComplete: true };
 }
 
 export function publishedPreviewContentOptions({
@@ -153,13 +164,13 @@ export function publishedPreviewContentOptions({
             body: displayContent.content.body ?? "",
             sourceVersion: displayContent.sourceVersion,
             projectTitle,
-            statements: await participantStatements({
+            ...(await participantStatements({
               client,
               conversationSlugId,
               locale,
               signal,
               method,
-            }),
+            })),
           };
         }
       : skipToken,
@@ -198,10 +209,14 @@ export function projectPreviewContent({
   const originals = new Map(baseline.statements.map((row) => [row.id, row]));
   const visible = new Map(participant.statements.map((row) => [row.id, row]));
   const statements = [];
+  let statementsComplete = participant.statementsComplete;
   for (const row of staged.statements) {
     const original = originals.get(row.id);
     const current = visible.get(row.id);
-    if (original && !current) continue;
+    if (original && !current) {
+      statementsComplete = false;
+      continue;
+    }
     if (
       original &&
       current &&
@@ -230,6 +245,7 @@ export function projectPreviewContent({
   return {
     title: changedTitle ? staged.title : participant.title,
     description: changedBody ? staged.description : participant.body,
+    statementsComplete,
     statements:
       method === "mapping"
         ? statements.map(({ id, content }) => ({

@@ -425,6 +425,7 @@ export function createConversationEmailUpdateWorker({
                 work,
                 leaseSeconds: config.leaseSeconds,
                 linkedProjectSlug: links?.linkedProjectSlug,
+                requiresListing: links?.requiresListing,
             }))
         )
             return;

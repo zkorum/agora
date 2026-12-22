@@ -27,7 +27,11 @@ import {
     type SQLWrapper,
 } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import {
+    alias,
+    QueryBuilder,
+    type PgUpdateSetSource,
+} from "drizzle-orm/pg-core";
 import { buildConversationEmailParticipationQuery } from "@/shared-backend/conversationEmailUpdateParticipation.js";
 import { emailSubscribers } from "@/shared-backend/emailSubscribers.js";
 import { recentActivityVisits } from "@/shared-backend/participantVisits.js";
@@ -115,9 +119,34 @@ const conversationLinkFields = {
         conversationEmailUpdateConversationTable.conversationUrlSnapshot,
     slugId: conversationTable.slugId,
     publicSlug: projectPublicSlugTable.slug,
+    projectSlugId: projectTable.slugId,
     listed: projectTable.directoryVisibility,
-    autoProvisionedForOrganizationId:
-        projectTable.autoProvisionedForOrganizationId,
+    isLegacyVueNoProject: exists(
+        new QueryBuilder()
+            .select({ id: projectOrganizationOwnershipTable.id })
+            .from(projectOrganizationOwnershipTable)
+            .innerJoin(
+                organizationTable,
+                eq(
+                    organizationTable.id,
+                    projectOrganizationOwnershipTable.organizationId,
+                ),
+            )
+            .where(
+                and(
+                    eq(
+                        projectOrganizationOwnershipTable.projectId,
+                        projectTable.id,
+                    ),
+                    eq(
+                        organizationTable.id,
+                        projectTable.autoProvisionedForOrganizationId,
+                    ),
+                    isNull(projectOrganizationOwnershipTable.deletedAt),
+                    isNull(organizationTable.deletedAt),
+                ),
+            ),
+    ).mapWith(Boolean),
 };
 
 const currentProjectAddress = and(
@@ -712,10 +741,12 @@ export async function authorizeTestAttempt({
     db,
     work,
     linkedProjectSlug,
+    requiresListing = true,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
     linkedProjectSlug?: string;
+    requiresListing?: boolean;
 }): Promise<boolean> {
     const membershipCapability = db
         .select({ id: organizationMembershipTable.id })
@@ -879,20 +910,24 @@ export async function authorizeTestAttempt({
                 ),
                 exists(membershipCapability),
                 notExists(activeSafetyBlock),
-                // Rendering happens before final authorization. A project
-                // link used in the rendered test must still belong to it.
+                linkedProjectSlug && requiresListing
+                    ? eq(projectTable.directoryVisibility, "listed")
+                    : undefined,
                 linkedProjectSlug === undefined
                     ? undefined
-                    : and(
-                          eq(projectTable.directoryVisibility, "listed"),
-                          eq(projectTable.slug, linkedProjectSlug),
-                          exists(
-                              db
-                                  .select({ slug: projectPublicSlugTable.slug })
-                                  .from(projectPublicSlugTable)
-                                  .where(currentProjectAddress),
-                          ),
-                      ),
+                    : linkedProjectSlug.startsWith("p_")
+                      ? eq(projectTable.slugId, linkedProjectSlug.slice(2))
+                      : and(
+                            eq(projectTable.slug, linkedProjectSlug),
+                            exists(
+                                db
+                                    .select({
+                                        slug: projectPublicSlugTable.slug,
+                                    })
+                                    .from(projectPublicSlugTable)
+                                    .where(currentProjectAddress),
+                            ),
+                        ),
                 testAttemptHasNoActiveSuppressions({ db }),
                 testReviewIsCurrent({ db }),
             ),
@@ -950,11 +985,13 @@ export async function markTestAttempting({
     work,
     leaseSeconds,
     linkedProjectSlug,
+    requiresListing,
 }: {
     db: PostgresDatabase;
     work: ClaimedTestWork;
     leaseSeconds: number;
     linkedProjectSlug?: string;
+    requiresListing?: boolean;
 }): Promise<boolean> {
     return await db.transaction(async (tx) => {
         // Cancellation takes this same lock. Once attempting commits, a send cannot be recalled.
@@ -966,7 +1003,12 @@ export async function markTestAttempting({
             .for("update");
         if (
             update.length === 0 ||
-            !(await authorizeTestAttempt({ db: tx, work, linkedProjectSlug }))
+            !(await authorizeTestAttempt({
+                db: tx,
+                work,
+                linkedProjectSlug,
+                requiresListing,
+            }))
         )
             return false;
         const started = await tx
@@ -1411,6 +1453,7 @@ async function recordMaterializationFailure({
                 ...(decision.kind === "failed"
                     ? {
                           status: "failed",
+                          materializationCursorUserId: null,
                           failureReason: "materialization_failed",
                           failedAt: currentTimestamp(),
                       }
@@ -1633,21 +1676,29 @@ export async function materializeOneDeliveryPage({
                     ),
                 )
                 .as("qualified");
-            const candidates = await tx
-                .select({ userId: qualified.userId })
+            const qualifiedUsers = tx
+                .selectDistinct({ userId: qualified.userId })
                 .from(qualified)
                 .where(
                     delivery.cursorUserId === null
                         ? undefined
                         : gt(qualified.userId, delivery.cursorUserId),
                 )
-                .groupBy(qualified.userId)
-                .orderBy(asc(qualified.userId))
-                .limit(pageSize);
+                .as("qualified_users");
+            const candidates = await tx
+                .select({ userId: userTable.id })
+                .from(userTable)
+                .innerJoin(
+                    qualifiedUsers,
+                    eq(qualifiedUsers.userId, userTable.id),
+                )
+                .where(eq(userTable.isDeleted, false))
+                .orderBy(asc(userTable.id))
+                .limit(pageSize)
+                .for("share", { of: userTable });
             const candidateUserIds = candidates.map(
                 (candidate) => candidate.userId,
             );
-            const lastUserId = candidates.at(-1)?.userId;
 
             let insertedCount = 0;
             let materializedParticipantCount = 0;
@@ -1879,9 +1930,9 @@ export async function materializeOneDeliveryPage({
             await tx
                 .update(conversationEmailUpdateDeliveryTable)
                 .set({
-                    materializationCursorUserId:
-                        lastUserId ??
-                        conversationEmailUpdateDeliveryTable.materializationCursorUserId,
+                    materializationCursorUserId: exhausted
+                        ? null
+                        : candidates.at(-1)?.userId,
                     materializedParticipantCount: sql<number>`${conversationEmailUpdateDeliveryTable.materializedParticipantCount} + ${materializedParticipantCount}`,
                     frequencyCappedCount: sql<number>`${conversationEmailUpdateDeliveryTable.frequencyCappedCount} + ${frequencyCappedCount}`,
                     ineligibleCount: sql<number>`${conversationEmailUpdateDeliveryTable.ineligibleCount} + ${ineligibleCount}`,
@@ -1972,6 +2023,7 @@ async function markDeliveryStopping({
         .update(conversationEmailUpdateDeliveryTable)
         .set({
             status: "stopping",
+            materializationCursorUserId: null,
             stopReason: reason,
             stoppingAt: currentTimestamp(),
             updatedAt: currentTimestamp(),
@@ -2175,59 +2227,46 @@ export async function recoverExpiredRecipientLeases({
                     }),
                 ),
             );
-        const expiredClaimed = await tx
-            .select({
-                id: conversationEmailUpdateRecipientTable.id,
-                attemptCount:
-                    conversationEmailUpdateRecipientTable.attemptCount,
+        const recipient = conversationEmailUpdateRecipientTable;
+        const expiredClaim = and(
+            eq(recipient.status, "claimed"),
+            lte(recipient.leaseExpiresAt, currentTimestamp()),
+            deliveryUpdateIsExclusiveToConversation({
+                db: tx,
+                deliveryId: recipient.deliveryId,
+                conversationId,
+            }),
+        );
+        const release = {
+            leaseOwner: null,
+            leaseToken: null,
+            leaseExpiresAt: null,
+            updatedAt: currentTimestamp(),
+        };
+        const pending = await tx
+            .update(recipient)
+            .set({
+                ...release,
+                status: "pending",
+                nextAttemptAt: null,
+                failureCode: null,
+                failureDetails: null,
             })
-            .from(conversationEmailUpdateRecipientTable)
-            .where(
-                and(
-                    eq(conversationEmailUpdateRecipientTable.status, "claimed"),
-                    lte(
-                        conversationEmailUpdateRecipientTable.leaseExpiresAt,
-                        currentTimestamp(),
-                    ),
-                    deliveryUpdateIsExclusiveToConversation({
-                        db: tx,
-                        deliveryId:
-                            conversationEmailUpdateRecipientTable.deliveryId,
-                        conversationId,
-                    }),
-                ),
-            )
-            .for("update");
-        for (const recipient of expiredClaimed) {
-            await tx
-                .update(conversationEmailUpdateRecipientTable)
-                .set({
-                    status:
-                        recipient.attemptCount === 0 ? "pending" : "retry_wait",
-                    nextAttemptAt:
-                        recipient.attemptCount === 0
-                            ? null
-                            : currentTimestamp(),
-                    failureCode:
-                        recipient.attemptCount === 0
-                            ? null
-                            : "ClaimLeaseExpired",
-                    failureDetails:
-                        recipient.attemptCount === 0
-                            ? null
-                            : "Worker lease expired before send authorization",
-                    leaseOwner: null,
-                    leaseToken: null,
-                    leaseExpiresAt: null,
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    eq(conversationEmailUpdateRecipientTable.id, recipient.id),
-                );
-        }
+            .where(and(expiredClaim, eq(recipient.attemptCount, 0)));
+        const retries = await tx
+            .update(recipient)
+            .set({
+                ...release,
+                status: "retry_wait",
+                nextAttemptAt: currentTimestamp(),
+                failureCode: "ClaimLeaseExpired",
+                failureDetails:
+                    "Worker lease expired before send authorization",
+            })
+            .where(and(expiredClaim, gt(recipient.attemptCount, 0)));
         return {
             sendLeaseCount: expiredSends.count,
-            claimLeaseCount: expiredClaimed.length,
+            claimLeaseCount: pending.count + retries.count,
         };
     });
 }
@@ -2345,65 +2384,55 @@ export async function claimRecipients({
             conversationId,
         });
         const claimable = [...owners, ...participants];
-        const claimed: ClaimedRecipient[] = [];
-        for (const recipient of claimable) {
-            const leaseToken = randomUUID();
-            const rows = await tx
-                .update(conversationEmailUpdateRecipientTable)
-                .set({
-                    status: "claimed",
-                    claimedAt: currentTimestamp(),
-                    nextAttemptAt: null,
-                    failureCode: null,
-                    failureDetails: null,
-                    leaseOwner: workerId,
-                    leaseToken,
-                    leaseExpiresAt: leaseExpiryExpression(leaseSeconds),
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    eq(conversationEmailUpdateRecipientTable.id, recipient.id),
-                )
-                .returning({
-                    id: conversationEmailUpdateRecipientTable.id,
-                    deliveryId:
-                        conversationEmailUpdateRecipientTable.deliveryId,
-                    leaseToken:
-                        conversationEmailUpdateRecipientTable.leaseToken,
-                });
-            const row = rows.at(0);
-            if (!row?.leaseToken) continue;
-            claimed.push({
-                id: row.id,
-                deliveryId: row.deliveryId,
-                leaseToken: row.leaseToken,
-            });
-        }
+        if (claimable.length === 0) return [];
+        const recipient = conversationEmailUpdateRecipientTable;
+        const rows = await tx
+            .update(recipient)
+            .set({
+                status: "claimed",
+                claimedAt: currentTimestamp(),
+                nextAttemptAt: null,
+                failureCode: null,
+                failureDetails: null,
+                leaseOwner: workerId,
+                leaseToken: sql<string>`gen_random_uuid()`,
+                leaseExpiresAt: leaseExpiryExpression(leaseSeconds),
+                updatedAt: currentTimestamp(),
+            })
+            .where(
+                inArray(
+                    recipient.id,
+                    claimable.map(({ id }) => id),
+                ),
+            )
+            .returning({ id: recipient.id, leaseToken: recipient.leaseToken });
+        const tokens = new Map(
+            rows.map(({ id, leaseToken }) => [id, leaseToken]),
+        );
+        const claimed = claimable.map((row) => {
+            const leaseToken = tokens.get(row.id);
+            if (!leaseToken) throw new Error("Missing recipient lease");
+            return { ...row, leaseToken };
+        });
         const deliveryIds = [
             ...new Set(claimed.map((recipient) => recipient.deliveryId)),
         ];
-        if (deliveryIds.length > 0) {
-            await tx
-                .update(conversationEmailUpdateDeliveryTable)
-                .set({
-                    status: "sending",
-                    sendingStartedAt: sql<Date>`coalesce(${conversationEmailUpdateDeliveryTable.sendingStartedAt}, now())`,
-                    dispatchTurnAt: currentTimestamp(),
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    and(
-                        inArray(
-                            conversationEmailUpdateDeliveryTable.id,
-                            deliveryIds,
-                        ),
-                        eq(
-                            conversationEmailUpdateDeliveryTable.status,
-                            "queued",
-                        ),
-                    ),
-                );
-        }
+        const delivery = conversationEmailUpdateDeliveryTable;
+        await tx
+            .update(delivery)
+            .set({
+                status: "sending",
+                materializationCursorUserId: null,
+                sendingStartedAt: sql<Date>`coalesce(${delivery.sendingStartedAt}, now())`,
+                dispatchTurnAt: currentTimestamp(),
+                updatedAt: currentTimestamp(),
+            })
+            .where(
+                and(
+                    inArray(delivery.id, deliveryIds),
+                    eq(delivery.status, "queued"),
+                ),
+            );
         return claimed;
     });
 }
@@ -3444,6 +3473,7 @@ export async function aggregateDeliveryStateInTransaction({
             .update(conversationEmailUpdateDeliveryTable)
             .set({
                 status: "stopped",
+                materializationCursorUserId: null,
                 completedAt: currentTimestamp(),
                 updatedAt: currentTimestamp(),
             })
@@ -3465,6 +3495,7 @@ export async function aggregateDeliveryStateInTransaction({
             .update(conversationEmailUpdateDeliveryTable)
             .set({
                 status: "failed",
+                materializationCursorUserId: null,
                 failureReason: "required_owner_copy_not_accepted",
                 failedAt: currentTimestamp(),
                 completedAt: null,
@@ -3488,6 +3519,7 @@ export async function aggregateDeliveryStateInTransaction({
         .update(conversationEmailUpdateDeliveryTable)
         .set({
             status: terminalStatus,
+            materializationCursorUserId: null,
             failureReason:
                 terminalStatus === "failed"
                     ? "no_participant_provider_accepted"

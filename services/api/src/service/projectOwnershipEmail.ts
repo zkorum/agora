@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { activeManagementAccount } from "./authUtil.js";
 import {
     and,
     asc,
@@ -146,7 +147,7 @@ export function emailOwnershipOffers(
         .where(
             and(
                 eq(userTable.id, userId),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 eq(emailTable.isDeleted, false),
             ),
         );

@@ -9,7 +9,6 @@ import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { validateHtmlStringCharacterCount } from "src/shared/richText";
 import { MAX_LENGTH_CONVERSATION_BODY } from "src/shared/shared";
 import type {
-  ConversationMultilingualSetting,
   ConversationStatementSettings,
   ConversationType,
   ConversationTypeConfig,
@@ -29,10 +28,6 @@ import {
   areSurveyConfigsEqual,
   cloneSurveyConfig,
 } from "src/utils/survey/config";
-import {
-  areConversationMultilingualSettingsEqual,
-  cloneConversationMultilingualSetting,
-} from "src/utils/translation/conversationMultilingualSetting";
 import { isVueConversationType } from "src/utils/vueConversationType";
 import { computed, type ComputedRef, type Ref, ref, toRaw, watch } from "vue";
 
@@ -62,9 +57,7 @@ export interface UseConversationDraftReturn {
   title: Ref<string>;
   participantStatements: Ref<ParticipantStatements>;
   content: Ref<string>;
-  multilingualSetting: Ref<ConversationMultilingualSetting>;
   selectedProjectSlug: Ref<string | undefined>;
-  inheritProjectLanguages: Ref<boolean>;
   conversationEmailUpdateEnabledOverride: Ref<boolean | undefined>;
   seedOpinions: Ref<string[]>;
   conversationTypeConfig: Ref<Readonly<ConversationTypeConfig>>;
@@ -156,13 +149,9 @@ export function useConversationDraft(
     },
   });
   const content = ref(initialDraft.content);
-  const multilingualSetting = ref<ConversationMultilingualSetting>(
-    initialDraft.multilingualSetting
-  );
   const selectedProjectSlug = ref<string | undefined>(
     initialDraft.selectedProjectSlug
   );
-  const inheritProjectLanguages = ref(initialDraft.inheritProjectLanguages);
   const conversationEmailUpdateEnabledOverride = ref<boolean | undefined>(
     initialDraft.conversationEmailUpdateEnabledOverride
   );
@@ -219,9 +208,7 @@ export function useConversationDraft(
       aiSuggestionDraftId: aiSuggestionDraftId.value,
       title: title.value,
       content: content.value,
-      multilingualSetting: multilingualSetting.value,
       selectedProjectSlug: selectedProjectSlug.value,
-      inheritProjectLanguages: inheritProjectLanguages.value,
       conversationEmailUpdateEnabledOverride:
         conversationEmailUpdateEnabledOverride.value,
       seedOpinions: [...seedOpinions.value],
@@ -440,14 +427,8 @@ export function useConversationDraft(
     const hasContentChanges =
       title.value !== emptyDraft.title || content.value !== emptyDraft.content;
 
-    const hasMultilingualSettingChanges =
-      !areConversationMultilingualSettingsEqual({
-        left: multilingualSetting.value,
-        right: emptyDraft.multilingualSetting,
-      });
     const hasProjectSelectionChanges =
-      selectedProjectSlug.value !== emptyDraft.selectedProjectSlug ||
-      inheritProjectLanguages.value !== emptyDraft.inheritProjectLanguages;
+      selectedProjectSlug.value !== emptyDraft.selectedProjectSlug;
     const hasConversationEmailUpdateChanges =
       conversationEmailUpdateEnabledOverride.value !==
       emptyDraft.conversationEmailUpdateEnabledOverride;
@@ -497,7 +478,6 @@ export function useConversationDraft(
       JSON.stringify(participantStatements.value) !==
         JSON.stringify(emptyDraft.participantStatements) ||
       hasContentChanges ||
-      hasMultilingualSettingChanges ||
       hasProjectSelectionChanges ||
       hasConversationEmailUpdateChanges ||
       hasSeedOpinionsChanges ||
@@ -527,9 +507,7 @@ export function useConversationDraft(
 
     title.value = emptyDraft.title;
     content.value = emptyDraft.content;
-    multilingualSetting.value = emptyDraft.multilingualSetting;
     selectedProjectSlug.value = emptyDraft.selectedProjectSlug;
-    inheritProjectLanguages.value = emptyDraft.inheritProjectLanguages;
     conversationEmailUpdateEnabledOverride.value =
       emptyDraft.conversationEmailUpdateEnabledOverride;
     seedOpinions.value = [];
@@ -563,11 +541,7 @@ export function useConversationDraft(
     });
     title.value = data.title;
     content.value = data.content;
-    multilingualSetting.value = cloneConversationMultilingualSetting(
-      data.multilingualSetting
-    );
     selectedProjectSlug.value = data.selectedProjectSlug;
-    inheritProjectLanguages.value = data.inheritProjectLanguages;
     isPrivate.value = data.isPrivate;
     participationMode.value = data.participationMode;
     aiLabelingEnabled.value = data.aiLabelingEnabled;
@@ -588,11 +562,7 @@ export function useConversationDraft(
       participantStatements: { ...participantStatements.value },
       title: title.value,
       content: content.value,
-      multilingualSetting: cloneConversationMultilingualSetting(
-        multilingualSetting.value
-      ),
       selectedProjectSlug: selectedProjectSlug.value,
-      inheritProjectLanguages: inheritProjectLanguages.value,
       isPrivate: isPrivate.value,
       participationMode: participationMode.value,
       aiLabelingEnabled: aiLabelingEnabled.value,
@@ -629,9 +599,7 @@ export function useConversationDraft(
     participantStatements,
     title,
     content,
-    multilingualSetting,
     selectedProjectSlug,
-    inheritProjectLanguages,
     conversationEmailUpdateEnabledOverride,
     seedOpinions,
     conversationTypeConfig,

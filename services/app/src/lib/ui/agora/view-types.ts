@@ -13,6 +13,7 @@ import type { StatementIdentity } from "$logic/agora/statement-identity.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
 import type { ProjectBannerGradient } from "./project-banner.js";
+import type { createWorkspaceScroll } from "./workspace-scroll.svelte.js";
 
 export type ConversationMetric =
   "participants" | "votes" | "comparisons" | "responses";
@@ -109,10 +110,12 @@ export interface OpinionReviewAction {
 }
 
 export type ParticipantOpinionMenuItem =
+  | { kind: "viewOriginal"; href: string }
   | { kind: "copy"; link: string }
   | {
       kind: "report" | "edit" | "delete" | "withdraw";
       label?: string;
+      disabled?: boolean;
       open: (opener: HTMLElement) => void;
     };
 
@@ -218,6 +221,7 @@ export interface WorkspaceNavigationProps extends WorkspaceAccountControls {
 }
 
 export interface AppShellProps extends WorkspaceNavigationProps {
+  scroll?: ReturnType<typeof createWorkspaceScroll>;
   headerStart?: Snippet;
   headerCenter?: Snippet;
   header?: Snippet | { actions: Snippet; edits: Snippet };
@@ -279,6 +283,8 @@ export interface ChoiceGroupProps {
 
 export interface NotificationItemProps {
   title: string;
+  linkLabel?: string;
+  conversation?: Pick<ConversationView, "kind" | "title">;
   href?: string;
   dialog?: { row: string; open: (trigger: HTMLElement) => void };
   leading: IconName | { username: string };

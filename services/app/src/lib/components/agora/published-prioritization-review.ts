@@ -11,6 +11,7 @@ import type {
 import { compareEdit, type EditChoice } from "$logic/shared/compare-edit.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
 
+import { participationIssue } from "../../../../../shared/src/participationRequirements.js";
 import { htmlToCountedText } from "../../../../../shared/src/richText.js";
 import { normalizePrioritizationItemHtml } from "../../../../../shared/src/richTextHtml.js";
 import { getDuplicateSeedOpinionIndexes } from "../../../../../shared/src/seedOpinions.js";
@@ -224,6 +225,10 @@ export function reviewPrioritizationSetup({
       : !setup.canManageSeedItems
         ? m.mapping_draft_statement_refused()
         : undefined;
+  const wordingLock =
+    "kind" in setup && setup.isClosed
+      ? m.authoring_closed_content()
+      : undefined;
 
   function resolve(choices: ReadonlyMap<string, EditChoice>): PublishedReview {
     const conflicts: PublishedConflict[] = [];
@@ -338,11 +343,13 @@ export function reviewPrioritizationSetup({
       const row = latest.get(id);
       const current = row?.content;
       const missingOrReused = (original === undefined) !== (row === undefined);
-      const unavailable = missingOrReused
-        ? m.mapping_draft_statement_refused()
-        : row?.wordingRanked && mine !== undefined
-          ? m.published_comparison_wording_ranked()
-          : lock;
+      let unavailable = lock;
+      if (missingOrReused) unavailable = m.mapping_draft_statement_refused();
+      else if (mine !== undefined) {
+        if (wordingLock) unavailable = wordingLock;
+        else if (row?.wordingRanked)
+          unavailable = m.published_comparison_wording_ranked();
+      }
       if (
         !keepMine({
           key: `item:${id}`,
@@ -447,7 +454,13 @@ export function reviewPrioritizationSetup({
         change: { setup: { ...details, changes: comparisons } },
         summary,
       };
-    if (!remaining.length && !opinions.length)
+    if (
+      participationIssue({
+        method: "qv",
+        count: remaining.length + opinions.length,
+        allowSubmissions: false,
+      })
+    )
       return { kind: "blocked", message: m.authoring_qv_min() };
     const itemSet = {
       expectedRevision: setup.itemSet.revision,

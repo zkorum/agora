@@ -75,8 +75,8 @@
     />
 
     <ProjectConversationView
-      :take-project-translation-request="() => false"
       v-model:selected-language="selectedLanguage"
+      :take-project-translation-request="() => false"
       :project="project"
       :conversation-data="conversationData"
       :language-options="languageOptions"
@@ -90,6 +90,7 @@
         >
           <PostActionBar
             v-model="currentTab"
+            :counts-unavailable="false"
             :compact-mode="false"
             :opinion-count="conversation.stats.opinionCount"
             :participant-count="conversation.stats.participantCount"

@@ -1,15 +1,18 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
 
+  import { participationSettingsOptions } from "#lib/api/published-mapping-setup.js";
   import {
     resultsVisibilityOptions,
     type VisibilityMethod,
   } from "#lib/api/results-visibility.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import Button from "$ui/shared/button.svelte";
 
   import ActivityReadFeedback from "./activity-read-feedback.svelte";
+  import { closingExpandsVisibility } from "./conversation-preferences.js";
   import EditorDialog from "./editor-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
@@ -18,6 +21,7 @@
     title,
     method,
     closing,
+    expandsVisibility,
     onconfirm,
     onclose,
   }: {
@@ -25,6 +29,7 @@
     title: string;
     method: VisibilityMethod;
     closing: boolean;
+    expandsVisibility?: boolean;
     onconfirm: () => void;
     onclose: () => void;
   } = $props();
@@ -42,7 +47,36 @@
     }),
     refetchOnMount: "always",
   }));
-  const ready = $derived(visibility.isSuccess && !visibility.isFetching);
+  const needsPreferences = $derived(closing && expandsVisibility === undefined);
+  const preferences = createQuery(() => ({
+    ...participationSettingsOptions({
+      client: session.client,
+      getUserId: () => session.userId,
+      conversationSlugId,
+      locale: getDisplayLocale(),
+      onSessionError: session.reportSessionError,
+    }),
+    enabled: needsPreferences,
+    refetchOnMount: "always",
+  }));
+  const resultsReady = $derived(visibility.isSuccess && !visibility.isFetching);
+  const showProjectNotice = $derived.by(() => {
+    if (!closing) return false;
+    if (expandsVisibility !== undefined) return expandsVisibility;
+    const saved = preferences.data;
+    if (
+      !preferences.isSuccess ||
+      preferences.isFetching ||
+      !saved ||
+      saved === "unavailable"
+    )
+      return;
+    return closingExpandsVisibility({
+      ...saved.preferences,
+      directoryVisibility: saved.defaults.directoryVisibility,
+    });
+  });
+  const ready = $derived(resultsReady && showProjectNotice !== undefined);
   const notice = $derived.by(() => {
     if (
       !ready ||
@@ -88,17 +122,29 @@
   <div id="{id}-consequences" class="grid gap-3">
     <p>
       {closing
-        ? method === "gathering"
-          ? m.project_conversation_close_gathering()
-          : m.project_conversation_close_description()
+        ? m.project_conversation_close_description()
         : m.project_conversation_reopen_description()}
     </p>
     <ActivityReadFeedback
       query={visibility}
-      pending={!ready}
+      pending={!resultsReady}
       message={m.project_conversation_visibility_error()}
     />
+    {#if needsPreferences}
+      {#if preferences.data === "unavailable"}
+        <p role="status">{m.participant_conversation_not_found()}</p>
+      {:else}
+        <ActivityReadFeedback
+          query={preferences}
+          pending={showProjectNotice === undefined}
+          message={m.project_conversation_visibility_error()}
+        />
+      {/if}
+    {/if}
     <div role="status" class="empty:hidden">
+      {#if showProjectNotice}
+        <p>{m.project_conversation_close_project_page()}</p>
+      {/if}
       {#if notice}
         <p class="flex gap-2 rounded-lg bg-sky-white p-3">
           <span

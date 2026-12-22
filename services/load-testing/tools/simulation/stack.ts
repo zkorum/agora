@@ -588,7 +588,7 @@ export function stack(engine: Engine) {
         await Promise.all(
             [...children].map(async (child) => {
                 const exited = new Promise<void>((resolve) =>
-                    child.once("exit", () => {
+                    child.once("close", () => {
                         resolve();
                     }),
                 );

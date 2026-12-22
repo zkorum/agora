@@ -49,7 +49,3 @@ class Settings(BaseSettings):
     @property
     def resolved_log_level(self) -> str:
         return self.log_level or ("DEBUG" if self.agora_dev_mode else "INFO")
-
-    @property
-    def read_dsn(self) -> str:
-        return self.connection_string_read or self.connection_string

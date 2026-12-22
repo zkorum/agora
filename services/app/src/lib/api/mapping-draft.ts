@@ -26,7 +26,7 @@ import type {
 import { SessionChangedError } from "./session-changed-error.js";
 
 export const mappingDraftKey = "mapping-draft";
-export type MappingDraftChange =
+type MappingDraftChange =
   PostApiV1ConversationDraftMappingSaveData["body"]["change"];
 
 export function confirmsMappingDraftChange({
@@ -36,6 +36,17 @@ export function confirmsMappingDraftChange({
   draft: Extract<Resolution, { kind: "draft" }>["draft"];
   change: MappingDraftChange;
 }): boolean {
+  if (change.kind === "batch") {
+    for (const field of [
+      "votingPresentation",
+      "allowParticipantStatements",
+      "aiLabelingEnabled",
+      "preferredOpinionGroupCount",
+      "communityResultsVisibility",
+    ] as const)
+      if (change[field] !== undefined && change[field] !== draft[field])
+        return false;
+  }
   if (change.kind === "title" || change.kind === "batch")
     return (
       (change.conversationTitle === undefined ||

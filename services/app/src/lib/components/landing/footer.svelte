@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import GradientLink from "$ui/shared/gradient-link.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import SocialIcons from "$ui/shared/social-icons.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -79,7 +80,7 @@
             {:else if part.type === "markup-standalone" && part.name === "trustchain"}
               <a
                 href="https://trustchain.ngi.eu/"
-                target="_blank"
+                target={newTabTarget()}
                 rel="noopener noreferrer"
                 class="
                   underline transition-opacity
@@ -89,7 +90,7 @@
             {:else if part.type === "markup-standalone" && part.name === "sargasso"}
               <a
                 href="https://ngisargasso.eu/"
-                target="_blank"
+                target={newTabTarget()}
                 rel="noopener noreferrer"
                 class="
                   underline transition-opacity

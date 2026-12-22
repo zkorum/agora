@@ -127,6 +127,7 @@
     </div>
     <div
       class="
+        @min-[15rem]/qv:[--sticky-bottom:calc(var(--qv-footer-height)+8px)]
         [&_:is(a,button)]:scroll-mt-[calc(var(--analysis-sticky-top,0px)+6px)]
         [&_:is(a,button)]:scroll-mb-1.5
         @min-[15rem]/qv:[&_:is(a,button)]:scroll-mb-[calc(var(--qv-footer-height)+6px)]

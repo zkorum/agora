@@ -1,24 +1,19 @@
-"""Aggregate survey answers for the ballots admitted to one QV capture."""
-
 from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
-from agora_analysis_worker_shared.activity_survey_catalogue import fetch_active_survey_configs
 from agora_analysis_worker_shared.survey_aggregates import prepare_survey_choice_answers
-from agora_analysis_worker_shared.survey_choice_capture import completed_project_answers
-
-from credit_voting_worker.inputs import activity_survey_responses
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Sequence
+    from collections.abc import Sequence
     from uuid import UUID
 
-    from agora_analysis_worker_shared.survey_aggregates import SurveyConfigSnapshot
     from agora_analysis_worker_shared.survey_choice_capture import ProjectSurvey
-    from sqlalchemy.orm import Session
+    from agora_analysis_worker_shared.survey_responses import SurveyBatch
+
+    from credit_voting_worker.inputs import ParticipationSurveys
 
 
 @dataclass
@@ -28,6 +23,7 @@ class QuestionCounts:
     scope: Literal["project", "activity"]
     protected: bool
     options: list[tuple[str, str]]
+    geographic: bool = False
     respondents: int = 0
     counts: Counter[str] = field(default_factory=Counter)
 
@@ -46,6 +42,7 @@ class QuestionCounts:
             "options": [
                 {"optionId": key, "option": label, "count": self.counts[key]}
                 for key, label in self.options
+                if not self.geographic or self.counts[key] > 0
             ],
         }
 
@@ -53,58 +50,52 @@ class QuestionCounts:
 @dataclass
 class SurveyReport:
     project: ProjectSurvey | None
-    activity: SurveyConfigSnapshot | None
     questions: dict[tuple[str, str], QuestionCounts]
 
-    def add_ballots(
-        self, session: Session, *, conversation_id: int, account_ids: Collection[UUID]
-    ) -> None:
-        if self.project is not None:
-            for answers in completed_project_answers(session, self.project, account_ids).values():
-                for question_id, choices in answers.items():
-                    self.questions["project", str(question_id)].add(choices)
-        if self.activity is not None:
-            responses = activity_survey_responses(
-                session=session,
-                conversation_id=conversation_id,
-                config=self.activity,
-                account_ids=account_ids,
-            )
+    def add_ballots(self, batches: Sequence[SurveyBatch], *, account_ids: set[UUID]) -> None:
+        for project_id, config, responses in batches:
+            scope = "project" if project_id is not None else "activity"
             for answer in prepare_survey_choice_answers(
-                config=self.activity, responses=responses, participant_key_for=lambda user: user
+                config=config,
+                responses=responses,
+                participant_key_for=lambda user: user if user in account_ids else None,
             ):
-                self.questions["activity", answer.question_slug_id].add(answer.option_slug_ids)
+                self.questions[scope, answer.question_slug_id].add(answer.option_slug_ids)
 
     def report(self) -> dict[str, object]:
-        return {
+        report: dict[str, object] = {
             "version": 1,
             "questions": [question.report() for question in self.questions.values()],
         }
+        if self.project is not None:
+            report["project"] = {
+                "id": self.project.project_id,
+                "revision": self.project.revision,
+                "questionContentIds": [q.content_id for q in self.project.config.questions],
+                "optionContentIds": [
+                    o.content_id
+                    for q in self.project.config.questions
+                    for o in q.options
+                    if "geography" not in q.constraints
+                    or self.questions["project", q.slug_id].counts[o.slug_id] > 0
+                ],
+            }
+        return report
 
 
-def new_survey_report(
-    session: Session, *, conversation_id: int, project: ProjectSurvey | None
-) -> SurveyReport:
-    activity = fetch_active_survey_configs(session, conversation_ids=[conversation_id]).get(
-        conversation_id
-    )
+def new_survey_report(surveys: ParticipationSurveys) -> SurveyReport:
+    project, activity = surveys.project, surveys.activity
     questions: dict[tuple[str, str], QuestionCounts] = {}
-    if project is not None:
-        for q in project.questions.values():
-            questions["project", str(q.id)] = QuestionCounts(
-                str(q.id),
-                q.prompt,
-                "project",
-                q.protected,
-                [(str(option.id), option.label) for option in q.options],
-            )
-    if activity is not None:
-        for q in activity.questions:
-            questions["activity", q.slug_id] = QuestionCounts(
+    for scope, config in (("project", project.config if project else None), ("activity", activity)):
+        if config is None:
+            continue
+        for q in config.questions:
+            questions[scope, q.slug_id] = QuestionCounts(
                 q.slug_id,
                 q.question_text,
-                "activity",
+                "project" if scope == "project" else "activity",
                 q.is_public_aggregate_suppression_enabled,
-                [(option.slug_id, option.option_text) for option in q.options],
+                [(o.slug_id, o.option_text) for o in q.options],
+                geographic="geography" in q.constraints,
             )
-    return SurveyReport(project, activity, questions)
+    return SurveyReport(project, questions)

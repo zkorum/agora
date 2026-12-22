@@ -1,23 +1,22 @@
-import { and, eq, exists, inArray, isNull, isNotNull, or } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { notAutoProvisioned } from "./organizationProvisioning.js";
+import { activeManagementAccount } from "./authUtil.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     organizationMembershipTable,
     organizationTable,
     projectContactTable,
-    projectContentTable,
     projectOrganizationOwnershipTable,
     projectTable,
-    projectTranslationTargetLanguageTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import type { GetConversationForEditResponse } from "@/shared/types/dto.js";
 import type { ConversationProjectTarget } from "@/shared/types/zod.js";
-import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import { legacyPremiumFeatures } from "./legacyFeatureAccess.js";
 import {
     getOrCreateDefaultProjectForOrganization,
     getOrCreatePersonalOrganization,
+    selectableConversationProject,
 } from "./projectAccess.js";
 import {
     type AllProjectCapability,
@@ -25,10 +24,10 @@ import {
 } from "./projectAccessLogic.js";
 import {
     organizationRoleCapabilities,
+    organizationRolesWithCapability,
     projectCapabilityValues,
 } from "@/shared/organizationAccess.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
-import { sourceLanguageToDisplayLanguage } from "./translationLanguageSetting.js";
 
 type ProjectOption = Extract<
     GetConversationForEditResponse,
@@ -74,7 +73,7 @@ async function getDestinationOrganizations({
             userTable,
             and(
                 eq(userTable.id, organizationMembershipTable.userId),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
             ),
         )
         .where(
@@ -119,119 +118,71 @@ export async function getConversationProjectOptions({
     const organizationIds = [...organizations.keys()];
     if (organizationIds.length === 0)
         return [createUnprovisionedPersonalOption()];
-    const [defaults, projects] = await Promise.all([
-        db
-            .select({
-                organizationId: projectTable.autoProvisionedForOrganizationId,
-                projectId: projectTable.id,
-                enabled: projectTable.conversationEmailUpdateDefaultEnabled,
-                email: projectContactTable.email,
-            })
-            .from(projectTable)
-            .innerJoin(
-                projectOrganizationOwnershipTable,
-                and(
-                    eq(
-                        projectOrganizationOwnershipTable.projectId,
-                        projectTable.id,
-                    ),
-                    eq(
-                        projectOrganizationOwnershipTable.organizationId,
-                        projectTable.autoProvisionedForOrganizationId,
-                    ),
-                    isNull(projectOrganizationOwnershipTable.deletedAt),
+    const projects = await db
+        .select({
+            id: projectTable.id,
+            slug: projectTable.slug,
+            title: projectTable.title,
+            participationMode: projectTable.participationMode,
+            defaultOrganizationId:
+                projectTable.legacyVueDefaultForOrganizationId,
+            organizationId: projectOrganizationOwnershipTable.organizationId,
+            enabled: projectTable.conversationEmailUpdateDefaultEnabled,
+            email: projectContactTable.email,
+        })
+        .from(projectTable)
+        .innerJoin(
+            projectOrganizationOwnershipTable,
+            and(
+                eq(
+                    projectOrganizationOwnershipTable.projectId,
+                    projectTable.id,
                 ),
-            )
-            .leftJoin(
-                projectContactTable,
-                and(
-                    eq(projectContactTable.projectId, projectTable.id),
-                    isNull(projectContactTable.deletedAt),
-                ),
-            )
-            .where(
-                and(
-                    inArray(
-                        projectTable.autoProvisionedForOrganizationId,
-                        organizationIds,
-                    ),
-                    isNull(projectTable.deletedAt),
-                ),
+                isNull(projectOrganizationOwnershipTable.deletedAt),
             ),
-        db
-            .select({
-                id: projectTable.id,
-                slug: projectTable.slug,
-                title: projectTable.title,
-                participationMode: projectTable.participationMode,
-                defaultOrganizationId:
-                    projectTable.autoProvisionedForOrganizationId,
-                organizationId:
+        )
+        .leftJoin(
+            projectContactTable,
+            and(
+                eq(projectContactTable.projectId, projectTable.id),
+                isNull(projectContactTable.deletedAt),
+            ),
+        )
+        .where(
+            and(
+                inArray(
                     projectOrganizationOwnershipTable.organizationId,
-                sourceLanguageCode: projectContentTable.sourceLanguageCode,
-                dynamicTranslationEnabled:
-                    projectTable.dynamicTranslationEnabled,
-                enabled: projectTable.conversationEmailUpdateDefaultEnabled,
-                email: projectContactTable.email,
-            })
-            .from(projectTable)
-            .innerJoin(
-                projectOrganizationOwnershipTable,
-                and(
-                    eq(
-                        projectOrganizationOwnershipTable.projectId,
-                        projectTable.id,
-                    ),
-                    isNull(projectOrganizationOwnershipTable.deletedAt),
+                    organizationIds,
                 ),
-            )
-            .leftJoin(
-                projectContentTable,
-                eq(projectContentTable.id, projectTable.currentContentId),
-            )
-            .leftJoin(
-                projectContactTable,
-                and(
-                    eq(projectContactTable.projectId, projectTable.id),
-                    isNull(projectContactTable.deletedAt),
+                or(
+                    selectableConversationProject(),
+                    isNotNull(projectTable.legacyVueDefaultForOrganizationId),
                 ),
-            )
-            .where(
-                and(
-                    inArray(
-                        projectOrganizationOwnershipTable.organizationId,
-                        organizationIds,
-                    ),
-                    or(
-                        eq(projectTable.directoryVisibility, "listed"),
-                        isNotNull(
-                            projectTable.autoProvisionedForOrganizationId,
-                        ),
-                    ),
-                    isNull(projectTable.deletedAt),
-                ),
+                isNull(projectTable.deletedAt),
             ),
-    ]);
-    const defaultsByOrganization = new Map(
-        defaults.map((row) => [row.organizationId, row]),
-    );
+        );
+    const defaultsByOrganization = new Map<number, (typeof projects)[number]>();
     const projectsById = new Map<
         number,
         {
             project: (typeof projects)[number];
             capabilities: Set<AllProjectCapability>;
-            organizationSlugs: Set<string>;
+            organizationSlugs: Set<string | null>;
         }
     >();
     for (const project of projects) {
         const owner = organizations.get(project.organizationId);
         if (owner === undefined) continue;
+        if (project.defaultOrganizationId === owner.id)
+            defaultsByOrganization.set(owner.id, project);
         const entry = projectsById.get(project.id) ?? {
             project,
             capabilities: new Set<AllProjectCapability>(),
-            organizationSlugs: new Set<string>(),
+            organizationSlugs: new Set<string | null>(),
         };
-        entry.organizationSlugs.add(owner.slug);
+        entry.organizationSlugs.add(
+            owner.autoProvisionedForUserId === userId ? null : owner.slug,
+        );
         for (const capability of owner.capabilities)
             entry.capabilities.add(capability);
         projectsById.set(project.id, entry);
@@ -242,37 +193,6 @@ export async function getConversationProjectOptions({
             entry.capabilities.has("conversation_create") &&
             entry.capabilities.has("conversation_edit"),
     );
-    const languageRows =
-        destinations.length === 0
-            ? []
-            : await db
-                  .select({
-                      projectId:
-                          projectTranslationTargetLanguageTable.projectId,
-                      languageCode:
-                          projectTranslationTargetLanguageTable.languageCode,
-                  })
-                  .from(projectTranslationTargetLanguageTable)
-                  .where(
-                      and(
-                          inArray(
-                              projectTranslationTargetLanguageTable.projectId,
-                              destinations.map((entry) => entry.project.id),
-                          ),
-                          isNull(
-                              projectTranslationTargetLanguageTable.deletedAt,
-                          ),
-                      ),
-                  );
-    const languagesByProject = new Map<
-        number,
-        SupportedDisplayLanguageCodes[]
-    >();
-    for (const row of languageRows) {
-        const languages = languagesByProject.get(row.projectId) ?? [];
-        languages.push(row.languageCode);
-        languagesByProject.set(row.projectId, languages);
-    }
     const options: ProjectOption[] = [];
     for (const organization of organizations.values()) {
         if (
@@ -282,7 +202,7 @@ export async function getConversationProjectOptions({
             continue;
         const scope = defaultsByOrganization.get(organization.id);
         const scopeProject =
-            scope === undefined ? undefined : projectsById.get(scope.projectId);
+            scope === undefined ? undefined : projectsById.get(scope.id);
         options.push({
             target: {
                 kind: "no_project",
@@ -315,14 +235,6 @@ export async function getConversationProjectOptions({
             participationMode: project.participationMode,
             organizationSlugs: [...organizationSlugs],
             premiumFeatures: legacyPremiumFeatures(),
-            defaultLanguageCode:
-                sourceLanguageToDisplayLanguage({
-                    sourceLanguageCode: project.sourceLanguageCode,
-                }) ?? getImplicitDefaultDisplayLanguage(),
-            languageSettings: {
-                dynamicTranslationEnabled: project.dynamicTranslationEnabled,
-                targetLanguageCodes: languagesByProject.get(project.id) ?? [],
-            },
             emailUpdates: getConversationCreateEmailUpdateConfiguration({
                 canConfigure: capabilities.has("conversation_email_update"),
                 participantContactEmail: project.email,
@@ -333,8 +245,6 @@ export async function getConversationProjectOptions({
     return options;
 }
 
-// Recheck the Vue selection after locking the destination: a transfer can
-// release the shortcut while the editor is preparing content.
 export function matchesConversationProjectTarget({
     db,
     target,
@@ -344,13 +254,9 @@ export function matchesConversationProjectTarget({
     target: ConversationProjectTarget;
     userId: string;
 }) {
-    if (target.kind === "project")
-        return and(
-            eq(projectTable.slug, target.projectSlug),
-            isNull(projectTable.autoProvisionedForOrganizationId),
-        );
     const owner = projectOrganizationOwnershipTable;
-    return exists(
+    const membership = organizationMembershipTable;
+    const authorizedOwner = exists(
         db
             .select({ id: owner.id })
             .from(owner)
@@ -358,21 +264,54 @@ export function matchesConversationProjectTarget({
                 organizationTable,
                 eq(organizationTable.id, owner.organizationId),
             )
+            .innerJoin(
+                membership,
+                eq(membership.organizationId, owner.organizationId),
+            )
+            .innerJoin(userTable, eq(userTable.id, membership.userId))
             .where(
                 and(
                     eq(owner.projectId, projectTable.id),
-                    eq(
-                        owner.organizationId,
-                        projectTable.autoProvisionedForOrganizationId,
-                    ),
                     isNull(owner.deletedAt),
                     isNull(organizationTable.deletedAt),
-                    target.organizationSlug === undefined
-                        ? eq(organizationTable.autoProvisionedForUserId, userId)
-                        : eq(organizationTable.slug, target.organizationSlug),
+                    eq(membership.userId, userId),
+                    isNull(membership.deletedAt),
+                    activeManagementAccount(),
+                    inArray(
+                        membership.role,
+                        organizationRolesWithCapability("conversation_create"),
+                    ),
+                    inArray(
+                        membership.role,
+                        organizationRolesWithCapability("conversation_edit"),
+                    ),
+                    target.kind === "project"
+                        ? undefined
+                        : and(
+                              eq(
+                                  owner.organizationId,
+                                  projectTable.legacyVueDefaultForOrganizationId,
+                              ),
+                              target.organizationSlug === undefined
+                                  ? eq(
+                                        organizationTable.autoProvisionedForUserId,
+                                        userId,
+                                    )
+                                  : eq(
+                                        organizationTable.slug,
+                                        target.organizationSlug,
+                                    ),
+                          ),
                 ),
             ),
     );
+    return target.kind === "project"
+        ? and(
+              eq(projectTable.slug, target.projectSlug),
+              selectableConversationProject(),
+              authorizedOwner,
+          )
+        : authorizedOwner;
 }
 
 export async function resolveConversationProjectTarget({
@@ -395,21 +334,11 @@ export async function resolveConversationProjectTarget({
                     projectTitle: projectTable.title,
                 })
                 .from(projectTable)
-                .where(
-                    and(
-                        matchesConversationProjectTarget({
-                            db,
-                            target,
-                            userId,
-                        }),
-                        isNull(projectTable.deletedAt),
-                    ),
-                )
+                .where(matchesConversationProjectTarget({ db, target, userId }))
         ).at(0);
     }
     if (target.organizationSlug === undefined) {
         return await db.transaction(async (tx) => {
-            // Serialize first-time personal-scope provisioning by concurrent edits.
             const user = (
                 await tx
                     .select({ id: userTable.id })
@@ -417,7 +346,7 @@ export async function resolveConversationProjectTarget({
                     .where(
                         and(
                             eq(userTable.id, userId),
-                            eq(userTable.isDeleted, false),
+                            activeManagementAccount(),
                         ),
                     )
                     .for("no key update")
@@ -435,7 +364,7 @@ export async function resolveConversationProjectTarget({
                         organizationTable,
                         eq(
                             organizationTable.id,
-                            projectTable.autoProvisionedForOrganizationId,
+                            projectTable.legacyVueDefaultForOrganizationId,
                         ),
                     )
                     .where(
@@ -474,7 +403,6 @@ export async function resolveConversationProjectTarget({
             )
     ).at(0);
     if (organization === undefined) return undefined;
-    // Existing scopes need no provisioning locks; moves lock projects before owners.
     const existing = (
         await db
             .select({
@@ -486,7 +414,7 @@ export async function resolveConversationProjectTarget({
             .where(
                 and(
                     eq(
-                        projectTable.autoProvisionedForOrganizationId,
+                        projectTable.legacyVueDefaultForOrganizationId,
                         organization.id,
                     ),
                     isNull(projectTable.deletedAt),

@@ -11,12 +11,14 @@ export function mappingDraftPreviewInput({
   preferences,
   setup,
   savedPreModerationOverride,
+  savedShareWhenClosed,
   dir,
 }: {
   draft: MappingDraftPreview;
   preferences?: ReturnType<typeof draftSettingsPreview>;
   setup: MappingDraft;
   savedPreModerationOverride: boolean | null | undefined;
+  savedShareWhenClosed?: boolean;
   dir: "ltr" | "rtl";
 }) {
   const linked = draft.linkedSeedOpinions
@@ -30,16 +32,19 @@ export function mappingDraftPreviewInput({
     content,
   }));
   return activityPreviewInput({
+    draftVotingVisibility: setup.communityResultsVisibility,
+    preferredOpinionGroupCount: setup.preferredOpinionGroupCount,
     activitySurveyDisplays: preferences?.displays,
     settings: {
       title: setup.conversationTitle,
       description: htmlToCountedText(setup.conversationBody ?? ""),
       participation: {
         kind: "polis",
-        votingPresentation: draft.votingPresentation,
-        allowNewOpinions: draft.allowParticipantStatements,
+        votingPresentation: setup.votingPresentation,
+        allowNewOpinions: setup.allowParticipantStatements,
       },
       settings: preferences?.settings ?? {
+        shareWhenClosed: savedShareWhenClosed,
         emailUpdates: draft.emailUpdatesEnabled ? "ask" : "off",
         activitySurvey: practiceSurvey(draft.activitySurvey),
       },
@@ -58,7 +63,7 @@ export function mappingDraftPreviewInput({
         }),
       ),
     },
-    content: { statements, responses: [], format: [] },
+    content: { statements, format: [] },
     linkedSource: undefined,
     manualStatementCount: manual.length,
     preModerationEnabled:

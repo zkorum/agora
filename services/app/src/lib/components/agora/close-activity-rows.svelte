@@ -8,11 +8,9 @@
   let {
     sources,
     selection,
-    disabled = false,
   }: {
     sources: readonly Pick<LinkedConversationSource, "id" | "title">[];
     selection: ReturnType<typeof createCloseActivitySelection>;
-    disabled?: boolean;
   } = $props();
 </script>
 
@@ -20,7 +18,6 @@
   <SettingRow
     title={m.linked_create_close_source({ title: source.title })}
     icon="settings"
-    {disabled}
     bind:checked={
       () => selection.includes(source.id),
       (checked: boolean) => {

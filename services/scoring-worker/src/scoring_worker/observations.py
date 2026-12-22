@@ -29,22 +29,6 @@ def build_participant_counts(observations: Sequence[ComparisonObservation]) -> d
     return {slug: len(users) for slug, users in voters.items()}
 
 
-@dataclass(frozen=True)
-class PairwiseObservation:
-    """Pairwise comparison compatible with Solidago GBT.
-
-    `comparison < 0` means `option_a_slug_id` is preferred.
-    `comparison > 0` means `option_b_slug_id` is preferred.
-    `comparison_max` defines the magnitude scale.
-    """
-
-    user_id: int
-    option_a_slug_id: str
-    option_b_slug_id: str
-    comparison: float
-    comparison_max: float
-
-
 def comparison_rows_to_observations(
     *,
     entity_ids: list[str],
@@ -114,30 +98,3 @@ def comparison_observations_to_tasks_frame(
             for observation in observations
         ]
     )
-
-
-def pairwise_observations_to_solidago_rows(
-    *,
-    observations: list[PairwiseObservation],
-    mapper: EntityIdMapper,
-) -> list[dict[str, int | float]]:
-    """Convert pairwise observations to the standard Solidago comparison rows."""
-
-    rows: list[dict[str, int | float]] = []
-    for observation in observations:
-        if observation.option_a_slug_id == observation.option_b_slug_id:
-            continue
-        if observation.comparison_max <= 0:
-            continue
-
-        rows.append(
-            {
-                "user_id": observation.user_id,
-                "entity_a": mapper.to_int(observation.option_a_slug_id),
-                "entity_b": mapper.to_int(observation.option_b_slug_id),
-                "comparison": observation.comparison,
-                "comparison_max": observation.comparison_max,
-            }
-        )
-
-    return rows

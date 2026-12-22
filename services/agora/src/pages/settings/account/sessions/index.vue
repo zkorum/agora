@@ -106,6 +106,7 @@ import {
 import type { AuthSession } from "src/shared/types/dto-auth";
 import { useLoginIntentionStore } from "src/stores/loginIntention";
 import { useBackendAuthApi } from "src/utils/api/auth";
+import { getErrorLogContext } from "src/utils/api/errorLog";
 import { resetLocalAuthState } from "src/utils/auth/localAuthState";
 import {
   type LogoutFlowResult,
@@ -226,7 +227,7 @@ async function confirmSessionRevocation(): Promise<void> {
       await sessionsQuery.refetch();
     }
   } catch (error) {
-    console.error("Failed to revoke session", error);
+    console.error("Failed to revoke session", getErrorLogContext(error));
     showNotifyMessage(t("revokeFailed"));
   } finally {
     busyDidWrite.value = undefined;
@@ -244,7 +245,10 @@ async function logoutAllSessions(): Promise<void> {
   isLoggingOutAll.value = false;
 
   if (result.status === "server-revocation-failed") {
-    console.error("Failed to revoke all server sessions", result.error);
+    console.error(
+      "Failed to revoke all server sessions",
+      getErrorLogContext(result.error)
+    );
     showNotifyMessage(t("logoutAllFailed"));
     showLocalOnlyDialog.value = true;
     return;
@@ -266,13 +270,19 @@ async function clearThisDeviceOnly(): Promise<void> {
 
 function handleLocalLogoutResult(result: LogoutFlowResult): void {
   if (result.status === "local-cleanup-failed") {
-    console.error("Failed to clear local authentication state", result.error);
+    console.error(
+      "Failed to clear local authentication state",
+      getErrorLogContext(result.error)
+    );
     logoutFailure.value = "local-cleanup";
     return;
   }
 
   if (result.status === "navigation-failed") {
-    console.error("Failed to navigate after logout", result.error);
+    console.error(
+      "Failed to navigate after logout",
+      getErrorLogContext(result.error)
+    );
     logoutFailure.value = "navigation";
   }
 }
@@ -283,7 +293,7 @@ async function retryNavigation(): Promise<void> {
     await navigateHome();
     logoutFailure.value = undefined;
   } catch (error) {
-    console.error("Failed to navigate after logout", error);
+    console.error("Failed to navigate after logout", getErrorLogContext(error));
     logoutFailure.value = "navigation";
   } finally {
     isLoggingOutAll.value = false;

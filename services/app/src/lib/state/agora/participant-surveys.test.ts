@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
 import { createParticipantSurveys } from "./participant-surveys.svelte.js";
@@ -17,9 +17,7 @@ it("requires distinct choices from the current question before unlocking partici
     maxSelections: 2,
   };
   const surveys = createParticipantSurveys();
-  const onAnswerSaved = vi.fn();
   const flow = surveys({
-    onAnswerSaved,
     project: { projectSlug: "neighbourhood" },
     conversation: {
       id: crypto.randomUUID(),
@@ -44,7 +42,11 @@ it("requires distinct choices from the current question before unlocking partici
   flow.forgetVisit(token);
   expect(flow.current).toBeUndefined();
   expect(flow.next()).toBe("close");
-  expect(onAnswerSaved.mock.calls).toEqual([["activity"]]);
+  expect(flow.required).toBe(false);
+  expect(flow.sections[0].questions[0].selectedOptions).toEqual([
+    first,
+    second,
+  ]);
 });
 
 it("shares only project answers, preserves prior choices on edit, and withdraws each scope independently", () => {
@@ -63,9 +65,7 @@ it("shares only project answers, preserves prior choices on edit, and withdraws 
   const survey = { questions: [question] };
   const project = { projectSlug: "neighbourhood", survey };
   const surveys = createParticipantSurveys();
-  const onAnswerSaved = vi.fn();
   const first = surveys({
-    onAnswerSaved,
     project,
     conversation: { id: "a", settings: { activitySurvey: survey } },
   });
@@ -80,9 +80,9 @@ it("shares only project answers, preserves prior choices on edit, and withdraws 
   expect(first.beginWithdrawal("activity")).toBeUndefined();
   expect(first.current?.scope).toBe("project");
   first.current?.select([option.id]);
-  expect(onAnswerSaved).not.toHaveBeenCalled();
+  expect(first.hasSavedAnswers).toBe(false);
   expect(first.next()).toBe("question");
-  expect(onAnswerSaved.mock.calls).toEqual([["project"]]);
+  expect(second.hasSavedAnswers).toBe(true);
   expect(first.current?.scope).toBe("activity");
   expect(first.current?.selected).toEqual([]);
   expect(first.back()).toBe("question");
@@ -150,6 +150,56 @@ const travelQuestion = {
   minSelections: 1,
   isPublicAggregateSuppressionEnabled: true,
 } satisfies ProjectSurveyQuestion;
+
+it("restores geographic drafts and keeps saved place labels separate from edits", () => {
+  const surveys = createParticipantSurveys();
+  function preview(prompt: string) {
+    return surveys({
+      project: {
+        projectSlug: "neighbourhood",
+        survey: {
+          questions: [
+            {
+              ...travelQuestion,
+              prompt,
+              required: true,
+              options: [],
+              geography: {
+                edition: "a".repeat(64),
+                coverage: ["FR"],
+                level: "municipality",
+                resolved: [{ code: "FR", level: "municipality" }],
+                outside: true,
+                outsideLabel: "Outside France",
+              },
+            },
+          ],
+        },
+      },
+      conversation: { id: "local" },
+    });
+  }
+  const first = preview("Where do you live?");
+  first.beginVisit();
+  first.current?.selectGeography({ value: "geo:INSEE:75056", label: "Paris" });
+  const resumed = preview("Home municipality");
+  resumed.beginVisit();
+  expect(resumed.current?.selected).toEqual(["geo:INSEE:75056"]);
+  expect(resumed.current?.geographicLabel).toBe("Paris");
+  expect(resumed.next()).toBe("complete");
+
+  const reviewed = preview("Municipality");
+  reviewed.beginSummary();
+  reviewed.beginQuestion({ scope: "project", questionId: travelQuestion.id });
+  reviewed.current?.selectGeography({
+    value: "geo:!",
+    label: "Outside France",
+  });
+  const saved = () => reviewed.sections[0].questions[0].selectedOptions;
+  expect(saved()).toEqual([{ id: "geo:INSEE:75056", label: "Paris" }]);
+  expect(reviewed.next()).toBe("complete");
+  expect(saved()).toEqual([{ id: "geo:!", label: "Outside France" }]);
+});
 
 it("keeps per-choice text private to the draft and removes it on deselection or disabling", () => {
   const surveys = createParticipantSurveys();

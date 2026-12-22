@@ -12,22 +12,17 @@ import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementMappingResultPreferenceGet,
-  postApiV1ConversationManagementMappingResultPreferenceSave,
   postApiV1ConversationManagementMappingSetup,
-  postApiV1ConversationManagementMappingSetupConfirm,
-  postApiV1ConversationManagementMappingSetupSave,
   postApiV1ConversationManagementParticipationModeGet,
 } from "./generated/sdk.gen.js";
 import type {
+  PostApiV1ConversationManagementActivitySaveData,
   PostApiV1ConversationManagementMappingResultPreferenceGetResponse,
-  PostApiV1ConversationManagementMappingResultPreferenceSaveData,
   PostApiV1ConversationManagementMappingSetupResponse,
-  PostApiV1ConversationManagementMappingSetupSaveData,
   PostApiV1ConversationManagementParticipationModeGetResponse,
 } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
-import { boundedBallotRequest, confirmWrite } from "./write-recovery.js";
 
 export const publishedMappingSetupKey = "published-mapping-setup";
 export const participationSettingsKey = "published-participation-settings";
@@ -46,7 +41,7 @@ interface ReadScope {
   onSessionError: (error: unknown) => void;
 }
 
-export function clearUnavailableMapping({
+function clearUnavailableMapping({
   cache,
   userId,
   conversationSlugId,
@@ -176,71 +171,9 @@ export function mappingResultPreferenceOptions(scope: ReadScope) {
   });
 }
 
-export async function saveMappingResultPreference({
-  client,
-  body,
-  locale,
-}: {
-  client: Client;
-  body: PostApiV1ConversationManagementMappingResultPreferenceSaveData["body"];
-  locale: Locale;
-}) {
-  const { data } =
-    await postApiV1ConversationManagementMappingResultPreferenceSave({
-      client,
-      body,
-      headers: apiLanguageHeaders(locale),
-      throwOnError: true,
-    });
-  return data;
-}
-
-export type MappingSetupChanges = Omit<
-  PostApiV1ConversationManagementMappingSetupSaveData["body"],
-  "conversationSlugId" | "saveId"
+export type MappingSetupChanges = NonNullable<
+  Extract<
+    PostApiV1ConversationManagementActivitySaveData["body"],
+    { method: "polis" }
+  >["setup"]
 >;
-
-export async function confirmMappingSetupSave({
-  client,
-  target,
-  changes,
-  signal,
-  onReadError,
-}: {
-  client: Client;
-  target: { conversationSlugId: string; saveId: string };
-  changes?: MappingSetupChanges;
-  signal: AbortSignal;
-  onReadError: (error: unknown) => void;
-}) {
-  return await confirmWrite({
-    signal,
-    onReadError,
-    write: changes
-      ? () =>
-          boundedBallotRequest({
-            signal,
-            request: (signal) =>
-              postApiV1ConversationManagementMappingSetupSave({
-                client,
-                signal,
-                body: { ...target, ...changes },
-                throwOnError: true,
-              }),
-          })
-      : undefined,
-    read: async () => {
-      const { data } = await boundedBallotRequest({
-        signal,
-        request: (signal) =>
-          postApiV1ConversationManagementMappingSetupConfirm({
-            client,
-            signal,
-            body: target,
-            throwOnError: true,
-          }),
-      });
-      return data.saved;
-    },
-  });
-}

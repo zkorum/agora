@@ -8,7 +8,6 @@ import { requireConversationCapabilityBySlug } from "@/service/organizationAutho
 import { closeConversation, openConversation } from "@/service/post.js";
 import { getConversationForEdit } from "@/service/postEdit.js";
 import { publishedActivitySaveOutcome } from "@/service/publishedActivitySave.js";
-import { confirmPublishedMappingSetup } from "@/service/publishedMappingSetup.js";
 import { readPublishedPreviewContext } from "@/service/publishedParticipationSettings.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import type { VoteBuffer } from "@/service/voteBuffer.js";
@@ -26,7 +25,7 @@ interface ConversationOptions {
     refuseUnreviewedDeletion: (request: FastifyRequest) => Promise<never>;
     conversationWriteService: Pick<
         ReturnType<typeof createConversationWriteService>,
-        "create" | "update" | "saveMappingSetup" | "savePublishedActivity"
+        "create" | "update" | "savePublishedActivity"
     >;
     baseImageServiceUrl: string;
     mediaOrigin: string;
@@ -89,7 +88,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         "/get-for-edit",
         {
             schema: {
-                body: Dto.getConversationForEditRequest,
+                body: Dto.getConversationEditorRequest,
                 response: { 200: Dto.getConversationForEditResponse },
             },
         },
@@ -99,6 +98,8 @@ export const conversationRoutes: FastifyPluginCallbackZod<
             const result = await getConversationForEdit({
                 db,
                 conversationSlugId,
+                includeSeedRemovalPermission: request.body.includeSeedRemovalPermission,
+                includeSourceVersion: request.body.includeSourceVersion,
                 userId,
             });
             if (
@@ -252,39 +253,5 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         },
     );
 
-    api.post(
-        "/management/mapping/setup/save",
-        {
-            schema: {
-                body: Dto.savePublishedMappingSetup,
-                response: { 200: z.strictObject({ kind: z.literal("saved") }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await conversationWriteService.saveMappingSetup({
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            });
-        },
-    );
-
-    api.post(
-        "/management/mapping/setup/confirm",
-        {
-            schema: {
-                body: Dto.confirmPublishedMappingSetup,
-                response: { 200: z.strictObject({ saved: z.boolean() }) },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            return await confirmPublishedMappingSetup({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            });
-        },
-    );
     done();
 };

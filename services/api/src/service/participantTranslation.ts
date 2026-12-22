@@ -13,7 +13,6 @@ import {
     conversationTable as conversation,
     conversationContentTable as content,
     conversationContentTranslationTable as translation,
-    conversationTranslationTargetLanguageTable as conversationTarget,
     projectTable as project,
     projectContentTable as projectContent,
     projectContentTranslationTable as projectTranslation,
@@ -32,15 +31,12 @@ import {
     type TranslationWorkInput,
 } from "./contentTranslation.js";
 import { resolveManagementProject } from "./draftManagementAccess.js";
-import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import { fetchConversationLink, resolveProjectLink } from "./projectLinks.js";
 import { projectTranslationRevision } from "./readingTranslation.js";
 import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
+    projectTranslationPolicyFromSource,
     isTranslationAllowedForTarget,
     shouldTranslateContent,
-    sourceLanguageToDisplayLanguage,
 } from "./translationLanguageSetting.js";
 
 type Request = z.infer<typeof Dto.participantTranslationRequest>;
@@ -56,21 +52,15 @@ function projectPolicy({
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
     targets: { projectLanguage: SupportedDisplayLanguageCodes | null }[];
 }) {
-    return getProjectTranslationTargetLanguagePolicy({
-        languageSettings: {
-            dynamicTranslationEnabled,
-            defaultLanguageCode:
-                sourceLanguageToDisplayLanguage({ sourceLanguageCode }) ??
-                getImplicitDefaultDisplayLanguage(),
-            targetLanguageCodes: targets.flatMap(({ projectLanguage }) =>
-                projectLanguage === null ? [] : [projectLanguage],
-            ),
-        },
+    return projectTranslationPolicyFromSource({
+        dynamicTranslationEnabled,
+        sourceLanguageCode,
+        targetLanguageCodes: targets.flatMap(({ projectLanguage }) =>
+            projectLanguage === null ? [] : [projectLanguage],
+        ),
     });
 }
 
-// Keep link authorization separate. The remaining reads share its snapshot and
-// only need revision/language metadata, not the activity's title or body.
 async function readConversationTranslation({
     db,
     conversationId,
@@ -88,9 +78,6 @@ async function readConversationTranslation({
             publicId: content.publicId,
             sourceLanguageCode: content.sourceLanguageCode,
             sourceRawLanguageCode: content.sourceRawLanguageCode,
-            settings: conversation.languageSettingsSource,
-            enabled: conversation.dynamicTranslationEnabled,
-            conversationLanguage: conversationTarget.languageCode,
             projectEnabled: project.dynamicTranslationEnabled,
             projectSource: projectContent.sourceLanguageCode,
             projectLanguage: projectTarget.languageCode,
@@ -110,20 +97,8 @@ async function readConversationTranslation({
         .leftJoin(
             projectTarget,
             and(
-                eq(conversation.languageSettingsSource, "project_inherited"),
                 eq(projectTarget.projectId, project.id),
                 isNull(projectTarget.deletedAt),
-            ),
-        )
-        .leftJoin(
-            conversationTarget,
-            and(
-                eq(
-                    conversation.languageSettingsSource,
-                    "conversation_override",
-                ),
-                eq(conversationTarget.conversationId, conversation.id),
-                isNull(conversationTarget.deletedAt),
             ),
         )
         .leftJoin(
@@ -142,32 +117,21 @@ async function readConversationTranslation({
                 inArray(work.status, ["pending", "running"]),
             ),
         )
-        .where(eq(conversation.id, conversationId));
+        .where(
+            and(
+                eq(conversation.id, conversationId),
+                isNull(project.deletedAt),
+                isNull(projectContent.deletedAt),
+            ),
+        );
     const source = rows.at(0);
     if (source?.publicId !== sourceVersion)
         throw httpErrors.conflict("Activity text changed");
-    const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage(source);
-    const policy =
-        source.settings === "project_inherited"
-            ? projectPolicy({
-                  dynamicTranslationEnabled: source.projectEnabled,
-                  sourceLanguageCode: source.projectSource,
-                  targets: rows,
-              })
-            : getConversationOverrideTranslationTargetLanguagePolicy({
-                  detectedTargetLanguageCode,
-                  multilingualSettings: {
-                      dynamicTranslationEnabled: source.enabled,
-                      additionalLanguageCodes: rows.flatMap(
-                          ({ conversationLanguage }) =>
-                              conversationLanguage === null ||
-                              conversationLanguage ===
-                                  detectedTargetLanguageCode
-                                  ? []
-                                  : [conversationLanguage],
-                      ),
-                  },
-              });
+    const policy = projectPolicy({
+        dynamicTranslationEnabled: source.projectEnabled,
+        sourceLanguageCode: source.projectSource,
+        targets: rows,
+    });
     if (
         !isTranslationAllowedForTarget({ policy, targetLanguageCode }) ||
         !shouldTranslateContent({ ...source, targetLanguageCode })

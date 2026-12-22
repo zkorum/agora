@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { zstdCompressSync } from "node:zlib";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { and, desc, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
@@ -69,9 +69,7 @@ describe("complete retained Polis evidence contracts", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -356,7 +354,7 @@ describe("complete retained Polis evidence contracts", () => {
         return { close, refs };
     }
 
-    it("invalidates Live inputs when an optional survey choice is withdrawn from a finalized Polis conversation", async () => {
+    it.each(["visible", "moved"])("invalidates Live inputs after survey withdrawal with a %s statement", async (visibility) => {
         const f = await closingFixture();
         const { close } = await bindInitialClose({ fixture: f });
         const conversationId = f.parent.id;
@@ -466,6 +464,13 @@ describe("complete retained Polis evidence contracts", () => {
             .update(schema.voteTable)
             .set({ currentContentId: voteContent.id })
             .where(eq(schema.voteTable.id, vote.id));
+        if (visibility === "moved") {
+            await db.insert(schema.opinionModerationTable).values({
+                opinionId,
+                moderationAction: "move",
+                moderationReason: "other",
+            });
+        }
 
         expect(
             await withdrawSurveyResponse({
@@ -486,7 +491,9 @@ describe("complete retained Polis evidence contracts", () => {
         ).toEqual([close]);
         expect(
             await db.select().from(schema.polisConversationConfigTable),
-        ).toMatchObject([{ analysisDataGeneration: 3 }]);
+        ).toMatchObject([
+            { analysisDataGeneration: 3, analysisInvalidationGeneration: 3 },
+        ]);
         expect(await db.select().from(schema.voteTable)).toMatchObject([
             { id: vote.id, currentContentId: voteContent.id },
         ]);
@@ -1360,6 +1367,7 @@ describe("complete retained Polis evidence contracts", () => {
         ]);
         return {
             aggregateId: aggregate.id,
+            surveyConfigId: config.id,
             candidateId: candidate.id,
             group,
             snapshotResultId: result.id,
@@ -1442,6 +1450,137 @@ describe("complete retained Polis evidence contracts", () => {
             surveyFrame: checkpoint.surveyFrame,
             rows: checkpoint.rows,
         });
+    });
+
+    it("withholds protected groups when subtraction exposes an ungrouped answer", async () => {
+        const f = await closingFixture();
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const saved = await seedFrozenSurvey({
+            fixture: f,
+            opinionGroupVariantId: variant.id,
+            retainsSurveyChoices: false,
+        });
+        const [other] = await db
+            .insert(schema.opinionGroupTable)
+            .values({
+                ...splitRow(saved.group).values,
+                key: "1",
+                externalId: 1,
+            })
+            .returning();
+        const result = schema.surveyAggregateResultTable;
+        const question = schema.surveyAggregateQuestionTable;
+        await db
+            .update(question)
+            .set({ isPublicAggregateSuppressionEnabled: true })
+            .where(eq(question.id, saved.row.surveyAggregateQuestionId));
+        await db
+            .update(result)
+            .set({ fullCount: 5, suppressedCount: 5, respondentCount: 5 })
+            .where(eq(result.groupId, saved.group.id));
+        await db.insert(result).values({
+            ...saved.row,
+            scope: "opinion_group",
+            candidateId: saved.candidateId,
+            groupId: other.id,
+            fullCount: 5,
+            suppressedCount: 5,
+            respondentCount: 5,
+        });
+        await db
+            .update(result)
+            .set({ fullCount: 11, suppressedCount: 11, respondentCount: 11 })
+            .where(
+                and(
+                    eq(result.surveyAggregateSnapshotId, saved.aggregateId),
+                    eq(result.scope, "overall"),
+                ),
+            );
+        await db
+            .update(schema.conversationViewSnapshotTable)
+            .set({ surveyAggregateSnapshotId: saved.aggregateId })
+            .where(eq(schema.conversationViewSnapshotTable.id, f.view.id));
+        const read = (accessLevel: "public" | "owner") =>
+            fetchSurveyAggregatedResults({
+                db,
+                conversationSlugId: f.parent.slugId,
+                checkpointViewSnapshotId: f.view.id,
+                analysisView: "auto",
+                displayLanguage: "en",
+                accessLevel,
+            });
+        const rows = (await read("public")).suppressedRows;
+        expect(rows.map((r) => r.count)).toEqual([11, undefined, undefined]);
+        for (const row of rows.slice(1)) {
+            expect(row.suppressionReason).toBe("cluster_deductive_disclosure");
+            expect(row.respondentCount).toBeUndefined();
+            expect(row.percentage).toBeUndefined();
+        }
+        expect((await read("owner")).fullRows?.map((r) => r.count)).toEqual([
+            11, 5, 5,
+        ]);
+        await db
+            .update(question)
+            .set({ isPublicAggregateSuppressionEnabled: false })
+            .where(eq(question.id, saved.row.surveyAggregateQuestionId));
+        expect(
+            (await read("public")).suppressedRows.map((r) => r.count),
+        ).toEqual([11, 5, 5]);
+    });
+
+    it("keeps a later disclosure restriction when the activity survey is retired", async () => {
+        const f = await closingFixture();
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const saved = await seedFrozenSurvey({
+            fixture: f,
+            opinionGroupVariantId: variant.id,
+            retainsSurveyChoices: false,
+        });
+        await db.insert(schema.surveyQuestionTable).values({
+            conversationId: f.parent.id,
+            surveyConfigId: saved.surveyConfigId,
+            slugId: "question",
+            questionType: "choice",
+            displayOrder: 0,
+            currentContentId: null,
+            isPublicAggregateSuppressionEnabled: true,
+        });
+        const result = schema.surveyAggregateResultTable;
+        await db
+            .update(result)
+            .set({
+                isSuppressed: true,
+                suppressionReason: "count_below_threshold",
+                suppressedCount: null,
+            })
+            .where(eq(result.surveyAggregateSnapshotId, saved.aggregateId));
+        await db
+            .update(schema.conversationViewSnapshotTable)
+            .set({ surveyAggregateSnapshotId: saved.aggregateId })
+            .where(eq(schema.conversationViewSnapshotTable.id, f.view.id));
+        const read = (accessLevel: "public" | "owner") =>
+            fetchSurveyAggregatedResults({
+                db,
+                conversationSlugId: f.parent.slugId,
+                checkpointViewSnapshotId: f.view.id,
+                analysisView: "auto",
+                displayLanguage: "en",
+                accessLevel,
+            });
+        const report = await read("public");
+        expect(report.fullRows).toBeUndefined();
+        expect(report.suppressedRows.length).toBeGreaterThan(0);
+        for (const row of report.suppressedRows) {
+            expect(row.isSuppressed).toBe(true);
+            expect(row.count).toBeUndefined();
+        }
+        expect((await read("owner")).fullRows?.[0]?.count).toBe(1);
     });
 
     it("hides the entire public distribution when a legacy capture protected only one option", async () => {
@@ -2008,7 +2147,7 @@ describe("complete retained Polis evidence contracts", () => {
                 "        prepared = prepare_input_snapshot(conversation_id=conversation_id, data_generation=claim.data_generation, rows=inputs.complete.votes, opinion_rows=inputs.complete.opinions)",
                 "        baseline = prepare_analysis_baseline(effective=prepared, complete=prepared, source_counts=inputs.source_counts)",
                 "        stored = persist_analysis_baselines_batch(engine, baselines=[baseline])",
-                "        persist_empty_vote_matrix_results_batch(engine, claims=[claim], stored_input_snapshots_by_conversation_id=stored, inputs_by_conversation_id={conversation_id: LiveAnalysisResultInput(numerical=prepared)})",
+                "        persist_empty_vote_matrix_results_batch(engine, claims=[claim], stored_input_snapshots_by_conversation_id=stored, inputs_by_conversation_id={conversation_id: LiveAnalysisResultInput(numerical=prepared, counters=inputs.counters)})",
                 "    return claim",
                 "try:",
                 "    closing_count = 0",

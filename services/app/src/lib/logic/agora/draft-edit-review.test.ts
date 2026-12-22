@@ -26,7 +26,7 @@ type Comparison = Live<PostApiV1ConversationDraftComparisonsResolveResponse>;
 type Gathering = Live<PostApiV1ConversationDraftGatheringResolveResponse>;
 type Qv = Live<PostApiV1ConversationDraftQvResolveResponse>;
 
-test("the SDK's successful resolves fit directly and ready patches fit the save slots", () => {
+test("the SDK's resolved editor data fits review and ready patches fit the save slots", () => {
   expectTypeOf<Mapping>().toExtend<
     Parameters<typeof reviewMappingDraft>[0]["current"]
   >();
@@ -36,7 +36,10 @@ test("the SDK's successful resolves fit directly and ready patches fit the save 
   expectTypeOf<Gathering>().toExtend<
     Parameters<typeof reviewGatheringDraft>[0]["current"]
   >();
-  expectTypeOf<Mapping | Comparison | Gathering | Qv>().toExtend<
+  type GatheringSettings = Gathering & {
+    projectParticipationMode: Gathering["project"]["participationMode"];
+  };
+  expectTypeOf<Mapping | Comparison | GatheringSettings | Qv>().toExtend<
     Parameters<typeof reviewDraftSettings>[0]["current"]
   >();
   expectTypeOf<Partial<Comparison["settings"]>>().toExtend<
@@ -76,6 +79,11 @@ const original = {
     ...scope,
     conversationTitle: "Park",
     conversationBody: "<p>Opening</p>",
+    votingPresentation: "list" as const,
+    allowParticipantStatements: true,
+    aiLabelingEnabled: false,
+    preferredOpinionGroupCount: 3,
+    communityResultsVisibility: "everyone" as const,
     seedOpinions: [{ draftSeedSlugId: id, content: "More trees" }],
   },
 };
@@ -209,6 +217,7 @@ function ranked(ids: string[]) {
       change: {
         conversationTitle: "Park",
         allowOpposition: false,
+        communityResultsVisibility: "while_closed" as const,
         seedItems: ids.map((value) => `<p>${value}</p>`),
       },
     },
@@ -226,6 +235,7 @@ test.each(["pairwise", "bws"] as const)(
         conversationTitle: "Park",
         comparisonMethod,
         allowParticipantStatements: false,
+        communityResultsVisibility: "everyone" as const,
         seedItems: rows.map((row) => row.content),
       },
     };
@@ -268,6 +278,7 @@ test("a first method selection competes with a different choice but not the part
       change: {
         conversationTitle: "Park",
         allowParticipantStatements: false,
+        communityResultsVisibility: "everyone" as const,
         seedItems: [],
       },
     },
@@ -435,7 +446,6 @@ const setup = {
   responseFormat: [
     { fieldId, label: "Park", characterLimit: 240, required: true },
   ],
-  seedGatheringResponses: [[{ fieldId, value: "Garden" }]],
 };
 const gathering: Pick<Gathering, "draft"> = {
   draft: {
@@ -446,12 +456,11 @@ const gathering: Pick<Gathering, "draft"> = {
       allowNewResponses: true,
       responseVisibility: "everyone",
       participation: { participationModeSettingsSource: "project_inherited" },
-      languageChoice: { source: "project_inherited" },
     },
   },
 };
 
-test("Gathering never pairs a competing format with the other editor's answers", () => {
+test("Gathering resolves competing formats independently of moderation", () => {
   const current = {
     draft: {
       ...gathering.draft,
@@ -463,13 +472,12 @@ test("Gathering never pairs a competing format with the other editor's answers",
     },
   };
   const responseSetup = {
-    ...setup,
-    seedGatheringResponses: [[{ fieldId, value: "Woods" }]],
+    responseFormat: [{ ...setup.responseFormat[0], label: "Woods" }],
   };
   const review = reviewGatheringDraft({
     original: gathering,
     current,
-    mine: { responseSetup, allowNewResponses: false },
+    mine: { responseSetup, preModerationEnabledOverride: true },
   });
   if (review.kind !== "conflict") throw new Error("Missing group conflict");
   expect(review.conflicts).toMatchObject([
@@ -478,30 +486,25 @@ test("Gathering never pairs a competing format with the other editor's answers",
   expect(review.resolve(new Map([["responseSetup", "current"]]))).toEqual({
     kind: "ready",
     expectedRevision: 6,
-    changes: { allowNewResponses: false },
+    changes: { preModerationEnabledOverride: true },
   });
   expect(review.resolve(new Map([["responseSetup", "mine"]]))).toEqual({
     kind: "ready",
     expectedRevision: 6,
-    changes: { allowNewResponses: false, responseSetup },
+    changes: { preModerationEnabledOverride: true, responseSetup },
   });
-  const invalid = {
-    ...responseSetup,
-    seedGatheringResponses: [
-      [{ fieldId: crypto.randomUUID(), value: "Wrong field" }],
-    ],
-  };
   expect(
     reviewGatheringDraft({
       original: gathering,
       current: gathering,
-      mine: { responseSetup: invalid },
+      mine: { responseSetup: { responseFormat: [] } },
     }),
   ).toEqual({ kind: "blocked", reason: "response-setup" });
 });
 
 test("Gathering doesn't retarget source closure or restore a disappeared field", () => {
   const source = {
+    eligibleResponseCount: 1,
     conversationSlugId: "source01",
     responseVisibility: "everyone",
     title: "Park",
@@ -510,6 +513,20 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
     ...gathering,
     amendmentSource: { ...source, conversationSlugId: "source02" },
   };
+  expect(
+    reviewGatheringDraft({
+      original: gathering,
+      current: gathering,
+      mine: { allowNewResponses: false },
+    }),
+  ).toEqual({ kind: "blocked", reason: "source" });
+  expect(
+    reviewGatheringDraft({
+      original: current,
+      current,
+      mine: { allowNewResponses: false },
+    }),
+  ).toMatchObject({ kind: "ready", changes: { allowNewResponses: false } });
   expect(
     reviewGatheringDraft({
       original: { ...gathering, amendmentSource: source },
@@ -538,7 +555,6 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
       change: {
         ...gathering.draft.change,
         responseFormat: [],
-        seedGatheringResponses: [],
       },
     },
   };
@@ -546,7 +562,11 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
     reviewGatheringDraft({
       original: gathering,
       current: removed,
-      mine: { responseSetup: { ...setup, seedGatheringResponses: [] } },
+      mine: {
+        responseSetup: {
+          responseFormat: [{ ...setup.responseFormat[0], label: "Place" }],
+        },
+      },
     }),
   ).toMatchObject({
     kind: "conflict",
@@ -583,27 +603,98 @@ test("Gathering compares standalone visibility without collapsing the while-clos
   });
 });
 
-const settings: Pick<Comparison, "defaults" | "settings"> & {
+const settings: Pick<
+  Comparison,
+  "defaults" | "settings" | "projectParticipationMode"
+> & {
   draft: typeof scope;
 } = {
   draft: scope,
+  projectParticipationMode: "email_verification",
   defaults: {
     directoryVisibility: "unlisted",
-    language: { dynamicTranslationEnabled: false, additionalLanguageCodes: [] },
+    preModerationEnabled: false,
     emailUpdatesEnabled: false,
     hasContactEmail: true,
     canConfigureEmailUpdates: true,
   },
   settings: {
     participation: { participationModeSettingsSource: "project_inherited" },
-    language: { languageSettingsSource: "project_inherited" },
     preModerationEnabledOverride: true,
     conversationEmailUpdateEnabledOverride: null,
     surveyConfig: null,
     isIndexed: false,
   },
 };
-test("settings keep inheritance, compare language as a set, and require explicit choices for approval and participation", () => {
+
+test("legacy drafts share when closed without overriding concurrent listing changes", () => {
+  const current = {
+    ...settings,
+    settings: { ...settings.settings, isIndexed: true, shareWhenClosed: true },
+  };
+  expect(
+    reviewDraftSettings({
+      original: settings,
+      current,
+      mine: { shareWhenClosed: false },
+    }),
+  ).toEqual({
+    kind: "ready",
+    expectedRevision: current.draft.revision,
+    changes: { shareWhenClosed: false },
+  });
+  expect(
+    reviewDraftSettings({
+      original: settings,
+      current: settings,
+      mine: { shareWhenClosed: true },
+    }),
+  ).toEqual({ kind: "satisfied" });
+});
+
+test("legacy drafts retain partial email reach but recheck the combined participation and email choices", () => {
+  const legacy: typeof settings = {
+    ...settings,
+    projectParticipationMode: "guest",
+    defaults: { ...settings.defaults, emailUpdatesEnabled: true },
+  };
+  expect(
+    reviewDraftSettings({
+      original: legacy,
+      current: legacy,
+      mine: { isIndexed: true },
+    }),
+  ).toMatchObject({ kind: "ready", changes: { isIndexed: true } });
+  const review = reviewDraftSettings({
+    original: legacy,
+    current: {
+      ...legacy,
+      settings: {
+        ...legacy.settings,
+        conversationEmailUpdateEnabledOverride: true,
+      },
+    },
+    mine: {
+      participation: {
+        participationModeSettingsSource: "conversation_override",
+        participationMode: "guest",
+      },
+      conversationEmailUpdateEnabledOverride: false,
+    },
+  });
+  if (review.kind !== "conflict") throw new Error("Missing email conflict");
+  const field = "conversationEmailUpdateEnabledOverride";
+  expect(review.resolve(new Map([[field, "current"]]))).toEqual({
+    kind: "blocked",
+    reason: "email-verification",
+  });
+  expect(review.resolve(new Map([[field, "mine"]]))).toMatchObject({
+    kind: "ready",
+    changes: { conversationEmailUpdateEnabledOverride: false },
+  });
+});
+
+test("settings keep inheritance and require explicit choices for approval and participation", () => {
   const current: typeof settings = {
     ...settings,
     draft: { ...scope, revision: 9 },
@@ -612,13 +703,6 @@ test("settings keep inheritance, compare language as a set, and require explicit
       participation: {
         participationModeSettingsSource: "conversation_override",
         participationMode: "guest",
-      },
-      language: {
-        languageSettingsSource: "conversation_override",
-        multilingualSetting: {
-          dynamicTranslationEnabled: true,
-          additionalLanguageCodes: ["fr", "de"],
-        },
       },
       preModerationEnabledOverride: false,
       isIndexed: true,
@@ -631,13 +715,6 @@ test("settings keep inheritance, compare language as a set, and require explicit
       participation: {
         participationModeSettingsSource: "conversation_override",
         participationMode: "account_required",
-      },
-      language: {
-        languageSettingsSource: "conversation_override",
-        multilingualSetting: {
-          dynamicTranslationEnabled: true,
-          additionalLanguageCodes: ["de", "fr"],
-        },
       },
       preModerationEnabledOverride: null,
       isIndexed: false,
@@ -664,6 +741,27 @@ test("settings keep inheritance, compare language as a set, and require explicit
       conversationEmailUpdateEnabledOverride: false,
     },
   });
+});
+
+test("a concurrent switch to QV needs explicit discard of staged approval", () => {
+  const review = reviewDraftSettings({
+    original: settings,
+    current: {
+      ...settings,
+      settings: {
+        ...settings.settings,
+        preModerationEnabledOverride: undefined,
+      },
+    },
+    mine: { preModerationEnabledOverride: null },
+  });
+  if (review.kind !== "conflict") throw new Error("Missing approval conflict");
+  expect(review.conflicts).toMatchObject([
+    { key: "preModerationEnabledOverride", mineUnavailable: "removed" },
+  ]);
+  expect(
+    review.resolve(new Map([["preModerationEnabledOverride", "current"]])),
+  ).toEqual({ kind: "satisfied" });
 });
 
 test("settings check current configuration permissions, inherited email prerequisites and unsupported QV approval", () => {

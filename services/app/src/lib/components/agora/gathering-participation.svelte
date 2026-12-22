@@ -44,6 +44,7 @@
     saved,
     collection,
     analysisFeedback,
+    onanalysis,
     allowNewResponses,
     isAmendment,
     open,
@@ -60,6 +61,7 @@
     saved: GatheringParticipantResponse | undefined;
     collection: PreviewGatheringCollection;
     analysisFeedback?: Snippet;
+    onanalysis?: () => void;
     allowNewResponses: boolean;
     isAmendment: boolean;
     open: boolean;
@@ -83,7 +85,7 @@
     return {
       kind: "gathering" as const,
       responseCount: responses.length,
-      participantCount: responses.filter((row) => !row.isSeed).length,
+      participantCount: responses.length,
     };
   });
   const tabs = $derived([
@@ -167,8 +169,12 @@
   let pinnedHeight = $state(0);
   let footerHeight = $state(0);
 
-  async function focusTab(next: ParticipantActivityTab) {
+  function changeTab(next: ParticipantActivityTab) {
+    if (next === "analysis" && tab !== next) onanalysis?.();
     tab = next;
+  }
+  async function focusTab(next: ParticipantActivityTab) {
+    changeTab(next);
     await tick();
     tabsRef
       ?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
@@ -187,6 +193,13 @@
       .getElementById(formId)
       ?.querySelector<HTMLElement>("input, textarea")
       ?.focus();
+  }
+
+  async function cancelEdit() {
+    values = baseline;
+    editing = false;
+    await tick();
+    document.getElementById(editId)?.focus();
   }
 
   function submit(event: SubmitEvent) {
@@ -248,7 +261,7 @@
   {tabs}
   label={m.project_detail_gathering()}
   rootProps={{ dir: getTextDirection() }}
-  onValueChange={(next: typeof tab) => (tab = next)}
+  onValueChange={changeTab}
 >
   {#snippet layout(list: Snippet, panels: Snippet)}
     <ParticipantActionBar {list} {counts} bind:pinnedHeight />
@@ -391,7 +404,16 @@
                     : m.participant_gather_submit(),
                 disabled: !submission,
               }}
+              secondary={editing ? cancelButton : undefined}
             />
+            {#snippet cancelButton()}
+              <Button
+                type="button"
+                variant="quiet"
+                size="control"
+                onclick={cancelEdit}>{m.project_create_cancel()}</Button
+              >
+            {/snippet}
           </form>
         </Panel>
       {/if}

@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
 
 import { ApiRequestError, isUncertainWrite } from "./api-request-error.js";
+import { boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1AccountIsUsernameInUse,
@@ -108,11 +109,11 @@ export function guestOutcomeOptions({
     queryKey: ["guest-sign-in", attemptId],
     queryFn: async ({ signal }) =>
       (
-        await postApiV1AuthGuestOutcome({
+        await boundedRead({
           client,
           signal,
-          body: { attemptId },
-          throwOnError: true,
+          read: (options) =>
+            postApiV1AuthGuestOutcome({ ...options, body: { attemptId } }),
         })
       ).data,
     ...safeReadRetry,
@@ -128,13 +129,24 @@ export async function decideGuestSignIn({
   client: Client;
   body: PostApiV1AuthGuestDecideData["body"];
 }) {
+  const request = new AbortController();
+  const timer = setTimeout(() => {
+    request.abort();
+  }, 15_000);
   try {
     return (
-      await postApiV1AuthGuestDecide({ client, body, throwOnError: true })
+      await postApiV1AuthGuestDecide({
+        client,
+        body,
+        signal: request.signal,
+        throwOnError: true,
+      })
     ).data;
   } catch (error) {
-    if (!isUncertainWrite(error)) throw error;
+    if (!request.signal.aborted && !isUncertainWrite(error)) throw error;
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import { getWorkspaceTitleObserver } from "./workspace-page-header.js";
@@ -39,7 +39,7 @@
           text-ink-light
         "
       >
-        {formatAmount(count)}
+        <AnimatedAmount amount={count} />
       </span>
     {/if}
   </h1>

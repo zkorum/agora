@@ -1,5 +1,6 @@
 import type { SignInPhone } from "$logic/agora/sign-in-phone.js";
 
+import { boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1AccountCredentialVerify,
@@ -92,11 +93,14 @@ export async function checkAccountCredential({
   signal,
 }: AccountCheck) {
   if (credential.method === "phone") {
-    const { data } = await postApiV1AccountPhoneMatch({
+    const { data } = await boundedRead({
       client,
       signal,
-      throwOnError: true,
-      body: { ...phoneBody(credential.phone), expectedUserId },
+      read: (options) =>
+        postApiV1AccountPhoneMatch({
+          ...options,
+          body: { ...phoneBody(credential.phone), expectedUserId },
+        }),
     });
     return data.matches;
   }

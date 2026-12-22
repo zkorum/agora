@@ -1,4 +1,3 @@
-export const MAX_LENGTH_OPTION = 30;
 export const MAX_LENGTH_TITLE = 150;
 export const MAX_LENGTH_CONVERSATION_TITLE = 150;
 export const MAX_LENGTH_BODY = 1000;
@@ -93,15 +92,18 @@ export interface RichTextValidationFailure<
 
 let graphemeSegmenter: Intl.Segmenter | undefined;
 
-export function countPlainTextCharacters(
-    plainText: string,
-): CountHtmlPlainTextCharactersReturn {
-    // Shared schemas are imported before frontend compatibility initialization.
+export function segmentGraphemes(text: string) {
     graphemeSegmenter ??= new Intl.Segmenter(undefined, {
         granularity: "grapheme",
     });
+    return graphemeSegmenter.segment(text);
+}
+
+export function countPlainTextCharacters(
+    plainText: string,
+): CountHtmlPlainTextCharactersReturn {
     let characterCount = 0;
-    for (const _segment of graphemeSegmenter.segment(plainText)) {
+    for (const _segment of segmentGraphemes(plainText)) {
         characterCount += 1;
     }
 

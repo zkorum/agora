@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
@@ -108,7 +108,10 @@
       {:else}
         <span class="inline-flex items-center gap-1.25">
           <Icon name="list" size={14} />
-          {formatAmount(project.conversationCount)}
+          <AnimatedAmount
+            amount={project.conversationCount}
+            scope={project.id}
+          />
           <span class={{ "sr-only": project.participantCount !== undefined }}
             >{m.project_create_conversations()}</span
           >
@@ -117,7 +120,10 @@
             class="inline-flex items-center gap-1.25"
           >
             <Icon name="people" size={14} />
-            {formatAmount(project.participantCount)}
+            <AnimatedAmount
+              amount={project.participantCount}
+              scope={project.id}
+            />
             <span class="sr-only">{m.authoring_participants()}</span>
           </span>{/if}
       {/if}

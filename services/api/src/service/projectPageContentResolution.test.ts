@@ -45,6 +45,8 @@ function createUnlistedActivityRow(): TestProjectActivityRow {
         conversationContentPublicId: "00000000-0000-4000-8000-000000000002",
         slugId: "unlisted-activity",
         isIndexed: false,
+        discoveryEnabled: false,
+        shareWhenClosed: true,
         isClosed: false,
         createdAt: new Date("2026-01-01T00:00:00.000Z"),
         isEdited: false,
@@ -53,8 +55,6 @@ function createUnlistedActivityRow(): TestProjectActivityRow {
         bodyPlainText: "Source activity body",
         sourceLanguageCode: "en",
         sourceRawLanguageCode: "en",
-        languageSettingsSource: "conversation_override",
-        dynamicTranslationEnabled: true,
     };
 }
 
@@ -169,39 +169,43 @@ describe("resolveProjectContentForDisplay", () => {
         });
     });
 
-    it("treats manual project localization as original-only localized title, subtitle, and body", () => {
-        const resolved = resolveProjectContent({
-            translationRows: [
-                {
-                    languageCode: "fr",
-                    title: "Titre manuel",
-                    subtitle: "Sous-titre manuel",
-                    body: "<p>Corps manuel</p>",
-                    sourceKind: "manual",
-                    sourceLanguageCode: null,
-                },
-            ],
-        });
+    it.each([true, false])(
+        "shows manual project localization with dynamic translation enabled: %s",
+        (dynamicTranslationEnabled) => {
+            const resolved = resolveProjectContent({
+                project: { ...baseProject, dynamicTranslationEnabled },
+                translationRows: [
+                    {
+                        languageCode: "fr",
+                        title: "Titre manuel",
+                        subtitle: "Sous-titre manuel",
+                        body: "<p>Corps manuel</p>",
+                        sourceKind: "manual",
+                        sourceLanguageCode: null,
+                    },
+                ],
+            });
 
-        const displayContent = availableProjectContent(
-            toProjectDisplayContent({
-                content: resolved.localizedContent,
-                translationAllowed: true,
-                displayLanguage: "fr",
-                spokenLanguages: [],
-            }),
-        );
+            const displayContent = availableProjectContent(
+                toProjectDisplayContent({
+                    content: resolved.localizedContent,
+                    translationAllowed: true,
+                    displayLanguage: "fr",
+                    spokenLanguages: [],
+                }),
+            );
 
-        expect(resolved.originalTitle).toBe("Titre manuel");
-        expect(resolved.translatedTitle).toBeUndefined();
-        expect(displayContent.mode).toBe("original");
-        expect(displayContent.content).toEqual({
-            title: "Titre manuel",
-            subtitle: "Sous-titre manuel",
-            bodyHtml: "<p>Corps manuel</p>",
-        });
-        expect(displayContent.translationControl).toBeNull();
-    });
+            expect(resolved.originalTitle).toBe("Titre manuel");
+            expect(resolved.translatedTitle).toBeUndefined();
+            expect(displayContent.mode).toBe("original");
+            expect(displayContent.content).toEqual({
+                title: "Titre manuel",
+                subtitle: "Sous-titre manuel",
+                bodyHtml: "<p>Corps manuel</p>",
+            });
+            expect(displayContent.translationControl).toBeNull();
+        },
+    );
 
     it("prefers manual localization over a machine row for the same language", () => {
         const resolved = resolveProjectContent({

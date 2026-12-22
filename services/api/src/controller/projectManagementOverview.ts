@@ -3,14 +3,11 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { createContentTranslationAvailabilityService } from "@/service/contentTranslationAvailability.js";
-import type { createConversationWriteService } from "@/service/conversationWrite.js";
 import {
     listManagedGatheringResponses,
     moderateManagedGatheringResponse,
     readManagedGatheringResponseHistory,
-    readManagedGatheringSeed,
     readOwnGatheringResponse,
-    saveManagedGatheringSeed,
 } from "@/service/gathering.js";
 import {
     readPublishedComparisonSetup,
@@ -18,7 +15,6 @@ import {
     readPublishedMappingSetup,
     readPublishedQvSetup,
     resolveManagementConversation,
-    savePublishedQvItems,
 } from "@/service/managementLinks.js";
 import {
     getProjectConversationOrder,
@@ -32,10 +28,7 @@ import {
     getProjectManagementNavigation,
     getProjectManagementOverview,
 } from "@/service/projectManagement.js";
-import {
-    readPublishedMappingResultPreference,
-    savePublishedMappingResultPreference,
-} from "@/service/publishedMappingResultPreference.js";
+import { readPublishedMappingResultPreference } from "@/service/publishedMappingResultPreference.js";
 import { getPublishedParticipationSettings } from "@/service/publishedParticipationSettings.js";
 import { Dto } from "@/shared/types/dto.js";
 import {
@@ -46,9 +39,6 @@ import {
 interface ProjectManagementOverviewOptions {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "requireAuthenticatedUserId">;
-    saveSettings: ReturnType<
-        typeof createConversationWriteService
-    >["saveSettings"];
     seedSuggestionsEnabled: boolean;
     getContentDisplayLanguagePreferences: ReturnType<
         typeof createContentTranslationAvailabilityService
@@ -62,7 +52,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
     {
         db,
         auth,
-        saveSettings,
         seedSuggestionsEnabled,
         getContentDisplayLanguagePreferences,
     },
@@ -121,21 +110,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
             }),
     );
     api.post(
-        "/conversation/management/mapping/result-preference/save",
-        {
-            schema: {
-                body: Dto.savePublishedMappingResultPreference,
-                response: { 200: Dto.publishedMappingResultPreference },
-            },
-        },
-        async (request) =>
-            await savePublishedMappingResultPreference({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            }),
-    );
-    api.post(
         "/conversation/management/participation-mode/get",
         {
             schema: {
@@ -149,21 +123,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 ...request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/participation-mode/save",
-        {
-            schema: {
-                tags: ["conversation"],
-                body: Dto.saveConversationParticipationSettings,
-                response: { 200: Dto.conversationParticipationSettings },
-            },
-        },
-        async (request) =>
-            await saveSettings({
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
             }),
     );
     api.post(
@@ -260,21 +219,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
         },
     );
     api.post(
-        "/conversation/management/qv/items/save",
-        {
-            schema: {
-                body: Dto.savePublishedQvItems,
-                response: { 200: Dto.savePublishedQvItemsResponse },
-            },
-        },
-        async (request) =>
-            await savePublishedQvItems({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            }),
-    );
-    api.post(
         "/gathering/my-response",
         {
             schema: {
@@ -287,36 +231,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 ...request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/gathering/seed/read",
-        {
-            schema: {
-                body: Dto.gatheringReadRequest,
-                response: { 200: Dto.managedGatheringSeed },
-            },
-        },
-        async (request) =>
-            await readManagedGatheringSeed({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/gathering/seed/save",
-        {
-            schema: {
-                body: Dto.saveManagedGatheringSeed,
-                response: { 200: Dto.managedGatheringSeed },
-            },
-        },
-        async (request) =>
-            await saveManagedGatheringSeed({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                request: request.body,
             }),
     );
     api.post(

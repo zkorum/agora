@@ -1,159 +1,25 @@
 import { describe, expect, it } from "vitest";
-
 import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getManualMultilingualSettingsFromEffectiveTargets,
-    getManualMultilingualSettingsFromProjectLanguageSettings,
-    getProjectTranslationTargetLanguagePolicy,
     isConfiguredTranslationTargetLanguage,
     isTranslationAllowedForTarget,
+    projectTranslationPolicyFromSource,
     shouldTranslateContent,
 } from "./translationLanguageSetting.js";
 
-describe("translation target language policy", () => {
-    it("requires both an enabled policy and the exact configured target", () => {
-        const policy = getProjectTranslationTargetLanguagePolicy({
-            languageSettings: {
-                dynamicTranslationEnabled: true,
-                defaultLanguageCode: "ky",
-                targetLanguageCodes: ["en", "ru"],
-            },
+describe("project translation targets", () => {
+    it("uses the project source and selected targets independently of the contribution language", () => {
+        const policy = projectTranslationPolicyFromSource({
+            dynamicTranslationEnabled: true,
+            sourceLanguageCode: "fr",
+            targetLanguageCodes: ["ky", "ru", "en"],
         });
-        expect(
-            isTranslationAllowedForTarget({ policy, targetLanguageCode: "fr" }),
-        ).toBe(false);
+        expect(policy.effectiveTargetLanguageCodes).toEqual(["fr", "ky", "ru"]);
         expect(
             isTranslationAllowedForTarget({ policy, targetLanguageCode: "en" }),
+        ).toBe(false);
+        expect(
+            isTranslationAllowedForTarget({ policy, targetLanguageCode: "ky" }),
         ).toBe(true);
-        expect(
-            isTranslationAllowedForTarget({
-                policy: { ...policy, dynamicTranslationEnabled: false },
-                targetLanguageCode: "en",
-            }),
-        ).toBe(false);
-    });
-
-    it("uses project detected target plus manual targets", () => {
-        const policy = getProjectTranslationTargetLanguagePolicy({
-            languageSettings: {
-                dynamicTranslationEnabled: true,
-                defaultLanguageCode: "fr",
-                targetLanguageCodes: ["ky", "ru"],
-            },
-        });
-
-        expect(policy).toMatchObject({
-            dynamicTranslationEnabled: true,
-            detectedTargetLanguageCode: "fr",
-            manualTargetLanguageCodes: ["ky", "ru"],
-            effectiveTargetLanguageCodes: ["fr", "ky", "ru"],
-        });
-    });
-
-    it("keeps project effective targets when dynamic translation is disabled", () => {
-        const policy = getProjectTranslationTargetLanguagePolicy({
-            languageSettings: {
-                dynamicTranslationEnabled: false,
-                defaultLanguageCode: "en",
-                targetLanguageCodes: ["fr", "es"],
-            },
-        });
-
-        expect(policy).toMatchObject({
-            dynamicTranslationEnabled: false,
-            detectedTargetLanguageCode: "en",
-            manualTargetLanguageCodes: ["fr", "es"],
-            effectiveTargetLanguageCodes: ["en", "fr", "es"],
-        });
-    });
-
-    it("uses conversation detected target plus manual targets for overrides", () => {
-        const policy = getConversationOverrideTranslationTargetLanguagePolicy({
-            multilingualSettings: {
-                dynamicTranslationEnabled: true,
-                additionalLanguageCodes: ["ky", "ru"],
-            },
-            detectedTargetLanguageCode: "fr",
-        });
-
-        expect(policy.effectiveTargetLanguageCodes).toEqual(["fr", "ky", "ru"]);
-    });
-
-    it("reconstructs manual edit settings from effective targets", () => {
-        const setting = getManualMultilingualSettingsFromEffectiveTargets({
-            effectiveMultilingualSettings: {
-                dynamicTranslationEnabled: true,
-                additionalLanguageCodes: ["en", "fr", "es"],
-            },
-            detectedTargetLanguageCode: "en",
-        });
-
-        expect(setting).toEqual({
-            dynamicTranslationEnabled: true,
-            additionalLanguageCodes: ["fr", "es"],
-        });
-    });
-
-    it("keeps effective targets as manual edit settings when auto is unknown", () => {
-        const setting = getManualMultilingualSettingsFromEffectiveTargets({
-            effectiveMultilingualSettings: {
-                dynamicTranslationEnabled: true,
-                additionalLanguageCodes: ["en", "fr", "es"],
-            },
-            detectedTargetLanguageCode: null,
-        });
-
-        expect(setting).toEqual({
-            dynamicTranslationEnabled: true,
-            additionalLanguageCodes: ["en", "fr"],
-        });
-    });
-
-    it("derives manual settings from project targets only", () => {
-        const setting = getManualMultilingualSettingsFromProjectLanguageSettings({
-            languageSettings: {
-                dynamicTranslationEnabled: false,
-                defaultLanguageCode: "en",
-                targetLanguageCodes: ["fr", "es"],
-            },
-        });
-
-        expect(setting).toEqual({
-            dynamicTranslationEnabled: false,
-            additionalLanguageCodes: ["fr", "es"],
-        });
-    });
-
-    it("does not count the project default language as a manual target", () => {
-        const setting = getManualMultilingualSettingsFromProjectLanguageSettings({
-            languageSettings: {
-                dynamicTranslationEnabled: false,
-                defaultLanguageCode: "en",
-                targetLanguageCodes: [],
-            },
-        });
-
-        expect(setting).toEqual({
-            dynamicTranslationEnabled: false,
-            additionalLanguageCodes: [],
-        });
-    });
-
-    it("checks display target eligibility independently from content source", () => {
-        const policy = getProjectTranslationTargetLanguagePolicy({
-            languageSettings: {
-                dynamicTranslationEnabled: true,
-                defaultLanguageCode: "fr",
-                targetLanguageCodes: ["ky", "ru"],
-            },
-        });
-
-        expect(
-            isConfiguredTranslationTargetLanguage({
-                policy,
-                targetLanguageCode: "en",
-            }),
-        ).toBe(false);
         expect(
             shouldTranslateContent({
                 sourceLanguageCode: "en",
@@ -161,5 +27,38 @@ describe("translation target language policy", () => {
                 targetLanguageCode: "fr",
             }),
         ).toBe(true);
+    });
+
+    it.each([null, "it"] as const)(
+        "falls back to English for project source %s and deduplicates targets",
+        (sourceLanguageCode) => {
+            const policy = projectTranslationPolicyFromSource({
+                dynamicTranslationEnabled: true,
+                sourceLanguageCode,
+                targetLanguageCodes: ["fr", "en"],
+            });
+            expect(policy.effectiveTargetLanguageCodes).toEqual(["en", "fr"]);
+        },
+    );
+
+    it("keeps configured localizations without allowing machine translations when disabled", () => {
+        const policy = projectTranslationPolicyFromSource({
+            dynamicTranslationEnabled: false,
+            sourceLanguageCode: "en",
+            targetLanguageCodes: ["fr", "es"],
+        });
+        expect(policy.effectiveTargetLanguageCodes).toEqual([]);
+        expect(
+            isConfiguredTranslationTargetLanguage({
+                policy,
+                targetLanguageCode: "fr",
+            }),
+        ).toBe(true);
+        expect(
+            isTranslationAllowedForTarget({ policy, targetLanguageCode: "fr" }),
+        ).toBe(false);
+        expect(
+            isTranslationAllowedForTarget({ policy, targetLanguageCode: "en" }),
+        ).toBe(false);
     });
 });

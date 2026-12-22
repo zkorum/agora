@@ -23,7 +23,15 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 from .tables import DEFINITIONS, Capture, CapturedRow, CellValue, ExportMetadata
 
-FORMAT_VERSION = 3
+FORMAT_VERSION = 5
+GEOGRAPHY_CREDIT = (
+    "Geographic reference data adapted from Overture Maps Divisions. © OpenStreetMap contributors. "
+    "https://www.openstreetmap.org/copyright · https://docs.overturemaps.org/attribution/ · "
+    "ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/ · "
+    "geoBoundaries, Esri Community Maps contributors and Land Information New Zealand (LINZ): "
+    "https://creativecommons.org/licenses/by/4.0/ · Sources and directory downloads: "
+    "https://github.com/zkorum/agora-geography"
+)
 ARROW_TYPES = {
     "string": pa.string(),
     "integer": pa.int64(),
@@ -33,6 +41,15 @@ ARROW_TYPES = {
 }
 PARENTS = {"participant_id": "participants", "statement_id": "statements", "variant_id": "variants"}
 EXCEL_ROWS = 1_048_576
+COUNT_DEFINITIONS = {
+    "totalParticipantCount": "People with a vote before survey and moderation exclusions.",
+    "countedVoters": "Participants with a vote used for analysis. Each has one roster row.",
+    "totalVoteCount": "Votes before survey and moderation exclusions, including Unsure.",
+    "countedVotes": "Votes used for analysis, including Unsure.",
+    "totalStatementCount": "Statements before moderation exclusions at this checkpoint.",
+    "moderatedStatementCount": "Statements excluded by moderation, including hidden statements.",
+    "statementCount": "Statements used for analysis, including any subsequently redacted.",
+}
 
 
 class SpreadsheetValueError(ValueError):
@@ -40,6 +57,13 @@ class SpreadsheetValueError(ValueError):
 
 
 type WorkbookValue = CellValue | datetime
+
+
+def geography_releases(out: Capture) -> dict[str, str]:
+    return {
+        edition: f"https://github.com/zkorum/agora-geography/releases/tag/geography-{edition}"
+        for edition in sorted(set(out.places.values()))
+    }
 
 
 def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
@@ -76,6 +100,15 @@ def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> No
             if name in {"group-memberships", "group-statement-counts", "group-survey-aggregates"}:
                 key = ["variant_id", "group_id"]
                 links.append({"fields": key, "reference": {"resource": "groups", "fields": key}})
+            if (
+                "survey-geography" in out.resources
+                and name != "survey-geography"
+                and "geographic_code" in dict(spec.fields)
+            ):
+                key = list(out.resources["survey-geography"].key)
+                links.append(
+                    {"fields": key, "reference": {"resource": "survey-geography", "fields": key}}
+                )
             schema = pa.schema(fields, metadata={"description": spec.description})
             temp = path.with_suffix(".parquet")
             count = 0
@@ -130,7 +163,16 @@ def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> No
             "agora": {
                 **metadata,
                 "formatVersion": FORMAT_VERSION,
+                **(
+                    {
+                        "geographyAttribution": GEOGRAPHY_CREDIT,
+                        "geographyReleases": geography_releases(out),
+                    }
+                    if "survey-geography" in out.resources
+                    else {}
+                ),
                 "participantLinkage": DEFINITIONS["participant_id"],
+                "countDefinitions": COUNT_DEFINITIONS,
                 "voteSemantics": "effective_state",
             },
         }
@@ -148,7 +190,7 @@ def sheet(
     headers: Sequence[str],
     rows: Iterable[Iterable[WorkbookValue]],
     notes: Mapping[str, str] | None = None,
-    percent: int | None = None,
+    percent: tuple[int, ...] = (),
     wrap_columns: tuple[int, ...] = (),
 ) -> None:
     """Split at Excel's physical row limit; keep a filter and header on every part."""
@@ -173,8 +215,8 @@ def sheet(
             ws = start_sheet(book, title=f"{title} {part}", headers=headers, notes=notes)
             index = 0
         cells = [excel_cell(ws, v) for v in row]
-        if percent is not None:
-            cells[percent].number_format = "0.##%"
+        for column in percent:
+            cells[column].number_format = "0.##%"
         for column in wrap_columns:
             cells[column].alignment = wrapped_text
         ws.append(cells)
@@ -209,7 +251,9 @@ def start_sheet(
         if header in notes:
             cell.comment = Comment(notes[header], "Agora")
         ws.column_dimensions[get_column_letter(index)].width = (
-            64
+            38
+            if header == "Field"
+            else 64
             if header in {"Question", "Statement", "Meaning", "Value", "AI summary"}
             else max(17, len(header) + 2)
         )
@@ -274,19 +318,41 @@ def statement_score_rows(out: Capture) -> Iterator[tuple[CellValue, ...]]:
                 raise ValueError("Statement score has no matching checkpoint statement")
 
 
+VOTE_HEADERS = ["No vote", "Agree %", "Disagree %", "Unsure %", "No vote %"]
+
+
+def vote_summary(
+    *, participants: int, agrees: int, disagrees: int, passes: int
+) -> tuple[CellValue, ...]:
+    missing = participants - agrees - disagrees - passes
+    if min(agrees, disagrees, passes, missing) < 0:
+        raise ValueError("Statement counts exceed the checkpoint population")
+    return (
+        missing,
+        *(n / participants if participants else None for n in (agrees, disagrees, passes, missing)),
+    )
+
+
 def group_rows(
-    out: Capture, *, variant_id: str, sizes: GroupSizes
+    out: Capture, *, variant_id: str, sizes: GroupSizes, participants: int
 ) -> Iterator[tuple[CellValue, ...]]:
-    for key, size in sorted(sizes.items()):
-        if key[0] != variant_id:
-            continue
+    groups = {key: size for key, size in sorted(sizes.items()) if key[0] == variant_id}
+    ungrouped = participants - sum(groups.values())
+    totals: dict[int, tuple[int, int, int, int]] = {}
+    for key, size in groups.items():
         counts = {r["statement_id"]: r for r in out.rows("group-statement-counts", group=key)}
         if counts:
             for statement in out.rows("statements"):
-                number = statement["statement_id"]
+                number = statement.integer("statement_id")
                 if number in counts:
                     r = counts[number]
                     stance = r["representative_stance"]
+                    agrees = r.integer("agrees")
+                    disagrees = r.integer("disagrees")
+                    passes = r.integer("passes")
+                    if ungrouped > 0:
+                        n, a, d, p = totals.get(number, (0, 0, 0, 0))
+                        totals[number] = n + 1, a + agrees, d + disagrees, p + passes
                     yield (
                         key[1],
                         size,
@@ -297,7 +363,33 @@ def group_rows(
                         r["passes"],
                         r.text("representative_stance").title() if stance is not None else None,
                         r["representative_probability"],
+                        *vote_summary(
+                            participants=size, agrees=agrees, disagrees=disagrees, passes=passes
+                        ),
                     )
+    if ungrouped > 0 and totals:
+        for statement in out.rows("statements"):
+            number = statement.integer("statement_id")
+            observed, a, d, p = totals.get(number, (0, 0, 0, 0))
+            if observed != len(groups):
+                continue
+            agrees = statement.integer("agrees") - a
+            disagrees = statement.integer("disagrees") - d
+            passes = statement.integer("passes") - p
+            yield (
+                "Ungrouped",
+                ungrouped,
+                number,
+                statement["text"],
+                agrees,
+                disagrees,
+                passes,
+                None,
+                None,
+                *vote_summary(
+                    participants=ungrouped, agrees=agrees, disagrees=disagrees, passes=passes
+                ),
+            )
 
 
 def survey_aggregate_rows(out: Capture, *, sizes: GroupSizes) -> Iterator[tuple[CellValue, ...]]:
@@ -318,12 +410,17 @@ def survey_aggregate_rows(out: Capture, *, sizes: GroupSizes) -> Iterator[tuple[
                 row["respondents"],
                 percentage / 100 if percentage is not None else None,
                 row["suppressed"],
+                row.text("survey_scope").title(),
+                row["question_id"],
+                row["geographic_code"],
             )
 
 
 def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
     book = Workbook(write_only=True)
     variants = list(out.rows("variants"))
+    participants = metadata["countedVoters"]
+    grouped = next((v.integer("grouped_participants") for v in variants if v["is_default"]), None)
     overview = start_sheet(book, title="Overview", headers=["Field", "Value"], notes={})
     for label, value in [
         ("Activity", metadata["title"]),
@@ -335,16 +432,42 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ("Activity created (UTC)", datetime.fromisoformat(metadata["createdAt"])),
         ("Activity edited (UTC)", datetime.fromisoformat(metadata["editedAt"])),
         ("Exported (UTC)", datetime.fromisoformat(metadata["exportedAt"])),
-        ("Permitted roster", metadata["participantCount"]),
-        ("Statements", metadata["statementCount"]),
-        ("Counted voters", metadata["countedVoters"]),
+        ("Total participants", metadata["totalParticipantCount"]),
+        ("Used for analysis", metadata["countedVoters"]),
+        ("Excluded", metadata["excludedParticipantCount"]),
+        ("Grouped (default variant)", grouped),
+        ("Ungrouped (default variant)", participants - grouped if grouped is not None else None),
+        ("Total votes", metadata["totalVoteCount"]),
         ("Counted votes", metadata["countedVotes"]),
+        ("Excluded votes", metadata["totalVoteCount"] - metadata["countedVotes"]),
+        (
+            "Votes per counted participant",
+            round(metadata["countedVotes"] / participants, 2) if participants else None,
+        ),
+        ("Total statements", metadata["totalStatementCount"]),
+        ("Statements used for analysis", metadata["statementCount"]),
+        ("Moderated statements", metadata["moderatedStatementCount"]),
+        (
+            "Project survey answers",
+            {
+                "selections": "Choices, skips and permitted write-ins",
+                "no_project_survey": "No project survey in this checkpoint",
+                "unavailable": "Unavailable",
+                "not_authorized": "Restricted",
+            }[metadata["projectSurveyAnswers"]],
+        ),
         ("Facilitator preference", metadata["facilitatorPreference"] or "Auto"),
         ("Audience", metadata["audience"]),
         ("Individual vote rows", metadata["voteRows"]),
         ("Format version", FORMAT_VERSION),
     ]:
         overview.append([excel_cell(overview, label), excel_cell(overview, value)])
+    if "survey-geography" in out.resources:
+        overview.append(["Geographic data", GEOGRAPHY_CREDIT])
+        for edition, url in geography_releases(out).items():
+            link = excel_cell(overview, edition)
+            link.hyperlink = url
+            overview.append(["Directory edition", link])
     overview.append(["Project credits", "Role"])
     for credit in metadata["project"]["credits"]:
         overview.append(
@@ -366,6 +489,17 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         headers=["Field", "Meaning"],
         rows=[
             *DEFINITIONS.items(),
+            *COUNT_DEFINITIONS.items(),
+            (
+                "No vote",
+                "Counted participants without a vote on this statement. Percentages "
+                "use all counted participants overall or in the group, including No vote.",
+            ),
+            (
+                "Ungrouped",
+                "Participants outside all groups of this variant. Shown only when "
+                "all group counts for the statement are available and the population is nonempty.",
+            ),
             (
                 "Facilitator preference",
                 "The configured group count, or Auto. Distinct from the report default.",
@@ -412,6 +546,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
             "Agree",
             "Disagree",
             "Unsure",
+            *VOTE_HEADERS,
         ],
         rows=(
             (
@@ -422,10 +557,17 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 r["agrees"],
                 r["disagrees"],
                 r["passes"],
+                *vote_summary(
+                    participants=participants,
+                    agrees=r.integer("agrees"),
+                    disagrees=r.integer("disagrees"),
+                    passes=r.integer("passes"),
+                ),
             )
             for r in out.rows("statements")
         ),
         notes={"Unsure": DEFINITIONS["passes"]},
+        percent=(8, 9, 10, 11),
     )
     sheet(
         book,
@@ -505,9 +647,12 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Unsure",
                 "Representative stance",
                 "Stance probability",
+                *VOTE_HEADERS,
             ],
-            rows=group_rows(out, variant_id=v.text("variant_id"), sizes=sizes),
-            percent=8,
+            rows=group_rows(
+                out, variant_id=v.text("variant_id"), sizes=sizes, participants=participants
+            ),
+            percent=(8, 10, 11, 12, 13),
             notes={
                 "Representative stance": DEFINITIONS["representative_stance"],
                 "Stance probability": DEFINITIONS["representative_probability"],
@@ -525,9 +670,12 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Write-in",
                 "Skipped",
                 "Survey completion recorded",
+                "Survey scope",
+                "Geographic code",
             ],
             notes={
                 "Write-in": DEFINITIONS["write_in"],
+                "Geographic code": DEFINITIONS["geographic_code"],
                 "Skipped": DEFINITIONS["skipped"],
                 "Survey completion recorded": DEFINITIONS["completion_recorded"],
             },
@@ -540,6 +688,8 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                     r["write_in"],
                     r["skipped"],
                     r["completion_recorded"],
+                    r.text("survey_scope").title(),
+                    r["geographic_code"],
                 )
                 for r in out.rows("survey-answers")
             ),
@@ -557,11 +707,50 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
             "Respondents",
             "% of respondents",
             "Suppressed",
+            "Survey scope",
+            "Question ID",
+            "Geographic code",
         ],
-        percent=7,
+        percent=(7,),
         rows=survey_aggregate_rows(out, sizes=sizes),
-        notes={"Respondents": DEFINITIONS["respondents"]},
+        notes={
+            "Respondents": DEFINITIONS["respondents"],
+            "Geographic code": DEFINITIONS["geographic_code"],
+        },
     )
+    if "survey-geography" in out.resources:
+        sheet(
+            book,
+            title="Survey geography",
+            headers=[
+                "Survey scope",
+                "Question ID",
+                "Geographic code",
+                "Place",
+                "Directory edition",
+                "World region code",
+                "Country code",
+                "Regional code",
+                "Intermediate code",
+                "Local code",
+            ],
+            rows=(
+                (
+                    row.text("survey_scope").title(),
+                    row["question_id"],
+                    row["geographic_code"],
+                    row["geographic_name"],
+                    row["directory_edition"],
+                    row["world_region_code"],
+                    row["country_code"],
+                    row["regional_code"],
+                    row["intermediate_code"],
+                    row["local_code"],
+                )
+                for row in out.rows("survey-geography")
+            ),
+            notes={"Directory edition": DEFINITIONS["directory_edition"]},
+        )
     if "effective-votes" in out.resources:
         sheet(
             book,

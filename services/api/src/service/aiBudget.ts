@@ -407,6 +407,7 @@ export async function meteredConverse({
     command,
     settle,
     signal,
+    mapSendError,
 }: {
     region: string | undefined;
     purpose: "mapping_generation" | "seed_suggestion";
@@ -414,13 +415,12 @@ export async function meteredConverse({
     command: ConverseCommand;
     settle: SettleAi | undefined;
     signal: AbortSignal;
+    mapSendError?: (error: unknown) => Error;
 }) {
     const attempt = { transportStarted: false };
     let output: ConverseCommandOutput;
     try {
         signal.throwIfAborted();
-        // send() also resolves credentials, serializes and signs. Smithy's
-        // last middleware wraps the HTTP handler, after those local steps.
         command.middlewareStack.add(
             (next) => (args) => {
                 signal.throwIfAborted();
@@ -439,7 +439,7 @@ export async function meteredConverse({
     } catch (error) {
         if (!attempt.transportStarted || failedBeforeInference(error))
             await settle?.(zeroTokenUsage);
-        throw error;
+        throw mapSendError ? mapSendError(error) : error;
     }
     // Account before parsing: a malformed or truncated answer is still billed.
     if (output.usage) await settle?.(output.usage);

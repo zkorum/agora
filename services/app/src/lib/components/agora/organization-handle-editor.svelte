@@ -15,7 +15,10 @@
     denyOrganizationProfileAccess,
     refreshOrganizationHandle,
   } from "#lib/api/organization-management-cache.js";
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
@@ -39,6 +42,7 @@
     }),
   );
   const access = createQuery(() => options);
+  const failed = $derived(showReadRetry(access));
   let draft = $state<{ value: string; expected: string }>();
   let status = $state<
     | "idle"
@@ -207,14 +211,15 @@
 </script>
 
 <section class="min-w-0" aria-label={m.org_edit_handle()}>
-  {#if access.isError && status !== "uncertain" && status !== "checking"}
+  {#if failed && status !== "uncertain" && status !== "checking"}
     <div class="mb-4 flex flex-wrap items-center gap-2">
       <p role="status">{m.authoring_action_failed()}</p>
       <Button
         variant="neutral"
         size="control"
         loading={access.isFetching}
-        onclick={() => void access.refetch()}>{m.auth_retry()}</Button
+        onclick={() => void access.refetch({ cancelRefetch: false })}
+        >{m.auth_retry()}</Button
       >
     </div>
   {/if}
@@ -289,7 +294,7 @@
         {/if}
       {/if}
     </form>
-  {:else if access.data === undefined && !access.isError}
+  {:else if access.data === undefined && !failed}
     <Skeleton class="h-20 w-full" />
   {/if}
   {#if status === "uncertain" && access.data !== null}

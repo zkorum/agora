@@ -54,7 +54,10 @@ import {
 } from "./voteBufferTypes.js";
 import { finalizeCurrentPolisConversation } from "./conversationFinalization.js";
 import { sealVoteBuffer } from "./voteBufferLifecycle.js";
-import { buildClosingVoteDrainQuery } from "./voteQueries.js";
+import {
+    buildClosingVoteDrainQuery,
+    closingVoteDrainLimit,
+} from "./voteQueries.js";
 
 // ============================================================================
 // Lua Scripts (inline for bundling - no separate files needed)
@@ -108,7 +111,14 @@ return 1
 `;
 
 export const READ_VOTES_SCRIPT = `
-local members = redis.call('ZRANGE', KEYS[1], 0, tonumber(ARGV[1]) - 1)
+local start = 0
+if ARGV[2] then
+    if redis.call('HGET', KEYS[2], ARGV[2]) ~= ARGV[3] then return {} end
+    local rank = redis.call('ZRANK', KEYS[1], ARGV[2])
+    if not rank or rank + 1 ~= tonumber(ARGV[4]) then return {} end
+    start = rank + 1
+end
+local members = redis.call('ZRANGE', KEYS[1], start, start + tonumber(ARGV[1]) - 1)
 local votes = {}
 for _, member in ipairs(members) do
     local data = redis.call('HGET', KEYS[2], member)
@@ -215,7 +225,7 @@ export interface VoteBuffer {
         authorId: string | null;
         isSeed: boolean;
     }) => Promise<boolean>;
-    flush: () => Promise<void>;
+    flush: (sourceConversationId?: number) => Promise<void>;
     shutdown: () => Promise<void>;
 }
 
@@ -295,11 +305,19 @@ export function createVoteBuffer({
 
     const getValkey = (): Valkey | undefined => valkeyRef.current;
 
+    let closingAfterId: number | undefined;
     const completeClosingDrains = async (
         failed: ReadonlyMap<number, unknown>,
     ): Promise<void> => {
         const writer = getPrimaryDatabase(db);
-        const closing = await buildClosingVoteDrainQuery(writer);
+        const closing = await buildClosingVoteDrainQuery({
+            db: writer,
+            afterId: closingAfterId,
+        });
+        closingAfterId =
+            closing.length === closingVoteDrainLimit
+                ? closing.at(-1)?.id
+                : undefined;
         for (const conversation of closing) {
             if (failed.has(conversation.id)) continue;
             const valkey = getValkey();
@@ -356,7 +374,7 @@ export function createVoteBuffer({
                         db: tx,
                         conversationId: conversation.id,
                         log,
-                        advanceGeneration: false,
+                        change: "drain",
                     });
                 }
             });
@@ -552,33 +570,67 @@ export function createVoteBuffer({
         );
     };
 
-    /**
-     * Flush all buffered votes to database
-     * Groups votes by opinion to UPDATE each opinion counter only once
-     */
-    const flushBatch = async (
-        progress: ReturnType<typeof createVoteBufferProgress>,
-    ): Promise<Map<number, unknown>> => {
+    let blockedWindow:
+        | {
+              after: [string, string];
+              conversationIds: Set<number>;
+              offset: number;
+              size: number;
+          }
+        | undefined;
+
+    const flushBatch = async ({
+        progress,
+        members,
+    }: {
+        progress: ReturnType<typeof createVoteBufferProgress>;
+        members?: string[];
+    }): Promise<Map<number, unknown>> => {
         const failures = new Map<number, unknown>();
         const capturedPayloads = new Map<string, string>();
         const batch: BufferedVote[] = [];
+        let previous = members ? undefined : blockedWindow;
+        let lastEntry: [string, string] | undefined;
 
-        // Get votes from Valkey sorted set + hash (if configured)
         const valkey = getValkey();
         if (valkey !== undefined) {
             progress.enterStage("fetch_votes");
             try {
-                const entries = z
-                    .array(z.tuple([z.string(), z.string()]))
-                    .parse(
-                        await valkey.invokeScript(readVotesScript, {
-                            keys: [
-                                VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX,
-                                VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA,
-                            ],
-                            args: [String(valkeyBatchLimit)],
-                        }),
+                let entries: [string, string][];
+                if (members) {
+                    const payloads = await valkey.hmget(
+                        VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA,
+                        members,
                     );
+                    entries = [];
+                    for (const [index, member] of members.entries()) {
+                        const payload = payloads[index];
+                        if (payload != null)
+                            entries.push([member, String(payload)]);
+                    }
+                } else {
+                    blockedWindow = undefined;
+                    const read = async (after: string[]) =>
+                        z.array(z.tuple([z.string(), z.string()])).parse(
+                            await valkey.invokeScript(readVotesScript, {
+                                keys: [
+                                    VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX,
+                                    VALKEY_QUEUE_KEYS.VOTE_BUFFER_DATA,
+                                ],
+                                args: [String(valkeyBatchLimit), ...after],
+                            }),
+                        );
+                    entries = await read(
+                        previous
+                            ? [...previous.after, String(previous.offset)]
+                            : [],
+                    );
+                    if (previous && !entries.length) {
+                        previous = undefined;
+                        entries = await read([]);
+                    }
+                    lastEntry = entries.at(-1);
+                }
                 progress.completeStage();
 
                 if (entries.length > 0) {
@@ -611,6 +663,7 @@ export function createVoteBuffer({
                     },
                     error,
                 });
+                if (members) throw error;
             } finally {
                 progress.stop();
             }
@@ -663,7 +716,10 @@ export function createVoteBuffer({
                 batchIndex,
                 { conversationId, votes: voteBatch },
             ] of batches.entries()) {
-                if (failures.has(conversationId)) {
+                if (
+                    failures.has(conversationId) ||
+                    previous?.conversationIds.has(conversationId)
+                ) {
                     for (const vote of voteBatch)
                         capturedPayloads.delete(getBufferedVoteKey(vote));
                     continue;
@@ -1145,6 +1201,11 @@ export function createVoteBuffer({
                         db: tx,
                         conversationId,
                         log,
+                        change:
+                            voteProcessingData.length === newVotes.size &&
+                            cancelledIds.length === 0
+                                ? "append"
+                                : "invalidate",
                     });
                     log.info(
                         {
@@ -1242,7 +1303,29 @@ export function createVoteBuffer({
                 );
             }
 
-            if (failures.size === 0)
+            if (
+                valkey &&
+                lastEntry &&
+                batch.length === valkeyBatchLimit &&
+                capturedPayloads.size === 0
+            ) {
+                const size =
+                    previous?.size ??
+                    (await valkey.zcard(VALKEY_QUEUE_KEYS.VOTE_BUFFER_INDEX));
+                const offset = (previous?.offset ?? 0) + batch.length;
+                if (offset < size) {
+                    const conversationIds =
+                        previous?.conversationIds ?? new Set<number>();
+                    for (const id of failures.keys()) conversationIds.add(id);
+                    blockedWindow = {
+                        after: lastEntry,
+                        conversationIds,
+                        offset,
+                        size,
+                    };
+                }
+            }
+            if (failures.size === 0 && capturedPayloads.size > 0)
                 log.info(
                     {
                         event: "vote_buffer",
@@ -1333,7 +1416,60 @@ export function createVoteBuffer({
         }
     };
 
-    const flush = (): Promise<void> => {
+    const scanSource = async ({
+        valkey,
+        key,
+    }: {
+        valkey: Valkey;
+        key: string;
+    }) => {
+        const progress = createVoteBufferProgress({ log, stallWarningMs });
+        try {
+            let cursor = "0";
+            do {
+                const [next, fields] = await valkey.hscan(key, cursor, {
+                    count: valkeyBatchLimit,
+                });
+                cursor = next;
+                const keys = fields.filter((_, i) => i % 2 === 0).map(String);
+                for (let i = 0; i < keys.length; i += valkeyBatchLimit) {
+                    const failures = await flushBatch({
+                        progress,
+                        members: keys.slice(i, i + valkeyBatchLimit),
+                    });
+                    if (failures.size > 0)
+                        throw new AggregateError(
+                            failures.values(),
+                            "Vote persistence failed",
+                        );
+                }
+            } while (cursor !== "0");
+        } finally {
+            progress.stop();
+        }
+    };
+
+    const flushSource = async (conversationId: number): Promise<void> => {
+        const valkey = getValkey();
+        if (!valkey) return;
+        const key = `${conversationBufferPrefix}${String(conversationId)}`;
+        try {
+            await scanSource({ valkey, key });
+            if ((await valkey.hlen(key)) === 0) return;
+        } catch (error) {
+            logApiError({
+                logger: log,
+                level: "warn",
+                event: { event: "vote_buffer", voteBufferOperation: "flush" },
+                error,
+            });
+        }
+        await scanSource({ valkey, key });
+    };
+
+    const flush = (sourceConversationId?: number): Promise<void> => {
+        if (sourceConversationId !== undefined)
+            return flushSource(sourceConversationId);
         if (flushInProgress !== undefined) return flushInProgress;
         const run = async (): Promise<void> => {
             const progress = createVoteBufferProgress({
@@ -1341,7 +1477,7 @@ export function createVoteBuffer({
                 stallWarningMs,
             });
             try {
-                const failures = await flushBatch(progress);
+                const failures = await flushBatch({ progress });
                 await completeClosingDrains(failures);
                 if (failures.size > 0)
                     throw new AggregateError(

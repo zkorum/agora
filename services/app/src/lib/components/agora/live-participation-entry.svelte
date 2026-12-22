@@ -1,10 +1,11 @@
 <script lang="ts">
   import {
+    CancelledError,
     createQuery,
     skipToken,
     useQueryClient,
   } from "@tanstack/svelte-query";
-  import { onDestroy, tick, untrack } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
 
   import {
     readSessionForLogin,
@@ -16,6 +17,7 @@
     postApiV1ConversationParticipantOnboardingConsentSave,
   } from "#lib/api/generated/sdk.gen.js";
   import {
+    forgetParticipationStatus,
     type ParticipationEntry,
     type ParticipationResult,
     type ParticipationStatus,
@@ -25,8 +27,8 @@
   import { readUncachedOutcome } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, goto } from "$app/navigation";
-  import { page } from "$app/state";
+  import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import ParticipantEmailUpdateActions from "$ui/agora/participant-email-update-actions.svelte";
   import { emailUpdateDescription } from "$ui/agora/participant-email-update-description.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
@@ -43,6 +45,7 @@
   import { getProjectManagementSession } from "./project-management-session.js";
   import SignInDialog from "./sign-in-dialog.svelte";
   import type { LiveSurveyQuestion } from "./view-types.js";
+  import { backThroughWorkspaceEntries } from "./workspace-history.js";
 
   let {
     conversationSlugId,
@@ -50,6 +53,7 @@
     locale,
     viewerId,
     isClosed,
+    isGathering,
     confirmActivity,
     onBlocked,
   }: {
@@ -58,6 +62,7 @@
     locale: Locale;
     viewerId: string | undefined;
     isClosed: boolean;
+    isGathering: boolean;
     confirmActivity: () => Promise<boolean>;
     onBlocked: () => void;
   } = $props();
@@ -74,6 +79,7 @@
     controller: AbortController;
     blocked?: boolean;
     resumesAction?: boolean;
+    oncheckingchange?: (checking: boolean) => void;
     settle?: (result: ParticipationResult) => void;
     focusFallback?: () => HTMLElement | null;
   }
@@ -93,6 +99,7 @@
       }
       await goto(page.url.href, {
         shallow: true,
+        persistState: true,
         state: {
           ...page.state,
           participationVisit,
@@ -181,6 +188,7 @@
 
   function reset(result: ParticipationResult = { kind: "interrupted" }) {
     navigation.reset();
+    if (working && !status) visit?.oncheckingchange?.(false);
     visit?.settle?.(result);
     visit?.controller.abort();
     visit = undefined;
@@ -199,6 +207,40 @@
     dismissToast(readyToastId);
     reset();
   });
+  let reloadTarget: string | undefined;
+  function unwindReload() {
+    reloadTarget = undefined;
+    if (continuationHref || visit || !visitToken || !("navigation" in window))
+      return;
+    const href = page.url.href;
+    const current = window.navigation.currentEntry;
+    if (!current || location.href !== href) return;
+    const code = page.state.participationCode ?? page.state.accountPhoneCode;
+    const path: [string, ...string[]] = code ? [href, href] : [href];
+    const target = window.navigation.entries()[current.index - path.length];
+    if (backThroughWorkspaceEntries(path)) reloadTarget = target.key;
+  }
+  function recoverInitialVisit() {
+    if (!("navigation" in window) || navigating.from || !visitToken) return;
+    const load = performance.getEntriesByType("navigation").at(0);
+    const activation = window.navigation.activation;
+    if (
+      !(load instanceof PerformanceNavigationTiming) ||
+      load.type !== "reload" ||
+      load.name !== page.url.href ||
+      (activation &&
+        activation.entry.key !== window.navigation.currentEntry?.key)
+    )
+      return;
+    unwindReload();
+  }
+  beforeNavigate(({ from, to, type }) => {
+    if (type !== "popstate") reloadTarget = undefined;
+    if (from && from.url.href !== to?.url.href) {
+      reloadTarget = undefined;
+      if (visit && !status && !showLogin) reset();
+    }
+  });
   afterNavigate(({ from, to }) => {
     if (from && from.url.href !== to?.url.href) {
       dismissToast(readyToastId);
@@ -206,10 +248,14 @@
     }
   });
 
-  // Shallow Back/Forward updates page.state without remounting this page.
   function observeStep() {
     const token = visitToken;
     untrack(() => {
+      if (reloadTarget) {
+        if (window.navigation.currentEntry?.key === reloadTarget)
+          unwindReload();
+        else reloadTarget = undefined;
+      }
       navigation.restore({
         token,
         onExit: () => void finishClose(),
@@ -231,6 +277,7 @@
     });
   }
   $effect(observeStep);
+  onMount(recoverInitialVisit);
 
   function observeViewer() {
     if (viewerId !== observedViewer) {
@@ -243,6 +290,8 @@
 
   function observeClosure() {
     const closed = isClosed;
+    if (closed !== wasClosed)
+      forgetParticipationStatus({ cache, conversationSlugId });
     if (closed) {
       dismissToast(readyToastId);
       // Reopening must not revive an initial click whose check was in flight.
@@ -370,15 +419,18 @@
     if (!client || !isCurrent(current) || working) return;
     working = true;
     if (!surveyFailure) failure = undefined;
-    const timer = window.setTimeout(() => {
-      // Votes already show the selection, and active editors own their feedback.
-      if (
-        initial?.action !== "vote" &&
-        !initial?.onpresent &&
-        isCurrent(current)
-      )
-        slowCheck = true;
-    }, 250);
+    const oncheckingchange = status ? undefined : current.oncheckingchange;
+    oncheckingchange?.(true);
+    let timer: number | undefined;
+    if (
+      !current.oncheckingchange &&
+      initial?.action !== "vote" &&
+      !initial?.onpresent
+    ) {
+      timer = window.setTimeout(() => {
+        if (isCurrent(current)) slowCheck = true;
+      }, 250);
+    }
     try {
       if (failure === "guest") {
         const reader = await confirmSurveyViewer(current);
@@ -395,14 +447,24 @@
         close();
         return;
       }
-      const next = await cache.query(
-        participationStatusOptions({
-          client,
-          conversationSlugId,
-          locale,
-          viewerId: current.viewerId,
-        }),
-      );
+      const options = participationStatusOptions({
+        client,
+        conversationSlugId,
+        locale,
+        viewerId: current.viewerId,
+        sessionKind: active.kind,
+        allowRecentReady: initial?.allowRecentReady === true,
+      });
+      let next: ParticipationStatus;
+      try {
+        next = await cache.query(options);
+      } catch (error) {
+        // A reconnect or settings change can retire an in-flight status read.
+        // Replace it once, only while the same visit still needs a decision.
+        if (!(error instanceof CancelledError)) throw error;
+        if (!isCurrent(current) || isClosed) return;
+        next = await cache.query(options);
+      }
       if (!isCurrent(current)) return;
       if (initial && next.status === "ready" && !isClosed) {
         reset({ kind: "ready", viewerId, onboarded: false });
@@ -425,6 +487,7 @@
     } finally {
       window.clearTimeout(timer);
       if (isCurrent(current)) {
+        oncheckingchange?.(false);
         working = false;
         slowCheck = false;
       }
@@ -444,6 +507,7 @@
           viewerId,
           controller: new AbortController(),
           resumesAction: request.action !== "survey",
+          oncheckingchange: request.oncheckingchange,
           settle,
           focusFallback: request.focusFallback,
         };
@@ -454,6 +518,7 @@
 
   export const showParticipationRejection: ParticipationEntry["showParticipationRejection"] =
     ({ status: rejection, opener }) => {
+      forgetParticipationStatus({ cache, conversationSlugId });
       reset();
       dismissToast(readyToastId);
       visit = {
@@ -639,6 +704,12 @@
   }
 </script>
 
+<svelte:window
+  ononline={() => {
+    forgetParticipationStatus({ cache, conversationSlugId });
+  }}
+/>
+
 <div role="status" class="pointer-events-none fixed inset-x-4 bottom-6 z-110">
   {#if slowCheck && !status && owned && !isClosed}
     <p
@@ -707,6 +778,7 @@
         {#key step.routeResolution.kind === "question" ? step.routeResolution.questionSlugId : step.routeResolution.kind}
           <LiveParticipationSurvey
             bind:this={survey}
+            {isGathering}
             client={session.client}
             {conversationSlugId}
             {locale}

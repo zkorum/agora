@@ -18,9 +18,39 @@ const confirmed: ProjectManagementSettings = {
   },
   participationMode: "guest",
   emailUpdatesEnabled: false,
+  canConfigureEmailUpdates: true,
+  contactRemovalBlocked: false,
   surveyRevision: 0,
   surveyQuestionSlugIds: {},
 };
+
+test("a lost save must confirm an explicit email change but not an untouched default", () => {
+  const settings: ProjectManagementSettings = {
+    ...confirmed,
+    participationMode: "email_verification",
+    contact: { email: "garden@example.org" },
+    emailUpdatesEnabled: true,
+  };
+  const defaults = {
+    participationMode: settings.participationMode,
+    languageSettings: settings.languageSettings,
+  };
+  const requested = {
+    projectSlugId: settings.projectSlugId,
+    editToken: "before",
+    defaults,
+  };
+  expect(projectSettingsMatches({ confirmed: settings, requested })).toBe(true);
+  expect(
+    projectSettingsMatches({
+      confirmed: settings,
+      requested: {
+        ...requested,
+        defaults: { ...defaults, emailUpdatesEnabled: false },
+      },
+    }),
+  ).toBe(false);
+});
 
 test("a lost project save requires the requested defaults as well as the content", () => {
   const requested: SaveProjectManagementSettingsRequest = {

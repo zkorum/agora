@@ -5,7 +5,6 @@ import {
     conversationParticipantTable,
     qvResponseTable,
     surveyResponseTable,
-    projectSurveyAnswerTable,
     voteTable,
     gatheringResponseTable,
 } from "./schema.js";
@@ -45,12 +44,6 @@ export async function findAccountParticipationSource({
         .select({ id: surveyResponseTable.id })
         .from(surveyResponseTable)
         .where(eq(surveyResponseTable.participantId, userId))
-        .unionAll(
-            db
-                .select({ id: projectSurveyAnswerTable.projectId })
-                .from(projectSurveyAnswerTable)
-                .where(eq(projectSurveyAnswerTable.userId, userId)),
-        )
         .limit(1);
     if (surveys.length > 0) return "survey_response";
 

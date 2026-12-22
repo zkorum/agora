@@ -3,7 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { httpErrors } from "@fastify/sensible";
 import swagger from "@fastify/swagger";
 import { and, eq, sql } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import Fastify from "fastify";
@@ -26,8 +26,8 @@ import { loadQvSession } from "../src/service/qvResponses.js";
 import { readPublishedPreviewContext } from "../src/service/publishedParticipationSettings.js";
 import type { RankingItemDisplayPreferences } from "../src/service/rankingItemDisplay.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
-import { readPublishedQvSetup, savePublishedQvItems } from "../src/service/managementLinks.js";
-import { insertGatheringResponse } from "../src/service/gatheringPersistence.js";
+import { readPublishedQvSetup } from "../src/service/managementLinks.js";
+import { insertGatheringResponse, insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     getSurveyConfigForConversation,
     setSurveyConfigForConversation,
@@ -67,6 +67,7 @@ describe("project conversation drafts", () => {
     const server = Fastify();
     let conversationWrite: ReturnType<typeof createConversationWriteService>;
     const realtime = new RealtimeSSEManager();
+    const publicationVoteBuffer = createVoteBufferMock();
     const broadcast = vi.spyOn(realtime, "broadcastToAllExcept");
 
     beforeAll(async () => {
@@ -77,9 +78,7 @@ describe("project conversation drafts", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -88,7 +87,7 @@ describe("project conversation drafts", () => {
             googleCloudCredentials: undefined,
             valkeyRef: { current: undefined },
             realtimeSSEManager: realtime,
-            voteBuffer: createVoteBufferMock(),
+            voteBuffer: publicationVoteBuffer,
             assertComparisonGitHubAllowed: () => undefined,
             enqueueTranslationWork: () => Promise.resolve(),
         });
@@ -137,6 +136,29 @@ describe("project conversation drafts", () => {
         return id;
     }
 
+    async function addResponses({ slug, values }: { slug: string; values: string[][] }) {
+        const fields = await db.select({
+            fieldId: schema.gatheringFieldTable.id,
+            conversationId: schema.conversationTable.id,
+            configId: schema.gatheringFieldTable.configId,
+        }).from(schema.conversationTable)
+          .innerJoin(schema.gatheringFieldTable, eq(schema.gatheringFieldTable.configId, schema.conversationTable.gatheringConfigId))
+          .where(eq(schema.conversationTable.slugId, slug))
+          .orderBy(schema.gatheringFieldTable.position);
+        const { conversationId, configId } = fields[0];
+        const authors = values.map(() => randomUUID());
+        await db.insert(schema.userTable).values(authors.map(id => ({ id, username: id.slice(0, 20) })));
+        await db.transaction(tx => insertInitialGatheringResponses({
+            tx, conversationId, configId,
+            responses: values.map((row, i) => ({
+                authorId: authors[i],
+                answers: fields.map(({ fieldId }, j) => ({ fieldId, value: row[j] })),
+                source: undefined,
+            })),
+        }));
+        return authors;
+    }
+
     async function createManager(organizationId: number) {
         const userId = await createUser();
         await setOrganizationMembershipRole({ db, userId, organizationId, role: "manager" });
@@ -169,7 +191,7 @@ describe("project conversation drafts", () => {
         return { userId, organizationId, projectId, projectSlug, projectSlugId, createDraft };
     }
 
-    type QvAction = "create" | "save" | "resolve" | "publish" | "settings/save" | "duplicate" | "discard";
+    type QvAction = "create" | "save" | "resolve" | "publish" | "duplicate" | "discard";
 
     function post({
         action,
@@ -312,11 +334,11 @@ describe("project conversation drafts", () => {
             kind: "planned", sourceType: "gathering", sourceDraftSlugId: source.draftSlugId,
             sourceTitle: "Source", unavailable: false,
         });
-        const publishTarget = () => post({ action: "mapping/publish", userId: colleague, payload: target });
+        const publishTarget = (expectedRevision = 0) => post({ action: "mapping/publish", userId: colleague, payload: {...target, expectedRevision} });
         expect((await publishTarget()).statusCode).toBe(409);
 
         const publishedSource = Dto.publishConversationDraftResponse.parse((await post({
-            action: "gathering/publish", userId, payload: source,
+            action: "gathering/publish", userId, payload: {...source, expectedRevision: 0},
         })).json());
         if (!publishedSource.success) throw new Error("Source publication failed");
         expect(await followUpSource()).toEqual({
@@ -337,10 +359,75 @@ describe("project conversation drafts", () => {
                 } },
             },
         })).statusCode).toBe(200);
-        expect(Dto.publishConversationDraftResponse.parse((await publishTarget()).json()).success).toBe(true);
+        expect(Dto.publishConversationDraftResponse.parse((await publishTarget(revision + 1)).json()).success).toBe(true);
     });
 
-    it("commits the Gathering response format and seeds together without replacing other fields", async () => {
+    it("checks inherited partial email reach on bookmark publication without invalidating the draft", async () => {
+        const { userId, projectSlugId, projectId } = await project();
+        await db.insert(schema.projectContactTable).values({projectId, email: "public@example.org"});
+        await db.update(schema.projectTable)
+            .set({ conversationEmailUpdateDefaultEnabled: true, participationMode: "guest" })
+            .where(eq(schema.projectTable.id, projectId));
+        const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
+        await post({action: "mapping/create", userId, payload: {
+            ...bookmark, projectSlugId, conversationTitle: "New activity",
+        }});
+        const publish = (expectedRevision: number) =>
+            post({action: "mapping/publish", userId, payload: {...bookmark, expectedRevision}});
+        expect((await publish(0)).json()).toMatchObject({
+            success: false, failure: {target: "draft", fields: ["conversationEmailUpdateEnabledOverride"]},
+        });
+        const saved = await post({ action: "settings/save", userId, payload: {
+            ...bookmark, saveId: randomUUID(), expectedRevision: 0,
+            settings: {participation: {
+                participationModeSettingsSource: "conversation_override", participationMode: "email_verification",
+            }},
+        }});
+        expect(saved.statusCode, saved.body).toBe(200);
+        expect((await publish(1)).json()).toMatchObject({success: true});
+    });
+
+    it("lets an editor replace a lost amendment source with a standalone response format", async () => {
+        const { userId, projectSlugId } = await project();
+        const source = { draftSlugId: randomBytes(5).toString("base64url") };
+        const target = { draftSlugId: randomBytes(5).toString("base64url") };
+        const field = { fieldId: randomUUID(), label: "Idea", required: true, characterLimit: 80 };
+        await post({
+            action: "gathering/create", userId,
+            payload: { ...source, projectSlugId, conversationTitle: "Ideas", responseFormat: [field] },
+        });
+        const published = Dto.publishConversationDraftResponse.parse((await post({
+            action: "gathering/publish", userId, payload: { ...source, expectedRevision: 0 },
+        })).json());
+        if (!published.success) throw new Error("Source publication failed");
+        const created = await post({
+            action: "linked/create", userId, payload: {
+                projectSlugId, ...target, conversationTitle: "Review", method: "gathering",
+                source: { kind: "published", selection: {
+                    sourceType: "gathering", sourceConversationSlugId: published.conversationSlugId,
+                    closeSourceOnPublish: false,
+                } },
+            },
+        });
+        expect(created.statusCode, created.body).toBe(200);
+        await db.update(schema.conversationTable).set({ currentContentId: null })
+            .where(eq(schema.conversationTable.slugId, published.conversationSlugId));
+        const resolve = async () => (await post({action: "gathering/resolve", userId, payload: target})).json();
+        const broken = await resolve();
+        expect(broken).toMatchObject({kind: "draft", draft: {change: {responseFormat: []}}});
+        expect(broken).not.toHaveProperty("amendmentSource");
+        const standaloneFormat = [{ ...field, fieldId: randomUUID(), label: "Replacement" }];
+        const unlink = await post({ action: "linked/save", userId, payload: {
+            ...target, expectedRevision: broken.draft.revision,
+            change: {kind: "selection", selection: null, standaloneFormat},
+        }});
+        expect(unlink.statusCode, unlink.body).toBe(200);
+        expect(await resolve()).toMatchObject({ draft: {change: {
+            responseFormat: standaloneFormat, communityResultsVisibility: "while_closed",
+        }}});
+    });
+
+    it("commits the Gathering response format without replacing other fields", async () => {
         const { userId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
         const first = { fieldId: randomUUID(), label: "First question", required: true, characterLimit: 80 };
@@ -352,8 +439,8 @@ describe("project conversation drafts", () => {
         })).statusCode).toBe(200);
         const save = ({ actor, ...edit }: Omit<z.infer<typeof Dto.saveGatheringDraftRequest>, "draftSlugId" | "saveId"> & { actor: string }) =>
             post({ action: "gathering/save", userId: actor, payload: { ...bookmark, saveId: randomUUID(), ...edit } });
-        const firstSetup = { responseFormat: [first], seedGatheringResponses: [[{ fieldId: first.fieldId, value: "Answer one" }]] };
-        const secondSetup = { responseFormat: [second], seedGatheringResponses: [[{ fieldId: second.fieldId, value: "Answer two" }]] };
+        const firstSetup = { responseFormat: [first] };
+        const secondSetup = { responseFormat: [second] };
         expect((await save({ actor: userId, expectedRevision: 0, change: { responseSetup: firstSetup } })).statusCode).toBe(200);
         expect((await save({
             actor: collaborator, expectedRevision: 1,
@@ -369,13 +456,13 @@ describe("project conversation drafts", () => {
             actor: collaborator, expectedRevision: 3, settings: { isIndexed: true },
             change: {
                 conversationTitle: "Do not save",
-                responseSetup: { ...firstSetup, seedGatheringResponses: secondSetup.seedGatheringResponses },
+                allowNewResponses: false,
             },
         })).statusCode).toBe(400);
         const participation = { participationModeSettingsSource: "project_inherited" } as const;
         for (const edit of [
+            { change: { conversationBody: "&".repeat(5000) } },
             { change: { participation }, settings: { participation } },
-            { change: { languageChoice: { source: "project_inherited" } }, settings: { language: { languageSettingsSource: "project_inherited" } } },
             { change: { preModerationEnabledOverride: null }, settings: { preModerationEnabledOverride: true } },
         ] as const) {
             expect((await save({ actor: userId, expectedRevision: 3, ...edit })).statusCode).toBe(400);
@@ -669,7 +756,7 @@ describe("project conversation drafts", () => {
             expect(clearDescription.statusCode).toBe(200);
             const afterClear = await resolve(userId);
             if (afterClear.kind !== "draft") throw new Error("Missing comparison draft");
-            expect(afterClear.draft.change).toEqual(withoutDescription);
+            expect(afterClear.draft.change).toEqual({...withoutDescription, communityResultsVisibility: "everyone"});
             const [legacyBookmark] = await db
                 .select({ draftId: schema.conversationDraftTable.id })
                 .from(schema.conversationDraftTable)
@@ -717,7 +804,7 @@ describe("project conversation drafts", () => {
             const publish = await post({
                 action: "comparisons/publish",
                 userId,
-                payload: { draftSlugId },
+                payload: { draftSlugId, expectedRevision: 2 },
             });
             expect(publish.statusCode).toBe(200);
             const outcome = Dto.publishConversationDraftResponse.parse(publish.json());
@@ -776,10 +863,6 @@ describe("project conversation drafts", () => {
     const sourceDefaults = {
         isIndexed: false,
         participationMode: "guest",
-        multilingualSetting: {
-            dynamicTranslationEnabled: false,
-            additionalLanguageCodes: [],
-        },
     };
 
     it("saves and replaces version-pinned draft sources without changing manual seeds or publishing", async () => {
@@ -822,15 +905,10 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        [
-                            { fieldId: detailField, value: detail },
-                            { fieldId, value: "<x>\n&" },
-                        ],
-                    ],
                 },
             }),
         };
+        await addResponses({ slug: gathering.sourceConversationSlugId, values: [["<x>\n&", detail]] });
         const mappingSlug = await createSource({
             conversationType: "polis",
             seedOpinionList: ["Mapping idea"],
@@ -1034,12 +1112,45 @@ describe("project conversation drafts", () => {
             role: "moderator",
         });
         expect((await set(target.id, 7, null, manager)).statusCode).toBe(404);
-        expect((await set(target.id, 7, null)).json()).not.toHaveProperty(
+        const removeLinked = (version: string) => post({
+            action: "qv/save",
+            userId,
+            payload: {
+                ...linkedBookmark,
+                saveId: randomUUID(),
+                expectedRevision: 7,
+                change: { removedLinkedVersions: [version] },
+            },
+        });
+        expect((await removeLinked(randomUUID())).statusCode).toBe(409);
+        expect((await removeLinked(sourceVersion)).statusCode).toBe(200);
+        expect(await get()).toMatchObject({
+            revision: 8,
+            linkedConversation: { ...mapping, selectedOpinions: [] },
+            linkedPrioritizingItems: [],
+            content: manual,
+        });
+        expect((await set(target.id, 8, null)).json()).not.toHaveProperty(
             "linkedConversation",
         );
         const unlinked = await get();
         expect(unlinked.content).toMatchObject(manual);
         expect(unlinked.linkedPrioritizingItems).toBeUndefined();
+        const relinked = await post({
+            action: "save",
+            userId,
+            payload: {
+                draftId: target.id,
+                expectedRevision: 9,
+                content: manual,
+                linkedConversation: mapping,
+                linkedPrioritizingItemEdits: [{ sourceVersion, content: "Reworded" }],
+            },
+        });
+        expect(relinked.json()).toMatchObject({
+            linkedConversation: mapping,
+            linkedPrioritizingItems: [{ sourceVersion, content: "Reworded", originKind: "adaptation" }],
+        });
         // A selection saved by the previous API has pins but no draft documents yet.
         const older = await createDraft("prioritizing");
         await db
@@ -1106,7 +1217,7 @@ describe("project conversation drafts", () => {
                     gathering.sourceConversationSlugId,
                 ),
             );
-        expect((await set(target.id, 8, gathering)).statusCode).toBe(404);
+        expect((await set(target.id, 10, gathering)).statusCode).toBe(404);
     });
 
     function duplicate({
@@ -1179,9 +1290,6 @@ describe("project conversation drafts", () => {
                             gathering: {
                                 gatheringMode: "new",
                                 responseFormat: [{ fieldId }],
-                                seedGatheringResponses: [
-                                    [{ fieldId, value: "Organizer seed" }],
-                                ],
                             },
                         },
                     },
@@ -1229,9 +1337,6 @@ describe("project conversation drafts", () => {
             copy.content.gathering.responseFormat?.at(0)?.fieldId;
         expect(copiedField).toBeDefined();
         expect(copiedField).not.toBe(fieldId);
-        expect(copy.content.gathering.seedGatheringResponses).toEqual([
-            [{ fieldId: copiedField, value: "Organizer seed" }],
-        ]);
         expect(
             (
                 await post({
@@ -1403,7 +1508,6 @@ describe("project conversation drafts", () => {
             allowParticipantStatements: false,
             aiLabelingEnabled: false,
             isIndexed: false,
-            languageSettingsSource: "conversation_override",
             participationMode: "guest",
         });
         const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
@@ -1512,14 +1616,11 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        "Fund heating first",
-                        "Fund insulation first",
-                    ].map((value) => [{ fieldId, value }]),
                 },
             }),
         });
         if (!source.success) throw new Error("Missing source");
+        await addResponses({ slug: source.conversationSlugId, values: [["Fund heating first"], ["Fund insulation first"]] });
         if (languages) {
             await db
                 .update(schema.conversationContentTable)
@@ -1589,6 +1690,7 @@ describe("project conversation drafts", () => {
                 providerKind: "simulated",
                 provider,
                 onEvent,
+                onApplicationError: vi.fn(),
             });
         return {
             worker,
@@ -1680,6 +1782,33 @@ describe("project conversation drafts", () => {
         });
         expect(saved.mappingGeneration).toBeUndefined();
         expect(saved.mappingSuggestions).toHaveLength(pins.length);
+    });
+
+    it("counts retired generations toward the per-user generation limit", async () => {
+        const { service, draft, userId, projectId, queued, link, pins, worker } =
+            await queuedGatheringToPolisDraft();
+        await db.insert(schema.gatheringToPolisGenerationTable).values(
+            Array.from({ length: 4 }, () => ({
+                draftId: draft.id,
+                requestedBy: userId,
+                projectId,
+                deletedAt: sql`now()`,
+            })),
+        );
+        await expect(
+            service.setLinkedConversation({
+                userId,
+                request: {
+                    draftId: draft.id,
+                    expectedRevision: queued.revision,
+                    linkedConversation: {
+                        ...link,
+                        selectedResponses: pins.slice(0, 1),
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 429 });
+        await worker(createSimulatedProvider("success")).runOne();
     });
 
     it("requires verification only when a linked save or retry actually queues work", async () => {
@@ -1965,7 +2094,7 @@ describe("project conversation drafts", () => {
             content: { seedOpinionList: ["Later manual"] },
         });
         expect(ready.mappingSuggestions).toHaveLength(2);
-        expect(ready.mappingSuggestions?.[0].accepted).toBe(false);
+        expect(ready.mappingSuggestions?.[0].accepted).toBe(true);
     });
 
     it("does not spend another writing call on duplicate omissions and deduplicates the final visible wording", async () => {
@@ -1987,7 +2116,7 @@ describe("project conversation drafts", () => {
         );
         const { mappingSuggestions } = await get();
         expect(mappingSuggestions).toMatchObject([
-            { content: "Fund heating first", accepted: false },
+            { content: "Fund heating first", accepted: true },
         ]);
         expect(mappingSuggestions?.[0].suggestionId).toBeTypeOf("string");
     });
@@ -2460,6 +2589,7 @@ describe("project conversation drafts", () => {
             provider,
             signal: new AbortController().signal,
             onEvent,
+            onApplicationError: vi.fn(),
         }).runOne();
         expect(provider).not.toHaveBeenCalled();
         expect((await get()).mappingGeneration).toMatchObject({
@@ -2699,16 +2829,12 @@ describe("project conversation drafts", () => {
                             characterLimit: 5000,
                         },
                     ],
-                    seedGatheringResponses: [
-                        "Night buses",
-                        "Free <b>fares</b>",
-                        "Bus shelters",
-                    ].map((value) => [{ fieldId, value }]),
                 },
             }),
         });
         if (!created.success) throw new Error("Missing Gathering fixture");
         const sourceSlug = created.conversationSlugId;
+        await addResponses({ slug: sourceSlug, values: [["Night buses"], ["Free <b>fares</b>"], ["Bus shelters"]] });
         const draft = await createDraft("polis");
         const save = (expectedRevision: number, changes: object = {}) =>
             post({
@@ -2751,7 +2877,7 @@ describe("project conversation drafts", () => {
         )
             throw new Error("Missing review");
         expect(initial.mappingSuggestions).toHaveLength(3);
-        expect(initial.mappingSuggestions?.every((row) => !row.accepted)).toBe(
+        expect(initial.mappingSuggestions?.every((row) => row.accepted)).toBe(
             true,
         );
         expect(initial.mappingSuggestions?.map((row) => row.content)).toContain(
@@ -2759,7 +2885,10 @@ describe("project conversation drafts", () => {
         );
         const accepted = { ...suggestion, content: "Old edit", accepted: true };
         expect(
-            (await save(1, { mappingSuggestionReviews: [accepted] }))
+            (await save(1, { mappingSuggestionReviews: [
+                accepted,
+                ...(initial.mappingSuggestions ?? []).slice(1).map(row => ({ ...row, accepted: false })),
+            ] }))
                 .statusCode,
         ).toBe(200);
         expect(
@@ -2842,21 +2971,28 @@ describe("project conversation drafts", () => {
         expect(
             changed.mappingSuggestions?.some(
                 (row) =>
-                    row.accepted || row.suggestionId === accepted.suggestionId,
+                    !row.accepted || row.suggestionId === accepted.suggestionId,
             ),
         ).toBe(false);
         const fresh = changed.mappingSuggestions?.at(0);
         if (!fresh) throw new Error("Missing replacement suggestion");
         expect(
             (
-                await save(4, {
-                    mappingSuggestionReviews: [
-                        {
-                            ...fresh,
-                            content: "Run buses until midnight",
-                            accepted: true,
+                await post({
+                    action: "mapping/save",
+                    userId,
+                    payload: {
+                        draftSlugId,
+                        expectedRevision: 4,
+                        saveId: randomUUID(),
+                        change: {
+                            kind: "batch",
+                            mappingSuggestionReviews: [
+                                { ...fresh, content: "Run buses until midnight" },
+                                ...(changed.mappingSuggestions ?? []).slice(1).map(row => ({ ...row, accepted: false })),
+                            ],
                         },
-                    ],
+                    },
                 })
             ).statusCode,
         ).toBe(200);
@@ -2868,15 +3004,46 @@ describe("project conversation drafts", () => {
             });
         const root = schema.gatheringResponseTable;
         const hiddenSlug = reduced.selectedResponses[1].responseSlugId;
-        await db
+        const duplicateBookmark = randomBytes(5).toString("base64url");
+        const duplicateDraft = () =>
+            post({
+                action: "mapping/duplicate",
+                userId,
+                payload: {
+                    draftSlugId: duplicateBookmark,
+                    projectSlugId,
+                    source: { kind: "draft", draftSlugId },
+                },
+            });
+        const [hidden] = await db
             .update(root)
             .set({ moderation: "hide" })
-            .where(eq(root.slugId, hiddenSlug));
+            .where(eq(root.slugId, hiddenSlug))
+            .returning({ currentContentId: root.currentContentId });
         expect((await publish()).statusCode).toBe(409);
+        expect((await duplicateDraft()).statusCode).toBe(409);
         await db
             .update(root)
-            .set({ moderation: null })
+            .set({ moderation: null, currentContentId: null, deletedAt: new Date() })
             .where(eq(root.slugId, hiddenSlug));
+        expect((await duplicateDraft()).statusCode).toBe(409);
+        await db
+            .update(root)
+            .set({ currentContentId: hidden.currentContentId, deletedAt: null })
+            .where(eq(root.slugId, hiddenSlug));
+        const responseVersion = schema.gatheringResponseContentTable;
+        const pinnedVersion = reduced.selectedResponses[1].sourceVersion;
+        const newerVersion = randomUUID();
+        await db
+            .update(responseVersion)
+            .set({ publicId: newerVersion })
+            .where(eq(responseVersion.publicId, pinnedVersion));
+        expect((await duplicateDraft()).statusCode).toBe(409);
+        await db
+            .update(responseVersion)
+            .set({ publicId: pinnedVersion })
+            .where(eq(responseVersion.publicId, newerVersion));
+        expect((await duplicateDraft()).statusCode).toBe(200);
         const result = Dto.publishConversationDraftResponse.parse(
             (await publish()).json(),
         );
@@ -2948,19 +3115,17 @@ describe("project conversation drafts", () => {
                                     characterLimit: 100,
                                 },
                             ],
-                            seedGatheringResponses: [
-                                [{ fieldId, value: title }],
-                                ...(title === "B" && visibility === "inherited"
-                                    ? Array.from({ length: 999 }, (_, i) => [
-                                            { fieldId, value: `Seed ${String(i)}` },
-                                      ])
-                                    : []),
-                            ],
                         },
                     }),
                 });
                 if (!created.success)
                     throw new Error("Missing source Gathering");
+                await addResponses({ slug: created.conversationSlugId, values: [
+                    [title],
+                    ...(title === "B" && visibility === "inherited"
+                        ? Array.from({ length: 999 }, (_, i) => [`Response ${String(i)}`])
+                        : []),
+                ] });
                 const [source] = await db
                     .select({
                         id: conversation.id,
@@ -2993,7 +3158,6 @@ describe("project conversation drafts", () => {
                     },
                 });
             const save = (
-                fieldId: string,
                 revision: number,
                 sourceSlug?: string,
             ) =>
@@ -3019,9 +3183,6 @@ describe("project conversation drafts", () => {
                                     visibility === "inherited"
                                         ? undefined
                                         : visibility,
-                                seedGatheringResponses: [
-                                    [{ fieldId, value: "My seed" }],
-                                ],
                             },
                         },
                     },
@@ -3032,36 +3193,33 @@ describe("project conversation drafts", () => {
                     userId,
                     payload: { draftId: draft.id, expectedRevision: revision },
                 });
-            expect((await save(a.fieldId, 0, a.slug)).statusCode).toBe(200);
-            expect((await save(b.fieldId, 0, b.slug)).statusCode).toBe(409);
+            expect((await save(0, a.slug)).statusCode).toBe(200);
+            expect((await save(0, b.slug)).statusCode).toBe(409);
             const switched = Dto.conversationDraft.parse((await link(b.slug, 1)).json());
             if (switched.content.conversationType !== "gathering")
                 throw new Error("Missing Gathering draft");
-            expect(switched.content.gathering?.seedGatheringResponses).toEqual([
-                [{ fieldId: a.fieldId, value: "My seed" }],
-            ]);
             expect(
                 switched.content.gathering?.responseVisibility,
             ).toBeUndefined();
-            expect((await publish(2)).statusCode).toBe(400);
-            expect((await save(b.fieldId, 2)).statusCode).toBe(200);
+            expect((await save(2)).statusCode).toBe(200);
             const participant = await createUser();
             const late = await db.transaction((tx) =>
                 insertGatheringResponse({
                     tx,
                     conversationId: b.id,
                     configId: b.configId,
-                    owner: { isSeed: false, authorId: participant },
+                    authorId: participant,
                     answers: [{ fieldId: b.fieldId, value: "Late answer" }],
                 }),
             );
+            const hiddenAuthor = await createUser();
             const hidden = await db.transaction((tx) =>
                 insertGatheringResponse({
                     tx,
                     conversationId: b.id,
                     configId: b.configId,
-                    owner: { isSeed: true, authorId: null },
-                    answers: [{ fieldId: b.fieldId, value: "Hidden seed" }],
+                    authorId: hiddenAuthor,
+                    answers: [{ fieldId: b.fieldId, value: "Hidden answer" }],
                 }),
             );
             await db
@@ -3095,7 +3253,6 @@ describe("project conversation drafts", () => {
             const copies = await db
                 .select({
                     author: response.authorId,
-                    seed: response.isSeed,
                     source: response.sourceConversationId,
                     version: response.sourceResponseContentId,
                     value: answer.value,
@@ -3108,28 +3265,20 @@ describe("project conversation drafts", () => {
                 )
                 .where(eq(response.conversationId, target.id))
                 .orderBy(response.id);
-            const otherSeeds = visibility === "inherited" ? 999 : 0;
-            expect(copies).toHaveLength(3 + otherSeeds);
+            const otherResponses = visibility === "inherited" ? 999 : 0;
+            expect(copies).toHaveLength(2 + otherResponses);
             expect(
-                copies.slice(1, 1 + otherSeeds).map((copy) => copy.value),
+                copies.slice(1, 1 + otherResponses).map((copy) => copy.value),
             ).toEqual(
-                Array.from({ length: otherSeeds }, (_, i) => `Seed ${String(i)}`),
+                Array.from({ length: otherResponses }, (_, i) => `Response ${String(i)}`),
             );
-            expect([copies[0], ...copies.slice(-2)]).toMatchObject([
-                { seed: true, author: null, source: b.id, value: "B" },
+            expect([copies[0], copies.at(-1)]).toMatchObject([
+                { author: expect.any(String), source: b.id, value: "B" },
                 {
-                    seed: false,
                     author: participant,
                     source: b.id,
                     version: late.content.id,
                     value: "Late answer",
-                },
-                {
-                    seed: true,
-                    author: null,
-                    source: null,
-                    version: null,
-                    value: "My seed",
                 },
             ]);
             expect(copies[0].field).not.toBe(b.fieldId);
@@ -3154,27 +3303,20 @@ describe("project conversation drafts", () => {
                 projectSlug,
                 conversationSlugId: result.conversationSlugId,
             });
-            if (visibility === "inherited") {
-                expect(fromAmendment.statusCode).toBe(400); // Over the manual Gathering seed limit; never silently truncate.
-            } else {
-                const fresh = Dto.conversationDraft.parse(fromAmendment.json());
-                if (
-                    fresh.content.conversationType !== "gathering" ||
-                    fresh.content.gathering?.gatheringMode !== "new"
-                )
-                    throw new Error("Expected a fresh Gathering");
-                const form = fresh.content.gathering;
-                const newField = form.responseFormat?.at(0)?.fieldId;
-                expect(newField).toBeDefined();
-                expect(newField).not.toBe(copies[0].field);
-                expect(form.allowNewResponses).toBe(true);
-                expect(form.seedGatheringResponses).toEqual(
-                    ["B", "My seed"].map((value) => [
-                        { fieldId: newField, value },
-                    ]),
-                );
-                expect(fresh.linkedConversation).toBeUndefined();
-            }
+            expect(fromAmendment.statusCode).toBe(200);
+            const fresh = Dto.conversationDraft.parse(fromAmendment.json());
+            if (
+                fresh.content.conversationType !== "gathering" ||
+                fresh.content.gathering?.gatheringMode !== "new"
+            )
+                throw new Error("Expected a fresh Gathering");
+            const form = fresh.content.gathering;
+            const newField = form.responseFormat?.at(0)?.fieldId;
+            expect(newField).toBeDefined();
+            expect(newField).not.toBe(copies[0].field);
+            expect(form.allowNewResponses).toBe(true);
+            expect(form).not.toHaveProperty("seedGatheringResponses");
+            expect(fresh.linkedConversation).toBeUndefined();
         },
     );
 
@@ -3213,9 +3355,6 @@ describe("project conversation drafts", () => {
                                           characterLimit: 100,
                                       },
                                   ],
-                                  seedGatheringResponses: [
-                                      [{ fieldId, value: "Original" }],
-                                  ],
                               },
                           }),
                 }),
@@ -3227,6 +3366,37 @@ describe("project conversation drafts", () => {
                 .from(schema.conversationTable)
                 .where(eq(schema.conversationTable.slugId, sourceSlug));
             const draft = await createDraft("prioritizing");
+            const expectedRecipients = [];
+            if (sourceType === "gathering") {
+                const [authorId] = await addResponses({ slug: sourceSlug, values: [["Original"]] });
+                expectedRecipients.push({ userId: authorId });
+            }
+            if (sourceType === "polis") {
+                const voter = await createUser();
+                const [seed] = await db
+                    .select()
+                    .from(schema.opinionTable)
+                    .where(eq(schema.opinionTable.conversationId, source.id));
+                if (!seed.currentContentId)
+                    throw new Error("Missing seed content");
+                const [vote] = await db
+                    .insert(schema.voteTable)
+                    .values({ authorId: voter, opinionId: seed.id })
+                    .returning();
+                const [content] = await db
+                    .insert(schema.voteContentTable)
+                    .values({
+                        voteId: vote.id,
+                        opinionContentId: seed.currentContentId,
+                        vote: "agree",
+                    })
+                    .returning();
+                await db
+                    .update(schema.voteTable)
+                    .set({ currentContentId: content.id })
+                    .where(eq(schema.voteTable.id, vote.id));
+                expectedRecipients.push({ userId: voter });
+            }
             const opinions =
                 sourceType === "polis"
                     ? Dto.listLinkedMappingOpinionsResponse.parse(
@@ -3411,6 +3581,10 @@ describe("project conversation drafts", () => {
                     await client`ALTER TABLE conversation_draft DROP CONSTRAINT test_publication_failure`;
                 }
             }
+            if (sourceType === "polis")
+                publicationVoteBuffer.flush.mockRejectedValueOnce(
+                    new Error("Vote buffer unavailable"),
+                );
             const [first, second] = await Promise.all([publish(), publish()]);
             const published = Dto.publishConversationDraftResponse.parse(
                 first.json(),
@@ -3494,6 +3668,13 @@ describe("project conversation drafts", () => {
                 });
             }
             expect((await publish()).json()).toEqual(published);
+            const notice = schema.notificationTable;
+            expect(
+                await db
+                    .select({ userId: notice.userId })
+                    .from(notice)
+                    .where(eq(notice.followUpConversationId, stored.targetConversationId)),
+            ).toEqual(expectedRecipients);
             expect((await sourceState()).closed).toBe(false);
             const fresh = Dto.conversationDraft.parse(
                 (
@@ -3520,10 +3701,8 @@ describe("project conversation drafts", () => {
                           allowParticipantStatements: false,
                       },
             );
-            expect(fresh.content.languageSettingsSource).toBe(
-                "project_inherited",
-            );
-            expect(fresh.content.multilingualSetting).toBeUndefined();
+            expect(fresh.content).not.toHaveProperty("languageSettingsSource");
+            expect(fresh.content).not.toHaveProperty("multilingualSetting");
             const independent = Dto.publishConversationDraftResponse.parse(
                 (
                     await post({
@@ -3798,19 +3977,14 @@ describe("project conversation drafts", () => {
                     gatheringMode: "new",
                     responseVisibility: "facilitators",
                     responseFormat,
-                    seedGatheringResponses: ["First", "Second", "Hidden"].map(
-                        (value) => [
-                            {
-                                fieldId: detailFieldId,
-                                value: `${value} details`,
-                            },
-                            { fieldId, value },
-                        ],
-                    ),
                 },
             }),
         });
         if (!source.success) throw new Error("Missing Gathering source");
+        await addResponses({
+            slug: source.conversationSlugId,
+            values: ["First", "Second", "Hidden"].map(value => [value, `${value} details`]),
+        });
         const versions = await db
             .select({
                 responseSlugId: schema.gatheringResponseTable.slugId,
@@ -4080,6 +4254,11 @@ describe("project conversation drafts", () => {
         const batch = {
             kind: "batch",
             conversationTitle: "Community",
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            aiLabelingEnabled: false,
+            preferredOpinionGroupCount: 3,
+            communityResultsVisibility: "facilitators_only",
             conversationBody:
                 '<p onclick="ignore()"> Local <strong>priorities</strong> </p><script>ignore()</script>',
             seeds,
@@ -4147,6 +4326,11 @@ describe("project conversation drafts", () => {
             revision: 1,
             conversationTitle: "Community",
             conversationBody: "<p>Local <strong>priorities</strong></p>",
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            communityResultsVisibility: "facilitators_only",
+            aiLabelingEnabled: false,
+            preferredOpinionGroupCount: 3,
             preModerationEnabledOverride: true,
             seedOpinions: [first, second],
         };
@@ -4252,11 +4436,6 @@ describe("project conversation drafts", () => {
             allowParticipantStatements: false,
             participationModeSettingsSource: "conversation_override",
             participationMode: "email_verification",
-            languageSettingsSource: "conversation_override",
-            multilingualSetting: {
-                dynamicTranslationEnabled: false,
-                additionalLanguageCodes: [],
-            },
         };
         await db
             .update(schema.conversationDraftTable)
@@ -4300,6 +4479,11 @@ describe("project conversation drafts", () => {
             projectSlugId,
             ...bookmark,
             revision: 9,
+            votingPresentation: "one_at_a_time",
+            allowParticipantStatements: false,
+            communityResultsVisibility: "everyone",
+            aiLabelingEnabled: true,
+            preferredOpinionGroupCount: null,
             conversationTitle: initial.conversationTitle,
             conversationBody: initial.conversationBody,
             seedOpinions: [{ ...first, content: "<p>Edited</p>" }, second],
@@ -4471,7 +4655,7 @@ describe("project conversation drafts", () => {
         ).toEqual({ drafts: [] });
     });
 
-    it("includes a save that commits after publishing starts but before it claims the draft", async () => {
+    it("requires another review if a save commits before publishing claims the draft", async () => {
         const { userId, projectId, projectSlugId, organizationId } = await project();
         const collaborator = await createManager(organizationId);
         const draftSlugId = randomBytes(5).toString("base64url");
@@ -4496,7 +4680,11 @@ describe("project conversation drafts", () => {
                 return await conversationWrite.create(input);
             },
         });
-        const published = await service.publish({ request: bookmark, userId, displayLanguage: "en" });
+        const publish = (expectedRevision: number) => service.publish({
+            request: { ...bookmark, expectedRevision }, userId, displayLanguage: "en",
+        });
+        await expect(publish(1)).rejects.toMatchObject({statusCode: 409});
+        const published = await publish(2);
         expect(published.success).toBe(true);
         expect(preparations).toBe(2);
         const opinions = await db.select({ content: schema.opinionContentTable.content })
@@ -4590,7 +4778,7 @@ describe("project conversation drafts", () => {
             post({
                 action: "mapping/publish",
                 userId: collaborator,
-                payload: { draftSlugId },
+                payload: { draftSlugId, expectedRevision: updated.revision },
             });
         expect((await post({
             ...publishRequest,
@@ -4691,6 +4879,7 @@ describe("project conversation drafts", () => {
         if (!owner) throw Error("Missing publication owner");
         const publish = {
             draftSlugId,
+            expectedRevision: initial.draft.revision,
             organizationSlugId: owner.organizationSlugId,
         };
         expect((await qv("publish", publish)).json()).toMatchObject({ success: false });
@@ -4708,14 +4897,18 @@ describe("project conversation drafts", () => {
             },
         })).json());
         const settingsSaveId = randomUUID();
-        const settings = await qv("settings/save", {
-            draftSlugId,
-            saveId: settingsSaveId,
-            expectedRevision: saved.revision,
-            settings: { participation: {
-                participationModeSettingsSource: "conversation_override",
-                participationMode: "email_verification",
-            } },
+        const settings = await post({
+            action: "settings/save",
+            userId,
+            payload: {
+                draftSlugId,
+                saveId: settingsSaveId,
+                expectedRevision: saved.revision,
+                settings: { participation: {
+                    participationModeSettingsSource: "conversation_override",
+                    participationMode: "email_verification",
+                } },
+            },
         });
         expect(settings.statusCode).toBe(200);
         const configured = Dto.resolveQvDraftResponse.parse(
@@ -4724,6 +4917,8 @@ describe("project conversation drafts", () => {
         if (configured.kind !== "draft") throw Error("Missing QV draft");
         expect(configured.draft.change).toEqual(saved.change);
         expect(configured.participationMode).toBe("email_verification");
+        expect((await qv("publish", publish)).statusCode).toBe(409);
+        publish.expectedRevision = configured.draft.revision;
         const publications = await Promise.all([
             qv("publish", publish),
             qv("publish", publish),
@@ -4755,17 +4950,23 @@ describe("project conversation drafts", () => {
             "<p>Park access</p>",
             "<p>Safer crossing</p>",
         ]);
-        const contentEdit = {
+        const editContent = () => conversationWrite.savePublishedActivity({
             userId,
-            conversationSlugId: outcome.conversationSlugId,
-            expectedSourceVersion: setup.sourceVersion,
-            conversationTitle: "Crossings and paths",
-            conversationBody: "<p>Updated description</p>",
-        };
-        expect(await conversationWrite.saveQvContent(contentEdit)).toMatchObject({
-            kind: "saved",
+            request: {
+                method: "qv",
+                saveId: randomUUID(),
+                conversationSlugId: outcome.conversationSlugId,
+                setup: {
+                    content: {
+                        expectedSourceVersion: setup.sourceVersion,
+                        conversationTitle: "Crossings and paths",
+                        conversationBody: "<p>Updated description</p>",
+                    },
+                },
+            },
         });
-        await expect(conversationWrite.saveQvContent(contentEdit)).rejects.toMatchObject({
+        await editContent();
+        await expect(editContent()).rejects.toMatchObject({
             statusCode: 409,
         });
         expect(await readPublishedQvSetup(scope)).toMatchObject({
@@ -4773,14 +4974,23 @@ describe("project conversation drafts", () => {
             conversationBody: "<p>Updated description</p>",
             itemSet: setup.itemSet,
         });
-        const itemUpdate = {
-            conversationSlugId: outcome.conversationSlugId,
-            expectedRevision: setup.itemSet.revision,
-            changes: [{ action: "add", content: { content: "<p>Third item</p>" } }],
-        } satisfies z.infer<typeof Dto.savePublishedQvItems>;
-        const changed = await savePublishedQvItems({ db, userId, request: itemUpdate });
-        expect(changed).toMatchObject({ kind: "saved" });
-        if (changed.kind !== "saved") throw Error("Item was not added");
+        const addItem = () => conversationWrite.savePublishedActivity({
+            userId,
+            request: {
+                method: "qv",
+                saveId: randomUUID(),
+                conversationSlugId: outcome.conversationSlugId,
+                setup: {
+                    itemSet: {
+                        expectedRevision: setup.itemSet.revision,
+                        changes: [{ action: "add", content: { content: "<p>Third item</p>" } }],
+                    },
+                },
+            },
+        });
+        await addItem();
+        const changed = await readPublishedQvSetup(scope);
+        if (!changed || changed === "other") throw Error("Missing QV Setup");
         expect(changed.itemSet.items.at(-1)?.content).toBe("<p>Third item</p>");
 
         const duplicateSlugId = randomBytes(5).toString("base64url");
@@ -4806,12 +5016,12 @@ describe("project conversation drafts", () => {
         const lifecycle = { db, conversationSlugId: outcome.conversationSlugId, valkey: undefined };
         const voteBuffer = createVoteBufferMock();
         expect(await closeConversation({ ...lifecycle, voteBuffer })).toEqual({ success: true });
-        expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
-            kind: "rejected", reason: "closed",
+        await expect(addItem()).rejects.toMatchObject({
+            statusCode: 409, message: "closed",
         });
         expect(await openConversation(lifecycle)).toEqual({ success: true });
-        expect(await savePublishedQvItems({ db, userId, request: itemUpdate })).toEqual({
-            kind: "rejected", reason: "version_conflict",
+        await expect(addItem()).rejects.toMatchObject({
+            statusCode: 409, message: "version_conflict",
         });
     });
 
@@ -5033,10 +5243,6 @@ describe("project conversation drafts", () => {
                 conversationTitle: "Priorities",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
                 projectSlug: "missing-project",
                 seedStatements: [
                     { content: "Valid proposal" },
@@ -5064,10 +5270,6 @@ describe("project conversation drafts", () => {
                 conversationTitle: "Legacy direct publish",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
                 seedOpinionList: [],
             }),
         });
@@ -5108,9 +5310,6 @@ describe("project conversation drafts", () => {
                                 required: true,
                                 characterLimit: 100,
                             },
-                        ],
-                        seedGatheringResponses: [
-                            [{ fieldId, value: "Opening suggestion" }],
                         ],
                     },
                 },

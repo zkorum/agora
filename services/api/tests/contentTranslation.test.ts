@@ -24,6 +24,13 @@ import {
     opinionContentTranslationTable,
     opinionModerationTable,
     opinionTable,
+    surveyConfigTable,
+    surveyQuestionContentTable,
+    surveyQuestionContentTranslationTable,
+    surveyQuestionOptionContentTable,
+    surveyQuestionOptionContentTranslationTable,
+    surveyQuestionOptionTable,
+    surveyQuestionTable,
     userTable,
 } from "../src/shared-backend/schema.js";
 import * as queue from "../src/shared-backend/contentTranslationQueue.js";
@@ -38,8 +45,9 @@ import {
     fetchConversationSource,
     fetchSeedOpinionSources,
     requestContentTranslation,
+    scheduleProjectSurveyTranslations,
 } from "../src/service/contentTranslation.js";
-import { buildTranslationTargetLanguagePolicy } from "../src/service/translationLanguageSetting.js";
+import { projectTranslationPolicyFromSource } from "../src/service/translationLanguageSetting.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
 
@@ -444,6 +452,116 @@ describe("opinion content translation boundary", () => {
         ).toHaveLength(0);
     });
 
+    it("reopens project survey work only for stale or missing translations", async () => {
+        const projectId = 42;
+        const [config] = await db
+            .insert(surveyConfigTable)
+            .values({ projectId })
+            .returning();
+        const [question] = await db
+            .insert(surveyQuestionTable)
+            .values({
+                projectId,
+                surveyConfigId: config.id,
+                projectQuestionId: currentSourceVersion,
+                slugId: "question",
+                questionType: "choice",
+                displayOrder: 1,
+            })
+            .returning();
+        const [prompt] = await db
+            .insert(surveyQuestionContentTable)
+            .values({
+                surveyQuestionId: question.id,
+                questionText: "¿Dónde?",
+                constraints: {},
+                sourceLanguageCode: "es",
+            })
+            .returning();
+        await db
+            .update(surveyQuestionTable)
+            .set({ currentContentId: prompt.id })
+            .where(eq(surveyQuestionTable.id, question.id));
+        const [option] = await db
+            .insert(surveyQuestionOptionTable)
+            .values({
+                surveyQuestionId: question.id,
+                slugId: "option",
+                displayOrder: 1,
+            })
+            .returning();
+        const [label] = await db
+            .insert(surveyQuestionOptionContentTable)
+            .values({
+                surveyQuestionOptionId: option.id,
+                optionText: "Aquí",
+            })
+            .returning();
+        await db
+            .update(surveyQuestionOptionTable)
+            .set({ currentContentId: label.id })
+            .where(eq(surveyQuestionOptionTable.id, option.id));
+        const schedule = () =>
+            scheduleProjectSurveyTranslations({
+                db,
+                projectId,
+                targetLanguageCodes: ["en", "fr"],
+                now: new Date(),
+            });
+        expect(await schedule()).toHaveLength(2);
+        const [en, fr] = await db
+            .select({ id: contentTranslationWorkTable.id })
+            .from(contentTranslationWorkTable)
+            .orderBy(contentTranslationWorkTable.displayLanguageCode);
+        await db.insert(surveyQuestionContentTranslationTable).values([
+            {
+                surveyQuestionContentId: prompt.id,
+                displayLanguageCode: "en",
+                sourceLanguageCode: "es",
+                translatedQuestionText: "Where?",
+            },
+            {
+                surveyQuestionContentId: prompt.id,
+                displayLanguageCode: "fr",
+                sourceLanguageCode: "es",
+                translatedQuestionText: "Où ?",
+            },
+        ]);
+        await db.insert(surveyQuestionOptionContentTranslationTable).values({
+            surveyQuestionOptionContentId: label.id,
+            displayLanguageCode: "en",
+            translatedOptionText: "Here",
+        });
+        const complete = () =>
+            db
+                .update(contentTranslationWorkTable)
+                .set({ status: "completed", completedAt: new Date() });
+        await complete();
+        expect(await schedule()).toEqual([fr.id]);
+        await db.insert(surveyQuestionOptionContentTranslationTable).values({
+            surveyQuestionOptionContentId: label.id,
+            displayLanguageCode: "fr",
+            translatedOptionText: "Ici",
+        });
+        await complete();
+        expect(await schedule()).toEqual([]);
+        await db
+            .update(surveyQuestionOptionContentTranslationTable)
+            .set({ sourceLanguageCode: "de" })
+            .where(
+                eq(
+                    surveyQuestionOptionContentTranslationTable.displayLanguageCode,
+                    "en",
+                ),
+            );
+        expect(await schedule()).toEqual([en.id]);
+        await db
+            .update(surveyQuestionContentTable)
+            .set({ sourceLanguageCode: "pt" })
+            .where(eq(surveyQuestionContentTable.id, prompt.id));
+        expect(await schedule()).toEqual([fr.id]);
+    });
+
     it("keeps fresh title and seed translations completed but retries stale seed output", async () => {
         await db.insert(conversationContentTable).values({
             conversationId: 1,
@@ -468,10 +586,10 @@ describe("opinion content translation boundary", () => {
             createEagerContentTranslationWorkForKnownConversation({
                 db,
                 conversationSource,
-                targetLanguagePolicy: buildTranslationTargetLanguagePolicy({
+                targetLanguagePolicy: projectTranslationPolicyFromSource({
                     dynamicTranslationEnabled: true,
-                    detectedTargetLanguageCode: "es",
-                    manualTargetLanguageCodes: ["en", "fr"],
+                    sourceLanguageCode: "es",
+                    targetLanguageCodes: ["en", "fr"],
                 }),
                 seedOpinionSources,
                 surveySources: [],

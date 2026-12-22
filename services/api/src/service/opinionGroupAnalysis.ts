@@ -35,6 +35,7 @@ import {
     type SQLWrapper,
 } from "drizzle-orm";
 import { hasSwitchablePolisCloseEvidence } from "@/shared-backend/analysisScheduler.js";
+import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
 import type {
@@ -56,12 +57,13 @@ import {
 import {
     currentAnalysisCloseCondition,
     hasFailedPolisWork,
+    polisCheckpointReplacement,
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
 import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 
 // Only the Vue wire schema still describes commercially locked selections.
-type AnalysisViewOption = Exclude<
+export type AnalysisViewOption = Exclude<
     LegacyAnalysisViewOption,
     { status: "locked" }
 >;
@@ -88,7 +90,7 @@ export function publishedPolisLiveView({
     conversationId,
     revision,
 }: {
-    db: PostgresJsDatabase;
+    db: ReplicaDatabase;
     conversationId: number | SQLWrapper;
     revision: number | SQLWrapper | undefined;
 }) {
@@ -262,12 +264,6 @@ export interface GroupDescriptionRefs {
     groupId: number;
     systemDescriptionId: number | null;
     adminDescriptionId: number | null;
-}
-
-export interface SelectedOpinionGroupMembership {
-    groupId: number;
-    groupKey: string;
-    groupLabel: string;
 }
 
 type ConversationSelector =
@@ -449,18 +445,20 @@ function getCandidateBackedStatus({
         : "available";
 }
 
+export function normalizedClarity(silhouetteScore: number | null) {
+    return silhouetteScore === null
+        ? null
+        : Math.max(0, Math.min(1, (silhouetteScore + 1) / 2));
+}
+
 function isDiscouragedCandidate(
     candidate: SelectableSnapshotCandidateOption,
 ): boolean {
-    const normalizedSilhouetteScore =
-        candidate.silhouetteScore === null
-            ? null
-            : Math.max(0, Math.min(1, (candidate.silhouetteScore + 1) / 2));
+    const clarity = normalizedClarity(candidate.silhouetteScore);
 
     return (
         candidate.selectionScore < 0.5 ||
-        (normalizedSilhouetteScore !== null &&
-            normalizedSilhouetteScore < 0.45) ||
+        (clarity !== null && clarity < 0.45) ||
         (candidate.balanceScore !== null && candidate.balanceScore < 0.45)
     );
 }
@@ -795,49 +793,14 @@ async function resolvePolisCheckpoint({
     selector,
     viewSnapshotId,
 }: PolisResultScope & { viewSnapshotId: number }) {
-    const nativeClose = polisAnalysisCloseTable;
-    const generation = polisAnalysisCloseGenerationTable;
-    const view = conversationViewSnapshotTable;
     const reason = conversationViewSnapshotCheckpointReasonTable;
-    // A close's anchored link follows only completely published Closing
-    // generations. Reopening fences publication, so no freeze write is needed.
-    const latestClosingView = db
-        .select({ viewId: view.id })
-        .from(generation)
-        .innerJoin(
-            view,
-            and(
-                eq(view.conversationId, generation.conversationId),
-                eq(view.opinionGroupSpecId, nativeClose.opinionGroupSpecId),
-                eq(view.closeReplacementGeneration, generation.dataGeneration),
-            ),
-        )
-        .where(
-            and(
-                eq(generation.closeId, nativeClose.closeId),
-                isNotNull(generation.publishedAt),
-            ),
-        )
-        .orderBy(desc(generation.dataGeneration))
-        .limit(1)
-        .as("latest_checkpoint_closing_view");
+    const latestClosingView = polisCheckpointReplacement(db);
     const checkpointRows = await db
         .select({ replacementViewId: latestClosingView.viewId })
         .from(reason)
         .innerJoin(
             conversationTable,
             eq(conversationTable.id, reason.conversationId),
-        )
-        .leftJoin(
-            nativeClose,
-            and(
-                eq(
-                    nativeClose.originalViewSnapshotId,
-                    reason.conversationViewSnapshotId,
-                ),
-                eq(nativeClose.conversationId, reason.conversationId),
-                eq(reason.reason, "conversation_closed"),
-            ),
         )
         .leftJoinLateral(latestClosingView, sql`true`)
         .where(
@@ -846,7 +809,6 @@ async function resolvePolisCheckpoint({
                 eq(reason.conversationViewSnapshotId, viewSnapshotId),
             ),
         )
-        .orderBy(isNull(nativeClose.closeId))
         .limit(1);
 
     return checkpointRows.at(0);
@@ -936,7 +898,14 @@ function polisResultQuery({
 
 type PolisResultRow = Awaited<ReturnType<typeof polisResultQuery>>[number];
 
-function servedPolisQueries(scope: PolisResultScope) {
+export function servedPolisViewQueries(
+    scope:
+        | PolisResultScope
+        | {
+              db: ReplicaDatabase;
+              selector: "outer";
+          },
+) {
     const { db } = scope;
     const close = conversationAnalysisCloseTable;
     const nativeClose = polisAnalysisCloseTable;
@@ -952,11 +921,22 @@ function servedPolisQueries(scope: PolisResultScope) {
             requestedResultRevision: close.requestedResultRevision,
             selectionRevision: close.selectionRevision,
         })
-        .from(conversationTable)
-        .innerJoin(close, currentAnalysisCloseCondition())
+        .from(close)
         .where(
             and(
-                readablePolisConversation(scope),
+                scope.selector === "outer"
+                    ? currentAnalysisCloseCondition()
+                    : exists(
+                          db
+                              .select({ id: conversationTable.id })
+                              .from(conversationTable)
+                              .where(
+                                  and(
+                                      currentAnalysisCloseCondition(),
+                                      readablePolisConversation(scope),
+                                  ),
+                              ),
+                      ),
                 exists(
                     db
                         .select({ closeId: nativeClose.closeId })
@@ -966,16 +946,6 @@ function servedPolisQueries(scope: PolisResultScope) {
             ),
         );
     const currentClose = currentCloseQuery.as("current_polis_close");
-    // The two branches are mutually exclusive. Keep the ordinary active
-    // index usable and resolve a close by its bound specs, not view history.
-    const ordinary = polisResultQuery({
-        ...scope,
-        target: { kind: "current" },
-        filter: and(
-            notExists(currentCloseQuery),
-            activatedPolisLiveViewCondition(),
-        ),
-    });
     const replacement = alias(view, "published_close_view");
     // A point lookup per bound spec prevents PostgreSQL from walking the
     // conversation's view history and testing the chosen id on every row.
@@ -1048,10 +1018,28 @@ function servedPolisQueries(scope: PolisResultScope) {
         .from(currentClose)
         .innerJoinLateral(liveView, sql`true`)
         .where(eq(currentClose.servedInputMode, "live"));
+    return {
+        currentClose,
+        ordinaryFilter: and(
+            notExists(currentCloseQuery),
+            activatedPolisLiveViewCondition(),
+        ),
+        closedFilter: eq(view.id, finalizedViewId.unionAll(liveViewId)),
+    };
+}
+
+function servedPolisQueries(scope: PolisResultScope) {
+    const { currentClose, ordinaryFilter, closedFilter } =
+        servedPolisViewQueries(scope);
+    const ordinary = polisResultQuery({
+        ...scope,
+        target: { kind: "current" },
+        filter: ordinaryFilter,
+    });
     const closed = polisResultQuery({
         ...scope,
         target: { kind: "current" },
-        filter: eq(view.id, finalizedViewId.unionAll(liveViewId)),
+        filter: closedFilter,
     });
     const served = ordinary.unionAll(closed).as("served_polis_result");
     return { served, currentClose };
@@ -1440,82 +1428,6 @@ function buildAnalysisViewOptions({
     return [facilitatorOption, recommendedDefaultOption, ...fixedOptions];
 }
 
-export async function getSelectedOpinionGroupMembershipsByParticipantId({
-    db,
-    conversationId,
-    participantIds,
-    displayLanguage = "en",
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    participantIds: string[];
-    displayLanguage?: string;
-}): Promise<Map<string, SelectedOpinionGroupMembership>> {
-    if (participantIds.length === 0) {
-        return new Map();
-    }
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
-
-    const selectedCandidate = await getSelectedOpinionGroupCandidate({
-        db,
-        conversationId,
-        displayLanguage,
-    });
-    if (selectedCandidate === undefined) {
-        return new Map();
-    }
-
-    const membershipRows = await db
-        .select({
-            participantId: opinionGroupUserTable.userId,
-            groupId: opinionGroupTable.id,
-            groupKey: opinionGroupTable.key,
-            systemDescriptionId: opinionGroupLineageTable.systemDescriptionId,
-            adminDescriptionId: opinionGroupLineageTable.adminDescriptionId,
-        })
-        .from(opinionGroupUserTable)
-        .innerJoin(
-            opinionGroupTable,
-            eq(opinionGroupTable.id, opinionGroupUserTable.groupId),
-        )
-        .leftJoin(
-            opinionGroupLineageTable,
-            eq(opinionGroupLineageTable.id, opinionGroupTable.lineageId),
-        )
-        .where(
-            and(
-                eq(
-                    opinionGroupUserTable.candidateId,
-                    selectedCandidate.candidateId,
-                ),
-                inArray(opinionGroupUserTable.userId, participantIds),
-            ),
-        );
-
-    const descriptionsByGroupId = await getDescriptionTextsByGroupId({
-        db,
-        groups: membershipRows.map((row) => ({
-            groupId: row.groupId,
-            systemDescriptionId: row.systemDescriptionId,
-            adminDescriptionId: row.adminDescriptionId,
-        })),
-        displayLanguage: requestedLocale,
-        includeSystemDescriptions: selectedCandidate.useSystemDescriptions,
-    });
-
-    const memberships = new Map<string, SelectedOpinionGroupMembership>();
-    for (const row of membershipRows) {
-        if (row.participantId === null) continue;
-        const description = descriptionsByGroupId.get(row.groupId);
-        memberships.set(row.participantId, {
-            groupId: row.groupId,
-            groupKey: row.groupKey,
-            groupLabel: description?.label ?? `Group ${row.groupKey}`,
-        });
-    }
-    return memberships;
-}
-
 export async function isUserInSelectedOpinionGroup({
     db,
     userId,
@@ -1525,12 +1437,21 @@ export async function isUserInSelectedOpinionGroup({
     userId: string;
     conversationId: number;
 }): Promise<boolean> {
-    const memberships = await getSelectedOpinionGroupMembershipsByParticipantId(
-        {
-            db,
-            conversationId,
-            participantIds: [userId],
-        },
-    );
-    return memberships.has(userId);
+    const inputs = await getPolisRankingInputs({
+        db,
+        conversationIds: [conversationId],
+    });
+    const candidateId = inputs.get(conversationId)?.candidateId;
+    if (candidateId === undefined) return false;
+    const memberships = await db
+        .select({ id: opinionGroupUserTable.id })
+        .from(opinionGroupUserTable)
+        .where(
+            and(
+                eq(opinionGroupUserTable.candidateId, candidateId),
+                eq(opinionGroupUserTable.userId, userId),
+            ),
+        )
+        .limit(1);
+    return memberships.length > 0;
 }

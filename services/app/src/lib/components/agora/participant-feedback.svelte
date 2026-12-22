@@ -37,10 +37,11 @@
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ContributionSubmissions from "./contribution-submissions.svelte";
+  import { focusedMenuTrigger } from "./focused-menu-trigger.js";
   import { opinionList } from "./opinion-list.js";
   import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import StatementRemovalButton from "./statement-removal-button.svelte";
+  import { getStatementRemoval } from "./statement-removal.js";
 
   let {
     view,
@@ -74,6 +75,7 @@
 
   const session = getProjectManagementSession();
   const access = getParticipationAccess();
+  const reviewRemoval = getStatementRemoval();
   const query = createInfiniteQuery(() => {
     const reader = client;
     const slug = conversationSlugId;
@@ -167,6 +169,22 @@
           : undefined,
     }),
   );
+  const listId = $props.id();
+  function preserveItemFocus() {
+    const rows = cards;
+    const list = document.getElementById(listId);
+    if (!active || !list) return;
+    const trigger =
+      focusedMenuTrigger(list) ??
+      list.querySelector('[aria-haspopup="menu"]:focus');
+    const slug = trigger?.closest<HTMLElement>("[data-prioritization-item]")
+      ?.dataset.prioritizationItem;
+    if (slug && !rows.has(slug))
+      list
+        .closest<HTMLElement>("[data-statement-return]")
+        ?.focus({ preventScroll: true });
+  }
+  $effect.pre(preserveItemFocus);
   const pending = $derived(
     Array.from(cards.values()).flatMap((card) =>
       card.kind === "submission" && card.receipt.status === "pending"
@@ -206,6 +224,7 @@
 </script>
 
 <div
+  id={listId}
   class={[
     "grid min-w-0",
     view === "mine" && !fields
@@ -245,6 +264,9 @@
       {@render statement(card.opinion)}
     {:else if card.kind !== "opinion" && (card.kind !== "submission" || card.receipt.status === "rejected")}
       <article
+        data-prioritization-item={card.kind === "prioritizationItem"
+          ? card.itemSlugId
+          : undefined}
         class="
           grid min-w-0 gap-2 rounded-xl border border-sky-lighter bg-sky-white
           p-4 wrap-anywhere
@@ -272,6 +294,8 @@
           {#if card.reason !== null}<strong>{m.moderation_moderated()}</strong
             >{/if}
           {#if card.kind === "prioritizationItem"}
+            {@const owner = card.canDelete ? viewerId : undefined}
+            {@const positions = removals.positions}
             <AbuseMenu
               target={{
                 kind: "prioritizationItem",
@@ -280,24 +304,26 @@
                 sourceVersion: card.sourceVersion,
               }}
               displayedText={card.content}
+              ondelete={owner
+                ? (trigger: HTMLElement) => {
+                    reviewRemoval({
+                      body: {
+                        conversationSlugId,
+                        expectedViewerId: owner,
+                        sourceVersion: card.sourceVersion,
+                        target: {
+                          kind: "prioritizationItem",
+                          itemSlugId: card.itemSlugId,
+                        },
+                      },
+                      content: card.content,
+                      trigger,
+                      removed: () => positions.set(slug, index),
+                    });
+                  }
+                : undefined}
             />
             <PrioritizationItemContent content={card.content} lines={10} />
-            {#if card.canDelete && viewerId}
-              {@const positions = removals.positions}
-              <StatementRemovalButton
-                body={{
-                  conversationSlugId,
-                  expectedViewerId: viewerId,
-                  sourceVersion: card.sourceVersion,
-                  target: {
-                    kind: "prioritizationItem",
-                    itemSlugId: card.itemSlugId,
-                  },
-                }}
-                content={card.content}
-                removed={() => positions.set(slug, index)}
-              />
-            {/if}
           {:else if fields}
             <AbuseMenu
               target={{

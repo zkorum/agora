@@ -42,6 +42,17 @@ export type ProjectOwnershipDatabase = PostgresJsDatabase & {
     readonly rollback?: never;
 };
 
+export function isProjectWriteConflict(error: unknown) {
+    const cause = error instanceof Error ? error.cause : undefined;
+    const databaseError = cause ?? error;
+    return (
+        typeof databaseError === "object" &&
+        databaseError !== null &&
+        "code" in databaseError &&
+        (databaseError.code === "40001" || databaseError.code === "40P01")
+    );
+}
+
 export async function withProjectOwnershipTransaction<T>({
     db,
     operation,
@@ -58,15 +69,7 @@ export async function withProjectOwnershipTransaction<T>({
             isolationLevel: "serializable",
         });
     } catch (error) {
-        const cause = error instanceof Error ? error.cause : undefined;
-        const databaseError = cause ?? error;
-        if (
-            typeof databaseError === "object" &&
-            databaseError !== null &&
-            "code" in databaseError &&
-            (databaseError.code === "40001" || databaseError.code === "40P01")
-        ) {
-            // Opt in only for operations whose side effects are all transactional.
+        if (isProjectWriteConflict(error)) {
             if (retrySerializationFailure) {
                 return await withProjectOwnershipTransaction({ db, operation });
             }

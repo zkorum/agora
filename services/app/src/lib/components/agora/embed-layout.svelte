@@ -10,8 +10,9 @@
     provideParticipantState,
   } from "$state/agora/workspace-projects.svelte.js";
   import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
-  import { participantActionPlacement } from "$ui/agora/participant-action-placement.js";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
+  import { workspaceActionPlacement } from "$ui/agora/workspace-action-placement.js";
+  import { createWorkspaceScroll } from "$ui/agora/workspace-scroll.svelte.js";
   import Button from "$ui/shared/button.svelte";
 
   import {
@@ -19,7 +20,7 @@
     provideAnalysisNavigation,
   } from "./analysis-navigation.js";
   import type { WorkspaceSessionControls } from "./view-types.js";
-  import { provideWorkspaceTitleObserver } from "./workspace-page-header.js";
+  import { provideEmbeddedActivityHref } from "./workspace-page-header.js";
 
   let {
     auth,
@@ -42,11 +43,12 @@
   provideAnalysisNavigation(
     createAnalysisNavigation(() => participantOwner?.userId),
   );
-  provideWorkspaceTitleObserver({
-    getPane: () => null,
-    onChange: () => undefined,
-  });
-  const href = $derived(participantConversationHref({ conversationSlugId }));
+  let activityHref = $state<string>();
+  provideEmbeddedActivityHref((next) => (activityHref = next));
+  const href = $derived(
+    activityHref ?? participantConversationHref({ conversationSlugId }),
+  );
+  const scroll = createWorkspaceScroll();
   const loginLabel = $derived(signInEntry(auth.guest !== undefined).label);
   const identity = $derived(
     auth.account?.username ??
@@ -61,14 +63,18 @@
   tabindex="-1"
   dir={getTextDirection()}
   inert={preview}
+  data-scrolling-away={scroll.hideAction ? "" : undefined}
+  onscroll={(event) => {
+    scroll.update({ pane: event.currentTarget });
+  }}
   class={[
     `
       relative h-(--viewport-height) overflow-auto bg-sky-off-white
       text-ink-dark
-      max-md:has-data-workspace-floating-action:pb-(--workspace-action-clearance)
+      max-md:has-data-workspace-floating-action:pb-(--workspace-action-padding)
       any-pointer-coarse:overscroll-y-contain
     `,
-    participantActionPlacement,
+    workspaceActionPlacement,
   ]}
 >
   <header

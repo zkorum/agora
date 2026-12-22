@@ -8,11 +8,11 @@
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
-  import Icon from "$ui/shared/icon.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Select from "$ui/shared/select.svelte";
 
   import ModerationCount from "./moderation-count.svelte";
+  import ParticipantStatementButton from "./participant-statement-button.svelte";
   import type {
     ParticipantStatementControls,
     ParticipantStatementFilter,
@@ -93,7 +93,6 @@
         (!hideFilters && controls.items.length > 1)),
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
-  const floating = $derived(!desktop.current && tabBarHeight > 0);
   let pinnedHeight = $state(0);
   let listUnderToolbar = $state(false);
 
@@ -246,35 +245,11 @@
       </Select>
     {/if}
     {#if controls.add}
-      {@const add = controls.add}
-      <Button
-        variant="tinted-outline"
-        size="control"
-        class={[
-          "min-h-11 max-w-full whitespace-normal",
-          floating &&
-            `
-              inset-s-[15px] mx-auto w-md justify-start rounded-xl text-start
-              disabled:text-sky-dark disabled:opacity-100
-            `,
-        ]}
-        data-workspace-floating-action={floating ? "" : undefined}
-        bind:ref={composerTrigger}
-        aria-haspopup="dialog"
-        disabled={add.disabled}
-        loading={add.busy}
-        onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
-          add.open(event.currentTarget);
-        }}
-      >
-        {#if floating}
-          <span class="icon-[lucide--pencil] size-4 shrink-0" aria-hidden="true"
-          ></span>
-        {:else}
-          <Icon name="plus" size={16} />
-        {/if}
-        {m.participant_statement_add()}
-      </Button>
+      <ParticipantStatementButton
+        add={controls.add}
+        mobile={tabBarHeight > 0}
+        bind:composerTrigger
+      />
     {/if}
   </div>
 {/if}

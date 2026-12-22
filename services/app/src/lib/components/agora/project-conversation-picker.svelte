@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
   import type {
@@ -13,6 +13,7 @@
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
+  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
   import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import Button from "$ui/shared/button.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
@@ -101,6 +102,30 @@
     null,
   );
   let sourceTrigger = $state.raw<HTMLButtonElement | null>(null);
+
+  function restoreRetryFocus() {
+    if (
+      open &&
+      !retrySources &&
+      !loadingSources &&
+      document.getElementById(`${id}-retry`)?.contains(document.activeElement)
+    )
+      void focusRecoveredSources();
+  }
+  $effect.pre(restoreRetryFocus);
+
+  async function focusRecoveredSources() {
+    await tick();
+    if (!open || choosing || submitting) return;
+    const form = document.getElementById(id);
+    const control =
+      sourceTrigger ??
+      form?.querySelector<HTMLInputElement>(
+        'input[type="radio"]:checked:enabled',
+      ) ??
+      form?.querySelector<HTMLInputElement>('input[type="radio"]:enabled');
+    control?.focus();
+  }
 
   function allows(targetType: DraftType): boolean {
     return (
@@ -201,7 +226,7 @@
     aria-busy={submitting}
   >
     {#if retrySources}
-      <div class="mb-6">
+      <div id={`${id}-retry`} class="mb-6">
         <ReadRetry
           message={m.linked_conversation_project_unavailable()}
           {...retrySources}
@@ -281,11 +306,14 @@
             disabled={!allows(type)}
             onselect={selectType}
           >
+            {#snippet illustration()}
+              <ConversationIllustration kind={type} />
+            {/snippet}
             {#snippet heading()}
               <ConversationBadge kind={type} />
             {/snippet}
             {allows(type)
-              ? conversationKinds[type].description()
+              ? conversationKinds[type].shortDescription()
               : m.linked_conversation_project_incompatible()}
           </SelectionCard>
         {/each}

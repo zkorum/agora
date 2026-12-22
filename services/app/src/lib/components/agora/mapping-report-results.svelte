@@ -4,10 +4,13 @@
   import type { MappingReport } from "#lib/api/mapping-report.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
+  import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import StatementCardHeader from "$ui/agora/statement-card-header.svelte";
   import Button from "$ui/shared/button.svelte";
 
+  import type { ReportSelection } from "./abuse-report.js";
+  import AbuseReportDialog from "./abuse-report-dialog.svelte";
   import { mappingOpinionList } from "./analysis-list.js";
   import MappingOpinionList from "./mapping-opinion-list.svelte";
   import type {
@@ -16,9 +19,14 @@
   } from "./mapping-report-presentation.js";
   import OpinionGroups from "./polis-analysis/opinion-groups.svelte";
   import OpinionResult from "./polis-analysis/opinion-result.svelte";
+  import OpinionResultDialog from "./polis-analysis/opinion-result-dialog.svelte";
   import OutcomeResults from "./polis-analysis/outcome-results.svelte";
   import SectionHelp from "./polis-analysis/section-help.svelte";
   import VoteLegend from "./polis-analysis/vote-legend.svelte";
+  import type {
+    AnalysisOpinionSelection,
+    ReadAnalysisOpinion,
+  } from "./view-types.js";
 
   type Detail = Exclude<MappingReportSection, "summary" | "survey">;
   let {
@@ -26,6 +34,7 @@
     section,
     participant,
     voteHref,
+    groupCountUnavailable = false,
     counters,
     presentation,
     opinions,
@@ -36,17 +45,22 @@
     section: "summary" | Detail;
     participant: boolean;
     voteHref: string | undefined;
+    groupCountUnavailable?: boolean;
     counters: MappingReport["counters"];
     presentation: Pick<
       ReturnType<typeof mappingFramePresentation>,
       "candidate" | "statements"
-    >;
+    > & { readings?: ReturnType<typeof mappingFramePresentation>["readings"] };
     opinions: readonly PolisOpinion[];
-    readOpinion: Snippet<[PolisOpinion, Snippet<[string]>]>;
+    readOpinion: ReadAnalysisOpinion;
     onview: (section: Detail) => void;
   } = $props();
 
   const uid = $props.id();
+  let selection = $state.raw<AnalysisOpinionSelection | ReportSelection>();
+  function openOpinion(reading: AnalysisOpinionSelection) {
+    selection = reading;
+  }
   const summary = $derived(section === "summary");
   const candidate = $derived(presentation.candidate);
   const groups = $derived(candidate.groups);
@@ -148,8 +162,12 @@
       bg-sky-lightest p-4
     "
   >
-    <p class="text-ink-base">{m.mapping_report_groups_pending()}</p>
-    {@render voteMore()}
+    {#if groupCountUnavailable}
+      <p class="text-ink-base">{m.mapping_report_group_count_unavailable()}</p>
+    {:else}
+      <p class="text-ink-base">{m.mapping_report_groups_pending()}</p>
+      {@render voteMore()}
+    {/if}
   </div>
 {/if}
 
@@ -170,8 +188,7 @@
         : { kind: "detail", controls: groupHelp }}
     >
       <OpinionGroups
-        {participant}
-        {readOpinion}
+        onopen={openOpinion}
         snapshot={counters}
         opinionsById={presentation.statements}
         {candidate}
@@ -207,8 +224,7 @@
           {/each}
         {/snippet}
         <OutcomeResults
-          {participant}
-          {readOpinion}
+          onopen={openOpinion}
           snapshot={counters}
           opinionsById={presentation.statements}
           {candidate}
@@ -225,31 +241,37 @@
     <div class="grid min-w-0 gap-2">
       {#if voteTotals}<VoteLegend />{/if}
       {#each visible as opinion (opinion.id)}
-        {#if voteTotals}
-          <OpinionResult
-            {participant}
-            {readOpinion}
-            {opinion}
-            {groups}
-            total={voteTotals.participantCount}
-            showCounts={!groups.length}
-          />
-        {:else}
-          <article
-            class="rounded-lg border border-sky-lighter bg-sky-white p-3"
-          >
-            {#if opinion.identity.kind !== "redacted"}
-              <StatementCardHeader
-                identity={opinion.identity}
-                edited={opinion.edited}
-              />
-            {/if}
-            {#snippet body(text: string)}
-              <p class="text-statement text-ink-base">{text}</p>
-            {/snippet}
-            {@render readOpinion(opinion, body)}
-          </article>
-        {/if}
+        <div class="min-w-0" animate:reorderResult in:revealResult>
+          {#if voteTotals}
+            <OpinionResult
+              onopen={openOpinion}
+              {opinion}
+              {groups}
+              total={voteTotals.participantCount}
+              showCounts={!groups.length}
+            />
+          {:else}
+            <article
+              class="rounded-lg border border-sky-lighter bg-sky-white p-3"
+            >
+              {#snippet body(text: string, actions?: Snippet)}
+                {#if opinion.identity.kind !== "redacted"}
+                  <StatementCardHeader
+                    identity={opinion.identity}
+                    edited={opinion.edited}
+                    {actions}
+                  />
+                {/if}
+                <p class="text-statement text-ink-base">{text}</p>
+              {/snippet}
+              {@render readOpinion(
+                opinion,
+                body,
+                (selected) => (selection = selected),
+              )}
+            </article>
+          {/if}
+        </div>
       {/each}
     </div>
   {/snippet}
@@ -280,4 +302,26 @@
       />
     {/if}
   </AnalysisReportSection>
+{/if}
+
+{#if selection && "target" in selection}
+  <AbuseReportDialog
+    {...selection}
+    available={selection.target.kind === "opinion" &&
+      presentation.readings?.has(selection.target.opinionSlugId) === true}
+    fallbackId={headingId}
+    onclose={() => (selection = undefined)}
+  />
+{:else if selection && counters}
+  <OpinionResultDialog
+    {selection}
+    opinionsById={presentation.statements}
+    {groups}
+    total={counters.participantCount}
+    {participant}
+    {headingId}
+    {readOpinion}
+    reportAvailable={presentation.readings?.has(selection.id)}
+    onclose={() => (selection = undefined)}
+  />
 {/if}

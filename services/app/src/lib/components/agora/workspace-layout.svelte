@@ -57,6 +57,7 @@
     WorkspaceNavigationItem,
   } from "$ui/agora/view-types.js";
   import WorkspaceProjectSubtitle from "$ui/agora/workspace-project-subtitle.svelte";
+  import { createWorkspaceScroll } from "$ui/agora/workspace-scroll.svelte.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
   import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -212,6 +213,7 @@
 
   let editorNavigationFailed = $state(false);
   let contentRef = $state.raw<HTMLElement | null>(null);
+  const scroll = createWorkspaceScroll();
   const analysisNavigation = provideAnalysisNavigation(
     createAnalysisNavigation(() => participantOwner?.userId),
   );
@@ -219,8 +221,7 @@
   function reserveAnalysisScroll() {
     const pane = contentRef;
     if (!pane) return;
-    // Even a short desktop report needs enough range to align the activity tabs.
-    const tabsTop = conversationTabsTop(pane) ?? 0;
+    const tabsTop = Math.ceil(conversationTabsTop(pane) ?? 0);
     analysisScrollOffset = Math.max(
       0,
       desktop.current ? tabsTop : Math.min(pane.scrollTop, tabsTop),
@@ -333,7 +334,7 @@
     },
     restore: (saved) => {
       const { top } = saved;
-      // Initial restoration can precede project list loading.
+      scroll.restore(top);
       if (contentRef && scrollReady) {
         contentRef.scrollTop = top;
         pendingScroll = undefined;
@@ -378,9 +379,12 @@
           return;
         }
       }
-      if (contentRef)
-        contentRef.scrollTop =
+      if (contentRef) {
+        const top =
           page.state.exploreShelf?.top ?? page.state.exploreLandingTop ?? 0;
+        scroll.restore(top);
+        contentRef.scrollTop = top;
+      }
     },
   });
   async function restoreWorkspaceOpener({
@@ -591,6 +595,25 @@
       replace: (url) => goto(url, { replace: true }),
     });
   }
+  function followGuardedBack({
+    follow,
+    leavingPreviewVisit,
+  }: {
+    follow: () => void | Promise<void>;
+    leavingPreviewVisit: boolean;
+  }) {
+    const entry = page.url.href;
+    const session = participantSession;
+    void continueAfterEditor(
+      {
+        kind: "back",
+        follow,
+        isCurrent: () =>
+          entry === page.url.href && session === participantSession,
+      },
+      leavingPreviewVisit,
+    );
+  }
   function workspaceBack({
     href,
     label,
@@ -625,20 +648,26 @@
       onclick(event: MouseEvent) {
         if (!isSameTabClick(event)) return;
         event.preventDefault();
-        void link.follow();
+        if (!previous && (isManagedDraft || isManagedConversation))
+          followGuardedBack({
+            follow: link.follow,
+            leavingPreviewVisit: page.params.section !== "settings",
+          });
+        else void link.follow();
       },
     };
   }
   const backTarget = $derived.by(() => {
     const previous = page.state.activityAnalysisPrevious;
+    const previousPath = previous?.split(/[?#]/, 1)[0];
     if (
       previous?.startsWith("/") &&
       !previous.startsWith("//") &&
       (isProjectDetail || participantConversation) &&
       !(
         isManagedConversation &&
-        (previous === settingsParentHref ||
-          previous.startsWith(`${settingsParentHref}/`))
+        (previousPath === settingsParentHref ||
+          previousPath?.startsWith(`${settingsParentHref}/`))
       )
     ) {
       const href = page.url.origin + previous;
@@ -698,13 +727,9 @@
         onclick(event: MouseEvent) {
           if (!isSameTabClick(event)) return;
           event.preventDefault();
-          const entry = page.url.href;
-          const session = participantSession;
-          void continueAfterEditor({
-            kind: "organization-back",
+          followGuardedBack({
             follow: parent.follow,
-            isCurrent: () =>
-              entry === page.url.href && session === participantSession,
+            leavingPreviewVisit: true,
           });
         },
       };
@@ -721,6 +746,11 @@
       return workspaceBack({ href: exploreHref(), label: m.app_nav_explore() });
     }
     if (participant) {
+      if (participantConversation && heading?.parentHref)
+        return workspaceBack({
+          href: heading.parentHref,
+          label: heading.parentTitle ?? m.collection_project(),
+        });
       const target = participantHistoryTarget(page.params);
       return workspaceBack({
         href: historyHref(target?.tab),
@@ -798,7 +828,7 @@
           page.state.previousInvitation)) ||
       (page.params.organizationSlug &&
         pathname === membershipHref(page.params.organizationSlug)) ||
-      (isEmailUpdates && pathname.includes("/manage/conversation/"))
+      (isEmailUpdates && pathname.includes("/manage/activity/"))
         ? heading?.parentTitle
         : undefined;
     const label = workspaceDestinationTitle({
@@ -826,7 +856,7 @@
   type NavigationDestination =
     | { kind: "email-update-back"; href: string; isCurrent: () => boolean }
     | {
-        kind: "organization-back";
+        kind: "back";
         follow: () => void | Promise<void>;
         isCurrent: () => boolean;
       }
@@ -838,7 +868,7 @@
     | { kind: "document"; url: URL; rel: string; referrerPolicy: string }
     | { kind: "history"; delta: number };
   async function followDestination(target: NavigationDestination) {
-    if (target.kind === "organization-back") {
+    if (target.kind === "back") {
       if (target.isCurrent()) await target.follow();
     } else if (target.kind === "history") history.go(target.delta);
     else if (target.kind === "email-update-back") {
@@ -1400,7 +1430,18 @@
       fromEmailUpdates={getAccountAction(accountParent) === "email-updates"}
       accountHref={(action: AccountAction | undefined) =>
         accountSettingsUrl({ url: page.url, open: true, action }).href}
-      onbackToAccount={(fromPhoneCode = false) => {
+      onbackToAccount={({ fromPhoneCode, fromLocalDesktopSettings }) => {
+        if (fromLocalDesktopSettings) {
+          const base = accountSettingsUrl({ url: page.url, open: false });
+          if (
+            page.state.accountSettingsPrevious === base.href &&
+            page.state.accountSettingsBase === base.href &&
+            backThroughWorkspaceEntries(
+              fromPhoneCode ? [page.url.href, base.href] : [base.href],
+            )
+          )
+            return;
+        }
         const parent = accountParent;
         if (
           page.state.accountSettingsPrevious === parent.href &&
@@ -1464,6 +1505,7 @@
           {participant}
           {back}
           {compactPage}
+          {scroll}
           bind:contentRef
           headerCenter={isManagedConversation
             ? toolbar.activityTabs

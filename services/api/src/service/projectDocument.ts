@@ -496,7 +496,10 @@ export async function uploadProjectDocument({
             logApiError({
                 logger: log,
                 level: "error",
-                event: { event: "application_error" },
+                event: {
+                    event: "application_error",
+                    failure: "documentRecovery",
+                },
                 error: recoveryError,
             });
         }
@@ -511,7 +514,10 @@ export async function uploadProjectDocument({
                 logApiError({
                     logger: log,
                     level: "error",
-                    event: { event: "application_error" },
+                    event: {
+                        event: "application_error",
+                        failure: "documentCleanup",
+                    },
                     error: cleanupError,
                 });
             }
@@ -848,7 +854,10 @@ export async function cleanupProjectDocumentStorage({
                     logApiError({
                         logger: log,
                         level: "error",
-                        event: { event: "application_error" },
+                        event: {
+                            event: "application_error",
+                            failure: "documentCleanup",
+                        },
                         error,
                     });
                 }

@@ -18,8 +18,10 @@
 
   let {
     conversationSlugId,
+    publicSlug,
   }: {
     conversationSlugId: string;
+    publicSlug?: string;
   } = $props();
   const session = getProjectManagementSession();
   const cache = useQueryClient();
@@ -48,7 +50,9 @@
       return [
         {
           opinionSlugId: contributionSlugId,
-          ...(published ? feed.contributionActions(contributionSlugId) : {}),
+          ...(published
+            ? feed.contributionActions({ contributionSlugId, publicSlug })
+            : {}),
           identity: opinion.isSeed
             ? { kind: "seed" }
             : {

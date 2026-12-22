@@ -27,6 +27,7 @@ import {
 } from "@/shared/languages.js";
 import { toUnionUndefined } from "@/shared/shared.js";
 import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
+import { optionalHttpsUrl } from "@/utils/url.js";
 import { projectCreditRows } from "../projectPublicCredits.js";
 import type { ExploreReader } from "./directory.js";
 
@@ -220,6 +221,7 @@ function publicCredits({
         .select({
             languageCode: externalLocalization.languageCode,
             name: externalLocalization.displayName,
+            websiteUrl: externalLocalization.websiteUrl,
             imagePath: externalLocalization.imagePath,
             isFullImagePath: externalLocalization.isFullImagePath,
         })
@@ -243,6 +245,7 @@ function publicCredits({
         .select({
             ...fields,
             displayName: identity.displayName,
+            websiteUrl: sql<string | null>`null::text`.as("website_url"),
             imagePath: identity.imagePath,
             isFullImagePath: identity.isFullImagePath,
             organizationSlugId: sql<
@@ -263,6 +266,11 @@ function publicCredits({
                 sql<string>`coalesce(${localized.name}, ${external.displayName})`.as(
                     "display_name",
                 ),
+            websiteUrl: sql<
+                string | null
+            >`coalesce(${localized.websiteUrl}, ${external.websiteUrl})`.as(
+                "website_url",
+            ),
             imagePath: sql<
                 string | null
             >`coalesce(${localized.imagePath}, ${external.imagePath})`.as(
@@ -327,6 +335,7 @@ interface ExploreCredit {
     displayName: string;
     organizationHandle: string | undefined;
     organizationSlugId?: string;
+    websiteUrl?: string;
     imageUrl: string | undefined;
 }
 
@@ -353,6 +362,7 @@ export async function readProjectCredits({
             displayName: row.displayName,
             organizationHandle: toUnionUndefined(row.organizationHandle),
             organizationSlugId: toUnionUndefined(row.organizationSlugId),
+            websiteUrl: optionalHttpsUrl(row.websiteUrl),
             imageUrl: resolveOrganizationLogoUrl({
                 logoSlugId: row.logoSlugId,
                 imagePath: row.imagePath,

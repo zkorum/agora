@@ -1,44 +1,25 @@
 import {
     parseSupportedDisplayLanguageOrUndefined,
+    projectTargetLanguageLimit,
     type SupportedDisplayLanguageCodes,
     type SupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
 import { shouldSkipTranslation } from "@/shared-backend/translate.js";
+import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 
-export interface ProjectLanguageSettingsInput {
+interface ProjectLanguageSettingsInput {
     dynamicTranslationEnabled: boolean;
     targetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
 }
 
-export interface InheritableProjectLanguageSettingsInput
-    extends ProjectLanguageSettingsInput {
+export interface ProjectLanguageSettings extends ProjectLanguageSettingsInput {
     defaultLanguageCode: SupportedDisplayLanguageCodes;
-}
-
-export interface ProjectLanguageSettings {
-    dynamicTranslationEnabled: boolean;
-    targetLanguageCodes: SupportedDisplayLanguageCodes[];
-}
-
-export interface ConversationMultilingualSettingsInput {
-    dynamicTranslationEnabled: boolean;
-    additionalLanguageCodes: readonly SupportedDisplayLanguageCodes[];
-}
-
-export interface ConversationMultilingualSettings {
-    dynamicTranslationEnabled: boolean;
-    additionalLanguageCodes: SupportedDisplayLanguageCodes[];
-}
-
-export interface InheritedConversationMultilingualSettings {
-    dynamicTranslationEnabled: boolean;
-    additionalLanguageCodes: SupportedDisplayLanguageCodes[];
 }
 
 export interface TranslationTargetLanguagePolicy {
     dynamicTranslationEnabled: boolean;
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes | null;
-    manualTargetLanguageCodes: SupportedDisplayLanguageCodes[];
+    defaultLanguageCode: SupportedDisplayLanguageCodes;
+    additionalLanguageCodes: SupportedDisplayLanguageCodes[];
     effectiveTargetLanguageCodes: SupportedDisplayLanguageCodes[];
 }
 
@@ -47,106 +28,71 @@ export function sourceLanguageToDisplayLanguage({
 }: {
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
 }): SupportedDisplayLanguageCodes | null {
-    if (sourceLanguageCode === null) {
-        return null;
-    }
+    if (sourceLanguageCode === null) return null;
     return parseSupportedDisplayLanguageOrUndefined(sourceLanguageCode) ?? null;
 }
 
-function uniqueDisplayLanguageCodes(
-    languageCodes: readonly SupportedDisplayLanguageCodes[],
-): SupportedDisplayLanguageCodes[] {
-    return Array.from(new Set(languageCodes));
-}
-
-export function getEffectiveTargetLanguageCodes({
-    detectedTargetLanguageCode,
-    manualTargetLanguageCodes,
+export function getProjectTranslationTargetLanguagePolicy({
+    languageSettings,
 }: {
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes | null;
-    manualTargetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
-}): SupportedDisplayLanguageCodes[] {
-    return uniqueDisplayLanguageCodes([
-        ...(detectedTargetLanguageCode === null ? [] : [detectedTargetLanguageCode]),
-        ...manualTargetLanguageCodes,
-    ]).slice(0, 3);
-}
-
-export function buildTranslationTargetLanguagePolicy({
-    dynamicTranslationEnabled,
-    detectedTargetLanguageCode,
-    manualTargetLanguageCodes,
-}: {
-    dynamicTranslationEnabled: boolean;
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes | null;
-    manualTargetLanguageCodes: readonly SupportedDisplayLanguageCodes[];
+    languageSettings: ProjectLanguageSettings;
 }): TranslationTargetLanguagePolicy {
-    const normalizedManualTargetLanguageCodes = uniqueDisplayLanguageCodes(
-        manualTargetLanguageCodes,
-    ).slice(0, 2);
+    const { dynamicTranslationEnabled, defaultLanguageCode } = languageSettings;
+    const configured = [...new Set(languageSettings.targetLanguageCodes)];
+    const targetLanguageCodes = dynamicTranslationEnabled
+        ? configured.slice(0, projectTargetLanguageLimit)
+        : configured;
     return {
         dynamicTranslationEnabled,
-        detectedTargetLanguageCode,
-        manualTargetLanguageCodes: normalizedManualTargetLanguageCodes,
-        effectiveTargetLanguageCodes: getEffectiveTargetLanguageCodes({
-            detectedTargetLanguageCode,
-            manualTargetLanguageCodes: normalizedManualTargetLanguageCodes,
-        }),
+        defaultLanguageCode,
+        additionalLanguageCodes: targetLanguageCodes,
+        effectiveTargetLanguageCodes: dynamicTranslationEnabled
+            ? [...new Set([defaultLanguageCode, ...targetLanguageCodes])]
+            : [],
     };
+}
+
+export function projectTranslationPolicyFromSource({
+    dynamicTranslationEnabled,
+    sourceLanguageCode,
+    targetLanguageCodes,
+}: ProjectLanguageSettingsInput & {
+    sourceLanguageCode: SupportedSpokenLanguageCodes | null;
+}) {
+    return getProjectTranslationTargetLanguagePolicy({
+        languageSettings: {
+            dynamicTranslationEnabled,
+            defaultLanguageCode:
+                sourceLanguageToDisplayLanguage({ sourceLanguageCode }) ??
+                getImplicitDefaultDisplayLanguage(),
+            targetLanguageCodes,
+        },
+    });
+}
+
+interface Target {
+    policy: TranslationTargetLanguagePolicy;
+    targetLanguageCode: SupportedDisplayLanguageCodes;
 }
 
 export function isConfiguredTranslationTargetLanguage({
     policy,
     targetLanguageCode,
-}: {
-    policy: TranslationTargetLanguagePolicy;
-    targetLanguageCode: SupportedDisplayLanguageCodes;
-}): boolean {
-    return policy.effectiveTargetLanguageCodes.includes(targetLanguageCode);
+}: Target): boolean {
+    return (
+        policy.defaultLanguageCode === targetLanguageCode ||
+        policy.additionalLanguageCodes.includes(targetLanguageCode)
+    );
 }
 
 export function isTranslationAllowedForTarget({
     policy,
     targetLanguageCode,
-}: {
-    policy: TranslationTargetLanguagePolicy;
-    targetLanguageCode: SupportedDisplayLanguageCodes;
-}): boolean {
+}: Target): boolean {
     return (
         policy.dynamicTranslationEnabled &&
-        isConfiguredTranslationTargetLanguage({ policy, targetLanguageCode })
+        policy.effectiveTargetLanguageCodes.includes(targetLanguageCode)
     );
-}
-
-export function getManualMultilingualSettingsFromEffectiveTargets({
-    effectiveMultilingualSettings,
-    detectedTargetLanguageCode,
-}: {
-    effectiveMultilingualSettings: ConversationMultilingualSettingsInput;
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes | null;
-}): ConversationMultilingualSettings {
-    return {
-        dynamicTranslationEnabled:
-            effectiveMultilingualSettings.dynamicTranslationEnabled,
-        additionalLanguageCodes: uniqueDisplayLanguageCodes(
-            effectiveMultilingualSettings.additionalLanguageCodes.filter(
-                (languageCode) => languageCode !== detectedTargetLanguageCode,
-            ),
-        ).slice(0, 2),
-    };
-}
-
-export function getManualMultilingualSettingsFromProjectLanguageSettings({
-    languageSettings,
-}: {
-    languageSettings: InheritableProjectLanguageSettingsInput;
-}): ConversationMultilingualSettings {
-    return {
-        dynamicTranslationEnabled: languageSettings.dynamicTranslationEnabled,
-        additionalLanguageCodes: uniqueDisplayLanguageCodes(
-            languageSettings.targetLanguageCodes,
-        ).slice(0, 2),
-    };
 }
 
 export function shouldTranslateContent({
@@ -159,82 +105,8 @@ export function shouldTranslateContent({
     targetLanguageCode: SupportedDisplayLanguageCodes;
 }): boolean {
     return !shouldSkipTranslation({
-        sourceLanguageCode: sourceLanguageCode ?? sourceRawLanguageCode ?? undefined,
+        sourceLanguageCode:
+            sourceLanguageCode ?? sourceRawLanguageCode ?? undefined,
         targetLanguageCode,
-    });
-}
-
-export function normalizeProjectLanguageSettings({
-    languageSettings,
-}: {
-    languageSettings: ProjectLanguageSettingsInput;
-}): ProjectLanguageSettings {
-    const targetLanguageCodes = uniqueDisplayLanguageCodes(
-        languageSettings.targetLanguageCodes,
-    ).slice(0, 2);
-
-    return {
-        dynamicTranslationEnabled: languageSettings.dynamicTranslationEnabled,
-        targetLanguageCodes,
-    };
-}
-
-export function normalizeConversationMultilingualSettings({
-    multilingualSettings,
-}: {
-    multilingualSettings: ConversationMultilingualSettingsInput;
-}): ConversationMultilingualSettings {
-    const normalizedProjectLanguageSettings = normalizeProjectLanguageSettings({
-        languageSettings: {
-            dynamicTranslationEnabled:
-                multilingualSettings.dynamicTranslationEnabled,
-            targetLanguageCodes: multilingualSettings.additionalLanguageCodes,
-        },
-    });
-
-    return {
-        dynamicTranslationEnabled:
-            normalizedProjectLanguageSettings.dynamicTranslationEnabled,
-        additionalLanguageCodes:
-            normalizedProjectLanguageSettings.targetLanguageCodes,
-    };
-}
-
-export function normalizeInheritedConversationMultilingualSettings({
-    languageSettings,
-}: {
-    languageSettings: InheritableProjectLanguageSettingsInput;
-}): InheritedConversationMultilingualSettings {
-    const policy = getProjectTranslationTargetLanguagePolicy({ languageSettings });
-    return {
-        dynamicTranslationEnabled: languageSettings.dynamicTranslationEnabled,
-        // Legacy read shape. New code should use the explicit policy helpers instead.
-        additionalLanguageCodes: policy.effectiveTargetLanguageCodes,
-    };
-}
-
-export function getProjectTranslationTargetLanguagePolicy({
-    languageSettings,
-}: {
-    languageSettings: InheritableProjectLanguageSettingsInput;
-}): TranslationTargetLanguagePolicy {
-    return buildTranslationTargetLanguagePolicy({
-        dynamicTranslationEnabled: languageSettings.dynamicTranslationEnabled,
-        detectedTargetLanguageCode: languageSettings.defaultLanguageCode,
-        manualTargetLanguageCodes: languageSettings.targetLanguageCodes,
-    });
-}
-
-export function getConversationOverrideTranslationTargetLanguagePolicy({
-    multilingualSettings,
-    detectedTargetLanguageCode,
-}: {
-    multilingualSettings: ConversationMultilingualSettings;
-    detectedTargetLanguageCode: SupportedDisplayLanguageCodes | null;
-}): TranslationTargetLanguagePolicy {
-    return buildTranslationTargetLanguagePolicy({
-        dynamicTranslationEnabled: multilingualSettings.dynamicTranslationEnabled,
-        detectedTargetLanguageCode,
-        manualTargetLanguageCodes: multilingualSettings.additionalLanguageCodes,
     });
 }

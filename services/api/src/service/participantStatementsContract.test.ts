@@ -8,10 +8,6 @@ const base = {
     conversationTitle: "Public transit priorities",
     isIndexed: true,
     participationMode: "guest",
-    multilingualSetting: {
-        additionalLanguageCodes: [],
-        dynamicTranslationEnabled: false,
-    },
     seedOpinionList: [],
 };
 
@@ -47,7 +43,11 @@ describe("participant statement contracts", () => {
         ).toBe(false);
     });
     it("defaults opinion mapping to ON and preserves explicit OFF", () => {
-        const request = { ...base, conversationType: "polis" };
+        const request = {
+            ...base,
+            conversationType: "polis",
+            seedOpinionList: ["A"],
+        };
         expect(Dto.createNewConversationRequest.parse(request)).toMatchObject({
             allowParticipantStatements: true,
         });
@@ -66,6 +66,7 @@ describe("participant statement contracts", () => {
                 conversationType: "prioritizing",
                 prioritizationType: "comparisons",
                 comparisonMethod,
+                seedOpinionList: ["A", "B"],
             };
             expect(
                 Dto.createNewConversationRequest.parse(request),
@@ -76,6 +77,52 @@ describe("participant statement contracts", () => {
                     allowParticipantStatements: true,
                 }),
             ).toMatchObject({ allowParticipantStatements: true });
+            expect(
+                Dto.createNewConversationRequest.safeParse({
+                    ...request,
+                    seedOpinionList: [],
+                    externalSourceConfig: {
+                        sourceType: "github_issue",
+                        repository: "test/repository",
+                        label: "priority",
+                    },
+                }).success,
+            ).toBe(true);
+        },
+    );
+    it.each(["bws", "pairwise", "polis"])(
+        "requires usable content or submissions for %s at publication",
+        (method) => {
+            const request = {
+                ...base,
+                ...(method === "polis"
+                    ? { conversationType: "polis" }
+                    : {
+                          conversationType: "prioritizing",
+                          prioritizationType: "comparisons",
+                          comparisonMethod: method,
+                      }),
+            };
+            const accepts = (
+                seedOpinionList: string[],
+                allowParticipantStatements = false,
+            ) =>
+                Dto.createNewConversationRequest.safeParse({
+                    ...request,
+                    seedOpinionList,
+                    allowParticipantStatements,
+                }).success;
+            expect(accepts([])).toBe(false);
+            expect(accepts([], true)).toBe(true);
+            expect(accepts(["A"])).toBe(method === "polis");
+            expect(accepts(["A", "<p>a</p>"])).toBe(false);
+            expect(accepts(["A", "B"])).toBe(true);
+            expect(
+                Dto.conversationDraftContent.safeParse({
+                    ...request,
+                    allowParticipantStatements: false,
+                }).success,
+            ).toBe(true);
         },
     );
     it.each([false, true])(

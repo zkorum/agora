@@ -43,7 +43,7 @@
   {#if toolbar}
     <WorkspaceCreateButton
       label={m.org_create()}
-      floatingOnMobile
+      mobile="icon"
       bind:ref={opener}
       {disabled}
       onclick={start}

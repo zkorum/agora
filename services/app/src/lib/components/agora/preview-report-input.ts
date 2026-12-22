@@ -105,14 +105,16 @@ function comparisonFrame(report: Pick<ComparisonReport, "frame">) {
 function timeline<R extends { createdAt: string }>({
   rows,
   label,
+  ids,
 }: {
   rows: R[];
   label: (row: R) => string;
+  ids?: readonly string[];
 }) {
   return rows.map((row, index) => {
     const name = label(row);
     return {
-      id: String(index),
+      id: ids?.[index] ?? String(index),
       day: row.createdAt.slice(0, 10),
       name,
       reason: name,
@@ -139,6 +141,7 @@ export function previewVotingReportInput(
       current: mappingFrame({ ...analysis.current, checkpoint: false }),
       checkpoints: timeline({
         rows: analysis.current.checkpoints,
+        ids: analysis.checkpointIds,
         label: mappingCheckpointLabel,
       }),
     };
@@ -151,6 +154,7 @@ export function previewVotingReportInput(
       current: comparisonFrame(analysis.current),
       checkpoints: timeline({
         rows: analysis.current.checkpoints,
+        ids: analysis.checkpointIds,
         label: comparisonCheckpointLabel,
       }),
     };
@@ -236,6 +240,7 @@ export type PreviewVotingReportInput = ReturnType<
 export interface PreviewCheckpointFrame {
   mapping?: ReturnType<typeof mappingFrame>;
   comparison?: ReturnType<typeof comparisonFrame>;
+  survey?: PreviewSurveyInput;
 }
 
 export type PreviewAnalysisInput =
@@ -250,6 +255,7 @@ export type PreviewAnalysisInput =
 
 export type ReadPreviewAnalysis = (
   checkpointId?: string,
+  invalidate?: () => void,
 ) => Promise<PreviewAnalysisInput>;
 
 export function previewReportInput({
@@ -259,16 +265,20 @@ export function previewReportInput({
   report: PublishedPreviewAnalysis | PublishedPreviewCheckpoint;
   collection?: PreviewGatheringCollection;
 }): PreviewAnalysisInput {
-  if (report.kind === "checkpoint")
+  if (report.kind === "checkpoint") {
+    if ("missing" in report) return { kind: "checkpoint", frame: {} };
+    const survey = previewSurveyInput(report.survey);
     return {
       kind: "checkpoint",
       frame:
         "mapping" in report
-          ? { mapping: mappingFrame({ ...report.mapping, checkpoint: true }) }
-          : "comparison" in report
-            ? { comparison: comparisonFrame(report.comparison) }
-            : {},
+          ? {
+              mapping: mappingFrame({ ...report.mapping, checkpoint: true }),
+              survey,
+            }
+          : { comparison: comparisonFrame(report.comparison), survey },
     };
+  }
   if (
     collection &&
     (report.kind === "restricted" || report.kind === "unavailable")
@@ -298,7 +308,7 @@ export function previewReportFrame({
   checkpointId,
   frame,
 }: {
-  analysis: PreviewVotingReportInput;
+  analysis: PreviewVotingReportInput | { kind: "refreshing" };
   checkpointId?: string;
   frame?: PreviewCheckpointFrame;
 }): PreviewCheckpointFrame & {

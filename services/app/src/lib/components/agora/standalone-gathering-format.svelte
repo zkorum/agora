@@ -21,10 +21,7 @@
   import type { Locale } from "#lib/paraglide/runtime.js";
   import { page } from "$app/state";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
-  import {
-    isEmbedRoute,
-    participantConversationHref,
-  } from "$logic/agora/participant-paths.js";
+  import { isEmbedRoute } from "$logic/agora/participant-paths.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportLayout from "$ui/agora/analysis-report-layout.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
@@ -49,7 +46,8 @@
     refreshSettings,
     client,
     conversationSlugId,
-    publicSlug,
+    href,
+    sharePublicSlug,
     locale,
   }: {
     viewerId: string | undefined;
@@ -59,7 +57,8 @@
     refreshSettings: () => void;
     client: ReturnType<typeof createPublicConversationPageClient>;
     conversationSlugId: string;
-    publicSlug: string | undefined;
+    href: string;
+    sharePublicSlug: string | undefined;
     locale: Locale;
   } = $props();
   const session = getProjectManagementSession();
@@ -117,9 +116,6 @@
         : field;
     });
   });
-  const href = $derived(
-    participantConversationHref({ conversationSlugId, publicSlug }),
-  );
   const sections = $derived(
     (
       [
@@ -195,6 +191,13 @@
       liveRefresh,
       conversationSlugId: slug,
       method: "gathering",
+      onGap() {
+        if (slug !== conversationSlugId || userId !== viewerId) return;
+        void refreshLiveReportQueries({
+          cache,
+          filters: { queryKey: [ownGatheringResponseKey, userId, slug] },
+        });
+      },
       async refresh() {
         if (slug === conversationSlugId && userId === viewerId) await refresh();
       },
@@ -204,6 +207,7 @@
 </script>
 
 <RoutedActivityTabs
+  {sharePublicSlug}
   bind:pinnedHeight
   {conversationSlugId}
   {href}
@@ -273,6 +277,7 @@
         {#if activeSection === "survey"}
           <ActivitySurveyReport
             {scope}
+            isGathering
             restriction={report.collectionRestriction}
             {headingId}
           />

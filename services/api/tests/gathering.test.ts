@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
+import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
 import {
     applyModeration,
     previewModeration,
 } from "../src/service/participantModeration.js";
 import { Script } from "@valkey/valkey-glide";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { withReplicas } from "drizzle-orm/pg-core";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Pool } from "pg";
@@ -19,16 +21,16 @@ import * as gathering from "../src/service/gathering.js";
 import { checkPublicGatheringWindow } from "../src/service/gatheringWindow.js";
 import {
     approveContributionSubmission,
+    changeContributionSubmission,
     saveContributionSubmission,
     readContributionSubmissions,
 } from "../src/service/contributionSubmissions.js";
 import { fetchGatheringDisplayCounts } from "../src/service/gatheringDisplayCounts.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
-import {
-    readPublishedActivitySurvey,
-    savePublishedActivitySurvey,
-} from "../src/service/publishedActivitySurvey.js";
+import { readPublishedActivitySurvey } from "../src/service/publishedActivitySurvey.js";
+import { savePublishedActivity } from "../src/service/publishedActivitySave.js";
 import { fetchCurrentSurveyQuestionSources } from "../src/service/contentTranslation.js";
+import { resolveConversationCreateTarget } from "../src/service/projectAccess.js";
 import { insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     zodSSEConversationSettingsUpdatedData,
@@ -37,6 +39,8 @@ import {
 import { getConversationForEdit } from "../src/service/postEdit.js";
 import { buildConversationEmailParticipationQuery } from "../src/shared-backend/conversationEmailUpdateParticipation.js";
 import { mergeGuestIntoVerifiedUser } from "../src/service/merge.js";
+import { guestReview } from "../src/service/guestReview.js";
+import { readNotificationDecision } from "../src/service/notificationDecision.js";
 import { selectFeedCandidates } from "../src/service/feedSelection.js";
 import {
     createNewPost,
@@ -47,14 +51,13 @@ import {
 } from "../src/service/post.js";
 import {
     getProjectManagementSettings,
-    saveManagedProjectDefaults,
+    saveProjectManagementSettings,
 } from "../src/service/administrator/project.js";
 import { excludeAccountFromLiveInputs } from "../src/service/accountLiveInputs.js";
 import { lockAccountConversations } from "../src/shared-backend/accountContributions.js";
 import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import { requestGatheringContentTranslation } from "../src/service/gatheringTranslation.js";
 import { createEagerGatheringTranslationWork } from "../src/service/gatheringTranslationScheduling.js";
-import { gatheringTranslationBatches } from "../src/service/gatheringTranslationSources.js";
 import type { ContentDisplayRequest } from "../src/service/displayContent.js";
 import { createTestPostgres } from "./testPostgres.js";
 
@@ -85,9 +88,7 @@ describe("Gathering backend", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -130,13 +131,21 @@ describe("Gathering backend", () => {
             conversationTitle: "Gathering test",
             participationMode: "guest",
             isIndexed: true,
-            multilingualSetting: {
-                additionalLanguageCodes: translationEnabled ? ["fr"] : [],
-                dynamicTranslationEnabled: translationEnabled,
-            },
-            languageSettingsSource: "conversation_override",
             gathering: input,
         });
+        if (translationEnabled) {
+            const { projectId } = await resolveConversationCreateTarget({
+                db: database,
+                userId: actor.userId,
+                postAsOrganizationSlug: undefined,
+                autoProvisionedDefaultLanguage: "en",
+            });
+            await database.update(schema.projectTable)
+                .set({ dynamicTranslationEnabled: true })
+                .where(eq(schema.projectTable.id, projectId));
+            await database.insert(schema.projectTranslationTargetLanguageTable)
+                .values({ projectId, languageCode: "fr" });
+        }
         const created = await createNewPost({
             db: database,
             voteBuffer: buffer,
@@ -193,13 +202,11 @@ describe("Gathering backend", () => {
         source,
         response: { responseSlugId, sourceVersion },
         visibility = "everyone",
-        seedGatheringResponses,
         database,
     }: {
         source: Awaited<ReturnType<typeof fixture>>;
         response: { responseSlugId: string; sourceVersion: string };
         visibility?: "everyone" | "facilitators";
-        seedGatheringResponses?: ReturnType<typeof source.answer>[];
         database?: PostgresJsDatabase;
     }) {
         return create({
@@ -210,7 +217,6 @@ describe("Gathering backend", () => {
                 responseVisibility: visibility,
                 sourceConversationSlugId: source.conversationSlugId,
                 selectedResponses: [{ responseSlugId, sourceVersion }],
-                seedGatheringResponses,
             },
         });
     }
@@ -279,49 +285,31 @@ describe("Gathering backend", () => {
         const questionId = randomUUID();
         const included = randomUUID();
         const excluded = randomUUID();
-        await db.insert(schema.projectSurveyQuestionIdentityTable).values({
+        const respond = await seedProjectSurvey({
+            db,
             projectId: activity.projectId,
-            questionId,
-        });
-        await db.insert(schema.projectSurveyRevisionTable).values({
-            projectId: activity.projectId,
-            revision: 1,
-            definition: {
                 questions: [
                     {
                         id: questionId,
                         prompt: "Where do you live?",
-                        required: false,
                         isPublicAggregateSuppressionEnabled: true,
-                        multiple: false,
-                        minSelections: 1,
                         options: [
                             { id: included, label: "Nearby" },
                             { id: excluded, label: "Far away" },
                         ],
                     },
                 ],
-            },
         });
-        await db.insert(schema.projectSurveyQuestionTranslationTable).values({
-            projectId: activity.projectId,
-            revision: 1,
-            questionId,
-            displayLanguageCode: "fr",
-            translatedPrompt: "Où habitez-vous ?",
-            translatedOptions: { [included]: "À proximité", [excluded]: "Loin" },
-        });
-        await db.insert(schema.projectSurveyAnswerTable).values(
-            [eligible, moderated, surveyOnly].map(({ userId }) => ({
-                projectId: activity.projectId,
-                questionId,
-                userId,
-                semanticVersion: 1,
-                selectedOptionIds: [
-                    userId === eligible.userId ? included : excluded,
-                ],
-            })),
-        );
+        const [question]=await db.select().from(schema.surveyQuestionTable).where(eq(schema.surveyQuestionTable.projectQuestionId,questionId));
+        if(!question.currentContentId)throw new Error("Missing prompt");
+        await db.insert(schema.surveyQuestionContentTranslationTable).values({surveyQuestionContentId:question.currentContentId,displayLanguageCode:"fr",translatedQuestionText:"Où habitez-vous ?"});
+        const choices=await db.select().from(schema.surveyQuestionOptionTable).where(eq(schema.surveyQuestionOptionTable.surveyQuestionId,question.id));
+        await db.insert(schema.surveyQuestionOptionContentTranslationTable).values(choices.map(o=>{
+            if(!o.currentContentId)throw new Error("Missing label");
+            return {surveyQuestionOptionContentId:o.currentContentId,displayLanguageCode:"fr" as const,translatedOptionText:o.projectOptionId===included?"À proximité":"Loin"};
+        }));
+        for (const {userId} of [eligible,moderated,surveyOnly])
+            await respond({questionId,userId,choice:userId===eligible.userId?included:excluded});
         const scope = {
             db,
             conversationSlugId: f.conversationSlugId,
@@ -348,9 +336,9 @@ describe("Gathering backend", () => {
                 displayContent: { mode: "translated", content: { questionText: "Où habitez-vous ?" } },
             }],
         });
-        await db.update(schema.conversationTable)
+        await db.update(schema.projectTable)
             .set({ dynamicTranslationEnabled: false })
-            .where(eq(schema.conversationTable.id, activity.id));
+            .where(eq(schema.projectTable.id, activity.projectId));
         const managedReport = await readActivitySurveyReport({
             ...scope,
             audience: facilitator,
@@ -394,14 +382,16 @@ describe("Gathering backend", () => {
         });
         const { id, gatheringConfigId } = await conversationRow(f);
         if (gatheringConfigId === null) throw new Error("Missing config");
+        const authors = Array.from({ length: 100 }, () => randomUUID());
+        await db.insert(schema.userTable).values(authors.map(id => ({ id, username: id.slice(0, 20) })));
         await db.transaction((tx) =>
             insertInitialGatheringResponses({
                 tx,
                 conversationId: id,
                 configId: gatheringConfigId,
                 responses: Array.from({ length: 100 }, (_, i) => ({
-                    owner: { isSeed: true, authorId: null },
-                    answers: f.answer(`Seed ${String(i)}`),
+                    authorId: authors[i],
+                    answers: f.answer(`Response ${String(i)}`),
                     source: undefined,
                 })),
             }),
@@ -497,7 +487,6 @@ describe("Gathering backend", () => {
                 tx,
                 conversationSlugId: f.conversationSlugId,
                 now: new Date(),
-                scope: { kind: "conversation" },
             }),
         );
         expect((await read()).displayContent).toMatchObject({
@@ -611,10 +600,11 @@ describe("Gathering backend", () => {
             mode: "translated",
             content: { answers: [{ fieldId, value: expandedTranslation }] },
         });
+        const { projectId } = await conversationRow(f);
         await db
-            .update(schema.conversationTable)
+            .update(schema.projectTable)
             .set({ dynamicTranslationEnabled: false })
-            .where(eq(schema.conversationTable.slugId, f.conversationSlugId));
+            .where(eq(schema.projectTable.id, projectId));
         const afterDisable = await history();
         expect(
             afterDisable.every(
@@ -626,7 +616,7 @@ describe("Gathering backend", () => {
         ).toBe(true);
     });
 
-    it("prepares existing organizer content only for activities inheriting a newly enabled language", async () => {
+    it("prepares organizer content across all activities when a project enables translation", async () => {
         const f = await fixture();
         const conversation = await conversationRow(f);
         const project = first(
@@ -637,23 +627,11 @@ describe("Gathering backend", () => {
         );
         const userId = f.actor.userId;
         const projectSlugId = project.slugId;
-        const organizationId = project.autoProvisionedForOrganizationId;
-        if (organizationId === null)
-            throw new Error("Missing personal organization");
-        for (const languageSettingsSource of [
-            "project_inherited",
-            "conversation_override",
-        ]) {
+        for (const conversationTitle of ["Allocate the budget", "Plan spending"]) {
             const request = Dto.createNewConversationRequest.parse({
                 conversationType: "prioritizing",
                 prioritizationType: "qv",
-                conversationTitle: "Allocate the budget",
-                projectSlug: project.slug,
-                languageSettingsSource,
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
+                conversationTitle,
                 participationMode: "guest",
                 isIndexed: false,
                 creditPricing: "quadratic",
@@ -669,7 +647,6 @@ describe("Gathering backend", () => {
                 db,
                 voteBuffer: buffer,
                 request,
-                createTarget: { projectId: project.id, organizationId },
                 normalizedRichText: normalized.content,
                 authorId: userId,
                 autoProvisionedDefaultLanguage: "en",
@@ -678,15 +655,6 @@ describe("Gathering backend", () => {
             });
             expect(result.success).toBe(true);
         }
-        await db
-            .update(schema.conversationTable)
-            .set({ languageSettingsSource: "project_inherited" })
-            .where(eq(schema.conversationTable.id, conversation.id));
-        await save({
-            f,
-            actor: f.actor,
-            change: { action: "seed", answers: f.answer("Public parks") },
-        });
         await save({
             f,
             actor: await identity(),
@@ -718,16 +686,18 @@ describe("Gathering backend", () => {
         ]);
         const queued: number[] = [];
         const { queries, instrumented } = recordQueries();
-        await saveManagedProjectDefaults({
+        await saveProjectManagementSettings({
             db: instrumented,
             userId,
             request: {
                 editToken,
-                participationMode,
                 projectSlugId,
-                languageSettings: {
-                    dynamicTranslationEnabled: true,
-                    targetLanguageCodes: ["fr", "de"],
+                defaults: {
+                    participationMode,
+                    languageSettings: {
+                        dynamicTranslationEnabled: true,
+                        targetLanguageCodes: ["fr", "de"],
+                    },
                 },
             },
             googleCloudCredentials: undefined,
@@ -760,7 +730,6 @@ describe("Gathering backend", () => {
         const rows = await db
             .select({
                 kind: work.sourceKind,
-                source: activity.languageSettingsSource,
             })
             .from(work)
             .innerJoin(activity, eq(activity.id, work.conversationId))
@@ -771,14 +740,13 @@ describe("Gathering backend", () => {
                     inArray(work.id, queued),
                 ),
             );
-        expect(rows.every(({ source }) => source === "project_inherited")).toBe(
-            true,
-        );
         expect(rows.map(({ kind }) => kind).sort()).toEqual([
             "conversation",
             "conversation",
+            "conversation",
             "gathering_field",
-            "gathering_response",
+            "ranking_item",
+            "ranking_item",
             "ranking_item",
             "ranking_item",
         ]);
@@ -802,17 +770,22 @@ describe("Gathering backend", () => {
         const queued: number[] = [];
         const saveSurvey = async (
             surveyConfig: z.infer<
-                typeof Dto.savePublishedActivitySurvey
+                typeof Dto.publishedActivitySurveyChange
             >["surveyConfig"],
         ) => {
             const { version } = await readPublishedActivitySurvey(scope);
-            await savePublishedActivitySurvey({
-                ...scope,
-                surveyConfig,
-                expectedVersion: version,
-                saveId: randomUUID(),
-                now: new Date(),
-                enqueueTranslationWork: async (ids) => {
+            await savePublishedActivity({
+                db,
+                userId: scope.userId,
+                voteBuffer: buffer,
+                valkey: undefined,
+                request: {
+                    method: "gathering",
+                    conversationSlugId: scope.conversationSlugId,
+                    saveId: randomUUID(),
+                    survey: { surveyConfig, expectedVersion: version },
+                },
+                scheduleTranslations: async (ids) => {
                     queued.push(...ids);
                 },
             });
@@ -940,30 +913,19 @@ describe("Gathering backend", () => {
             actor: f.actor,
             change: { action: "submit", answers: f.answer("Public answer") },
         });
-        const conversation = first(
-            await db
-                .update(schema.conversationTable)
-                .set({
-                    dynamicTranslationEnabled: true,
-                })
-                .where(
-                    eq(schema.conversationTable.slugId, f.conversationSlugId),
-                )
-                .returning(),
-        );
-        await db
-            .insert(schema.conversationTranslationTargetLanguageTable)
-            .values({
-                conversationId: conversation.id,
-                languageCode: "fr",
-            });
+        const conversation = await conversationRow(f);
+        await db.update(schema.projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, conversation.projectId));
+        await db.insert(schema.projectTranslationTargetLanguageTable)
+            .values({ projectId: conversation.projectId, languageCode: "fr" });
         const beforeQueueTranslationWork = vi.fn(async () => {
             await db.transaction(async (tx) => {
                 await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
                 await tx
-                    .update(schema.conversationTable)
+                    .update(schema.projectTable)
                     .set({ dynamicTranslationEnabled: false })
-                    .where(eq(schema.conversationTable.id, conversation.id));
+                    .where(eq(schema.projectTable.id, conversation.projectId));
             });
         });
         const result = await requestGatheringContentTranslation({
@@ -1016,168 +978,6 @@ describe("Gathering backend", () => {
         });
         return { queries, instrumented };
     }
-
-    it("checks translation coverage per page across languages, including partially translated seeds", async () => {
-        const f = await create({
-            actor: await identity(),
-            input: {
-                gatheringMode: "new",
-                responseVisibility: "everyone",
-                responseFormat: [field(), { ...field(), label: "Reason" }],
-            },
-        });
-        const conversation = await conversationRow(f);
-        const [proposal, reason] = f.config.responseFormat;
-        await save({
-            f,
-            actor: f.actor,
-            change: {
-                action: "seed",
-                answers: [
-                    { fieldId: proposal.fieldId, value: "Park" },
-                    { fieldId: reason.fieldId, value: "Shade" },
-                ],
-            },
-        });
-        const { currentContentId } = first(
-            await db
-                .select({
-                    currentContentId:
-                        schema.gatheringResponseTable.currentContentId,
-                })
-                .from(schema.gatheringResponseTable)
-                .where(
-                    eq(
-                        schema.gatheringResponseTable.conversationId,
-                        conversation.id,
-                    ),
-                ),
-        );
-        if (currentContentId === null) throw new Error("Missing seed");
-        await db.insert(schema.gatheringFieldTranslationTable).values({
-            fieldId: proposal.fieldId,
-            displayLanguageCode: "fr",
-            translatedLabel: "Proposition",
-        });
-        await db.insert(schema.gatheringAnswerTranslationTable).values([
-            {
-                contentId: currentContentId,
-                fieldId: proposal.fieldId,
-                displayLanguageCode: "fr",
-                translatedValue: "Parc",
-            },
-            {
-                contentId: currentContentId,
-                fieldId: reason.fieldId,
-                displayLanguageCode: "fr",
-                translatedValue: "Ombre",
-            },
-            {
-                contentId: currentContentId,
-                fieldId: proposal.fieldId,
-                displayLanguageCode: "de",
-                translatedValue: "Park",
-            },
-        ]);
-        const { queries, instrumented } = recordQueries();
-        const requests: string[] = [];
-        await instrumented.transaction(async (tx) => {
-            for await (const batch of gatheringTranslationBatches({
-                tx,
-                conversationIds: [conversation.id],
-                targetLanguageCodes: ["fr", "de", "es"],
-                scope: { kind: "conversation" },
-            })) {
-                for (const input of batch)
-                    requests.push(
-                        `${input.sourceKind}:${input.targetLanguageCode}`,
-                    );
-            }
-        });
-        expect(requests.sort()).toEqual([
-            "gathering_field:de",
-            "gathering_field:de",
-            "gathering_field:es",
-            "gathering_field:es",
-            "gathering_field:fr",
-            "gathering_response:de",
-            "gathering_response:es",
-        ]);
-        expect(
-            queries.filter((q) => q.startsWith("select")).length,
-        ).toBeLessThanOrEqual(4);
-    });
-
-    it("persists 1,000 seeds in four writes and schedules paged translations once without reading text", async () => {
-        const f = await fixture({ translationEnabled: true });
-        const conversation = await conversationRow(f);
-        const configId = conversation.gatheringConfigId;
-        if (configId === null) throw new Error("Missing Gathering config");
-        const { queries, instrumented } = recordQueries();
-        await instrumented.transaction(async (tx) => {
-            await insertInitialGatheringResponses({
-                tx,
-                conversationId: conversation.id,
-                configId,
-                responses: Array.from({ length: 1_000 }, (_, index) => ({
-                    owner: { isSeed: true, authorId: null },
-                    answers: f.answer(`Seed ${String(index)}`),
-                    source: undefined,
-                })),
-            });
-        });
-        expect(
-            queries.filter((query) => /^(insert|update) /i.test(query)),
-        ).toHaveLength(4);
-        const values = await db
-            .select({ value: schema.gatheringAnswerTable.value })
-            .from(schema.gatheringAnswerTable)
-            .where(eq(schema.gatheringAnswerTable.configId, configId));
-        expect(new Set(values.map((answer) => answer.value)).size).toBe(1_000);
-        const page = await list({ f });
-        expect(page.accessibleCount).toBe(1_000);
-        expect(page.participantResponseCount).toBe(0);
-        expect(
-            page.responses.every(
-                (response) =>
-                    response.isSeed && response.baseline === undefined,
-            ),
-        ).toBe(true);
-
-        queries.length = 0;
-        const schedule = () =>
-            instrumented.transaction((tx) =>
-                createEagerGatheringTranslationWork({
-                    tx,
-                    conversationSlugId: f.conversationSlugId,
-                    now: new Date(),
-                    scope: { kind: "conversation" },
-                }),
-            );
-        const workIds = await schedule();
-        const work = schema.contentTranslationWorkTable;
-        expect(
-            await db.$count(
-                work,
-                and(
-                    inArray(work.id, workIds),
-                    eq(work.conversationId, conversation.id),
-                    eq(work.sourceKind, "gathering_response"),
-                ),
-            ),
-        ).toBe(1_000);
-        expect(
-            queries.filter((query) =>
-                query.includes('insert into "content_translation_work"'),
-            ).length,
-        ).toBeGreaterThan(1);
-        expect(
-            queries.some((query) =>
-                /select .*"(translated_)?value"/u.test(query),
-            ),
-        ).toBe(false);
-        expect(await schedule()).toEqual([]);
-    });
 
     it("creates real Gathering conversations and rejects a seventh SQL field", async () => {
         const f = await fixture();
@@ -1311,8 +1111,33 @@ describe("Gathering backend", () => {
         ]);
     });
 
+    it("loads conversation details before publication reaches the replica", async () => {
+        await db.transaction(
+            async (staleReader) => {
+                await staleReader
+                    .select({ id: schema.conversationTable.id })
+                    .from(schema.conversationTable)
+                    .limit(1);
+                const { conversationSlugId } = await fixture();
+                const detail = await fetchPostBySlugId({
+                    db: withReplicas(db, [staleReader]),
+                    conversationSlugId,
+                    baseImageServiceUrl: "https://images.example.test",
+                });
+                expect(detail.metadata.conversationSlugId).toBe(
+                    conversationSlugId,
+                );
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+    });
+
     it("hydrates metadata and both feed orders without requiring numerical analysis snapshots", async () => {
         const f = await fixture({ visibility: "facilitators" });
+        await setProjectVisibility({
+            conversationSlugId: f.conversationSlugId,
+            directoryVisibility: "listed",
+        });
         await save({
             f,
             actor: await identity(),
@@ -1674,43 +1499,6 @@ describe("Gathering backend", () => {
             ).toEqual([]);
         },
     );
-    it("supports multiple seeds without occupying or counting the facilitator's participant slot", async () => {
-        const f = await fixture();
-        for (const value of ["Seed A", "Seed B"])
-            await save({
-                f,
-                actor: f.actor,
-                change: { action: "seed", answers: f.answer(value) },
-            });
-        const own = await save({
-            f,
-            actor: f.actor,
-            change: { action: "submit", answers: f.answer("Personal") },
-        });
-        const page = await list({ f });
-        expect(page.responses).toHaveLength(3);
-        expect(
-            page.responses.filter((response) => !response.isSeed),
-        ).toHaveLength(1);
-        expect(page.participantResponseCount).toBe(1);
-        expect(own.isOwn).toBe(true);
-        await expect(
-            save({
-                f,
-                actor: await identity(),
-                change: { action: "seed", answers: f.answer("Unauthorized") },
-            }),
-        ).rejects.toThrow();
-        await db.transaction(async (tx) => {
-            await lockAccountConversations({ db: tx, userId: f.actor.userId });
-            await excludeAccountFromLiveInputs({
-                db: tx,
-                userId: f.actor.userId,
-                hiddenAt: new Date(),
-            });
-        });
-        expect((await list({ f })).responses).toHaveLength(2);
-    });
     it("keeps a bulk-moved facilitator-only response private and blocks further edits", async () => {
         const f = await fixture({ visibility: "facilitators" });
         const actor = await identity();
@@ -1871,8 +1659,20 @@ describe("Gathering backend", () => {
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
-    it("announces and enforces facilitator admission changes without disabling edits or Gathering seeds", async () => {
-        const f = await fixture();
+    it("only lets facilitators change admission in amendment rounds", async () => {
+        const source = await fixture();
+        await expect(gathering.updateGatheringSettings({
+            db, didWrite: source.actor.didWrite,
+            request: { conversationSlugId: source.conversationSlugId, allowNewResponses: false },
+        })).rejects.toThrow("Only amendments");
+        const actor = await identity();
+        const response = await save({ f: source, actor, change: { action: "submit", answers: source.answer("Before") } });
+        const f = await amend({ source, response });
+        const saved = first((await list({ f, actor })).responses);
+        await gathering.updateGatheringSettings({
+            db, didWrite: f.actor.didWrite,
+            request: { conversationSlugId: f.conversationSlugId, allowNewResponses: true },
+        });
         expect(
             await getConversationForEdit({
                 db,
@@ -1880,12 +1680,6 @@ describe("Gathering backend", () => {
                 userId: f.actor.userId,
             }),
         ).toMatchObject({ success: true, canAddSeedOpinions: false });
-        const actor = await identity();
-        const saved = await save({
-            f,
-            actor,
-            change: { action: "submit", answers: f.answer("Before") },
-        });
         await gathering.updateGatheringSettings({
             db,
             didWrite: f.actor.didWrite,
@@ -1903,7 +1697,7 @@ describe("Gathering backend", () => {
             .map(({ payload }) =>
                 zodSSEConversationSettingsUpdatedData.parse(payload),
             )
-            .find((row) => row.conversationSlugId === f.conversationSlugId);
+            .findLast((row) => row.conversationSlugId === f.conversationSlugId);
         expect(event?.settings.gathering).toEqual({ allowNewResponses: false });
         await expect(
             save({
@@ -1921,11 +1715,6 @@ describe("Gathering backend", () => {
                 sourceVersion: saved.sourceVersion,
                 answers: f.answer("After"),
             },
-        });
-        await save({
-            f,
-            actor: f.actor,
-            change: { action: "seed", answers: f.answer("Allowed seed") },
         });
         await expect(
             gathering.updateGatheringSettings({
@@ -1953,6 +1742,14 @@ describe("Gathering backend", () => {
             change: { action: "submit", answers: source.answer("Excluded") },
         });
         const target = await amend({ source, response: selected });
+        const destination = await conversationRow(target);
+        const recipients = await db
+            .select({ userId: schema.notificationTable.userId })
+            .from(schema.notificationTable)
+            .where(eq(schema.notificationTable.followUpConversationId, destination.id));
+        expect(recipients.map(({ userId }) => userId).sort()).toEqual(
+            [selectedAuthor.userId, unselectedAuthor.userId].sort(),
+        );
         expect(target.config.allowNewResponses).toBe(false);
         const { responses } = await list({ f: target, actor: selectedAuthor });
         expect(responses).toHaveLength(1);
@@ -2196,6 +1993,67 @@ describe("Gathering backend", () => {
         },
     );
 
+    async function submitEdit({
+        f, didWrite, sourceVersion,
+    }: {
+        f: Awaited<ReturnType<typeof fixture>>;
+        didWrite: string;
+        sourceVersion: string;
+    }) {
+        const { conversationSlugId } = f;
+        await db.update(schema.conversationTable)
+            .set({ preModerationEnabledOverride: true })
+            .where(eq(schema.conversationTable.slugId, conversationSlugId));
+        const submissionSlugId = randomUUID().replaceAll("-", "").slice(0, 22);
+        await saveContributionSubmission({
+            db, voteBuffer: buffer, didWrite,
+            request: {
+                conversationSlugId, submissionSlugId, expectedRevision: 0,
+                body: { kind: "gatheringResponse", answers: f.answer("Edit"), sourceVersion },
+            },
+        });
+        return submissionSlugId;
+    }
+    it.each([true, false])("keeps rejected edits through guest cleanup (conflict: %s)", async (conflict) => {
+        const f = await fixture();
+        const guest = await identity();
+        const destination = await identity();
+        const { conversationSlugId } = f;
+        const saved = await save({
+            f, actor: guest, change: { action: "submit", answers: f.answer("Guest") },
+        });
+        if (conflict) await save({
+            f, actor: destination, change: { action: "submit", answers: f.answer("Account") },
+        });
+        const submissionSlugId = await submitEdit({ f, didWrite: guest.didWrite, sourceVersion: saved.sourceVersion });
+        const scope = { conversationSlugId, submissionSlugId };
+        await changeContributionSubmission({
+            db, didWrite: f.actor.didWrite,
+            request: { ...scope, expectedRevision: 1, change: { action: "reject", reason: "Duplicate" } },
+        });
+        await db.transaction((tx) => mergeGuestIntoVerifiedUser({
+            db: tx, guestUserId: guest.userId, verifiedUserId: destination.userId, now: new Date(),
+        }));
+        if (conflict) {
+            await purgeOriginal(saved.responseSlugId);
+            expect((await list({ f, actor: destination })).responses).toMatchObject([
+                { isOwn: true, answers: f.answer("Account") },
+            ]);
+        }
+        const { submissions } = await readContributionSubmissions({
+            db, didWrite: destination.didWrite, request: { ...scope, audience: "author" },
+        });
+        expect(submissions).toMatchObject([{
+            submissionSlugId, status: "rejected", rejectionReason: "Duplicate",
+            body: { answers: f.answer("Edit"), sourceVersion: conflict ? undefined : saved.sourceVersion },
+        }]);
+        const notice = schema.notificationTable;
+        const { slugId: notificationSlugId } = first(await db.select({ slugId: notice.slugId })
+            .from(notice).where(eq(notice.userId, destination.userId)));
+        await expect(readNotificationDecision({
+            db, userId: destination.userId, request: { conversationSlugId, notificationSlugId },
+        })).resolves.toMatchObject({ decision: "rejected", body: { answers: f.answer("Edit") } });
+    });
     it("keeps a pending first response approvable when merging a guest with a published response", async () => {
         const f = await fixture();
         const guest = await identity();
@@ -2247,7 +2105,7 @@ describe("Gathering backend", () => {
             [{ answers, isOwn: true }],
         );
     });
-    it("transfers the guest response and its copy when the destination withdrew", async () => {
+    it("moves a guest response and its copy past a withdrawn account response and edit", async () => {
         const source = await fixture();
         const guest = await identity();
         const destination = await identity();
@@ -2261,6 +2119,11 @@ describe("Gathering backend", () => {
             actor: destination,
             change: { action: "submit", answers: source.answer("Destination") },
         });
+        await submitEdit({
+            f: source,
+            didWrite: destination.didWrite,
+            sourceVersion: destinationResponse.sourceVersion,
+        });
         await gathering.deleteGatheringResponse({
             db,
             didWrite: destination.didWrite,
@@ -2271,6 +2134,19 @@ describe("Gathering backend", () => {
             },
         });
         const target = await amend({ source, response: saved });
+        const review = await db.transaction((tx) =>
+            guestReview({
+                db: tx,
+                guestUserId: guest.userId,
+                userId: destination.userId,
+                attemptId: randomUUID(),
+            }),
+        );
+        expect(review.counts).toContainEqual({
+            category: "gathering",
+            transfer: 2,
+            conflict: 0,
+        });
         await db.transaction(async (tx) => {
             await mergeGuestIntoVerifiedUser({
                 db: tx,
@@ -2289,6 +2165,9 @@ describe("Gathering backend", () => {
         );
         expect(copied.isOwn).toBe(true);
         expect(copied.baseline?.answers).toEqual(copied.answers);
+        await db.update(schema.conversationTable)
+            .set({ preModerationEnabledOverride: false })
+            .where(eq(schema.conversationTable.slugId, source.conversationSlugId));
         await expect(
             save({
                 f: source,
@@ -2431,43 +2310,6 @@ describe("Gathering backend", () => {
             }),
         ).rejects.toThrow("Source response changed");
     });
-    it("preserves copied seed management while new amendment seeds have no baseline", async () => {
-        const source = await fixture();
-        const seed = await save({
-            f: source,
-            actor: source.actor,
-            change: { action: "seed", answers: source.answer("Source seed") },
-        });
-        const target = await amend({
-            source,
-            response: seed,
-            seedGatheringResponses: [source.answer("New seed")],
-        });
-        const { responses: seeds, participantResponseCount } = await list({
-            f: target,
-        });
-        expect(seeds).toHaveLength(2);
-        expect(
-            seeds.every((response) => response.isSeed && !response.isOwn),
-        ).toBe(true);
-        const copies = seeds.filter(
-            (response) => response.baseline !== undefined,
-        );
-        expect(copies).toHaveLength(1);
-        expect(participantResponseCount).toBe(0);
-        const copied = first(copies);
-        const edited = await save({
-            f: target,
-            actor: target.actor,
-            change: {
-                action: "edit",
-                responseSlugId: copied.responseSlugId,
-                sourceVersion: copied.sourceVersion,
-                answers: target.answer("Managed copy"),
-            },
-        });
-        expect(first(edited.baseline?.answers ?? []).value).toBe("Source seed");
-    });
     it("admits a newly registered guest and still enforces stronger target participation requirements", async () => {
         const f = await fixture();
         const actor = { didWrite: `did:key:new-gathering-${randomUUID()}` };
@@ -2492,22 +2334,8 @@ describe("Gathering backend", () => {
                 },
             }),
         ).rejects.toThrow("account_required");
-        // Seeding is an organizer operation, not participant admission.
-        await save({
-            f,
-            actor: f.actor,
-            change: { action: "seed", answers: f.answer("Organizer seed") },
-        });
     });
-    it("preserves copied text when source content is purged and clears only nullable provenance", async () => {
-        const source = await fixture();
-        const actor = await identity();
-        const saved = await save({
-            f: source,
-            actor,
-            change: { action: "submit", answers: source.answer("Independent") },
-        });
-        const target = await amend({ source, response: saved });
+    async function purgeOriginal(responseSlugId: string) {
         const original = first(
             await db
                 .select()
@@ -2515,13 +2343,12 @@ describe("Gathering backend", () => {
                 .where(
                     eq(
                         schema.gatheringResponseTable.slugId,
-                        saved.responseSlugId,
+                        responseSlugId,
                     ),
                 ),
         );
         if (original.currentContentId === null)
             throw new Error("Missing original content");
-        // Isolated test-only purge exercises SET NULL, not an application deletion implementation.
         await db
             .update(schema.gatheringResponseTable)
             .set({ currentContentId: null, deletedAt: new Date() })
@@ -2542,6 +2369,17 @@ describe("Gathering backend", () => {
                     original.currentContentId,
                 ),
             );
+    }
+    it("preserves copied text when source content is purged and clears only nullable provenance", async () => {
+        const source = await fixture();
+        const actor = await identity();
+        const saved = await save({
+            f: source,
+            actor,
+            change: { action: "submit", answers: source.answer("Independent") },
+        });
+        const target = await amend({ source, response: saved });
+        await purgeOriginal(saved.responseSlugId);
         const copy = first((await list({ f: target })).responses);
         const storedCopy = first(
             await db

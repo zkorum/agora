@@ -42,6 +42,7 @@
       queryKey: ["account-contacts", account.userId],
       queryFn: ({ signal }) => read(signal),
       ...safeReadRetry,
+      refetchOnReconnect: true,
       staleTime: 30_000,
       gcTime: 60_000,
     };

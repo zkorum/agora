@@ -31,6 +31,7 @@ async function main() {
         manifestDigest: env.ACCOUNT_DELETION_MANIFEST_SHA256,
     });
     const client = postgres(env.ACCOUNT_FENCE_CONNECTION_STRING, {
+        onnotice: () => undefined,
         max: 1,
         connect_timeout: 10,
         connection: {

@@ -13,6 +13,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
   analysisSurveyChoiceCaptureTable as certificate,
   analysisWorkStateTable as work,
+  comparisonAnalysisCloseTable as comparisonClose,
   conversationTable as conversation,
   conversationViewSnapshotCheckpointReasonTable as reason,
   conversationViewSnapshotTable as view,
@@ -196,6 +197,14 @@ export async function pruneSurveyChoices({
         )
         .limit(1);
       if (pending) return "retained";
+    } else if (!erasing && input.rankingInputSnapshotId !== null) {
+      const [binding] = await tx
+        .select({ id: comparisonClose.closeId })
+        .from(comparisonClose)
+        .innerJoin(aggregate, eq(aggregate.rankingStatsSnapshotId, comparisonClose.originalStatsSnapshotId))
+        .where(eq(aggregate.surveyChoiceCaptureId, captureId))
+        .limit(1);
+      if (binding || (owner.closed && owner.finalized === null)) return "retained";
     } else if (!erasing) {
       const [pending] = await tx
         .select({ id: work.id })

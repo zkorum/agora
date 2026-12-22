@@ -67,7 +67,7 @@ export async function configureHttp(server: FastifyInstance) {
                 cb(null, true);
                 return;
             }
-            cb(new Error("Not allowed"), false);
+            cb(server.httpErrors.forbidden(), false);
         },
     });
 
@@ -113,7 +113,6 @@ export async function configureHttp(server: FastifyInstance) {
         transform: jsonSchemaTransform,
     });
 
-    // Custom error handler
     server.setErrorHandler((error: FastifyError, _request, reply) => {
         if (error instanceof ParticipantRestricted) {
             reply
@@ -125,7 +124,9 @@ export async function configureHttp(server: FastifyInstance) {
             return;
         }
         if (error instanceof UcanReplayStoreUnavailable) {
-            reply.send(server.httpErrors.serviceUnavailable());
+            const unavailable = server.httpErrors.serviceUnavailable();
+            unavailable.cause = error;
+            reply.send(unavailable);
             return;
         }
         const governanceConstraint = getGovernanceConstraint(error);
@@ -134,7 +135,6 @@ export async function configureHttp(server: FastifyInstance) {
             return;
         }
 
-        // Do not expose provider failures, credentials or authorization details.
         const status = error.statusCode ?? 500;
         const { httpErrors } = server;
         const projected =

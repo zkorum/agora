@@ -1,13 +1,11 @@
 <script lang="ts">
-  import { tick } from "svelte";
-
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import {
     type AnsweredGatheringField,
     getGatheringExcerpt,
   } from "$logic/agora/gathering-format.js";
-  import Button from "$ui/shared/button.svelte";
+  import ExpansionToggle from "$ui/shared/expansion-toggle.svelte";
 
   import GatheringAnswerList from "./gathering-answer-list.svelte";
 
@@ -37,28 +35,18 @@
       ),
   );
   let expanded = $state(false);
-
-  async function toggle(event: MouseEvent & { currentTarget: HTMLElement }) {
-    const button = event.currentTarget;
-    expanded = !expanded;
-    if (!expanded || event.detail === 0) {
-      await tick();
-      button.scrollIntoView({ block: "nearest" });
-    }
-  }
 </script>
 
-<div {id}>
-  <GatheringAnswerList fields={expanded ? fields : preview} />
+<div class="min-w-0 scroll-mt-[calc(var(--analysis-sticky-top,0px)+0.5rem)]">
+  <div {id}>
+    <GatheringAnswerList fields={expanded ? fields : preview} />
+  </div>
+  {#if hasMore}
+    <ExpansionToggle
+      variant="quiet"
+      contentId={id}
+      bind:expanded
+      label={expanded ? m.common_see_less() : m.common_see_more()}
+    />
+  {/if}
 </div>
-{#if hasMore}
-  <Button
-    variant="quiet"
-    size="control"
-    class="mt-2"
-    aria-expanded={expanded}
-    aria-controls={id}
-    onclick={toggle}
-    >{expanded ? m.common_see_less() : m.common_see_more()}</Button
-  >
-{/if}

@@ -1,25 +1,22 @@
-import { and, count, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { readKnownActivities } from "@/shared-backend/activityParticipation.js";
-import {
-    visitKey,
-    visitRetentionSeconds,
-} from "@/shared-backend/participantVisits.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
+import { visitRetentionSeconds } from "@/shared-backend/participantVisits.js";
 import {
     conversationTable as activity,
     conversationContentTable as content,
     projectTable as project,
     projectContentTable as overview,
     projectPublicSlugTable as address,
-    projectSurveyAnswerTable as survey,
+    surveyResponseTable as survey,
+    surveyAnswerTable as surveyAnswer,
+    surveyAnswerOptionTable as surveySelection,
     rankingConversationConfigTable as ranking,
     projectContentTranslationTable as pt,
     conversationContentTranslationTable as ct,
-    conversationTranslationTargetLanguageTable as target,
     organizationTable as org,
     organizationLocalizationTable as localized,
     projectOrganizationOwnershipTable as ownership,
@@ -36,35 +33,16 @@ export type HistoryDestination = GuestRequest["visits"][number] & {
 };
 type Visits = z.infer<typeof Dto.participantHistoryResponse>["visits"];
 
-const invitationProof = z.object({
-    projectAddress: z.string(),
-    projectId: z.number().int(),
-    visitedAt: z.number().int(),
-});
-
-function readInvitationProof(value: string | undefined) {
-    if (!value) return undefined;
-    try {
-        return invitationProof.parse(JSON.parse(value));
-    } catch {
-        return undefined;
-    }
-}
-
-// An activity is a destination in its own right. Its parent may supply a
-// public link, but never supplies proof that the viewer opened an invitation.
 export async function resolveHistory({
     db,
     userId,
     language,
     destinations,
-    valkey,
 }: {
     db: PostgresJsDatabase;
     userId: string | undefined;
     language: GuestRequest["language"];
     destinations: HistoryDestination[];
-    valkey?: Valkey;
 }): Promise<Visits> {
     const primary = getPrimaryDatabase(db);
     const cutoff = Date.now() - visitRetentionSeconds * 1000;
@@ -73,7 +51,7 @@ export async function resolveHistory({
     const localizedProject = localizedProjectContent({
         db: primary,
         displayLanguage: language,
-        requirePublicAddress: true,
+        includeMachineTranslations: true,
     });
     const projects = recent.filter((v) => v.kind === "project");
     const slugs = recent.flatMap((v) =>
@@ -82,8 +60,6 @@ export async function resolveHistory({
     const invitations = projects.flatMap((v) =>
         v.projectAddress.startsWith("p_") ? [v.projectAddress.slice(2)] : [],
     );
-    // A public address can be reassigned. A version the visitor actually saw
-    // identifies the original project, but never grants invitation access.
     const sourceVersions = projects.flatMap((v) =>
         v.projectIdentity && !v.projectAddress.startsWith("p_")
             ? [v.projectIdentity]
@@ -108,7 +84,9 @@ export async function resolveHistory({
         ? await primary
               .select({ slug: address.slug, id: address.projectId })
               .from(address)
-              .where(inArray(address.slug, publicVisits))
+              .where(
+                  and(eq(address.isCurrent, true), inArray(address.slug, publicVisits)),
+              )
         : [];
     const activities = slugs.length
         ? await primary
@@ -135,40 +113,9 @@ export async function resolveHistory({
                   and(
                       eq(ct.conversationContentId, content.id),
                       eq(ct.displayLanguageCode, language),
-                      // Match the active source, including unknown language on both sides.
                       sql`${ct.sourceLanguageCode} is not distinct from ${content.sourceLanguageCode}`,
-                      or(
-                          and(
-                              eq(
-                                  activity.languageSettingsSource,
-                                  "project_inherited",
-                              ),
-                              eq(project.dynamicTranslationEnabled, true),
-                              localizedProject.configuredLanguage,
-                          ),
-                          and(
-                              eq(
-                                  activity.languageSettingsSource,
-                                  "conversation_override",
-                              ),
-                              eq(activity.dynamicTranslationEnabled, true),
-                              exists(
-                                  primary
-                                      .select({ id: target.id })
-                                      .from(target)
-                                      .where(
-                                          and(
-                                              eq(
-                                                  target.conversationId,
-                                                  activity.id,
-                                              ),
-                                              eq(target.languageCode, language),
-                                              isNull(target.deletedAt),
-                                          ),
-                                      ),
-                              ),
-                          ),
-                      ),
+                      eq(project.dynamicTranslationEnabled, true),
+                      localizedProject.configuredLanguage,
                   ),
               )
               .where(
@@ -187,11 +134,7 @@ export async function resolveHistory({
         .innerJoin(overview, activeProjectContent)
         .leftJoin(
             address,
-            and(
-                eq(address.projectId, project.id),
-                eq(address.isCurrent, true),
-                eq(project.directoryVisibility, "listed"),
-            ),
+            and(eq(address.projectId, project.id), eq(address.isCurrent, true)),
         )
         .leftJoin(pt, localizedProject.translationMatch)
         .where(
@@ -210,43 +153,15 @@ export async function resolveHistory({
                 ),
             ),
         );
-    const proofs =
-        userId && valkey && parents.length
-            ? await valkey.mget(
-                  parents.map((p) =>
-                      visitKey({
-                          userId,
-                          destination: `invitation:${String(p.id)}`,
-                      }),
-                  ),
-              )
-            : [];
-    const links = new Map<
-        number,
-        { projectAddress: string; invitationExpiresAt?: number }
-    >();
-    for (const [index, parent] of parents.entries()) {
-        // History's link is also its Share target. Prefer a current public
-        // address; keep the independent invitation proof for later unlisting.
-        if (parent.publicSlug) {
-            links.set(parent.id, { projectAddress: parent.publicSlug });
-            continue;
-        }
-        const invitation = `p_${parent.slugId}`;
-        const proof = readInvitationProof(proofs[index]?.toString());
-        const openedAt =
-            proof?.projectId === parent.id &&
-            proof.projectAddress === invitation
-                ? proof.visitedAt
-                : projects.find((v) => v.projectAddress === invitation)
-                      ?.visitedAt;
-        if (openedAt !== undefined && openedAt > cutoff) {
-            links.set(parent.id, {
-                projectAddress: invitation,
-                invitationExpiresAt: openedAt + visitRetentionSeconds * 1000,
-            });
-        }
-    }
+    const links = new Map(
+        parents.map((parent) => [
+            parent.id,
+            {
+                projectSlugId: parent.slugId,
+                projectAddress: parent.publicSlug ?? `p_${parent.slugId}`,
+            },
+        ]),
+    );
     const opened = projects.flatMap((v) => {
         const id =
             v.projectId ??
@@ -279,12 +194,21 @@ export async function resolveHistory({
                   ? primary
                         .selectDistinct({ id: survey.projectId })
                         .from(survey)
+                        .innerJoin(
+                            surveyAnswer,
+                            eq(surveyAnswer.surveyResponseId, survey.id),
+                        )
+                        .innerJoin(
+                            surveySelection,
+                            eq(surveySelection.surveyAnswerId, surveyAnswer.id),
+                        )
                         .where(
                             and(
-                                eq(survey.userId, userId),
+                                eq(survey.participantId, userId),
                                 inArray(survey.projectId, ids),
-                                isNull(survey.deletedAt),
-                                sql`cardinality(${survey.selectedOptionIds}) > 0`,
+                                isNull(survey.withdrawnAt),
+                                isNull(surveyAnswer.deletedAt),
+                                isNull(surveySelection.deletedAt),
                             ),
                         )
                   : [],
@@ -359,9 +283,7 @@ export async function resolveHistory({
                 title: row.translatedTitle ?? row.title,
                 description: row.translatedBody ?? row.description ?? undefined,
                 projectTitle: parent?.title,
-                projectAddress: links.get(row.projectId)?.projectAddress,
-                invitationExpiresAt: links.get(row.projectId)
-                    ?.invitationExpiresAt,
+                ...links.get(row.projectId),
                 conversationType: row.conversationType,
                 method:
                     row.prioritization === "qv"

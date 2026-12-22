@@ -788,7 +788,7 @@
   {/if}
   {#if pendingFailed && attempt?.phase !== "uncertain"}
     <div class="flex flex-wrap items-center gap-3">
-      <p role="status">{m.authoring_action_failed()}</p>
+      <p role="status">{m.org_pending_load_error()}</p>
       <Button
         variant="neutral"
         size="control"

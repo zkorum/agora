@@ -12,6 +12,7 @@ import {
 } from "./communityResultsRestriction.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { queueResultsChangeEvent } from "./realtimeEventOutbox.js";
+import { loadSurveyActivity } from "./activitySurveyAccess.js";
 
 export { getCommunityResultsRestriction, type CommunityResultsVisibility };
 
@@ -114,6 +115,8 @@ async function manageActivityResultsVisibility({
         if (change === undefined) return { visibility };
         // A competing visibility or membership change may have won the row lock.
         await authorize();
+        const current = await loadSurveyActivity({ db: tx, userId, conversationSlugId });
+        if (current.activity.moderation === "lock") throw httpErrors.forbidden();
         if (visibility !== change.expected) {
             throw httpErrors.conflict("Results visibility was changed");
         }

@@ -67,7 +67,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Last updated on"],
           },
-          ": 2026/12/17 (YYYY/MM/DD)",
+          ": 2026/12/21 (YYYY/MM/DD)",
         ],
       },
       {
@@ -185,7 +185,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Account upgrades:"],
               },
-              " Guest activity can be merged into a registered account, whose existing choices take priority. Merging is irreversible and cannot combine two registered accounts. ",
+              " Eligible guest activity can replace fully withdrawn choices. Your current choices and whole responses take priority, even if incomplete. Saved history stays separate. We permanently close the guest account and delete remaining private guest data from live systems within 15 days of merging, subject to retention exceptions below. Registered accounts cannot merge. ",
             ],
           },
           {
@@ -261,8 +261,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizers with owner-level permission. "],
                   },
-                  "If the report counted your vote, organizers can link your username to statements, opinion groups and survey answers, including optional text. For project questions, this applies across project activities. Public breakdowns show counts by option, never your text. ",
-                  "Organizers see choices and skips even for unfinished activity surveys, recorded completion even after answers are cleared, and totals including small counts. Continuing past a blank optional question records a skip. Going back or closing the survey does not save changes to the current question. Organizers can request individual votes counted in the report, including the statement, choice (agree, disagree or unsure) and available timestamp.",
+                  "If a Mapping report counts your vote, organizers can link your username to statements, opinion groups and survey answers, including optional text. Your project answers are reused across activities in that project and can appear in individual exports once we record that you completed the project survey. Answers to an activity survey can appear even if you haven’t finished it. Public survey breakdowns never show your text. ",
+                  "Organizers see choices, skips, recorded completion even after answers are cleared, and small counts. Continuing past a blank optional question records a skip. Going back or closing leaves the current question unchanged. Organizers can request counted votes with the statement, choice (agree, disagree or unsure) and available timestamp.",
                 ],
               },
             ],
@@ -276,7 +276,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "If you clear an optional answer, a new export can show a saved skip, but not your former answer. If you withdraw from the survey or delete your account, new exports exclude your individual survey responses. Report totals may still reflect earlier participation. These changes do not update files that have already been generated (section 4.4). We issue a time-limited download link to the requester. Anyone who receives that link can use it while it is valid. Recipients can keep or share downloaded copies, which we cannot recall (section 3.6). Before disclosing information in a new way, we explain what will be shared and with whom, and give notice or seek consent where required by law.",
+              "Exports that read your answers after you withdraw them or delete your account exclude those answers. An export that already captured your answers may still include them, even if it finishes later. Clearing an optional answer can leave a skip. Earlier totals and existing files can remain (section 4.4). Anyone with a valid download link can use it. Recipients can keep or share copies we cannot recall (section 3.6). Before any new disclosure, we explain what we will share and with whom, and obtain consent where required by law.",
             ],
           },
           {
@@ -1125,7 +1125,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "While closed, Live results can refresh from eligible inputs. Closing uses retained inputs. Moderation can update Closing at the same checkpoint link until reopening fixes that link. To recalculate opinion-group totals, we may retain validated project and activity survey choices by checkpoint-local participant number, without free text or publication of individual choices. For quadratic voting, we keep only choices used by configured rankings, linked by ballot number within that closing calculation. Withdrawal excludes responses from future live calculations without erasing retained Closing choices. ",
+              "While closed, Live results can refresh from eligible inputs. Closing uses retained inputs. Moderation can update Closing at the same checkpoint link until reopening fixes that link. To recalculate survey totals for opinion groups, Best–Worst comparisons and pairwise comparisons, we may retain validated project and activity survey choices by checkpoint-local participant number, without free text or publication of individual choices. For quadratic voting, we keep only choices used by configured rankings, linked by ballot number within that closing calculation. Withdrawal excludes responses from future live calculations without erasing retained Closing choices. ",
             ],
           },
           {
@@ -1263,7 +1263,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Where supported after closing, you can withdraw individual Mapping votes or comparison answers. QV ballots can only be withdrawn in full. New Live calculations exclude withdrawn inputs without erasing retained data or historical personalization. You cannot vote again until reopening. Withdrawing your activity survey response excludes your votes from new Live calculations. ",
+              "Where supported after closing, you can withdraw individual Mapping votes or comparison answers, or a whole QV ballot. New Live calculations exclude withdrawn inputs without erasing retained data or historical personalization. You cannot vote again until reopening. Withdrawing survey answers stops your votes counting in Live results for that activity or, for project answers, across the project. Other surveys are unaffected. ",
             ],
           },
           {
@@ -1451,7 +1451,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Zuletzt aktualisiert am"],
           },
-          ": 2026/12/17 (JJJJ/MM/TT)",
+          ": 2026/12/21 (JJJJ/MM/TT)",
         ],
       },
       {
@@ -1569,9 +1569,9 @@ export const privacyPolicyContent = {
             children: [
               {
                 tag: "strong",
-                children: ["Kontoverbesserungen:"],
+                children: ["Wechsel zu einem registrierten Konto:"],
               },
-              " Gastaktivitäten lassen sich mit einem registrierten Konto zusammenführen. Bereits getroffene Entscheidungen dieses Kontos haben Vorrang. Die Zusammenführung ist unumkehrbar und kann nicht zwei registrierte Konten verbinden. ",
+              " Übertragbare Gastaktivitäten können eine Auswahl ersetzen, die Sie in Ihrem registrierten Konto vollständig zurückgenommen haben. Die aktuelle Auswahl dieses Kontos hat Vorrang. Auch jede Antwort hat als Ganzes Vorrang, selbst wenn sie noch unvollständig ist. Der gespeicherte Verlauf bleibt getrennt. Mit der Zusammenführung wird das Gastkonto endgültig geschlossen. Vorbehaltlich der Ausnahmen zur Aufbewahrung in Abschnitt 4 löschen wir die verbleibenden privaten Gastdaten innerhalb von 15 Tagen nach der Zusammenführung aus unseren Produktivsystemen. Zwei registrierte Konten lassen sich nicht zusammenführen. ",
             ],
           },
           {
@@ -1653,8 +1653,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organisatoren mit Eigentümerberechtigung. "],
                   },
-                  "Wenn eine Ihrer Stimmen im Bericht gezählt wurde, können diese Organisatoren Ihren Benutzernamen Ihren Aussagen, Meinungsgruppen und gespeicherten Umfrageantworten einschließlich optionaler Texte zuordnen. Bei Projektfragen gilt dies für alle Aktivitäten des Projekts. Öffentliche Auswertungen zeigen nur, wie oft die jeweilige Antwortoption gewählt wurde, nie Ihren Text. ",
-                  "Sie sehen ausgewählte Optionen und freiwillige Fragen, die als übersprungen gespeichert wurden, auch wenn Sie die Umfrage der Aktivität nicht beendet haben. Wenn Sie bei einer freiwilligen Frage ohne Antwort weitergehen, wird sie als übersprungen gespeichert. Wenn Sie zurückgehen oder die Umfrage schließen, werden Änderungen an der aktuellen Frage nicht gespeichert. Ein erfasster Umfrageabschluss bleibt auch ohne gespeicherte Antworten sichtbar. Für diese Organisatoren werden kleine Fallzahlen nicht ausgeblendet. Auf Wunsch enthält der Export die im Bericht gezählten Einzelstimmen. Jeder Eintrag enthält die Aussage, Ihre Stimmabgabe („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und, falls verfügbar, den Erfassungszeitpunkt.",
+                  "Wenn Ihre Stimme in einem Bericht zum Meinungsbild zählt, können Organisatoren Ihren Benutzernamen mit Aussagen, Meinungsgruppen und Umfrageantworten einschließlich freiwilliger Texte verknüpfen. Projektantworten gelten für alle Aktivitäten des Projekts und erscheinen in Exporten mit Einzelantworten, sobald der Abschluss der Projektumfrage erfasst ist. Antworten zu einer Aktivität können auch bei unvollständiger Umfrage erscheinen. Öffentliche Auswertungen zeigen nie Ihren Text. ",
+                  "Organisatoren sehen gewählte Optionen, übersprungene Fragen, kleine Fallzahlen und auch nach dem Löschen der Antworten den erfassten Umfrageabschluss. Wenn Sie bei einer leeren optionalen Frage weitergehen, wird sie als übersprungen gespeichert. Beim Zurückgehen oder Schließen bleibt die aktuelle Frage unverändert. Organisatoren können die gezählten Stimmen mit der jeweiligen Aussage, Ihrer Wahl („Stimme zu“, „Stimme nicht zu“ oder „Unsicher“) und, falls verfügbar, dem Erfassungszeitpunkt anfordern.",
                 ],
               },
             ],
@@ -1668,7 +1668,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Wenn Sie eine freiwillige Antwort löschen, kann ein neuer Export die Frage als übersprungen ausweisen, aber nicht Ihre frühere Antwort enthalten. Ziehen Sie Ihre Teilnahme an der Umfrage zurück oder löschen Sie Ihr Konto, enthalten neue Exporte Ihre individuellen Umfrageantworten nicht mehr. Frühere Beiträge können sich weiterhin in den Gesamtergebnissen niederschlagen. Solche Änderungen wirken sich nicht auf bereits erstellte Dateien aus (Abschnitt 4.4). Wer einen Export anfordert, erhält einen befristeten Downloadlink. Jeder, der diesen Link erhält, kann ihn während seiner Gültigkeit nutzen. Heruntergeladene Kopien können aufbewahrt und weitergegeben werden; wir können sie nicht zurückholen (Abschnitt 3.6). Vor einer neuen Art der Offenlegung erklären wir, welche Daten an wen gehen, und informieren Sie oder holen Ihre Einwilligung ein, soweit gesetzlich vorgeschrieben.",
+              "Exporte, die Ihre Antworten erst nach deren Rücknahme oder nach der Kontolöschung auslesen, enthalten diese Antworten nicht. Wenn Sie eine optionale Antwort löschen, kann die Frage als übersprungen vermerkt bleiben. Wurden Ihre Antworten bereits ausgelesen, kann der Export sie noch enthalten, auch wenn die Datei erst später fertig ist. Frühere Gesamtergebnisse und bestehende Dateien können erhalten bleiben (Abschnitt 4.4). Jeder mit einem gültigen Downloadlink kann ihn nutzen. Empfänger können Kopien behalten oder weitergeben. Wir können sie nicht zurückholen (Abschnitt 3.6). Vor jeder neuen Offenlegung erklären wir, welche Daten wir an wen weitergeben, und holen Ihre Einwilligung ein, soweit gesetzlich vorgeschrieben.",
             ],
           },
           {
@@ -2544,7 +2544,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um Gruppensummen neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. Das gilt für Antworten auf Projekt- und Aktivitätsumfragen. Bei der quadratischen Abstimmung speichern wir nur die für die eingerichteten Ranglisten verwendeten Auswahlantworten, verknüpft mit einer Stimmzettelnummer dieser Abschlussberechnung. Ein Widerruf beendet die Verwendung in künftigen Live-Berechnungen, löscht aber nicht die für diese Abschlussberechnung gespeicherte Auswahl. ",
+              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen, Best-Worst-Vergleiche und paarweise Vergleiche können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um aggregierte Umfrageergebnisse neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. Das gilt für Antworten auf Projekt- und Aktivitätsumfragen. Bei der quadratischen Abstimmung speichern wir nur die für die eingerichteten Ranglisten verwendeten Auswahlantworten, verknüpft mit einer Stimmzettelnummer dieser Abschlussberechnung. Ein Widerruf beendet die Verwendung in künftigen Live-Berechnungen, löscht aber nicht die für diese Abschlussberechnung gespeicherte Auswahl. ",
             ],
           },
           {
@@ -2688,7 +2688,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Wo dies nach Abschluss möglich ist, können Sie einzelne Stimmen zu Aussagen oder einzelne Antworten auf Vergleiche zurückziehen. Bei der quadratischen Abstimmung können Sie nur den gesamten Stimmzettel zurückziehen. Neue Live-Berechnungen berücksichtigen zurückgezogene Eingaben nicht mehr; aufbewahrte Daten und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Wenn Sie Ihre Antworten auf die Umfrage der Aktivität zurückziehen, zählen Ihre Stimmen bei neuen Live-Berechnungen nicht mehr. ",
+              "Wo dies nach Abschluss möglich ist, können Sie einzelne Stimmen zum Meinungsbild oder einzelne Antworten auf Vergleiche zurückziehen. Bei der quadratischen Abstimmung können Sie nur den gesamten Stimmzettel zurückziehen. Neue Live-Berechnungen berücksichtigen zurückgezogene Eingaben nicht mehr; aufbewahrte Daten und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Ziehen Sie Antworten zur Aktivität zurück, zählen Ihre Stimmen in den Live-Ergebnissen dieser Aktivität nicht mehr. Bei Projektantworten gilt das für das gesamte Projekt. Andere Umfragen bleiben unberührt. ",
             ],
           },
           {
@@ -2881,7 +2881,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["अंतिम बार अपडेट किया गया:"],
           },
-          ": 2026/12/17 (वर्ष/माह/दिन)",
+          " 2026/12/21 (वर्ष/माह/दिन)",
         ],
       },
       {
@@ -3001,7 +3001,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["खाता उन्नयन:"],
               },
-              " अतिथि की गतिविधि को पंजीकृत खाते में मिलाया जा सकता है। उस खाते के मौजूदा चयनों को प्राथमिकता मिलती है। यह विलय वापस नहीं लिया जा सकता और इससे दो पंजीकृत खाते नहीं जोड़े जा सकते। ",
+              " जहाँ आपने अपने पंजीकृत खाते से कोई चयन पूरी तरह वापस ले लिया है, वहाँ उसकी जगह अतिथि के रूप में आपकी भागीदारी का पात्र हिस्सा जोड़ा जा सकता है। पंजीकृत खाते के मौजूदा चयनों और जवाबों को प्राथमिकता मिलती है। हर जवाब ज्यों का त्यों रहता है, भले ही वह अधूरा हो। सहेजा गया इतिहास अलग रहता है। विलय से अतिथि खाता हमेशा के लिए बंद हो जाता है। नीचे बताए गए डेटा रखने के अपवादों को छोड़कर, हम विलय के 15 दिनों के भीतर अतिथि खाते का बचा हुआ निजी डेटा लाइव सिस्टम से हटा देते हैं। आप दो पंजीकृत खातों को नहीं मिला सकते। ",
             ],
           },
           {
@@ -3079,8 +3079,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["स्वामी-स्तर की अनुमति वाले आयोजक। "],
                   },
-                  "अगर रिपोर्ट में आपका कोई मत गिना गया है, तो ये आयोजक आपके उपयोगकर्ता नाम को आपके कथनों, मत समूहों और सर्वेक्षण के सहेजे गए उत्तरों (वैकल्पिक टेक्स्ट सहित) से जोड़ सकते हैं। परियोजना के प्रश्नों के लिए यह बात परियोजना की सभी गतिविधियों पर लागू होती है। सार्वजनिक नतीजों में सिर्फ़ यह दिखता है कि हर विकल्प कितनी बार चुना गया, आपका टेक्स्ट कभी नहीं दिखता। ",
-                  "आपने गतिविधि का सर्वेक्षण पूरा न किया हो, तब भी वे चुने हुए विकल्प और वे वैकल्पिक प्रश्न देख सकते हैं जो छोड़े गए के रूप में दर्ज हैं। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न में किए गए बदलाव सहेजे नहीं जाते। यदि Agora ने सर्वेक्षण पूरा होना दर्ज किया है, तो कोई उत्तर शेष न रहने पर भी आयोजक यह देख सकते हैं। वे कम संख्या वाले आँकड़ों पर लागू सार्वजनिक सीमाओं के बिना कुल आँकड़े भी देख सकते हैं। आयोजक के अनुरोध पर रिपोर्ट में गिने गए सभी व्यक्तिगत मत शामिल किए जाते हैं। हर रिकॉर्ड में कथन, आपका चयन (सहमत, असहमत या तय नहीं) और उपलब्ध होने पर उसके दर्ज होने का समय होता है।",
+                  "अगर राय के मानचित्रण की रिपोर्ट में आपका मत गिना जाता है, तो आयोजक आपके उपयोगकर्ता नाम को कथनों, मत समूहों और सर्वेक्षण के उत्तरों (वैकल्पिक टेक्स्ट सहित) से जोड़ सकते हैं। परियोजना के उत्तर सभी गतिविधियों में इस्तेमाल होते हैं और सर्वेक्षण पूरा होना दर्ज होने पर प्रतिभागीवार निर्यात में शामिल होते हैं। गतिविधि का सर्वेक्षण अधूरा होने पर भी उसके उत्तर दिख सकते हैं। सार्वजनिक आँकड़ों में आपका टेक्स्ट कभी नहीं दिखता। ",
+                  "आयोजक चुने गए विकल्प, छोड़े गए प्रश्न और कम संख्या वाले आँकड़े देख सकते हैं। उत्तर मिटाने के बाद भी वे देख सकते हैं कि सर्वेक्षण पूरा होना दर्ज हुआ था। वैकल्पिक प्रश्न खाली छोड़कर आगे बढ़ने पर वह छोड़ा हुआ दर्ज होता है। पीछे जाने या सर्वेक्षण बंद करने पर मौजूदा प्रश्न का उत्तर नहीं बदलता। आयोजक गिने गए मतों का विवरण माँग सकते हैं, जिसमें कथन, चयन (सहमत, असहमत या तय नहीं) और उपलब्ध होने पर मत दर्ज होने का समय शामिल है।",
                 ],
               },
             ],
@@ -3094,7 +3094,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "यदि आप किसी वैकल्पिक प्रश्न का उत्तर मिटाते हैं, तो नई फ़ाइल में प्रश्न छोड़ा हुआ दिख सकता है, लेकिन आपका पुराना उत्तर नहीं दिखेगा। यदि आप सर्वेक्षण से अपनी भागीदारी वापस लेते हैं या अपना खाता मिटाते हैं, तो नई फ़ाइलों में आपके व्यक्तिगत सर्वेक्षण उत्तर शामिल नहीं होते। रिपोर्ट के कुल आँकड़ों में आपकी पिछली भागीदारी का असर रह सकता है। इन बदलावों से पहले बनी फ़ाइलें नहीं बदलतीं (अनुभाग 4.4)। फ़ाइल माँगने वाले को एक डाउनलोड लिंक मिलता है। जब तक लिंक मान्य है, जिसे भी यह मिले वह फ़ाइल डाउनलोड कर सकता है। प्राप्तकर्ता डाउनलोड की हुई प्रतियाँ रख या साझा कर सकते हैं; हम उन्हें वापस नहीं ले सकते (अनुभाग 3.6)। जानकारी किसी नए तरीके से साझा करने से पहले हम बताते हैं कि कौन-सी जानकारी किसके साथ साझा की जाएगी। जहाँ कानून के तहत ज़रूरी हो, हम सूचना देते हैं या आपकी सहमति लेते हैं।",
+              "अगर निर्यात के लिए डेटा आपके उत्तर वापस लेने या खाता मिटाने के बाद पढ़ा जाता है, तो वे उत्तर फ़ाइल में शामिल नहीं होते। वैकल्पिक उत्तर मिटाने पर प्रश्न छोड़ा हुआ दिख सकता है। अगर निर्यात के लिए आपके उत्तर पहले ही पढ़ लिए गए हैं, तो वे फ़ाइल में शामिल हो सकते हैं, भले ही फ़ाइल बाद में तैयार हो। पुराने कुल आँकड़े और मौजूदा फ़ाइलें बनी रह सकती हैं (अनुभाग 4.4)। मान्य डाउनलोड लिंक वाला कोई भी व्यक्ति फ़ाइल डाउनलोड कर सकता है। प्राप्तकर्ता प्रतियाँ रख या साझा कर सकते हैं। हम उन्हें वापस नहीं ले सकते (अनुभाग 3.6)। जानकारी किसी नए तरीके से साझा करने से पहले हम बताते हैं कि क्या और किसके साथ साझा करेंगे और जहाँ कानून के तहत ज़रूरी हो, आपकी सहमति लेते हैं।",
             ],
           },
           {
@@ -3947,7 +3947,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों के योग की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। यह परियोजना और गतिविधि, दोनों के सर्वेक्षणों पर लागू होता है। क्वाड्रैटिक वोटिंग में हम केवल तय रैंकिंग के लिए इस्तेमाल किए गए विकल्प रखते हैं, जिन्हें उसी समापन गणना के मतपत्र क्रमांक से जोड़ा जाता है। उत्तर वापस लेने पर आगे की लाइव गणनाओं में उसका उपयोग बंद हो जाता है, लेकिन उस समापन गणना के लिए रखे गए विकल्प नहीं मिटते। ",
+              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों, सर्वश्रेष्ठ और सबसे खराब विकल्प की तुलना और जोड़ीवार तुलना के सर्वेक्षण के कुल आँकड़ों की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। यह परियोजना और गतिविधि, दोनों के सर्वेक्षणों पर लागू होता है। क्वाड्रैटिक वोटिंग में हम केवल तय रैंकिंग के लिए इस्तेमाल किए गए विकल्प रखते हैं, जिन्हें उसी समापन गणना के मतपत्र क्रमांक से जोड़ा जाता है। उत्तर वापस लेने पर आगे की लाइव गणनाओं में उसका उपयोग बंद हो जाता है, लेकिन उस समापन गणना के लिए रखे गए विकल्प नहीं मिटते। ",
             ],
           },
           {
@@ -4085,7 +4085,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "जहाँ समापन के बाद यह सुविधा उपलब्ध है, आप किसी एक कथन पर दिया गया वोट या किसी एक तुलना का उत्तर वापस ले सकते हैं। क्वाड्रेटिक वोटिंग में केवल पूरा मतपत्र वापस लिया जा सकता है। वापस लिए गए इनपुट नई लाइव गणनाओं में शामिल नहीं होते, लेकिन सुरक्षित डेटा या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण से अपने उत्तर वापस लेने पर आपके वोट नई लाइव गणनाओं में शामिल नहीं होते। ",
+              "जहाँ समापन के बाद यह सुविधा उपलब्ध है, आप किसी एक कथन पर दिया गया वोट या किसी एक तुलना का उत्तर वापस ले सकते हैं। क्वाड्रेटिक वोटिंग में केवल पूरा मतपत्र वापस लिया जा सकता है। वापस लिए गए इनपुट नई लाइव गणनाओं में शामिल नहीं होते, लेकिन सुरक्षित डेटा या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण के उत्तर वापस लेने पर उस गतिविधि के लाइव नतीजों में आपके वोट नहीं गिने जाते। परियोजना के उत्तर वापस लेने पर यह पूरी परियोजना पर लागू होता है। अन्य सर्वेक्षणों पर कोई असर नहीं पड़ता। ",
             ],
           },
           {
@@ -4273,7 +4273,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["تاريخ آخر تحديث"],
           },
-          ": 2026/12/17 (YYYY/MM/DD)",
+          ": 2026/12/21 (YYYY/MM/DD)",
         ],
       },
       {
@@ -4394,7 +4394,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["ترقية الحسابات:"],
               },
-              " يمكن دمج نشاط الضيف في حساب مسجّل، وتكون الأولوية لخيارات الحساب القائمة. والدمج غير قابل للعكس ولا يمكنه جمع حسابين مسجّلين. ",
+              " يمكن أن تحلّ مشاركاتك كضيف التي تستوفي الشروط محلّ الاختيارات التي سحبتها بالكامل من حسابك. تكون الأولوية لاختياراتك الحالية في الحساب ولإجاباتك بأكملها، حتى لو كانت غير مكتملة. يبقى السجل المحفوظ منفصلًا. يُغلق حساب الضيف نهائيًا عند الدمج. نحذف ما تبقّى من بيانات الضيف الخاصة من الأنظمة الحية خلال 15 يومًا من تاريخ الدمج، مع مراعاة استثناءات الاحتفاظ بالبيانات الواردة أدناه. لا يمكن دمج حسابين مسجّلين. ",
             ],
           },
           {
@@ -4470,8 +4470,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["المنظّمون الذين يتمتعون بصلاحيات المالك. "],
                   },
-                  "إذا احتُسب لك صوت في التقرير، يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي التي تنتمي إليها وإجاباتك المحفوظة عن الاستبيانات، بما فيها النصوص الاختيارية. وبالنسبة إلى أسئلة المشروع، ينطبق ذلك على جميع أنشطة المشروع. تعرض النتائج العامة عدد من اختاروا كل خيار فقط، ولا تعرض نصّك أبدًا. ",
-                  "ويمكنهم رؤية الخيارات التي حدّدتها والأسئلة الاختيارية التي سُجّلت على أنها متخطّاة، حتى إن لم تكمل استبيان النشاط. إذا تابعت من دون الإجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يحفظ أي تغيير في إجابتك عن السؤال الحالي. وإذا سجّلت Agora إكمال الاستبيان، يمكن للمنظّمين رؤية ذلك حتى إن لم تبقَ أي إجابة. ويمكنهم الاطّلاع على الإجماليات من دون القيود المطبّقة على عرض الأعداد الصغيرة للعموم. وبطلب من المنظّم، يتضمّن الملف الأصوات الفردية التي احتُسبت في التقرير. ويبيّن كل سجل المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت تسجيله إن كان متاحًا.",
+                  "إذا احتُسب صوتك في تقرير رسم خريطة الآراء، يمكن لهؤلاء المنظّمين ربط اسم المستخدم الخاص بك بمقترحاتك ومجموعات الرأي وإجاباتك عن الاستبيانات، بما فيها النصوص الاختيارية. تُستخدم إجاباتك عن أسئلة المشروع في جميع أنشطته، وتُدرج في ملفات التصدير التي تتضمن إجابات فردية بمجرد تسجيل إكمال استبيان المشروع. وقد تظهر إجاباتك عن أسئلة النشاط حتى إن لم تكمل استبيانه. لا تعرض النتائج التفصيلية العامة نصّك أبدًا. ",
+                  "يرى المنظّمون اختياراتك والأسئلة التي تخطّيتها والأعداد الصغيرة، ويرون أن إكمال الاستبيان سُجّل حتى بعد محو الإجابات. إذا تابعت دون إجابة عن سؤال اختياري، يُسجَّل أنك تخطّيته. أمّا الرجوع أو إغلاق الاستبيان فلا يغيّر إجابتك عن السؤال الحالي. ويمكن للمنظّمين طلب الأصوات المحتسبة مع المقترح وخيارك (أوافق أو لا أوافق أو غير متأكد) ووقت التصويت إن توفّر.",
                 ],
               },
             ],
@@ -4485,7 +4485,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "إذا محوت إجابة عن سؤال اختياري، فقد يبيّن ملف جديد أنك تخطّيت السؤال، لكنه لا يعرض إجابتك السابقة. وإذا سحبت مشاركتك في الاستبيان أو حذفت حسابك، لا تتضمن الملفات الجديدة إجاباتك الفردية. وقد تظل مشاركتك السابقة محسوبة في إجماليات التقرير. ولا تغيّر هذه الإجراءات الملفات التي أُنشئت بالفعل (القسم 4.4). ويحصل من طلب التصدير على رابط تنزيل مؤقت. ويمكن لأي شخص يصله الرابط استخدامه ما دام صالحًا. ويمكن للمستلمين الاحتفاظ بالنسخ المنزّلة أو مشاركتها، ولا نستطيع استرجاعها (القسم 3.6). وقبل الإفصاح عن المعلومات بطريقة جديدة، نوضّح ما سنشاركه ومع من، ونوجّه إشعارًا أو نطلب الموافقة متى أوجب القانون ذلك.",
+              "إذا قرأ نظام التصدير إجاباتك بعد سحبها أو حذف حسابك، فلن يدرجها في الملف. وقد يظهر أنك تخطّيت سؤالًا اختياريًا إذا محوت إجابتك عنه. أمّا إذا قرأ النظام إجاباتك قبل السحب أو الحذف، فقد يتضمّنها الملف حتى لو أصبح جاهزًا لاحقًا. وقد تبقى الإجماليات السابقة والملفات الموجودة (القسم 4.4). ويمكن لأي شخص لديه رابط تنزيل صالح استخدامه. ويمكن للمستلمين الاحتفاظ بالنسخ أو مشاركتها، ولا نستطيع استرجاعها (القسم 3.6). وقبل أي إفصاح جديد، نوضّح ما سنشاركه ومع من، ونحصل على الموافقة متى أوجب القانون ذلك.",
             ],
           },
           {
@@ -5327,7 +5327,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "ما دامت المحادثة مغلقة، يمكن تحديث النتائج الحالية باستخدام المشاركات المؤهلة حاليًا. تُحسب نتائج الإغلاق باستخدام المدخلات المحتفظ بها عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات مجموعات الرأي، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ينطبق ذلك على اختيارات استبياني المشروع والنشاط. في التصويت التربيعي نحتفظ فقط بالاختيارات المستخدمة في التصنيفات المحددة، ونربطها برقم ورقة اقتراع خاص بحساب الإغلاق هذا. يؤدي سحب الإجابة إلى وقف استخدامها في الحسابات الحية اللاحقة، لكنه لا يمحو الاختيارات المحتفظ بها لحساب الإغلاق. ",
+              "ما دامت المحادثة مغلقة، يمكن تحديث النتائج الحالية باستخدام المشاركات المؤهلة حاليًا. تُحسب نتائج الإغلاق باستخدام المدخلات المحتفظ بها عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات الاستبيان لمجموعات الرأي ومقارنات الأفضل والأسوأ والمقارنات الثنائية، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ينطبق ذلك على اختيارات استبياني المشروع والنشاط. في التصويت التربيعي نحتفظ فقط بالاختيارات المستخدمة في التصنيفات المحددة، ونربطها برقم ورقة اقتراع خاص بحساب الإغلاق هذا. يؤدي سحب الإجابة إلى وقف استخدامها في الحسابات الحية اللاحقة، لكنه لا يمحو الاختيارات المحتفظ بها لحساب الإغلاق. ",
             ],
           },
           {
@@ -5461,7 +5461,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب صوتك على مقترح واحد أو إجابتك عن مقارنة واحدة. أما في التصويت التربيعي فلا يمكنك سحب ورقة التصويت إلا كاملةً. تُستبعد المدخلات المسحوبة من الحسابات الجديدة للنتائج الحالية دون محو البيانات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت ردك على استبيان النشاط، فلن تُحتسب أصواتك في الحسابات الحالية الجديدة. ",
+              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب صوتك على مقترح واحد في رسم خريطة الآراء أو إجابتك عن مقارنة واحدة. أما في التصويت التربيعي فلا يمكنك سحب ورقة التصويت إلا كاملةً. تُستبعد المدخلات المسحوبة من الحسابات الجديدة للنتائج المباشرة دون محو البيانات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت إجاباتك عن استبيان نشاط، فلن تُحتسب أصواتك في النتائج المباشرة لذلك النشاط. وإذا سحبت إجاباتك عن استبيان المشروع، فلن تُحتسب أصواتك في النتائج المباشرة لجميع أنشطته. ولا تتأثر الاستبيانات الأخرى. ",
             ],
           },
           {
@@ -5649,7 +5649,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Última actualización"],
           },
-          ": 2026/12/17 (AAAA/MM/DD)",
+          ": 2026/12/21 (AAAA/MM/DD)",
         ],
       },
       {
@@ -5772,7 +5772,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Conversión de cuentas:"],
               },
-              " La actividad de invitado puede fusionarse con una cuenta registrada, cuyas elecciones existentes tienen prioridad. La fusión es irreversible y no permite combinar dos cuentas registradas. ",
+              " La actividad de invitado que cumpla los requisitos puede sustituir las elecciones que haya retirado por completo de su cuenta registrada. Tienen prioridad las elecciones actuales y las respuestas de la cuenta registrada, que se conservan tal como están, aunque estén incompletas. El historial guardado se mantiene por separado. La fusión cierra definitivamente la cuenta de invitado. Eliminamos de los sistemas en producción los datos privados restantes de la cuenta de invitado en un plazo máximo de 15 días desde la fusión, salvo las excepciones de conservación indicadas más adelante. No se pueden fusionar dos cuentas registradas. ",
             ],
           },
           {
@@ -5854,8 +5854,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Organizadores con permisos de propietario. "],
                   },
-                  "Si el informe contabilizó alguno de sus votos, estos organizadores pueden relacionar su nombre de usuario con sus enunciados, sus grupos de opinión y sus respuestas guardadas a las encuestas, incluido el texto opcional. En el caso de las preguntas del proyecto, esto se aplica a todas las actividades del proyecto. Los desgloses públicos solo muestran los recuentos por opción, nunca el texto que haya añadido. ",
-                  "Pueden ver las opciones elegidas y las preguntas opcionales que figuran como omitidas, aunque no haya terminado la encuesta de la actividad. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, no se guardan los cambios en la pregunta actual. Si Agora registró que terminó la encuesta, los organizadores pueden verlo incluso cuando ya no queda ninguna respuesta. También pueden consultar los totales sin las restricciones públicas sobre los recuentos pequeños. Si el organizador los solicita, se incluyen los votos individuales contabilizados en el informe. Cada registro indica el enunciado, su elección (de acuerdo, en desacuerdo o con dudas) y, si está disponible, el momento en que se registró.",
+                  "Si un informe de Mapeo contabiliza su voto, los organizadores pueden vincular su nombre de usuario con sus enunciados, grupos de opinión y respuestas a encuestas, incluido el texto opcional. Las respuestas del proyecto se reutilizan en todas sus actividades y se incluyen en las exportaciones individuales una vez que se registra que completó la encuesta del proyecto. Las respuestas de la actividad pueden aparecer aunque no haya terminado esa encuesta. Los desgloses públicos nunca muestran su texto. ",
+                  "Los organizadores ven las opciones elegidas, las preguntas omitidas y los recuentos pequeños. También ven si se registró que completó la encuesta, incluso después de borrar las respuestas. Si continúa sin responder a una pregunta opcional, esta se registra como omitida. Si vuelve atrás o cierra la encuesta, la respuesta actual no cambia. Los organizadores pueden solicitar los votos contabilizados con el enunciado, la opción elegida (de acuerdo, en desacuerdo o con dudas) y la fecha y hora del voto, si están disponibles.",
                 ],
               },
             ],
@@ -5869,7 +5869,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Si borra una respuesta opcional, una nueva exportación puede indicar que omitió la pregunta, pero no mostrará su respuesta anterior. Si retira su participación en la encuesta o elimina su cuenta, las nuevas exportaciones excluyen sus respuestas individuales. Los totales del informe aún pueden reflejar su participación anterior. Estos cambios no modifican los archivos ya generados (sección 4.4). Quien solicita la exportación recibe un enlace de descarga temporal. Cualquier persona que reciba ese enlace puede usarlo mientras siga vigente. Los destinatarios pueden conservar o compartir las copias descargadas, que no podemos recuperar (sección 3.6). Antes de comunicar datos de una forma nueva, explicamos qué se compartirá y con quién, y le avisamos o solicitamos su consentimiento cuando lo exige la ley.",
+              "Las exportaciones que lean sus respuestas después de que las retire o elimine su cuenta las excluirán. Si borra una respuesta opcional, la pregunta puede figurar como omitida. Las exportaciones que ya hayan leído sus respuestas aún pueden incluirlas, aunque el archivo se genere más tarde. Los totales anteriores y los archivos existentes pueden conservarse (sección 4.4). Cualquiera que tenga un enlace de descarga válido puede usarlo. Los destinatarios pueden conservar o compartir copias que no podemos recuperar (sección 3.6). Antes de cualquier nueva comunicación de datos, explicamos qué compartiremos y con quién, y obtenemos su consentimiento cuando la ley lo exige.",
             ],
           },
           {
@@ -6749,7 +6749,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Mientras la conversación permanezca cerrada, los resultados actuales pueden actualizarse con las participaciones que sigan siendo válidas. El cálculo del cierre usa los datos conservados al cerrar. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales por grupo de opinión, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. Esto se aplica a las encuestas del proyecto y de la actividad. En la votación cuadrática conservamos solo las opciones utilizadas por las clasificaciones configuradas, asociadas a un número de papeleta propio de ese cálculo de cierre. Retirar una respuesta impide usarla en futuros cálculos en vivo, pero no borra las opciones conservadas para ese cierre. ",
+              "Mientras la conversación permanezca cerrada, los resultados actuales pueden actualizarse con las participaciones que sigan siendo válidas. El cálculo del cierre usa los datos conservados al cerrar. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales de las encuestas por grupo de opinión, en las comparaciones de mejor y peor opción y en las comparaciones por pares, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. Esto se aplica a las encuestas del proyecto y de la actividad. En la votación cuadrática conservamos solo las opciones utilizadas por las clasificaciones configuradas, asociadas a un número de papeleta propio de ese cálculo de cierre. Retirar una respuesta impide usarla en futuros cálculos en vivo, pero no borra las opciones conservadas para ese cierre. ",
             ],
           },
           {
@@ -6889,7 +6889,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Cuando se admita después del cierre, podrá retirar por separado cada voto sobre una proposición o cada respuesta a una comparación. En la votación cuadrática solo podrá retirar la papeleta completa. Los nuevos cálculos con datos actuales excluirán lo retirado sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de la actividad, sus votos se excluirán de los nuevos cálculos con datos actuales. ",
+              "Cuando se admita después del cierre, podrá retirar votos individuales de Mapeo, respuestas a comparaciones o una papeleta completa de votación cuadrática. Los nuevos cálculos en directo excluirán lo retirado sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de una actividad, sus votos dejarán de contar en los resultados en directo de esa actividad. Si retira las respuestas del proyecto, dejarán de contar en todo el proyecto. Las demás encuestas no se verán afectadas. ",
             ],
           },
           {
@@ -7082,7 +7082,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["آخرین به‌روزرسانی"],
           },
-          ": 2026/12/17 (سال/ماه/روز)",
+          ": 2026/12/21 (سال/ماه/روز)",
         ],
       },
       {
@@ -7203,7 +7203,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["ارتقای حساب:"],
               },
-              " فعالیت مهمان را می‌توان در حساب ثبت‌شده ادغام کرد؛ انتخاب‌های موجود آن حساب اولویت دارند. ادغام برگشت‌ناپذیر است و نمی‌تواند دو حساب ثبت‌شده را ترکیب کند. ",
+              " مشارکت‌های واجد شرایط شما در حالت مهمان می‌توانند جایگزین انتخاب‌هایی شوند که در حساب ثبت‌شدهٔ خود به‌طور کامل پس گرفته‌اید. در صورت تداخل، انتخاب‌های فعلی حساب ثبت‌شده و کل هر پاسخ آن، حتی اگر ناتمام باشد، اولویت دارند. سابقهٔ ذخیره‌شده جدا می‌ماند. با ادغام، حساب مهمان برای همیشه بسته می‌شود. به‌جز موارد استثنایی نگهداری داده‌ها که در ادامه آمده‌اند، داده‌های خصوصی باقی‌ماندهٔ حساب مهمان را حداکثر ظرف 15 روز پس از ادغام از سامانه‌های عملیاتی حذف می‌کنیم. ادغام دو حساب ثبت‌شده امکان‌پذیر نیست. ",
             ],
           },
           {
@@ -7281,8 +7281,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["برگزارکنندگانی که دسترسی در سطح مالک دارند. "],
                   },
-                  "اگر رأی شما در گزارش شمرده شده باشد، این برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌هایتان، گروه‌های نظری که در آن‌ها عضو هستید و پاسخ‌های ذخیره‌شدهٔ شما به نظرسنجی، از جمله متن اختیاری، پیوند دهند. برای پرسش‌های پروژه، این موضوع شامل همهٔ فعالیت‌های پروژه می‌شود. در نتایج عمومی فقط تعداد انتخاب‌های هر گزینه نمایش داده می‌شود و متن شما هرگز نمایش داده نمی‌شود. ",
-                  "حتی اگر نظرسنجی فعالیت را تمام نکرده باشید، می‌توانند گزینه‌هایی را که انتخاب کرده‌اید و پرسش‌های اختیاری‌ای را که ردشده ثبت شده‌اند ببینند. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، آن پرسش ردشده ثبت می‌شود. اگر به عقب برگردید یا نظرسنجی را ببندید، تغییرات پاسخ فعلی ذخیره نمی‌شود. اگر Agora پایان نظرسنجی را ثبت کرده باشد، حتی وقتی پاسخی باقی نمانده باشد این موضوع برای برگزارکنندگان قابل مشاهده است. آن‌ها آمار کلی را نیز بدون محدودیت‌های نمایش عمومیِ گروه‌های کوچک می‌بینند. به درخواست برگزارکننده، رأی‌های فردی شمرده‌شده در گزارش در فایل می‌آیند. هر ردیف شامل گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و در صورت موجود بودن، زمان ثبت آن است.",
+                  "اگر رأی شما در گزارش نقشه‌برداری شمرده شود، برگزارکنندگان می‌توانند نام کاربری شما را به گزاره‌ها، گروه‌های نظر و پاسخ‌هایتان به نظرسنجی، از جمله متن اختیاری، پیوند دهند. پاسخ‌های نظرسنجی پروژه در همهٔ فعالیت‌های آن به کار می‌روند و پس از ثبت تکمیل نظرسنجی در خروجی‌های فردی می‌آیند. پاسخ‌های نظرسنجی فعالیت ممکن است حتی پیش از تکمیل آن در خروجی بیایند. متن شما هرگز در آمار تفکیکی عمومی نمایش داده نمی‌شود. ",
+                  "برگزارکنندگان انتخاب‌ها، پرسش‌هایی که از آن‌ها گذشته‌اید و آمار گروه‌های کوچک را می‌بینند. ثبت تکمیل نظرسنجی حتی پس از پاک کردن پاسخ‌ها برایشان قابل مشاهده است. اگر پرسشی اختیاری را خالی بگذارید و ادامه دهید، ثبت می‌شود که از آن گذشته‌اید. با بازگشت یا بستن نظرسنجی، تغییرات پاسخ فعلی ذخیره نمی‌شود. برگزارکنندگان می‌توانند رأی‌های شمرده‌شده را همراه با گزاره، انتخاب شما (موافقم، مخالفم یا مطمئن نیستم) و در صورت موجود بودن، زمان ثبت رأی درخواست کنند.",
                 ],
               },
             ],
@@ -7296,7 +7296,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "اگر پاسختان به پرسشی اختیاری را پاک کنید، خروجی تازه ممکن است نشان دهد که از آن پرسش گذشته‌اید، اما پاسخ قبلی شما را نشان نمی‌دهد. اگر از نظرسنجی انصراف دهید یا حسابتان را حذف کنید، پاسخ‌های فردی شما به نظرسنجی در خروجی‌های تازه نمی‌آیند. آمار کلی گزارش ممکن است همچنان بازتاب مشارکت قبلی شما باشد. فایل‌هایی که پیش از این ساخته شده‌اند به همان صورت باقی می‌مانند (بخش 4.4). درخواست‌کننده یک پیوند موقت برای دریافت فایل می‌گیرد. تا زمانی که این پیوند معتبر است، هر کسی که آن را دریافت کند می‌تواند از آن استفاده کند. دریافت‌کنندگان می‌توانند نسخه‌های دریافت‌شده را نگه دارند یا به اشتراک بگذارند؛ ما نمی‌توانیم این نسخه‌ها را پس بگیریم (بخش 3.6). پیش از افشای اطلاعات به شیوه‌ای تازه، توضیح می‌دهیم چه اطلاعاتی در اختیار چه کسانی قرار می‌گیرد و هرجا قانون ایجاب کند، اطلاع می‌دهیم یا رضایت می‌گیریم.",
+              "اگر هنگام تهیهٔ خروجی، پاسخ‌هایتان پس از پس گرفتن آن‌ها یا حذف حسابتان خوانده شوند، در خروجی نمی‌آیند. با پاک کردن پاسخی اختیاری ممکن است همچنان ثبت باشد که از آن پرسش گذشته‌اید. اگر پاسخ‌هایتان پیش‌تر خوانده شده باشند، ممکن است در خروجی بیایند، حتی اگر فایل بعداً آماده شود. آمار قبلی و فایل‌های موجود ممکن است باقی بمانند (بخش 4.4). هر کسی که پیوند معتبر دانلود را داشته باشد می‌تواند از آن استفاده کند. دریافت‌کنندگان می‌توانند نسخه‌ها را نگه دارند یا به اشتراک بگذارند و ما نمی‌توانیم آن‌ها را پس بگیریم (بخش 3.6). پیش از هر افشای تازه، توضیح می‌دهیم چه اطلاعاتی را در اختیار چه کسانی می‌گذاریم و هرجا قانون ایجاب کند، رضایت می‌گیریم.",
             ],
           },
           {
@@ -8146,7 +8146,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "تا وقتی گفت‌وگو بسته است، نتایج زنده ممکن است با مشارکت‌های واجد شرایط فعلی به‌روز شوند. مبنای محاسبهٔ نتیجهٔ زمان بسته‌شدن، داده‌های نگهداری‌شده در همان زمان است. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ مجموع‌ها در گروه‌های نظر، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. این قاعده دربارهٔ گزینه‌های انتخاب‌شده در نظرسنجی پروژه و فعالیت صدق می‌کند. در رأی‌گیری درجه‌دو فقط انتخاب‌های مورد استفاده در رتبه‌بندی‌های تنظیم‌شده را با شمارهٔ برگهٔ رأی مخصوص همان محاسبهٔ پایان نگه می‌داریم. پس‌گرفتن پاسخ، استفاده از آن را در محاسبه‌های زندهٔ بعدی متوقف می‌کند، اما انتخاب‌های نگه‌داشته‌شده برای آن محاسبهٔ پایان را پاک نمی‌کند. ",
+              "تا وقتی گفت‌وگو بسته است، نتایج زنده ممکن است با مشارکت‌های واجد شرایط فعلی به‌روز شوند. مبنای محاسبهٔ نتیجهٔ زمان بسته‌شدن، داده‌های نگهداری‌شده در همان زمان است. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ نتایج نظرسنجی در گروه‌های نظر، مقایسهٔ بهترین و بدترین گزینه و مقایسه‌های دوتایی، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. این قاعده دربارهٔ گزینه‌های انتخاب‌شده در نظرسنجی پروژه و فعالیت صدق می‌کند. در رأی‌گیری درجه‌دو فقط انتخاب‌های مورد استفاده در رتبه‌بندی‌های تنظیم‌شده را با شمارهٔ برگهٔ رأی مخصوص همان محاسبهٔ پایان نگه می‌داریم. پس‌گرفتن پاسخ، استفاده از آن را در محاسبه‌های زندهٔ بعدی متوقف می‌کند، اما انتخاب‌های نگه‌داشته‌شده برای آن محاسبهٔ پایان را پاک نمی‌کند. ",
             ],
           },
           {
@@ -8280,7 +8280,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "اگر این امکان پس از بسته‌شدن فراهم باشد، می‌توانید رأی خود به هر گزاره یا پاسخ خود به هر مقایسه را جداگانه پس بگیرید. در رأی‌گیری درجه‌دوم فقط می‌توانید کل برگهٔ رأی را پس بگیرید. ورودی‌های پس‌گرفته‌شده از محاسبات زندهٔ جدید کنار گذاشته می‌شوند، بدون آنکه داده‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ خود به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان در محاسبات زندهٔ جدید لحاظ نمی‌شوند. ",
+              "اگر این امکان پس از بسته‌شدن فراهم باشد، می‌توانید در نقشه‌برداری رأی خود به هر گزاره یا در مقایسه‌ها پاسخ خود به هر مقایسه را جداگانه پس بگیرید. در رأی‌گیری درجه‌دوم فقط می‌توانید کل برگهٔ رأی را پس بگیرید. ورودی‌های پس‌گرفته‌شده از محاسبات زندهٔ جدید کنار گذاشته می‌شوند، بدون آنکه داده‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ‌هایتان به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان دیگر در نتایج زندهٔ همان فعالیت شمرده نمی‌شوند. اگر پاسخ‌های نظرسنجی پروژه را پس بگیرید، این حکم برای همهٔ فعالیت‌های پروژه صدق می‌کند. سایر نظرسنجی‌ها تغییری نمی‌کنند. ",
             ],
           },
           {
@@ -8471,7 +8471,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Dernière mise à jour le"],
           },
-          ": 2026/12/17 (AAAA/MM/JJ)",
+          " : 2026/12/21 (AAAA/MM/JJ)",
         ],
       },
       {
@@ -8594,7 +8594,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Évolution du compte :"],
               },
-              " L’activité d’un invité peut être fusionnée avec un compte enregistré, dont les choix existants sont prioritaires. La fusion est irréversible et ne permet pas de réunir deux comptes enregistrés. ",
+              " Les éléments admissibles de votre participation en tant qu’invité peuvent remplacer les choix que vous avez entièrement retirés de votre compte enregistré. Les choix actuels de ce compte sont prioritaires, tout comme ses réponses, qui sont conservées en l’état même si elles sont incomplètes. L’historique enregistré reste séparé. La fusion ferme définitivement le compte invité. Dans les 15 jours suivant la fusion, nous supprimons de nos systèmes en production les données privées restantes du compte invité, sous réserve des exceptions prévues à la section 4 en matière de conservation. Deux comptes enregistrés ne peuvent pas être fusionnés. ",
             ],
           },
           {
@@ -8676,8 +8676,8 @@ export const privacyPolicyContent = {
                       "Organisateurs disposant des droits de propriétaire. ",
                     ],
                   },
-                  "Si l’un de vos votes a été comptabilisé dans le rapport, ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses enregistrées aux questionnaires, y compris le texte facultatif. Pour les questions du projet, cela vaut pour toutes les activités du projet. Les résultats publics indiquent uniquement le nombre de réponses par option, jamais votre texte. ",
-                  "Ils peuvent voir les options choisies et les questions facultatives enregistrées comme sautées, même si vous n’avez pas terminé le questionnaire de l’activité. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme sautée. Si vous revenez en arrière ou fermez le questionnaire, les modifications apportées à votre réponse en cours ne sont pas enregistrées. Si Agora a enregistré que vous avez terminé le questionnaire, cette information reste visible même s’il ne reste aucune réponse. Ces organisateurs ont également accès aux totaux sans masquage des petits effectifs. À la demande de l’organisateur, le fichier inclut les votes individuels comptabilisés dans le rapport. Chaque ligne indique la proposition, votre choix (« d’accord », « pas d’accord » ou « incertain ») et, si elle est disponible, l’heure de son enregistrement.",
+                  "Si un rapport de cartographie comptabilise votre vote, ces organisateurs peuvent associer votre nom d’utilisateur à vos propositions, à vos groupes d’opinion et à vos réponses aux questionnaires, y compris le texte facultatif. Vos réponses au questionnaire du projet sont réutilisées dans toutes ses activités et figurent dans les exports individuels dès qu’Agora enregistre que vous avez terminé ce questionnaire. Vos réponses au questionnaire de l’activité peuvent y figurer même si vous ne l’avez pas terminé. Les résultats publics ne montrent jamais votre texte. ",
+                  "Les organisateurs voient vos choix, les questions passées, les petits effectifs et, même après effacement des réponses, le fait que vous avez terminé le questionnaire si Agora l’a enregistré. Si vous continuez sans répondre à une question facultative, elle est enregistrée comme passée. Si vous revenez en arrière ou fermez le questionnaire, la réponse en cours reste inchangée. Les organisateurs peuvent demander les votes comptabilisés avec la proposition, le choix (« d’accord », « pas d’accord » ou « incertain ») et l’horodatage, s’il est disponible.",
                 ],
               },
             ],
@@ -8691,7 +8691,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Si vous effacez votre réponse à une question facultative, un nouvel export peut indiquer que vous avez sauté cette question, mais il ne contient plus votre réponse précédente. Si vous retirez votre participation au questionnaire ou supprimez votre compte, les nouveaux exports ne contiennent plus vos réponses individuelles. Les totaux du rapport peuvent continuer à refléter votre participation passée. Ces changements ne modifient pas les fichiers déjà créés (section 4.4). La personne qui demande l’export reçoit un lien de téléchargement temporaire. Toute personne à qui ce lien est transmis peut l’utiliser tant qu’il est valide. Les destinataires peuvent conserver ou partager les copies téléchargées, que nous ne pouvons pas récupérer (section 3.6). Avant toute nouvelle forme de communication de données, nous expliquons quelles informations seront transmises et à qui. Nous vous en informons ou recueillons votre consentement lorsque la loi l’exige.",
+              "Les exports qui lisent vos réponses après leur retrait ou la suppression de votre compte les excluent. Si vous effacez une réponse facultative, la question peut rester marquée comme passée. Les exports ayant déjà lu vos réponses peuvent encore les inclure, même si le fichier n’est prêt que plus tard. Les totaux antérieurs et les fichiers existants peuvent subsister (section 4.4). Toute personne disposant d’un lien de téléchargement valide peut l’utiliser. Les destinataires peuvent conserver ou partager des copies que nous ne pouvons pas récupérer (section 3.6). Avant toute nouvelle communication de données, nous expliquons quelles informations seront transmises et à qui, et recueillons votre consentement lorsque la loi l’exige.",
             ],
           },
           {
@@ -9577,7 +9577,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Tant qu’une conversation reste close, les résultats actuels peuvent être recalculés à partir des participations encore admissibles. Le calcul de clôture utilise les données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux par groupe d’opinion, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. Cela vaut pour les questionnaires du projet et de l’activité. Pour le vote quadratique, nous ne conservons que les choix utilisés par les classements configurés, associés à un numéro de bulletin propre au calcul de clôture. Retirer une réponse met fin à son utilisation dans les futurs calculs en direct, sans effacer les choix conservés pour cette clôture. ",
+              "Tant qu’une conversation reste close, les résultats actuels peuvent être recalculés à partir des participations encore admissibles. Le calcul de clôture utilise les données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux du questionnaire par groupe d’opinion, pour les comparaisons du meilleur et du pire choix ou pour les comparaisons par paires, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. Cela vaut pour les questionnaires du projet et de l’activité. Pour le vote quadratique, nous ne conservons que les choix utilisés par les classements configurés, associés à un numéro de bulletin propre au calcul de clôture. Retirer une réponse met fin à son utilisation dans les futurs calculs en direct, sans effacer les choix conservés pour cette clôture. ",
             ],
           },
           {
@@ -9721,7 +9721,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Lorsque cette option est disponible après la clôture, vous pouvez retirer séparément chaque vote sur une proposition ou chaque réponse à une comparaison. Pour le vote quadratique, seul le retrait du bulletin entier est possible. Les nouveaux calculs sur les données actuelles excluent les éléments retirés sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire de l’activité, vos votes seront exclus des nouveaux calculs sur les données actuelles. ",
+              "Lorsque cette option est disponible après la clôture, vous pouvez retirer séparément chaque vote sur une proposition ou chaque réponse à une comparaison. Pour le vote quadratique, seul le retrait du bulletin entier est possible. Les nouveaux calculs en direct excluent les éléments retirés sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire d’une activité, vos votes ne comptent plus dans les résultats en direct de cette activité. Si vous retirez vos réponses au questionnaire du projet, cette règle s’applique à toutes ses activités. Les autres questionnaires ne sont pas affectés. ",
             ],
           },
           {
@@ -9916,7 +9916,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["עודכן לאחרונה בתאריך"],
           },
-          ": 2026/12/17 (YYYY/MM/DD)",
+          ": 2026/12/21 (YYYY/MM/DD)",
         ],
       },
       {
@@ -10037,7 +10037,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["שדרוגי חשבון:"],
               },
-              " ניתן למזג פעילות אורח לחשבון רשום, שבחירותיו הקיימות מקבלות עדיפות. המיזוג אינו הפיך ואינו מאפשר לשלב שני חשבונות רשומים. ",
+              " פעילות אורח שעומדת בתנאי המיזוג יכולה להחליף בחירות שביטלתם לחלוטין בחשבון הרשום שלכם. הבחירות הנוכחיות בחשבון הרשום מקבלות עדיפות, וכך גם כל תשובה כפי שנשמרה בו, גם אם טרם הושלמה. ההיסטוריה השמורה תישאר נפרדת. המיזוג סוגר את חשבון האורח לצמיתות. אנו מוחקים מהמערכות הפעילות את הנתונים הפרטיים שנותרו בחשבון האורח בתוך 15 ימים ממועד המיזוג, בכפוף לחריגים המפורטים להלן בנוגע לשמירת נתונים. לא ניתן למזג שני חשבונות רשומים. ",
             ],
           },
           {
@@ -10113,8 +10113,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["מארגנים בעלי הרשאות ברמת הבעלים. "],
                   },
-                  "אם אחת מההצבעות שלכם נספרה בדוח, מארגנים אלה יכולים לקשר בין שם המשתמש שלכם לבין ההיגדים שפרסמתם, קבוצות הדעה שאליהן אתם משתייכים והתשובות השמורות שלכם בסקר, כולל טקסט שהוספתם לפי בחירה. בשאלות ברמת הפרויקט, הדבר חל על כל פעילויות הפרויקט. בפירוט התוצאות לציבור מוצג רק מספר הבחירות בכל אפשרות, והטקסט שלכם לעולם אינו מוצג. ",
-                  "הם יכולים לראות אפשרויות שבחרתם ושאלות רשות שסומנו כשאלות שדילגתם עליהן, גם אם לא סיימתם את סקר הפעילות. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. אם תחזרו לאחור או תסגרו את הסקר, השינויים בתשובה הנוכחית לא יישמרו. אם Agora תיעדה את השלמת הסקר, המארגנים יכולים לראות זאת גם כשלא נותרו תשובות. הם יכולים לראות גם סיכומים ללא המגבלות החלות על הצגת נתונים של קבוצות קטנות לציבור. לבקשת המארגן, הייצוא כולל את ההצבעות הבודדות שנספרו בדוח. בכל רשומה מופיעים ההיגד, הבחירה שלכם (הסכמה, אי־הסכמה או חוסר ודאות) והמועד שבו תועדה, אם הוא זמין.",
+                  "אם הקול שלכם נספר בדוח מיפוי, המארגנים יכולים לקשר את שם המשתמש שלכם להיגדים, לקבוצות דעה ולתשובות לסקר, כולל טקסט שהוספתם לפי בחירה. התשובות לסקר הפרויקט משמשות בכל פעילויות הפרויקט ונכללות בייצוא נתונים אישיים מרגע שתועדה השלמת הסקר. תשובות לסקר הפעילות עשויות להופיע גם אם לא סיימתם אותו. בפירוט התוצאות לציבור הטקסט שלכם לעולם אינו מוצג. ",
+                  "המארגנים רואים אילו אפשרויות בחרתם, על אילו שאלות דילגתם, תיעוד של השלמת הסקר גם לאחר מחיקת התשובות ונתוני ספירה גם במספרים קטנים. אם תמשיכו בלי לענות על שאלת רשות, יירשם שדילגתם עליה. חזרה לאחור או סגירת הסקר לא ישנו את התשובה לשאלה הנוכחית. המארגנים יכולים לבקש את ההצבעות שנספרו בצירוף ההיגד, הבחירה (הסכמה, אי־הסכמה או חוסר ודאות) ומועד ההצבעה, אם הוא זמין.",
                 ],
               },
             ],
@@ -10128,7 +10128,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "אם תמחקו תשובה לשאלת רשות, קובץ חדש עשוי להראות שבחרתם לדלג עליה, אבל לא יציג את התשובה שמחקתם. אם תחזרו בכם מהשתתפותכם בסקר או תמחקו את חשבונכם, קבצים חדשים לא יכללו את תשובותיכם האישיות לסקר. הסיכומים בדוח עדיין עשויים לשקף השתתפות קודמת. שינויים אלה אינם משנים קבצים שכבר נוצרו (סעיף 4.4). מי שביקש את הייצוא מקבל קישור זמני להורדה. כל מי שמקבל את הקישור יכול להשתמש בו כל עוד הוא בתוקף. הנמענים יכולים לשמור או לשתף עותקים שהורידו, ואין באפשרותנו לקחת את העותקים האלה בחזרה (סעיף 3.6). לפני מסירת מידע בדרך חדשה נסביר איזה מידע יימסר ולמי, ונמסור הודעה או נבקש הסכמה ככל שנדרש על פי דין.",
+              "אם הנתונים נקראים לצורך ייצוא לאחר משיכת התשובות או מחיקת החשבון, התשובות לא ייכללו בקובץ. מחיקת תשובה לשאלת רשות עשויה להשאיר סימון שדילגתם עליה. אם התשובות כבר נקראו לצורך ייצוא, הן עדיין עשויות להיכלל בקובץ גם אם יהיה מוכן רק בהמשך. סיכומים קודמים וקבצים קיימים עשויים להישמר (סעיף 4.4). כל מי שברשותו קישור תקף להורדה יכול להשתמש בו. הנמענים יכולים לשמור או לשתף עותקים שאין באפשרותנו לקחת בחזרה (סעיף 3.6). לפני כל מסירה חדשה של מידע נסביר איזה מידע נמסור ולמי, ונקבל הסכמה ככל שנדרש על פי דין.",
             ],
           },
           {
@@ -10970,7 +10970,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כל עוד הדיון סגור ניתן לעדכן את התוצאות העדכניות לפי ההשתתפות הכשירה כעת. חישוב תוצאת הסגירה מבוסס על הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש סיכומים לפי קבוצת דעה, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. הדבר חל על תשובות הבחירה בסקר הפרויקט ובסקר הפעילות. בהצבעה ריבועית נשמרות רק הבחירות המשמשות בדירוגים שהוגדרו, בשיוך למספר פתק הצבעה מקומי לחישוב הסגירה. משיכת תשובה מפסיקה את השימוש בה בחישובים חיים עתידיים, אך אינה מוחקת את הבחירות שנשמרו לחישוב הסגירה הזה. ",
+              "כל עוד הדיון סגור ניתן לעדכן את התוצאות העדכניות לפי ההשתתפות הכשירה כעת. חישוב תוצאת הסגירה מבוסס על הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש את תוצאות הסקר לפי קבוצת דעה, בהשוואות בין האפשרות הטובה ביותר לגרועה ביותר ובהשוואות בזוגות, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. הדבר חל על תשובות הבחירה בסקר הפרויקט ובסקר הפעילות. בהצבעה ריבועית נשמרות רק הבחירות המשמשות בדירוגים שהוגדרו, בשיוך למספר פתק הצבעה מקומי לחישוב הסגירה. משיכת תשובה מפסיקה את השימוש בה בחישובים חיים עתידיים, אך אינה מוחקת את הבחירות שנשמרו לחישוב הסגירה הזה. ",
             ],
           },
           {
@@ -11104,7 +11104,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך בנפרד כל הצבעה על הצעה או כל תשובה להשוואה. בהצבעה ריבועית ניתן למשוך רק את פתק ההצבעה כולו. הנתונים שמשכתם לא ייכללו בחישובים עדכניים חדשים, בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, ההצבעות שלכם לא ייכללו בחישובים עדכניים חדשים. ",
+              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך בנפרד כל הצבעה בפעילות מיפוי או כל תשובה להשוואה. בהצבעה ריבועית ניתן למשוך רק את פתק ההצבעה כולו. הנתונים שמשכתם לא ייכללו בחישובים חדשים בזמן אמת, בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, הקולות שלכם יפסיקו להיספר בתוצאות בזמן אמת באותה פעילות. משיכת התשובות לסקר הפרויקט תפסיק את ספירת הקולות שלכם בתוצאות בזמן אמת בכל פעילויות הפרויקט. סקרים אחרים לא יושפעו. ",
             ],
           },
           {
@@ -11295,7 +11295,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最終更新日"],
           },
-          "：2026/12/17（YYYY/MM/DD）",
+          "：2026/12/21（YYYY/MM/DD）",
         ],
       },
       {
@@ -11418,7 +11418,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["アカウントのアップグレード："],
               },
-              " ゲストの活動は登録済みアカウントに統合でき、登録済みアカウントの既存の選択が優先されます。統合は取り消せず、二つの登録済みアカウントを統合することはできません。 ",
+              " 登録済みアカウントで以前の選択をすべて取り下げた項目には、統合の対象となるゲストの参加記録を移行できます。登録済みアカウントの現在の選択が優先され、回答は未完了でも登録済みアカウント側の回答全体が優先されます。保存済みの履歴は別々に残ります。統合するとゲストアカウントは閉鎖され、復元できません。以下に定める保持の例外を除き、ゲストの非公開データのうち残っているものを統合から15日以内に稼働中のシステムから削除します。二つの登録済みアカウントを統合することはできません。 ",
             ],
           },
           {
@@ -11496,8 +11496,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["所有者権限を持つ主催者："],
                   },
-                  "あなたの投票がレポートに集計された場合、主催者は、ユーザー名を、その方の意見文、所属する意見グループ、保存済みのアンケート回答（任意で追加したテキストを含む）と結び付けられます。プロジェクトの質問については、プロジェクト内のすべてのアクティビティが対象です。公開されるのは選択肢ごとの集計値のみで、追加したテキストは表示されません。",
-                  "アクティビティのアンケートを完了していなくても、選んだ項目、スキップとして記録された任意の質問を確認できます。任意の質問に回答せず先へ進むと、スキップとして記録されます。前の画面に戻ったりアンケートを閉じたりした場合、その質問への回答の変更は保存されません。Agora に完了が記録されていれば、回答が一つも残っていなくても主催者には完了したことが分かります。また、公開時の少人数集計の制限なしに集計値を閲覧できます。主催者が希望した場合、レポートで集計された個々の投票が含まれます。各行には意見文、選んだ回答（「同意」「同意しない」「わからない」）、および記録日時（残っている場合）が含まれます。",
+                  "マッピングのレポートであなたの票が集計されると、主催者はユーザー名を意見文、所属する意見グループ、アンケート回答（任意で追記した文章を含む）と結び付けられます。プロジェクト共通の回答は各アクティビティで再利用され、回答完了が記録されると参加者別のエクスポートに含まれます。アクティビティのアンケートは未完了でも回答が含まれる場合があります。公開される集計の内訳に追記した文章は表示されません。",
+                  "主催者は、選んだ項目、スキップした質問、少人数の集計値を確認できます。回答を消去しても完了記録は確認できます。任意の質問を空欄のまま進むとスキップとして記録されます。戻るか閉じると、現在の質問への回答は変更されません。主催者は、集計対象の各票について、意見文、選んだ回答（「同意」「同意しない」「わからない」）、記録日時（ある場合）の出力を依頼できます。",
                 ],
               },
             ],
@@ -11511,7 +11511,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "任意の質問への回答を消去すると、新しいファイルではスキップしたことが示される場合がありますが、消去前の回答は含まれません。アンケートへの参加を撤回した場合やアカウントを削除した場合、その後のファイルには個々のアンケート回答は含まれません。レポートの集計値には以前の参加が反映されている場合があります。こうした変更で作成済みのファイルが書き換わることはありません（第4.4節）。エクスポートを依頼した方に、有効期限付きのダウンロードリンクを発行します。リンクを受け取った方は、有効期間中であればどなたでも利用できます。受領者はダウンロードしたコピーを保管・共有でき、当社は回収できません（第3.6節）。新たな方法で情報を開示する際は、事前に開示する情報と開示先を説明し、法令により必要な場合には、お知らせするか、同意を求めます。",
+              "回答の取り下げやアカウント削除の後にデータを読み込むエクスポートでは、該当する回答は除外されます。任意の回答を消去すると、スキップの記録が残る場合があります。すでに回答を読み込んでいた場合は、ファイルの完成が後でも回答が含まれることがあります。以前の集計値や作成済みのファイルは残る場合があります（第4.4節）。有効なダウンロードリンクを持つ方はどなたでも利用できます。受領者はコピーを保管・共有でき、当社は回収できません（第3.6節）。新たな開示の前に、開示する情報と開示先を説明し、法令で必要な場合は同意を得ます。",
             ],
           },
           {
@@ -12357,7 +12357,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "対話が終了したままでも、現在有効な参加データに基づく結果は更新されることがあります。終了時の結果は、その時点で保持した入力に基づきます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループごとの合計を再計算するため、確認済みのアンケート選択肢を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 これはプロジェクトとアクティビティの両方のアンケートに適用されます。二次投票では、設定されたランキングに使用する選択肢だけを、その終了時の計算内でのみ有効な投票番号に結び付けて保持します。回答を撤回すると以後のライブ計算には使われませんが、その終了時の計算用に保持した選択内容は消去されません。 ",
+              "対話が終了したままでも、現在有効な参加データに基づく結果は更新されることがあります。終了時の結果は、その時点で保持した入力に基づきます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループ別の集計や、ベスト・ワースト比較と一対比較でのアンケート集計をやり直すため、確認済みのアンケートの選択回答を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 これはプロジェクトとアクティビティの両方のアンケートに適用されます。二次投票では、設定されたランキングに使用する選択肢だけを、その終了時の計算内でのみ有効な投票番号に結び付けて保持します。回答を撤回すると以後のライブ計算には使われませんが、その終了時の計算用に保持した選択内容は消去されません。 ",
             ],
           },
           {
@@ -12491,7 +12491,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "この機能に対応している場合、終了後に各意見への投票や各比較への回答を個別に取り消せます。二次投票では投票用紙全体の取り消しのみが可能です。取り消した内容は最新データによる今後の集計から除外されますが、保持されたデータや過去の結果における個人向け表示は消去されません。再開までは再投票できません。この活動のアンケートへの回答を取り下げると、投票も最新データによる今後の集計から除外されます。 ",
+              "この機能に対応している場合、終了後にマッピングの各票や各比較への回答を個別に取り消せます。二次投票では投票用紙全体の取り消しのみが可能です。取り消した内容は最新データによる今後の集計から除外されますが、保持されたデータや過去の結果における個人向け表示は消去されません。再開までは再投票できません。アンケートの回答を取り下げると、そのアクティビティで、プロジェクト共通の回答を取り下げた場合はプロジェクト全体で、あなたの票がライブ結果に反映されなくなります。他のアンケートには影響しません。 ",
             ],
           },
           {
@@ -12682,7 +12682,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Акыркы жаңыртылган күнү"],
           },
-          ": 2026/12/17 (YYYY/MM/DD)",
+          ": 2026/12/21 (YYYY/MM/DD)",
         ],
       },
       {
@@ -12803,7 +12803,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Аккаунтту катталган түргө өткөрүү:"],
               },
-              " Коноктун аракеттерин катталган аккаунтка бириктирүүгө болот; катталган аккаунттагы учурдагы тандоолор артыкчылыкка ээ. Бириктирүү кайтарылгыс жана эки катталган аккаунтту бириктире албайт. ",
+              " Конок катары жасаган аракеттериңиздин талаптарга жооп бергендери катталган аккаунтуңузда толугу менен кайтарып алган тандоолоруңуздун ордун баса алат. Катталган аккаунттагы учурдагы тандоолоруңузга жана жоопторуңузга артыкчылык берилет. Жоопторуңуз аягына чыга элек болсо да, толугу менен сакталат. Сакталган таржымал өзүнчө калат. Бириктиргенде конок аккаунту биротоло жабылат. Төмөндө көрсөтүлгөн маалыматтарды сактоо боюнча өзгөчө учурларды эске алуу менен, конок аккаунтунда калган купуя маалыматтарды бириктирилген күндөн тартып 15 күндүн ичинде иштеп турган системалардан өчүрөбүз. Эки катталган аккаунтту бириктирүүгө болбойт. ",
             ],
           },
           {
@@ -12883,8 +12883,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Ээсинин укуктары берилген уюштуруучулар. "],
                   },
-                  "Отчётто добушуңуз эсептелсе, бул уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоодо сакталган жоопторуңуз, анын ичинде каалооңуз боюнча кошкон текстиңиз менен байланыштыра алышат. Долбоордун суроолору үчүн бул долбоордогу бардык иш-чараларга тиешелүү. Жалпыга ачык жыйынтыктарда ар бир вариантты тандагандардын саны гана көрсөтүлөт, кошкон текстиңиз эч качан көрсөтүлбөйт. ",
-                  "Иш-чаранын сурамжылоосун аягына чыгарбасаңыз да, алар белгилеген варианттарыңызды жана өткөрүп жиберилди деп белгиленген милдеттүү эмес суроолорду көрө алышат. Милдеттүү эмес суроого жооп бербей улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы жоопко киргизген өзгөртүүлөрүңүз сакталбайт. Agora сурамжылоону аяктаганыңызды каттаса, бир да жооп калбаган күндө да уюштуруучулар муну көрө алышат. Алар чакан топтор боюнча ачык маалыматка коюлган чектөөлөрсүз жалпы жыйынтыктарды да көрүшөт. Уюштуруучу сураса, отчётто эсептелген жеке добуштар файлга кирет. Ар бир жазууда кайсы билдирүүгө добуш бергениңиз, тандооңуз (макулмун, макул эмесмин же так билбейм) жана сакталган болсо, ал катталган убакыт көрсөтүлөт.",
+                  "«Картага түшүрүү» отчётунда добушуңуз эсептелсе, уюштуруучулар колдонуучу атыңызды билдирүүлөрүңүз, сиз кирген пикир топтору жана сурамжылоого берген жоопторуңуз, анын ичинде каалооңуз боюнча кошкон текстиңиз менен байланыштыра алышат. Долбоор боюнча жоопторуңуз бардык иш-чараларда колдонулат жана сурамжылоону аяктаганыңыз катталгандан кийин жеке жооптор камтылган экспорт файлдарына кирет. Иш-чаранын сурамжылоосун аяктабасаңыз да, ага берген жоопторуңуз файлга кириши мүмкүн. Жалпыга ачык жыйынтыктарда текстиңиз эч качан көрсөтүлбөйт. ",
+                  "Уюштуруучулар тандоолоруңузду, өткөрүп жиберген суроолоруңузду жана саны аз көрсөткүчтөрдү көрүшөт. Жоопторуңузду тазалагандан кийин да сурамжылоону аяктаганыңыз тууралуу жазуу аларга көрүнөт. Милдеттүү эмес суроону бош калтырып улантсаңыз, ал өткөрүп жиберилди деп белгиленет. Артка кайтсаңыз же сурамжылоону жапсаңыз, учурдагы суроого берген жообуңуз өзгөрбөйт. Уюштуруучулар эсепке алынган добуштарды тиешелүү билдирүү, тандооңуз (макулмун, макул эмесмин же так билбейм) жана катталган болсо, добуш берген убактыңыз менен кошо сурай алышат.",
                 ],
               },
             ],
@@ -12898,7 +12898,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Милдеттүү эмес суроонун жообун тазаласаңыз, жаңы файлда ал суроону өткөрүп жибергениңиз көрсөтүлүшү мүмкүн, бирок мурунку жообуңуз болбойт. Сурамжылоого катышууңузду кайтарып алсаңыз же аккаунтуңузду өчүрсөңүз, жеке жоопторуңуз жаңы файлдарга кирбейт. Отчёттун жалпы көрсөткүчтөрүндө мурунку катышууңуз дагы эле эске алынышы мүмкүн. Бул өзгөрүүлөр мурда түзүлгөн файлдарды өзгөртпөйт (4.4-бөлүм). Экспортту сураган адамга мөөнөттүү жүктөп алуу шилтемесин беребиз. Шилтемени алган ар бир адам мөөнөтү бүтө электе аны колдоно алат. Алуучулар жүктөп алган көчүрмөлөрүн сактап же башкалар менен бөлүшө алышат; биз ал көчүрмөлөрдү кайтарып ала албайбыз (3.6-бөлүм). Маалыматты жаңы жол менен бөлүшүүдөн мурун кайсы маалымат кимге берилерин түшүндүрөбүз жана мыйзам талап кылганда билдиребиз же макулдугуңузду сурайбыз.",
+              "Экспорт үчүн маалыматтар жоопторуңузду кайтарып алгандан же аккаунтуңузду өчүргөндөн кийин окулса, ал жооптор файлга кирбейт. Милдеттүү эмес суроонун жообун тазаласаңыз, суроо өткөрүп жиберилди деген белги калышы мүмкүн. Экспорт учурунда жоопторуңуз ага чейин эле окулган болсо, файл кийин даяр болсо да, алар ага кириши мүмкүн. Мурунку жалпы көрсөткүчтөр жана түзүлгөн файлдар сакталып калышы мүмкүн (4.4-бөлүм). Жүктөп алуу шилтемеси жарактуу болсо, аны алган ар бир адам колдоно алат. Алуучулар көчүрмөлөрдү сактап же башкалар менен бөлүшө алышат; биз аларды кайтарып ала албайбыз (3.6-бөлүм). Маалыматты жаңы жол менен бөлүшүүдөн мурун кайсы маалыматты кимге берерибизди түшүндүрөбүз жана мыйзам талап кылса, макулдугуңузду алабыз.",
             ],
           },
           {
@@ -13768,7 +13768,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Талкуу жабык турганда да учурдагы жыйынтыктар жарактуу катышуу маалыматтары боюнча жаңыртылышы мүмкүн. Жабылгандагы жыйынтык талкуу жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топторунун жалпы көрсөткүчтөрүн кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. Бул долбоордун да, иш-чаранын да сурамжылоосунда тандалган жоопторго тиешелүү. Квадраттык добуш берүүдө белгиленген рейтингдерде колдонулган тандоолор гана сакталат жана алар ошол жабылуу эсебине гана тиешелүү бюллетень номери менен байланышат. Жооп кайтарылып алынса, ал кийинки учурдагы эсептөөлөрдө колдонулбайт, бирок ошол жабылуу эсеби үчүн сакталган тандоолор өчүрүлбөйт. ",
+              "Талкуу жабык турганда да учурдагы жыйынтыктар жарактуу катышуу маалыматтары боюнча жаңыртылышы мүмкүн. Жабылгандагы жыйынтык талкуу жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топтору боюнча, эң жакшы жана эң начар варианттарды салыштырууда жана жуптап салыштырууда сурамжылоонун жыйынтыктарын кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. Бул долбоордун да, иш-чаранын да сурамжылоосунда тандалган жоопторго тиешелүү. Квадраттык добуш берүүдө белгиленген рейтингдерде колдонулган тандоолор гана сакталат жана алар ошол жабылуу эсебине гана тиешелүү бюллетень номери менен байланышат. Жооп кайтарылып алынса, ал кийинки учурдагы эсептөөлөрдө колдонулбайт, бирок ошол жабылуу эсеби үчүн сакталган тандоолор өчүрүлбөйт. ",
             ],
           },
           {
@@ -13906,7 +13906,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Мындай мүмкүнчүлүк болсо, талкуу жабылгандан кийин ар бир билдирүүгө берген добушуңузду же ар бир салыштырууга берген жообуңузду өзүнчө кайтарып ала аласыз. Квадраттык добуш берүүдө бюллетенди толугу менен гана кайтарып алууга болот. Кайтарылып алынган маалыматтар учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жообуңузду кайтарып алсаңыз, добуштарыңыз учурдагы маалыматтар боюнча жаңы эсептөөлөргө кирбейт. ",
+              "Мындай мүмкүнчүлүк болсо, талкуу жабылгандан кийин «Картага түшүрүүдө» ар бир билдирүүгө берген добушуңузду же ар бир салыштырууга берген жообуңузду өзүнчө кайтарып ала аласыз. Квадраттык добуш берүүдө бюллетенди толугу менен гана кайтарып алууга болот. Учурдагы жыйынтыктар кайра эсептелгенде кайтарылып алынган маалыматтар эске алынбайт; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жоопторуңузду кайтарып алсаңыз, добуштарыңыз ошол иш-чаранын учурдагы жыйынтыктарында эске алынбай калат. Долбоор боюнча жоопторуңузду кайтарып алсаңыз, бул долбоордун бардык иш-чараларына тиешелүү. Башка сурамжылоолорго таасир этпейт. ",
             ],
           },
           {
@@ -14094,7 +14094,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["Дата последнего обновления"],
           },
-          ": 2026/12/17 (ГГГГ/ММ/ДД)",
+          ": 2026/12/21 (ГГГГ/ММ/ДД)",
         ],
       },
       {
@@ -14217,7 +14217,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["Расширение учётной записи:"],
               },
-              " Гостевую активность можно объединить с зарегистрированной учётной записью; уже сделанные в ней выборы имеют приоритет. Объединение необратимо и не позволяет объединить две зарегистрированные учётные записи. ",
+              " Если вы полностью отозвали голос или ответ в зарегистрированной учётной записи, его могут заменить данные о вашем участии в качестве гостя, отвечающие условиям переноса. Приоритет имеют текущий выбор в зарегистрированной учётной записи и каждый ответ из неё целиком, даже если он не завершён. Сохранённая история остаётся отдельно. При объединении гостевая учётная запись закрывается навсегда. В течение 15 дней с момента объединения мы удаляем из рабочих систем оставшиеся непубличные данные гостя с учётом исключений, предусмотренных ниже в правилах хранения данных. Объединить две зарегистрированные учётные записи нельзя. ",
             ],
           },
           {
@@ -14293,8 +14293,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["Организаторы с правами владельца. "],
                   },
-                  "Если хотя бы один ваш голос учтён в отчёте, эти организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и сохранёнными ответами на вопросы анкет, включая необязательный текст. Для вопросов проекта это касается всех активностей проекта. В общедоступных результатах указано только количество ответов по каждому варианту. Ваш текст не публикуется. ",
-                  "Они видят выбранные варианты и необязательные вопросы, отмеченные как пропущенные, даже если вы не закончили опрос активности. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, изменения в текущем ответе не сохранятся. Если Agora зафиксировала завершение опроса, организаторы видят это, даже когда не осталось ни одного ответа. Они также могут просматривать итоги без ограничений, установленных для малых значений в публичных результатах. По запросу организатора в файл включаются отдельные голоса, учтённые в отчёте. В каждой записи указаны утверждение, ваш выбор («согласен», «не согласен» или «не уверен») и время его регистрации, если оно доступно.",
+                  "Если ваш голос учтён в отчёте по картированию, организаторы могут сопоставить ваше имя пользователя с вашими утверждениями, группами мнений и ответами на опросы, включая необязательный текст. Ответы на опрос проекта используются во всех его активностях и попадают в выгрузки с индивидуальными ответами после того, как зафиксировано завершение опроса. Ответы на опрос активности могут попасть в выгрузку, даже если опрос не завершён. В общедоступных сводках ваш текст никогда не показывается. ",
+                  "Организаторы видят выбранные варианты, пропуски, малые значения и отметку о завершении опроса, которая остаётся видна даже после удаления ответов. Если вы продолжите, не ответив на необязательный вопрос, он будет отмечен как пропущенный. Если вы вернётесь назад или закроете опрос, ответ на текущий вопрос не изменится. Организаторы могут запросить учтённые голоса с указанием утверждения, вашего выбора («согласен», «не согласен» или «не уверен») и времени регистрации голоса, если оно доступно.",
                 ],
               },
             ],
@@ -14308,7 +14308,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Если вы удалите ответ на необязательный вопрос, в новой выгрузке вопрос может быть отмечен как пропущенный, но прежнего ответа в ней не будет. Если вы отзовёте своё участие в опросе или удалите учётную запись, ваши индивидуальные ответы не попадут в новые выгрузки. В итогах отчёта по-прежнему может учитываться ваше прежнее участие. Эти изменения не затрагивают уже созданные файлы (раздел 4.4). Тот, кто запросил экспорт, получает временную ссылку для скачивания. Пока ссылка действительна, ею может воспользоваться любой, кто её получит. Получатели могут хранить скачанные копии и делиться ими; мы не можем их отозвать (раздел 3.6). Прежде чем передавать сведения новым способом, мы объясняем, какие данные и кому будут доступны, и уведомляем вас или запрашиваем ваше согласие, если того требует закон.",
+              "Если при экспорте данные считываются после отзыва ответов или удаления учётной записи, эти ответы не попадут в выгрузку. После удаления ответа на необязательный вопрос может остаться отметка о пропуске. Если при экспорте ваши ответы уже были считаны, они могут попасть в файл, даже если он будет готов позже. Прежние итоги и уже созданные файлы могут сохраниться (раздел 4.4). Воспользоваться действующей ссылкой для скачивания может любой, у кого она есть. Получатели могут хранить копии и делиться ими; мы не можем их отозвать (раздел 3.6). Перед каждой новой передачей данных мы объясняем, какие сведения и кому передадим, и получаем ваше согласие, если того требует закон.",
             ],
           },
           {
@@ -15176,7 +15176,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Пока обсуждение закрыто, текущие результаты могут обновляться по данным, действительным на момент расчёта. Для расчёта результата закрытия используются данные, сохранённые при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов по группам мнений мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. Это относится к опросам проекта и отдельного обсуждения. При квадратичном голосовании мы сохраняем только варианты, используемые в настроенных рейтингах, и связываем их с номером бюллетеня в рамках данного расчёта при закрытии. Отзыв ответа прекращает его использование в будущих текущих расчётах, но не удаляет варианты, сохранённые для этого расчёта при закрытии. ",
+              "Пока обсуждение закрыто, текущие результаты могут обновляться по данным, действительным на момент расчёта. Для расчёта результата закрытия используются данные, сохранённые при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов опроса по группам мнений, при выборе лучшего и худшего вариантов и при попарных сравнениях мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. Это относится к опросам проекта и отдельного обсуждения. При квадратичном голосовании мы сохраняем только варианты, используемые в настроенных рейтингах, и связываем их с номером бюллетеня в рамках данного расчёта при закрытии. Отзыв ответа прекращает его использование в будущих текущих расчётах, но не удаляет варианты, сохранённые для этого расчёта при закрытии. ",
             ],
           },
           {
@@ -15316,7 +15316,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Если после закрытия доступен отзыв, можно отдельно отозвать голос по каждому утверждению или ответ на каждое сравнение. При квадратичном голосовании можно отозвать только весь бюллетень целиком. Отозванные данные исключаются из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос этого мероприятия, ваши голоса не войдут в новые расчёты по текущим данным. ",
+              "Если после закрытия доступен отзыв, можно отдельно отозвать голос по каждому утверждению или ответ на каждое сравнение. При квадратичном голосовании можно отозвать только весь бюллетень целиком. Отозванные данные исключаются из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос активности, ваши голоса перестанут учитываться в текущих результатах этой активности, а если отзовёте ответы на опрос проекта — во всём проекте. Другие опросы это не затронет. ",
             ],
           },
           {
@@ -15504,7 +15504,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最后更新日期"],
           },
-          "：2026/12/17（YYYY/MM/DD）",
+          "：2026/12/21（YYYY/MM/DD）",
         ],
       },
       {
@@ -15623,7 +15623,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["账户升级："],
               },
-              " 访客活动可合并到注册账户中，注册账户已有的选择优先。合并不可撤销，也不能合并两个注册账户。 ",
+              " 如果您已在注册账户中完全撤回某项选择，符合条件的访客参与记录可以取代该选择。注册账户现有的选择和整份回答优先保留，即使回答尚未完成。已保存的历史记录仍单独保留。合并会永久关闭访客账户。除下文列明的数据保留例外情形外，我们将在合并后 15 天内从线上系统中删除剩余的访客私密数据。两个注册账户不能合并。 ",
             ],
           },
           {
@@ -15697,8 +15697,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["具有所有者权限的组织者："],
                   },
-                  "如果报告计入了您的投票，这些组织者可以将您的用户名与您的陈述、所属意见群组及已保存的问卷回答（包括选填的补充说明）关联起来。对于项目问卷中的问题，这适用于该项目的所有活动。公开统计仅显示各选项的人数，不会显示您填写的补充说明。",
-                  "即使您未完成活动问卷，他们也能看到您选中的选项以及标为已跳过的选答题。如果您不作答就继续，该选答题会被标为已跳过。返回上一页或关闭问卷不会保存您对当前答案的修改。如果 Agora 已记录您完成问卷，即使没有留下任何答案，组织者也能看到这项记录。他们还可以查看不受公开结果的小样本限制的问卷统计。应组织者要求，文件会包含计入该报告的逐条投票记录。每条记录列出对应的陈述、您的选择（同意、不同意或不确定）及记录时间（如有）。",
+                  "如果观点映射报告计入了您的投票，组织者可以将您的用户名与您的陈述、所属意见群组和问卷回答（包括选填的文字）关联起来。项目问卷回答在项目内各活动中通用，系统记录问卷已完成后，导出的个人明细就会包含这些回答。即使活动问卷尚未完成，回答也可能出现在导出文件中。公开分类统计不会显示您填写的文字。",
+                  "组织者可以看到您选择的选项、跳过的题目和人数较少的统计项。即使清空回答，组织者仍能看到已有的问卷完成记录。留空选答题并继续会记为跳过。返回或关闭问卷不会更改当前题目的回答。组织者可要求导出计入报告的逐条投票记录，包括陈述、您的选择（同意、不同意或不确定）及记录时间（如有）。",
                 ],
               },
             ],
@@ -15712,7 +15712,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "如果您清除一道选答题的答案，新文件可能显示您跳过了该题，但不会显示原答案。如果您撤回问卷作答或删除账户，新文件将不再包含您的个人问卷回答。报告中的统计数据仍可能反映您之前的参与情况。这些更改不会改写已经生成的文件（第 4.4 节）。我们会向申请人提供限时有效的下载链接。任何获得链接的人都可以在有效期内使用它。接收者可以保留或分享已下载的副本，我们无法收回这些副本（第 3.6 节）。在以新的方式披露信息之前，我们会说明将向谁提供哪些信息，并在法律要求时通知您或征得您的同意。",
+              "如果导出程序在您撤回回答或删除账户后才读取数据，文件就不会包含这些回答。如果此前已读取您的回答，即使文件稍后才生成，也可能包含这些回答。清除选答题的回答后，可能会留下跳过记录。先前的统计结果和已有文件可能会保留（第 4.4 节）。任何持有有效下载链接的人都能使用该链接。接收者可以保留或分享副本，我们无法收回（第 3.6 节）。在以新的方式披露信息前，我们会说明将向谁提供哪些信息，并在法律要求时征得您的同意。",
             ],
           },
           {
@@ -16536,7 +16536,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "讨论关闭期间，实时结果仍可根据当前符合条件的参与数据更新。结束时的结果根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组的汇总数据，我们可能保留已验证的问卷选项，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。 这适用于项目问卷和活动问卷。对于二次方投票，我们只保留已配置的排名所用的选项，并关联仅用于此次关闭计算的选票编号。撤回问卷回答后，今后的实时计算不再使用该回答，但不会删除为此次关闭计算保留的选项。 ",
+              "讨论关闭期间，实时结果仍可根据当前符合条件的参与数据更新。结束时的结果根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组、最佳与最差选项比较以及两两比较中的问卷汇总数据，我们可能保留经验证的问卷作答选择，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。这适用于项目问卷和活动问卷。对于二次方投票，我们只保留已配置的排名所用的选项，并关联仅用于此次关闭计算的选票编号。撤回问卷回答后，今后的实时计算不再使用该回答，但不会删除为此次关闭计算保留的选项。 ",
             ],
           },
           {
@@ -16666,7 +16666,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支持此功能的讨论中，关闭后可单独撤回对某条陈述的投票或对某次比较的回答。二次方投票只能撤回整张选票。今后的实时计算将不再计入已撤回的内容，但保留的数据和历史个性化显示不会被清除。重新开放前不能再次投票。如果您撤回对本次活动问卷的回答，您的投票将不再计入新的实时计算。 ",
+              "在支持此功能的讨论中，关闭后可单独撤回对某条陈述的投票或对某次比较的回答。二次方投票只能撤回整张选票。今后的实时计算将不再计入已撤回的内容，但保留的数据和历史个性化显示不会被清除。重新开放前不能再次投票。撤回活动问卷回答后，您在该活动中的投票将不再计入实时结果；撤回项目问卷回答后，您在该项目所有活动中的投票将不再计入实时结果。其他问卷不受影响。 ",
             ],
           },
           {
@@ -16855,7 +16855,7 @@ export const privacyPolicyContent = {
             tag: "strong",
             children: ["最後更新日期"],
           },
-          "：2026/12/17（YYYY/MM/DD）",
+          "：2026/12/21（YYYY/MM/DD）",
         ],
       },
       {
@@ -16976,7 +16976,7 @@ export const privacyPolicyContent = {
                 tag: "strong",
                 children: ["帳戶升級："],
               },
-              " 訪客活動可合併至已註冊帳戶，並以該帳戶既有選擇為優先。合併不可逆，且不能合併兩個已註冊帳戶。 ",
+              " 符合條件的訪客參與紀錄可以取代您在註冊帳戶中已完全撤回的選擇。如有衝突，以註冊帳戶目前的選擇和整份回答為準，即使回答尚未完成。已儲存的歷史紀錄仍會分開保留。合併後，訪客帳戶將永久關閉。除下文列明須保留資料的例外情形外，我們會在合併後 15 天內，從正式運作中的系統刪除剩餘的訪客私人資料。兩個已註冊帳戶無法合併。 ",
             ],
           },
           {
@@ -17050,8 +17050,8 @@ export const privacyPolicyContent = {
                     tag: "strong",
                     children: ["具有擁有者權限的主辦者："],
                   },
-                  "若報告計入了您的投票，這些主辦者可以將您的使用者名稱與您的陳述、所屬意見群組及已儲存的問卷回答（包括選填的補充說明）連結起來。若是專案問卷中的問題，專案內各項活動的匯出檔案都可能包含上述資料。公開統計明細只會顯示選項及其統計數字，不會顯示您填寫的補充說明。",
-                  "即使您未完成活動問卷，他們也能看到您勾選的選項以及標示為已略過的選答題。若您未作答就繼續，該選答題會標示為已略過。返回上一頁或關閉問卷不會儲存您對目前答案所做的變更。如果 Agora 已記錄您完成問卷，即使沒有留下任何答案，主辦者也能看到這項紀錄。他們也可以查閱不受公開結果的小樣本限制的問卷統計。應主辦者要求，檔案會包含計入該報告的逐筆投票紀錄。每筆紀錄列出對應的陳述、您的選擇（同意、不同意或不確定）及記錄時間（如有）。",
+                  "若觀點映射報告計入您的投票，主辦者可將您的使用者名稱與您的陳述、所屬意見群組及問卷回答（包括選填文字）連結起來。專案問卷回答由各項活動共用，系統記錄問卷已完成後，匯出的個別參與者資料就會包含這些回答。活動問卷即使尚未完成，回答也可能出現在匯出檔案中。公開統計明細不會顯示您填寫的文字。",
+                  "主辦者可查看您勾選的選項、略過的題目、清除回答後仍保留的完成紀錄，以及人數較少的統計數字。選答題留白後繼續作答，系統會記錄您略過該題。返回上一頁或關閉問卷不會變更目前這一題的回答。主辦者可要求取得計入報告的逐筆投票紀錄，包括陳述、您的選擇（同意、不同意或不確定）及記錄時間（如有）。",
                 ],
               },
             ],
@@ -17065,7 +17065,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "若您清除某道選答題的答案，新檔案可能會顯示您略過了該題，但不會顯示原來的答案。若您撤回問卷作答或刪除帳戶，新的檔案便不會包含您的個別問卷回答。報告中的統計數據仍可能反映您先前的參與。這些變更不會改寫已產生的檔案（第 4.4 節）。我們會向申請人提供限時有效的下載連結。任何取得連結的人都可以在有效期間內使用。收件者可以保留或分享已下載的副本，我們無法收回這些副本（第 3.6 節）。在以新的方式揭露資訊前，我們會說明將向誰提供哪些資訊，並在法律要求時通知您或取得您的同意。",
+              "若匯出作業在您撤回回答或刪除帳戶後才讀取資料，檔案就不會包含這些回答。清除選答題的回答後，可能會留下略過該題的紀錄。若匯出作業已讀取您的回答，即使檔案稍後才產生，仍可能包含這些回答。先前的統計數據和既有檔案可能會保留（第 4.4 節）。任何持有有效下載連結的人都能使用該連結。收件者可保留或分享副本，我們無法收回這些副本（第 3.6 節）。在任何新的資訊揭露前，我們會說明將向誰提供哪些資訊，並在法律要求時取得您的同意。",
             ],
           },
           {
@@ -17887,7 +17887,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "討論關閉期間，即時結果仍可依目前符合條件的參與資料更新。結束時的結果依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組的彙總資料，我們可能保留已驗證的問卷選項，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 這適用於專案問卷和活動問卷。對於平方投票，我們只保留已設定的排名所用的選項，並關聯僅用於這次關閉計算的選票編號。撤回問卷回答後，往後的即時計算不再使用該回答，但不會刪除為這次關閉計算保留的選項。 ",
+              "討論關閉期間，即時結果仍可依目前符合條件的參與資料更新。結束時的結果依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組、最佳與最差選項比較以及成對比較中的問卷彙總資料，我們可能保留經驗證的問卷作答選擇，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 這適用於專案問卷和活動問卷。對於平方投票，我們只保留已設定的排名所用的選項，並關聯僅用於這次關閉計算的選票編號。撤回問卷回答後，往後的即時計算不再使用該回答，但不會刪除為這次關閉計算保留的選項。 ",
             ],
           },
           {
@@ -18019,7 +18019,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支援此功能的討論中，關閉後可單獨撤回對某則陳述的投票或對某次比較的回答。二次方投票只能撤回整張選票。今後的即時計算將不再計入已撤回的內容，但保留的資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。如果您撤回對本次活動問卷的回答，您的投票將不再計入新的即時計算。 ",
+              "在支援此功能的討論中，關閉後可單獨撤回觀點映射中的某一票或對某次比較的回答。二次方投票只能撤回整張選票。今後的即時計算將不再計入已撤回的內容，但保留的資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。撤回活動問卷回答後，該活動的即時結果將不再計入您的投票。撤回專案問卷回答後，該專案所有活動的即時結果都將不再計入您的投票。其他問卷不受影響。 ",
             ],
           },
           {

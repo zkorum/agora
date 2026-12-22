@@ -96,6 +96,7 @@ async function run(): Promise<void> {
                             },
                             "Invitation feedback applied",
                         );
+                    if (isStopping()) break;
                     if (feedbackApplied === 50) continue;
 
                     const paused = isPaused();

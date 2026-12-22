@@ -1,15 +1,12 @@
 import { httpErrors } from "@fastify/sensible";
 import { eq, inArray } from "drizzle-orm";
-import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import { log } from "@/app.js";
 import { htmlToCountedText } from "@/shared/richText.js";
 import { getDuplicateSeedOpinionIndexes } from "@/shared/seedOpinions.js";
+import { requireUsableActivity } from "./participationRequirements.js";
 import type { Dto } from "@/shared/types/dto.js";
-import {
-    getPrimaryDatabase,
-    type PostgresTransaction,
-} from "@/shared-backend/db.js";
+import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     conversationTable,
     projectTable,
@@ -28,7 +25,6 @@ import {
     applySeedOpinionChanges,
     assertSeedOpinionEditsHaveNoVotes,
     prepareSeedOpinionChanges,
-    withSeedOpinionChangeRollback,
 } from "./conversationSeedOpinionChanges.js";
 import {
     appendConversationSeedOpinions,
@@ -49,15 +45,9 @@ import {
     normalizeUserRichTextInput,
     type NormalizedUserRichText,
 } from "./richText.js";
-import { wakeScheduledConversationAnalysisForSurveyChange } from "./survey.js";
-import type { ValkeyRef } from "./valkeyRef.js";
 
-type Request = z.infer<typeof Dto.savePublishedComparisonSetup>;
-type Response = z.infer<typeof Dto.savePublishedComparisonSetupResponse>;
-type Rejection = Extract<Response, { kind: "rejected" }>;
-
-function rejected(reason: Rejection["reason"]): Rejection {
-    return { kind: "rejected", reason };
+function rejected(reason: "changed" | "ranked" | "not_allowed" | "invalid_content" | "duplicate") {
+    return { kind: "rejected", reason } as const;
 }
 
 export async function applyPublishedComparisonChanges({
@@ -69,7 +59,7 @@ export async function applyPublishedComparisonChanges({
     db: PostgresTransaction;
     userId: string;
     conversationSlugId: string;
-    changes: Request["change"][];
+    changes: z.infer<typeof Dto.publishedComparisonChange>[];
 }) {
     const scope = {
         db: tx,
@@ -90,6 +80,8 @@ export async function applyPublishedComparisonChanges({
     const current = await readPublishedMappingTitleTarget(scope);
     if (!current) throw httpErrors.notFound();
     if (current.titleEditing === "locked") return rejected("not_allowed");
+    if (current.isClosed && changes.some(({action}) => action === "add" || action === "edit"))
+        return rejected("not_allowed");
     const configs = await tx
         .select({
             id: rankingConversationConfigTable.id,
@@ -150,7 +142,10 @@ export async function applyPublishedComparisonChanges({
                 },
             });
         }
-        if (changes.length === 1) return { kind: "saved" } as const;
+        if (changes.length === 1) {
+            if (!current.isClosed) await requireUsableActivity({ tx, conversationId });
+            return { kind: "saved" } as const;
+        }
     }
 
     if (config.externalSourceConfig !== null) return rejected("not_allowed");
@@ -239,8 +234,11 @@ export async function applyPublishedComparisonChanges({
         )
             return rejected("duplicate");
     }
-    if (!additions.length && !prepared.changes.length)
+    if (!additions.length && !prepared.changes.length) {
+        if (change && !current.isClosed)
+            await requireUsableActivity({ tx, conversationId });
         return { kind: "saved" } as const;
+    }
     const resolveLanguageMetadata: ContentLanguageMetadataResolver = (input) =>
         resolveContentLanguageMetadata({
             ...input,
@@ -278,6 +276,7 @@ export async function applyPublishedComparisonChanges({
         .update(conversationTable)
         .set({ updatedAt: now })
         .where(eq(conversationTable.id, conversationId));
+    await requireUsableActivity({ tx, conversationId, closedSeedEdit: current.isClosed });
     await createConversationViewSnapshotsFromCurrentState({
         db: tx,
         conversationId,
@@ -316,45 +315,5 @@ export async function applyPublishedComparisonChanges({
                   log,
               })
             : [];
-    return { kind: "saved", conversationId, workIds } as const;
-}
-
-export async function savePublishedComparisonSetup({
-    db,
-    userId,
-    request: { conversationSlugId, change },
-    valkey,
-    scheduleTranslations,
-}: {
-    db: PostgresJsDatabase;
-    userId: string;
-    request: Request;
-    valkey: ValkeyRef["current"];
-    scheduleTranslations: (workIds: number[]) => Promise<void>;
-}): Promise<Response> {
-    const result = await withSeedOpinionChangeRollback({
-        operation: () =>
-            getPrimaryDatabase(db).transaction((tx) =>
-                applyPublishedComparisonChanges({
-                    db: tx,
-                    userId,
-                    conversationSlugId,
-                    changes: [change],
-                }),
-            ),
-    });
-    if ("success" in result) return rejected("ranked");
-    if (result.kind === "saved" && result.conversationId !== undefined) {
-        await wakeScheduledConversationAnalysisForSurveyChange({
-            conversation: {
-                conversationId: result.conversationId,
-                slugId: conversationSlugId,
-                conversationType: "prioritizing",
-                prioritizationType: "comparisons",
-            },
-            valkey,
-        });
-        await scheduleTranslations(result.workIds);
-    }
-    return result.kind === "saved" ? { kind: "saved" } : result;
+    return { kind: "saved", workIds } as const;
 }

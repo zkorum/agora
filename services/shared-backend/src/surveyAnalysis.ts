@@ -1,12 +1,12 @@
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, or, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { isValidSurveySelection } from "@/shared/surveyChoice.js";
 import {
-    zodSurveyQuestionConstraints,
-    type SurveyQuestionConstraints,
-    type SurveyQuestionType,
-} from "@/shared/types/zod.js";
+    meetsSurveyRequirements,
+    type SavedSurveyAnswer,
+} from "./surveyAnswer.js";
+import { zodSurveyQuestionConstraints } from "@/shared/types/zod.js";
 import {
+    conversationTable,
     surveyAnswerOptionTable,
     surveyAnswerTable,
     surveyConfigTable,
@@ -24,143 +24,6 @@ export type SurveyGateStatus =
     | "needs_update"
     | "complete_valid"
     | "withdrawn";
-
-export interface SurveyQuestionAnalysisRecord {
-    questionId: number;
-    questionType: SurveyQuestionType;
-    currentSemanticVersion: number;
-    isRequired: boolean;
-    constraints: SurveyQuestionConstraints;
-    optionSlugIds: string[];
-}
-
-export interface SurveyStoredAnswerAnalysisRecord {
-    answeredQuestionSemanticVersion: number;
-    optionSlugIds: string[];
-}
-
-export function isSurveyAnswerPassedForAnalysis({
-    question,
-    answer,
-}: {
-    question: SurveyQuestionAnalysisRecord;
-    answer: SurveyStoredAnswerAnalysisRecord;
-}): boolean {
-    return !question.isRequired && answer.optionSlugIds.length === 0;
-}
-
-export function isSurveyQuestionCompletedForAnalysis({
-    question,
-    answer,
-}: {
-    question: SurveyQuestionAnalysisRecord;
-    answer: SurveyStoredAnswerAnalysisRecord | undefined;
-}): boolean {
-    if (answer === undefined) {
-        return false;
-    }
-
-    return (
-        isSurveyAnswerPassedForAnalysis({ question, answer }) ||
-        (question.isRequired
-            ? validateSurveyAnswerForAnalysis({ question, answer })
-            : validateSurveyAnswerContentForAnalysis({ question, answer }))
-    );
-}
-
-export function validateSurveyAnswerForAnalysis({
-    question,
-    answer,
-}: {
-    question: SurveyQuestionAnalysisRecord;
-    answer: SurveyStoredAnswerAnalysisRecord;
-}): boolean {
-    if (
-        answer.answeredQuestionSemanticVersion !==
-        question.currentSemanticVersion
-    ) {
-        return false;
-    }
-
-    return validateSurveyAnswerContentForAnalysis({ question, answer });
-}
-
-function validateSurveyAnswerContentForAnalysis({
-    question,
-    answer,
-}: {
-    question: SurveyQuestionAnalysisRecord;
-    answer: SurveyStoredAnswerAnalysisRecord;
-}): boolean {
-    return isValidSurveySelection({
-        selected: answer.optionSlugIds,
-        available: question.optionSlugIds,
-        ...question.constraints,
-    });
-}
-
-export function deriveSurveyGateStatusForAnalysis({
-    hasSurvey,
-    questions,
-    answersByQuestionId,
-    withdrawnAt,
-}: {
-    hasSurvey: boolean;
-    questions: SurveyQuestionAnalysisRecord[];
-    answersByQuestionId: Map<number, SurveyStoredAnswerAnalysisRecord>;
-    withdrawnAt: Date | null;
-}): SurveyGateStatus {
-    if (!hasSurvey || questions.length === 0) {
-        return "no_survey";
-    }
-
-    if (withdrawnAt !== null) {
-        return "withdrawn";
-    }
-
-    let complete = true;
-    for (const question of questions) {
-        const answer = answersByQuestionId.get(question.questionId);
-        if (!isSurveyQuestionCompletedForAnalysis({ question, answer })) {
-            if (question.isRequired && answer !== undefined)
-                return "needs_update";
-            complete = false;
-        }
-    }
-    if (complete) return "complete_valid";
-    if (answersByQuestionId.size > 0) {
-        return "in_progress";
-    }
-    return "not_started";
-}
-
-export function isSurveyGateStatusEligibleForAnalysis({
-    surveyGateStatus,
-}: {
-    surveyGateStatus: SurveyGateStatus;
-}): boolean {
-    return (
-        surveyGateStatus === "no_survey" ||
-        surveyGateStatus === "complete_valid"
-    );
-}
-
-export function shouldRecomputeAnalysisForSurveyTransition({
-    previousSurveyGateStatus,
-    nextSurveyGateStatus,
-}: {
-    previousSurveyGateStatus: SurveyGateStatus;
-    nextSurveyGateStatus: SurveyGateStatus;
-}): boolean {
-    return (
-        isSurveyGateStatusEligibleForAnalysis({
-            surveyGateStatus: previousSurveyGateStatus,
-        }) !==
-        isSurveyGateStatusEligibleForAnalysis({
-            surveyGateStatus: nextSurveyGateStatus,
-        })
-    );
-}
 
 export function shouldRecomputeAnalysisForSurveyConfigChange({
     previousRequiresSurvey,
@@ -180,7 +43,6 @@ export function shouldRecomputeAnalysisForSurveyConfigChange({
     return didQuestionEligibilityChange;
 }
 
-/** Returns undefined when survey completion does not restrict participation. */
 export async function getEligibleParticipantIdsForAnalysis({
     db,
     conversationId,
@@ -192,28 +54,34 @@ export async function getEligibleParticipantIdsForAnalysis({
         | readonly string[]
         | (() => Promise<readonly string[]>);
 }): Promise<Set<string> | undefined> {
-    const surveyConfigRows = await db
+    const configs = await db
         .select({
             id: surveyConfigTable.id,
+            projectId: surveyConfigTable.projectId,
         })
-        .from(surveyConfigTable)
-        .where(
-            and(
-                eq(surveyConfigTable.conversationId, conversationId),
-                isNull(surveyConfigTable.deletedAt),
+        .from(conversationTable)
+        .innerJoin(
+            surveyConfigTable,
+            or(
+                eq(surveyConfigTable.conversationId, conversationTable.id),
+                eq(surveyConfigTable.projectId, conversationTable.projectId),
             ),
         )
-        .limit(1);
-
-    const activeSurveyConfig = surveyConfigRows.at(0);
-    if (activeSurveyConfig === undefined) {
-        return undefined;
-    }
-
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                isNull(surveyConfigTable.deletedAt),
+            ),
+        );
+    if (!configs.length) return undefined;
+    const ids = [
+        ...new Set(
+            typeof candidates === "function" ? await candidates() : candidates,
+        ),
+    ];
     const questionRows = await db
         .select({
             questionId: surveyQuestionTable.id,
-            questionType: surveyQuestionTable.questionType,
             currentSemanticVersion: surveyQuestionTable.currentSemanticVersion,
             isRequired: surveyQuestionTable.isRequired,
             constraints: surveyQuestionContentTable.constraints,
@@ -228,7 +96,10 @@ export async function getEligibleParticipantIdsForAnalysis({
         )
         .where(
             and(
-                eq(surveyQuestionTable.surveyConfigId, activeSurveyConfig.id),
+                inArray(
+                    surveyQuestionTable.surveyConfigId,
+                    configs.map((c) => c.id),
+                ),
                 isNotNull(surveyQuestionTable.currentContentId),
             ),
         )
@@ -270,8 +141,7 @@ export async function getEligibleParticipantIdsForAnalysis({
     }
 
     const questions = questionRows.map((question) => ({
-        questionId: question.questionId,
-        questionType: question.questionType,
+        id: question.questionId,
         currentSemanticVersion: question.currentSemanticVersion,
         isRequired: question.isRequired,
         constraints: zodSurveyQuestionConstraints.parse(question.constraints),
@@ -279,26 +149,32 @@ export async function getEligibleParticipantIdsForAnalysis({
     }));
     if (questions.length === 0) return undefined;
 
-    const ids = [
-        ...new Set(
-            typeof candidates === "function" ? await candidates() : candidates,
-        ),
-    ];
+    const projectId = configs.find(
+        (config) => config.projectId !== null,
+    )?.projectId;
+    const scope = or(
+        configs.some((config) => config.projectId === null)
+            ? eq(surveyResponseTable.conversationId, conversationId)
+            : undefined,
+        projectId != null
+            ? eq(surveyResponseTable.projectId, projectId)
+            : undefined,
+    );
     const eligibleParticipantIds = new Set<string>();
-    // Bound the working set by voters. Joining through the response avoids
-    // expanding answer/option IDs into a second, potentially enormous IN list.
     const batchSize = 1000;
     for (let offset = 0; offset < ids.length; offset += batchSize) {
+        const batch = ids.slice(offset, offset + batchSize);
         const rows = await db
             .select({
                 participantId: surveyResponseTable.participantId,
+                withdrawnAt: surveyResponseTable.withdrawnAt,
                 questionId: surveyAnswerTable.surveyQuestionId,
                 answeredQuestionSemanticVersion:
                     surveyAnswerTable.answeredQuestionSemanticVersion,
                 optionSlugId: surveyQuestionOptionTable.slugId,
             })
             .from(surveyResponseTable)
-            .innerJoin(
+            .leftJoin(
                 surveyAnswerTable,
                 and(
                     eq(
@@ -306,9 +182,9 @@ export async function getEligibleParticipantIdsForAnalysis({
                         surveyResponseTable.id,
                     ),
                     isNull(surveyAnswerTable.deletedAt),
+                    inArray(surveyAnswerTable.surveyQuestionId, questionIds),
                 ),
             )
-            // An optional question answered with a pass has no option rows.
             .leftJoin(
                 surveyAnswerOptionTable,
                 and(
@@ -327,49 +203,44 @@ export async function getEligibleParticipantIdsForAnalysis({
                 ),
             )
             .where(
-                and(
-                    eq(surveyResponseTable.conversationId, conversationId),
-                    isNull(surveyResponseTable.withdrawnAt),
-                    inArray(
-                        surveyResponseTable.participantId,
-                        ids.slice(offset, offset + batchSize),
-                    ),
-                ),
+                and(scope, inArray(surveyResponseTable.participantId, batch)),
             );
 
         const answersByParticipant = new Map<
             string,
-            Map<number, SurveyStoredAnswerAnalysisRecord>
+            Map<number, SavedSurveyAnswer>
         >();
+        const withdrawn = new Set<string>();
         for (const row of rows) {
+            if (row.withdrawnAt !== null) withdrawn.add(row.participantId);
+            if (
+                row.questionId === null ||
+                row.answeredQuestionSemanticVersion === null
+            )
+                continue;
             const answersByQuestionId =
                 answersByParticipant.get(row.participantId) ??
-                new Map<number, SurveyStoredAnswerAnalysisRecord>();
-            const answer: SurveyStoredAnswerAnalysisRecord =
-                answersByQuestionId.get(row.questionId) ?? {
-                    answeredQuestionSemanticVersion:
-                        row.answeredQuestionSemanticVersion,
-                    optionSlugIds: [],
-                };
+                new Map<number, SavedSurveyAnswer>();
+            const answer: SavedSurveyAnswer = answersByQuestionId.get(
+                row.questionId,
+            ) ?? {
+                answeredQuestionSemanticVersion:
+                    row.answeredQuestionSemanticVersion,
+                optionSlugIds: [],
+            };
             if (row.optionSlugId !== null)
                 answer.optionSlugIds.push(row.optionSlugId);
             answersByQuestionId.set(row.questionId, answer);
             answersByParticipant.set(row.participantId, answersByQuestionId);
         }
 
-        for (const [
-            participantId,
-            answersByQuestionId,
-        ] of answersByParticipant) {
-            const surveyGateStatus = deriveSurveyGateStatusForAnalysis({
-                hasSurvey: true,
-                questions,
-                answersByQuestionId,
-                withdrawnAt: null,
-            });
+        for (const participantId of batch) {
             if (
-                isSurveyGateStatusEligibleForAnalysis({
-                    surveyGateStatus,
+                meetsSurveyRequirements({
+                    questions,
+                    answersByQuestionId:
+                        answersByParticipant.get(participantId) ?? new Map(),
+                    withdrawn: withdrawn.has(participantId),
                 })
             ) {
                 eligibleParticipantIds.add(participantId);

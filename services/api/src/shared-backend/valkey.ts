@@ -1,5 +1,5 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
-import { GlideClient, Decoder } from "@valkey/valkey-glide";
+import { GlideClient, Decoder, Logger } from "@valkey/valkey-glide";
 import type { BaseLogger } from "pino";
 import { safeDependencyError } from "./logger.js";
 import { identifyFailure } from "./dependencyDiagnostics.js";
@@ -96,8 +96,8 @@ export async function initializeValkey({
     }
 
     try {
+        Logger.init("off");
         const { host, port, username, password, useTLS } = valkeyUrl;
-        // Build credentials only if password is provided (required by valkey-glide)
         const credentials =
             password !== undefined ? { username, password } : undefined;
 

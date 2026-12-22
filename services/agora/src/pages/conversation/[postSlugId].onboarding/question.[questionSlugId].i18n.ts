@@ -19,6 +19,8 @@ export interface ConversationSurveyQuestionTranslations {
   chooseOneOptionDescription: string;
   chooseZeroOrOneOptionDescription: string;
   publicAggregateSuppressionNotice: string;
+  exportNotice: string;
+  projectScope: string;
   writeAnswerDescription: string;
   conversationClosedMessage: string;
   failedToSaveAnswerMessage: string;
@@ -51,6 +53,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "Choose zero or one option.",
     publicAggregateSuppressionNotice:
       "Public results may hide very small groups to protect participants' privacy.",
+    exportNotice:
+      "If a Mapping report counts your vote, organizers with owner access can download your username alongside your answers and any text you add.",
+    projectScope: "This answer applies across all activities in this project.",
     writeAnswerDescription: "Write your answer below.",
     conversationClosedMessage:
       "This conversation is no longer open for participation.",
@@ -81,6 +86,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "Wählen Sie null oder eine Option.",
     publicAggregateSuppressionNotice:
       "Öffentliche Ergebnisse können sehr kleine Gruppen aus Datenschutzgründen ausblenden.",
+    exportNotice:
+      "Wenn Ihre Stimme in einem Bericht zum Meinungsbild zählt, können Organisatoren mit Eigentümerrechten Ihren Benutzernamen zusammen mit Ihren Antworten und allen eingegebenen Texten herunterladen.",
+    projectScope: "Diese Antwort gilt für alle Aktivitäten in diesem Projekt.",
     writeAnswerDescription: "Schreiben Sie Ihre Antwort unten.",
     conversationClosedMessage:
       "Diese Diskussion ist nicht mehr für die Teilnehmenden offen.",
@@ -111,6 +119,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "शून्य या एक विकल्प चुनें।",
     publicAggregateSuppressionNotice:
       "प्रतिभागियों की गोपनीयता की रक्षा के लिए सार्वजनिक परिणाम बहुत छोटे समूहों को छिपा सकते हैं।",
+    exportNotice:
+      "अगर राय के मानचित्रण की रिपोर्ट में आपका वोट गिना जाता है, तो स्वामी-स्तर की अनुमति वाले आयोजक आपके उत्तरों और आपके लिखे टेक्स्ट के साथ आपका उपयोगकर्ता नाम डाउनलोड कर सकते हैं।",
+    projectScope: "यह उत्तर इस परियोजना की सभी गतिविधियों पर लागू होता है।",
     writeAnswerDescription: "अपना उत्तर नीचे लिखें।",
     conversationClosedMessage: "यह चर्चा अब भागीदारी के लिए खुली नहीं है।",
     failedToSaveAnswerMessage: "आपका उत्तर सहेजने में विफल रहा।",
@@ -139,6 +150,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "اختر صفرًا أو خيارًا واحدًا.",
     publicAggregateSuppressionNotice:
       "قد تخفي النتائج العامة المجموعات الصغيرة جدًا لحماية خصوصية المشاركين.",
+    exportNotice:
+      "إذا احتُسب صوتك في تقرير رسم خريطة الآراء، يمكن للمنظّمين الذين لديهم صلاحيات المالك تنزيل اسم المستخدم الخاص بك مع إجاباتك وأي نص تضيفه.",
+    projectScope: "تسري هذه الإجابة على جميع أنشطة هذا المشروع.",
     writeAnswerDescription: "اكتب إجابتك أدناه.",
     conversationClosedMessage: "لم تعد هذه المحادثة مفتوحة للمشاركة.",
     failedToSaveAnswerMessage: "فشل حفظ إجابتك.",
@@ -151,6 +165,10 @@ export const conversationSurveyQuestionTranslations: Record<
     needsUpdateLabel: "Necesita actualización",
     requiredLabel: "Obligatoria",
     optionalLabel: "Opcional",
+    exportNotice:
+      "Si un informe de Mapeo cuenta su voto, los organizadores con permisos de propietario pueden descargar su nombre de usuario junto con sus respuestas y cualquier texto que añada.",
+    projectScope:
+      "Esta respuesta se aplica a todas las actividades del proyecto.",
     selectOptionLabel: "Seleccione una opción",
     previousLabel: "Anterior",
     finishLaterLabel: "Terminar después",
@@ -195,6 +213,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "صفر یا یک گزینه را انتخاب کنید.",
     publicAggregateSuppressionNotice:
       "برای حفظ حریم خصوصی شرکت‌کنندگان، نتایج عمومی ممکن است گروه‌های بسیار کوچک را پنهان کند.",
+    exportNotice:
+      "اگر رأی شما در گزارش نقشه‌برداری شمرده شود، برگزارکنندگانی که دسترسی در سطح مالک دارند می‌توانند نام کاربری شما را همراه با پاسخ‌هایتان و هر متنی که می‌افزایید دانلود کنند.",
+    projectScope: "این پاسخ برای همهٔ فعالیت‌های این پروژه به کار می‌رود.",
     writeAnswerDescription: "پاسخ خود را در پایین بنویسید.",
     conversationClosedMessage: "این گفتگو دیگر برای مشارکت باز نیست.",
     failedToSaveAnswerMessage: "ذخیره پاسخ شما انجام نشد.",
@@ -223,6 +244,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "Choisissez zéro ou une option.",
     publicAggregateSuppressionNotice:
       "Les résultats publics peuvent masquer les très petits groupes pour protéger la vie privée des participants.",
+    exportNotice:
+      "Si un rapport de cartographie comptabilise votre vote, les organisateurs disposant des droits de propriétaire peuvent télécharger votre nom d’utilisateur avec vos réponses et tout texte ajouté.",
+    projectScope: "Cette réponse s’applique à toutes les activités du projet.",
     writeAnswerDescription: "Écrivez votre réponse ci-dessous.",
     conversationClosedMessage:
       "Cette conversation n'est plus ouverte à la participation.",
@@ -252,6 +276,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "בחרו אפס או אפשרות אחת.",
     publicAggregateSuppressionNotice:
       "תוצאות ציבוריות עשויות להסתיר קבוצות קטנות מאוד כדי להגן על פרטיות המשתתפים.",
+    exportNotice:
+      "אם הקול שלכם נספר בדוח מיפוי, מארגנים עם הרשאות בעלים יכולים להוריד את שם המשתמש שלכם יחד עם התשובות שלכם וכל טקסט שהוספתם.",
+    projectScope: "התשובה הזו חלה על כל הפעילויות בפרויקט הזה.",
     writeAnswerDescription: "כתבו את התשובה שלכם למטה.",
     conversationClosedMessage: "השיחה הזו כבר לא פתוחה להשתתפות.",
     failedToSaveAnswerMessage: "שמירת התשובה נכשלה.",
@@ -281,6 +308,10 @@ export const conversationSurveyQuestionTranslations: Record<
       "0 個または 1 個の選択肢を選んでください。",
     publicAggregateSuppressionNotice:
       "参加者のプライバシーを守るため、公開結果では非常に小さなグループが非表示になる場合があります。",
+    exportNotice:
+      "マッピングのレポートであなたの票が集計されると、所有者権限を持つ主催者は、ユーザー名を回答や追記した文章と一緒にダウンロードできます。",
+    projectScope:
+      "この回答はプロジェクト内のすべてのアクティビティに適用されます。",
     writeAnswerDescription: "下に回答を入力してください。",
     conversationClosedMessage: "この会話はもう参加受付中ではありません。",
     failedToSaveAnswerMessage: "回答を保存できませんでした。",
@@ -310,6 +341,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "Нөл же бир вариант тандаңыз.",
     publicAggregateSuppressionNotice:
       "Катышуучулардын купуялуулугун коргоо үчүн коомдук жыйынтыктар өтө чакан топторду жашырышы мүмкүн.",
+    exportNotice:
+      "«Картага түшүрүү» отчётунда добушуңуз эсептелсе, ээсинин укуктары берилген уюштуруучулар колдонуучу атыңызды жоопторуңуз жана кошкон текстиңиз менен кошо жүктөп ала алышат.",
+    projectScope: "Бул жооп долбоордун бардык иш-чараларына тиешелүү.",
     writeAnswerDescription: "Төмөндө жообуңузду жазыңыз.",
     conversationClosedMessage: "Бул сүйлөшүү мындан ары катышууга ачык эмес.",
     failedToSaveAnswerMessage: "Жообуңузду сактоо ишке ашкан жок.",
@@ -338,6 +372,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "Выберите ноль или один вариант.",
     publicAggregateSuppressionNotice:
       "В публичных результатах очень маленькие группы могут скрываться для защиты приватности участников.",
+    exportNotice:
+      "Если ваш голос учтён в отчёте по картированию, организаторы с правами владельца могут скачать ваше имя пользователя вместе с ответами и любым добавленным вами текстом.",
+    projectScope: "Этот ответ относится ко всем активностям проекта.",
     writeAnswerDescription: "Напишите ваш ответ ниже.",
     conversationClosedMessage: "Эта беседа больше не открыта для участия.",
     failedToSaveAnswerMessage: "Не удалось сохранить ваш ответ.",
@@ -364,6 +401,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "请选择零个或一个选项。",
     publicAggregateSuppressionNotice:
       "为保护参与者隐私，公开结果可能会隐藏非常小的群体。",
+    exportNotice:
+      "如果观点映射报告计入了你的投票，具有所有者权限的组织者可以一并下载你的用户名、问卷回答和你填写的所有文字。",
+    projectScope: "此回答适用于本项目的所有活动。",
     writeAnswerDescription: "请在下方填写你的回答。",
     conversationClosedMessage: "这场对话已不再开放参与。",
     failedToSaveAnswerMessage: "无法保存你的回答。",
@@ -390,6 +430,9 @@ export const conversationSurveyQuestionTranslations: Record<
     chooseZeroOrOneOptionDescription: "請選擇零個或一個選項。",
     publicAggregateSuppressionNotice:
       "為保護參與者隱私，公開結果可能會隱藏非常小的群體。",
+    exportNotice:
+      "若觀點映射報告計入你的投票，具有擁有者權限的主辦者就能一併下載你的使用者名稱、問卷回答及你填寫的任何文字。",
+    projectScope: "這個回答適用於本專案的所有活動。",
     writeAnswerDescription: "請在下方填寫你的回答。",
     conversationClosedMessage: "這場對話已不再開放參與。",
     failedToSaveAnswerMessage: "無法儲存你的回答。",

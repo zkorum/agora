@@ -1,5 +1,12 @@
 import { generateRandomSlugId } from "@/crypto.js";
 import {
+    enqueueConversationForMathWork,
+    scheduleAnalysisUpdate,
+} from "@/shared-backend/analysisScheduler.js";
+import type { Valkey } from "@/shared-backend/valkey.js";
+import { latestConversationDisplaySnapshot } from "./conversationDisplayCounts.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
@@ -28,7 +35,8 @@ import {
     opinionContentTranslationTable,
     conversationContentTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
+    projectTable,
+    projectContentTable,
     conversationViewSnapshotCheckpointReasonTable,
     conversationViewSnapshotTable,
     userTable,
@@ -146,19 +154,12 @@ import {
 import type { OpinionContentSource } from "./contentTranslation.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import * as conversationContentService from "./conversationContent.js";
-import { getProjectLanguageSettings } from "./projectAccess.js";
+import { configuredProjectLanguage } from "./projectTranslationTarget.js";
 import { fetchConversationLink } from "./projectLinks.js";
 import {
     canManageOpinion,
     getOpinionManagementCapabilities,
 } from "./opinionPermissions.js";
-import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
-    isConfiguredTranslationTargetLanguage,
-    sourceLanguageToDisplayLanguage,
-    type TranslationTargetLanguagePolicy,
-} from "./translationLanguageSetting.js";
 
 interface LatestConversationOpinionCountSnapshot {
     participantCount: number;
@@ -340,35 +341,18 @@ async function fetchLatestConversationOpinionCountSnapshot({
     db: PostgresJsDatabase;
     conversationId: number;
 }): Promise<LatestConversationOpinionCountSnapshot> {
-    const snapshotRows = await getPrimaryDatabase(db)
+    const primary = getPrimaryDatabase(db);
+    const served = latestConversationDisplaySnapshot(primary);
+    const snapshotRows = await primary
         .select({
             visibility: conversationTable.communityResultsVisibility,
             isClosed: conversationTable.isClosed,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            analysisSnapshotId:
-                conversationViewSnapshotTable.analysisSnapshotId,
+            participantCount: served.participantCount,
+            analysisSnapshotId: served.analysisSnapshotId,
         })
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTable.id,
-                conversationViewSnapshotTable.conversationId,
-            ),
-        )
-        .where(
-            and(
-                eq(
-                    conversationViewSnapshotTable.conversationId,
-                    conversationId,
-                ),
-                isNotNull(conversationViewSnapshotTable.activatedAt),
-            ),
-        )
-        .orderBy(
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
-        )
+        .from(conversationTable)
+        .innerJoinLateral(served, sql`true`)
+        .where(eq(conversationTable.id, conversationId))
         .limit(1);
 
     if (snapshotRows.length === 0) {
@@ -1201,40 +1185,28 @@ export async function fetchCommentStatsByConversationSlugId({
     db: PostgresJsDatabase;
     conversationSlugId: string;
 }): Promise<FetchCommentStatsResponse> {
-    const rows = await db
+    const primary = getPrimaryDatabase(db);
+    const served = latestConversationDisplaySnapshot(primary);
+    const rows = await primary
         .select({
-            conversationViewSnapshotId: conversationViewSnapshotTable.id,
-            opinionCount: conversationViewSnapshotTable.opinionCount,
-            voteCount: conversationViewSnapshotTable.voteCount,
-            participantCount: conversationViewSnapshotTable.participantCount,
-            totalOpinionCount: conversationViewSnapshotTable.totalOpinionCount,
-            totalVoteCount: conversationViewSnapshotTable.totalVoteCount,
-            totalParticipantCount:
-                conversationViewSnapshotTable.totalParticipantCount,
-            moderatedOpinionCount:
-                conversationViewSnapshotTable.moderatedOpinionCount,
-            hiddenOpinionCount:
-                conversationViewSnapshotTable.hiddenOpinionCount,
-            isClosed: conversationViewSnapshotTable.isClosed,
+            conversationViewSnapshotId: served.conversationViewSnapshotId,
+            opinionCount: served.opinionCount,
+            voteCount: served.voteCount,
+            participantCount: served.participantCount,
+            totalOpinionCount: served.totalOpinionCount,
+            totalVoteCount: served.totalVoteCount,
+            totalParticipantCount: served.totalParticipantCount,
+            moderatedOpinionCount: served.moderatedOpinionCount,
+            hiddenOpinionCount: served.hiddenOpinionCount,
+            isClosed: conversationTable.isClosed,
         })
-        .from(conversationViewSnapshotTable)
-        .innerJoin(
-            conversationTable,
-            eq(
-                conversationTable.id,
-                conversationViewSnapshotTable.conversationId,
-            ),
-        )
+        .from(conversationTable)
+        .innerJoinLateral(served, sql`true`)
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(primary),
             ),
-        )
-        .orderBy(
-            desc(conversationViewSnapshotTable.createdAt),
-            desc(conversationViewSnapshotTable.id),
         )
         .limit(1);
 
@@ -1281,15 +1253,16 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionId: opinionTable.id,
             conversationId: opinionTable.conversationId,
             conversationSlugId: conversationTable.slugId,
-            projectId: conversationTable.projectId,
-            languageSettingsSource: conversationTable.languageSettingsSource,
-            dynamicTranslationEnabled:
-                conversationTable.dynamicTranslationEnabled,
+            translationAllowed: sql<boolean>`(${and(
+                eq(projectTable.dynamicTranslationEnabled, true),
+                isNull(projectContentTable.deletedAt),
+                configuredProjectLanguage({
+                    db,
+                    displayLanguage:
+                        displayContentViewerPreferences.displayLanguage,
+                }),
+            )}) is true`,
             authorId: opinionTable.authorId,
-            conversationSourceLanguageCode:
-                conversationContentTable.sourceLanguageCode,
-            configuredTargetLanguageCode:
-                conversationTranslationTargetLanguageTable.languageCode,
             opinionContentId: opinionContentTable.id,
             contentPublicId: opinionContentTable.publicId,
             commentSlugId: opinionTable.slugId,
@@ -1331,18 +1304,12 @@ export async function fetchOpinionTargetsBySlugIdList({
             eq(opinionContentTable.id, opinionTable.currentContentId),
         )
         .leftJoin(
-            conversationTranslationTargetLanguageTable,
-            and(
-                eq(
-                    conversationTranslationTargetLanguageTable.conversationId,
-                    conversationTable.id,
-                ),
-                eq(
-                    conversationTranslationTargetLanguageTable.languageCode,
-                    displayContentViewerPreferences.displayLanguage,
-                ),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            ),
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .leftJoin(
+            projectContentTable,
+            eq(projectContentTable.id, projectTable.currentContentId),
         )
         .leftJoin(
             opinionContentTranslationTable,
@@ -1383,6 +1350,7 @@ export async function fetchOpinionTargetsBySlugIdList({
         .where(
             and(
                 inArray(opinionTable.slugId, opinionSlugIdList),
+                isNull(projectTable.deletedAt),
                 eq(conversationTable.isImporting, false),
                 isNotNull(conversationTable.currentContentId),
                 currentOpinionSourceCondition(),
@@ -1399,10 +1367,6 @@ export async function fetchOpinionTargetsBySlugIdList({
         opinionSlugIds: results.map((opinion) => opinion.commentSlugId),
         userId: displayContentViewerPreferences.viewerUserId,
     });
-    const inheritedPolicyByProjectId = new Map<
-        number,
-        TranslationTargetLanguagePolicy
-    >();
     for (const commentResponse of results) {
         const counts = await fetchOpinionDisplayCounts({
             db,
@@ -1410,53 +1374,7 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionId: commentResponse.opinionId,
         });
         const moderationProperties = toModerationProperties(commentResponse);
-        let targetLanguagePolicy: TranslationTargetLanguagePolicy;
-        if (commentResponse.languageSettingsSource === "project_inherited") {
-            let inheritedPolicy = inheritedPolicyByProjectId.get(
-                commentResponse.projectId,
-            );
-            if (inheritedPolicy === undefined) {
-                inheritedPolicy = getProjectTranslationTargetLanguagePolicy({
-                    languageSettings: await getProjectLanguageSettings({
-                        db,
-                        projectId: commentResponse.projectId,
-                    }),
-                });
-                inheritedPolicyByProjectId.set(
-                    commentResponse.projectId,
-                    inheritedPolicy,
-                );
-            }
-            targetLanguagePolicy = inheritedPolicy;
-        } else {
-            targetLanguagePolicy =
-                getConversationOverrideTranslationTargetLanguagePolicy({
-                    multilingualSettings: {
-                        dynamicTranslationEnabled:
-                            commentResponse.dynamicTranslationEnabled,
-                        additionalLanguageCodes:
-                            commentResponse.configuredTargetLanguageCode ===
-                            null
-                                ? []
-                                : [
-                                      commentResponse.configuredTargetLanguageCode,
-                                  ],
-                    },
-                    detectedTargetLanguageCode: sourceLanguageToDisplayLanguage(
-                        {
-                            sourceLanguageCode:
-                                commentResponse.conversationSourceLanguageCode,
-                        },
-                    ),
-                });
-        }
-        const translationAllowed =
-            targetLanguagePolicy.dynamicTranslationEnabled &&
-            isConfiguredTranslationTargetLanguage({
-                policy: targetLanguagePolicy,
-                targetLanguageCode:
-                    displayContentViewerPreferences.displayLanguage,
-            });
+        const { translationAllowed } = commentResponse;
 
         const opinion: DisplayedOpinionItem = {
             opinion: commentResponse.comment,
@@ -3800,7 +3718,7 @@ export async function postNewOpinion(
                         participationContext.conversationId,
                     ),
                 )
-                .for("share");
+                .for("no key update");
             const admission = admissionRows.at(0);
             if (
                 admission?.contentId == null ||
@@ -3877,6 +3795,15 @@ export async function postNewOpinion(
                 currentContentId: commentContentTableId,
             })
             .where(eq(opinionTable.id, opinionId));
+
+        if (!isSeed) {
+            await scheduleAnalysisUpdate({
+                db: transactionDb,
+                conversationId: participationContext.conversationId,
+                log,
+                change: "append",
+            });
+        }
 
         // Update the user profile's comment count using atomic increment
         const authors = await transactionDb
@@ -4056,11 +3983,13 @@ export async function postNewOpinion(
                     });
                 }
             } catch (error) {
-                // Notification delivery must not turn an already committed statement into a retryable failure.
                 logApiError({
                     logger: log,
                     level: "error",
-                    event: { event: "application_error" },
+                    event: {
+                        event: "application_error",
+                        failure: "opinionNotification",
+                    },
                     error,
                 });
             }
@@ -4092,6 +4021,7 @@ export async function postNewOpinion(
 }
 
 interface DeleteCommentBySlugIdProps {
+    valkey?: Valkey;
     reviewed?: { conversationSlugId: string; sourceVersion: string };
     db: PostgresJsDatabase;
     opinionSlugId: string;
@@ -4100,21 +4030,21 @@ interface DeleteCommentBySlugIdProps {
 
 export async function deleteOpinionBySlugId({
     db,
+    valkey,
     userId,
     reviewed,
     opinionSlugId,
-}: DeleteCommentBySlugIdProps): Promise<void> {
+}: DeleteCommentBySlugIdProps) {
     const { conversationId: targetConversationId } =
         await useCommonComment().getOpinionMetadataFromOpinionSlugId({
             db: getPrimaryDatabase(db),
             opinionSlugId,
         });
-    await getPrimaryDatabase(db).transaction(async (tx) => {
+    const schedule = await getPrimaryDatabase(db).transaction(async (tx) => {
         const conversationRows = await tx
             .select({
                 projectId: conversationTable.projectId,
                 slugId: conversationTable.slugId,
-                closedFinalizedAt: conversationTable.closedFinalizedAt,
             })
             .from(conversationTable)
             .where(eq(conversationTable.id, targetConversationId))
@@ -4166,27 +4096,6 @@ export async function deleteOpinionBySlugId({
             )
                 throw httpErrors.conflict("Statement changed");
         }
-        const moderationRows = await tx
-            .select({ moderationId: opinionModerationTable.id })
-            .from(opinionModerationTable)
-            .where(
-                and(
-                    eq(opinionModerationTable.opinionId, opinion.opinionId),
-                    isNull(opinionModerationTable.deletedAt),
-                ),
-            )
-            .limit(1);
-        const activeVoteRows = await tx
-            .select({ voteId: voteTable.id })
-            .from(voteTable)
-            .where(
-                and(
-                    eq(voteTable.opinionId, opinion.opinionId),
-                    isNotNull(voteTable.currentContentId),
-                ),
-            )
-            .limit(1);
-
         // A pending revision belongs to this exact published version. Resolve
         // it in the same conversation lock as approval and source deletion.
         if (!opinion.isSeed) {
@@ -4227,17 +4136,6 @@ export async function deleteOpinionBySlugId({
             emitCommentStatsRealtimeEvent: true,
         });
 
-        if (
-            conversation.closedFinalizedAt !== null ||
-            (moderationRows.length === 0 && activeVoteRows.length > 0)
-        ) {
-            await scheduleConversationAnalysisRefresh({
-                db: tx,
-                conversationId,
-                log,
-            });
-        }
-
         // Decrement user's total opinion count
         if (opinion.authorId !== null)
             await tx
@@ -4246,5 +4144,14 @@ export async function deleteOpinionBySlugId({
                     totalOpinionCount: sql`total_opinion_count - 1`,
                 })
                 .where(eq(userTable.id, opinion.authorId));
+        return await scheduleConversationAnalysisRefresh({
+            db: tx,
+            conversationId,
+            log,
+            queueStrategy: "caller_will_enqueue",
+        });
     });
+    if (schedule && valkey)
+        enqueueConversationForMathWork({ valkey, schedule, log });
+    return schedule;
 }

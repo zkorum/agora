@@ -17,9 +17,9 @@ import {
 } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
-import { useCommonUser } from "../common.js";
 import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
+import { logApiError } from "@/logging/privacy.js";
 import type {
     AdminOrganizationOption,
     AdminOrganizationProperties,
@@ -351,12 +351,6 @@ interface GetOrganizationsByUsernameProps {
     baseImageServiceUrl: string;
 }
 
-interface GetOrganizationsByUserIdProps {
-    db: PostgresJsDatabase;
-    userId: string;
-    baseImageServiceUrl: string;
-}
-
 interface GetOrganizationMembershipsByUserIdProps {
     db: PostgresJsDatabase;
     userId: string;
@@ -373,27 +367,16 @@ export async function getOrganizationsByUsername({
     username,
     baseImageServiceUrl,
 }: GetOrganizationsByUsernameProps): Promise<GetOrganizationsByUsernameResponse> {
-    const { getUserIdFromUsername } = useCommonUser();
-    const targetUserId = await getUserIdFromUsername({
-        db: db,
-        username: username,
-    });
-
-    return await getOrganizationsByUserId({
-        db,
-        userId: targetUserId,
-        baseImageServiceUrl,
-    });
-}
-
-export async function getOrganizationsByUserId({
-    db,
-    userId,
-    baseImageServiceUrl,
-}: GetOrganizationsByUserIdProps): Promise<GetOrganizationsByUsernameResponse> {
+    const user = (
+        await db
+            .select({ id: userTable.id })
+            .from(userTable)
+            .where(eq(userTable.username, username))
+    ).at(0);
+    if (user === undefined) throw httpErrors.notFound("User not found");
     const memberships = await getOrganizationMembershipsByUserId({
         db,
-        userId,
+        userId: user.id,
         baseImageServiceUrl,
     });
 
@@ -598,7 +581,12 @@ export async function createOrganization({
             throw httpErrors.conflict("Organization slug already exists");
         }
 
-        log.error(err);
+        logApiError({
+            logger: log,
+            level: "error",
+            event: { event: "application_error", failure: "organizationProfile" },
+            error: err,
+        });
         throw httpErrors.internalServerError(
             "Database error while setting user organization profile",
         );

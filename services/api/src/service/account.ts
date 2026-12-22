@@ -1,4 +1,3 @@
-import { log } from "@/app.js";
 import { createHash } from "node:crypto";
 import {
     accountDeletionReceiptTable,
@@ -11,18 +10,18 @@ import {
     emailTable,
 } from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { and, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import { revokeAllSessionsWithinTransaction } from "./authSession.js";
 import { httpErrors } from "@fastify/sensible";
-import { MAX_LENGTH_USERNAME } from "@/shared/shared.js";
+import { zodUsername } from "@/shared/types/zod.js";
 import { lockAccountConversations } from "@/shared-backend/accountContributions.js";
 import { cancelPendingOpinionTranslationWorkForUser } from "@/shared-backend/contentTranslationWork.js";
 import { excludeAccountFromLiveInputs } from "./accountLiveInputs.js";
 import { removeAccountOrganizationMemberships } from "./accountOrganizationLifecycle.js";
 import type { Dto } from "@/shared/types/dto.js";
-import type { z } from "zod";
+import { z } from "zod";
 
 interface CheckUserNameExistProps {
     db: PostgresJsDatabase;
@@ -33,18 +32,14 @@ export async function checkUserNameInUse({
     db,
     username,
 }: CheckUserNameExistProps): Promise<boolean> {
-    const userTableResponse = await db
-        .select({})
+    const accounts = await getPrimaryDatabase(db)
+        .select({ id: userTable.id })
         .from(userTable)
         .where(eq(userTable.username, username));
-    if (userTableResponse.length === 0) {
-        return false;
-    } else {
-        return true;
-    }
+    return accounts.length > 0;
 }
 
-function generateRandomUsername(numPaddingDigits: number) {
+function usernameCandidates() {
     const adjectives = [
         "happy",
         "sad",
@@ -465,45 +460,30 @@ function generateRandomUsername(numPaddingDigits: number) {
         ].toLowerCase();
     };
 
-    const generateNumberString = (length: number) => {
-        let result = "";
-        const characters = "0123456789";
-        const charactersLength = characters.length;
-        for (let i = 0; i < length; i++) {
-            result += characters.charAt(
-                Math.floor(Math.random() * charactersLength),
+    const names: string[] = [];
+    for (let digits = 0; digits < 10; digits++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const first = getRandomWord(
+                Math.random() < 0.5 ? adjectives : colors,
             );
+            const second = getRandomWord(
+                Math.random() < 0.5 ? animals : plants,
+            );
+            const suffix =
+                digits === 0
+                    ? ""
+                    : "_" +
+                      Math.floor(Math.random() * 10 ** digits)
+                          .toString()
+                          .padStart(digits, "0");
+            const name = zodUsername.safeParse(`${first}_${second}${suffix}`);
+            if (name.success) {
+                names.push(name.data);
+                break;
+            }
         }
-        return result;
-    };
-
-    let generatedUsername;
-    const randomChoice = Math.floor(Math.random() * 4);
-    if (randomChoice === 0) {
-        generatedUsername =
-            getRandomWord(adjectives) + "_" + getRandomWord(animals);
-    } else if (randomChoice === 1) {
-        generatedUsername =
-            getRandomWord(adjectives) + "_" + getRandomWord(plants);
-    } else if (randomChoice === 2) {
-        generatedUsername =
-            getRandomWord(colors) + "_" + getRandomWord(animals);
-    } else {
-        generatedUsername = getRandomWord(colors) + "_" + getRandomWord(plants);
     }
-
-    if (numPaddingDigits > 0) {
-        generatedUsername += "_" + generateNumberString(numPaddingDigits);
-    }
-
-    if (generatedUsername.length <= MAX_LENGTH_USERNAME) {
-        return generatedUsername;
-    } else {
-        throw new Error(
-            "Failed to generate random username. The generated username is too long: " +
-                generatedUsername,
-        );
-    }
+    return names;
 }
 
 interface GenerateUnusedRandomUsernameProps {
@@ -513,73 +493,20 @@ interface GenerateUnusedRandomUsernameProps {
 export async function generateUnusedRandomUsername({
     db,
 }: GenerateUnusedRandomUsernameProps) {
-    let unusedUsername = "";
-    let foundUnusedUsername = false;
-    for (let i = 0; i < 10; i++) {
-        try {
-            const newUsername = generateRandomUsername(i);
-            const isInUse = await checkUserNameInUse({
-                db: db,
-                username: newUsername,
-            });
-            if (!isInUse) {
-                unusedUsername = newUsername;
-                foundUnusedUsername = true;
-                break;
-            }
-        } catch (error) {
-            log.warn(
-                "Random username generation failed with numeric padding: " +
-                    i.toString(),
-            );
-            log.warn(error);
-            // try again twice without increasing padding
-            try {
-                const newUsername = generateRandomUsername(i);
-                const isInUse = await checkUserNameInUse({
-                    db: db,
-                    username: newUsername,
-                });
-                if (!isInUse) {
-                    unusedUsername = newUsername;
-                    foundUnusedUsername = true;
-                    break;
-                }
-            } catch (e) {
-                try {
-                    log.warn(
-                        "Random username generation failed with numeric padding: " +
-                            i.toString(),
-                    );
-                    log.warn(e);
-                    const newUsername = generateRandomUsername(i);
-                    const isInUse = await checkUserNameInUse({
-                        db: db,
-                        username: newUsername,
-                    });
-                    if (!isInUse) {
-                        unusedUsername = newUsername;
-                        foundUnusedUsername = true;
-                        break;
-                    }
-                } catch (err) {
-                    log.warn(
-                        "Random username generation failed with numeric padding: " +
-                            i.toString(),
-                    );
-                    log.warn(err);
-                }
-            }
-        }
-    }
-
-    if (!foundUnusedUsername) {
+    const candidates = usernameCandidates();
+    const accounts = await getPrimaryDatabase(db)
+        .select({ username: userTable.username })
+        .from(userTable)
+        .where(inArray(userTable.username, candidates));
+    const taken = new Set(accounts.map(({ username }) => username));
+    const available = candidates.find((candidate) => !taken.has(candidate));
+    if (available === undefined) {
         throw httpErrors.internalServerError(
             "Failed to generate a unique username",
         );
     }
 
-    return unusedUsername;
+    return available;
 }
 
 interface SubmitUsernameChangeProps {
@@ -593,15 +520,24 @@ export async function submitUsernameChange({
     username,
     userId,
 }: SubmitUsernameChangeProps) {
-    // Check if the username is available
-    const isInUse = await checkUserNameInUse({
-        db: db,
-        username: username,
-    });
-    if (isInUse) {
+    try {
+        await updateAccountUsername({ db, userId, username });
+    } catch (error) {
+        if (!isUsernameConflict(error)) throw error;
         throw httpErrors.badRequest("The requested username is already in use");
     }
-    await updateAccountUsername({ db, userId, username });
+}
+
+const usernameConflict = z.object({
+    code: z.literal("23505"),
+    constraint_name: z.enum(["user_username_unique", "user_username_key"]),
+});
+
+function isUsernameConflict(error: unknown) {
+    return (
+        error instanceof Error &&
+        usernameConflict.safeParse(error.cause).success
+    );
 }
 
 async function updateAccountUsername({
@@ -609,10 +545,10 @@ async function updateAccountUsername({
     userId,
     username,
 }: SubmitUsernameChangeProps) {
-    const userTableResponse = await db
+    const userTableResponse = await getPrimaryDatabase(db)
         .update(userTable)
         .set({
-            username: username,
+            username,
             updatedAt: nowZeroMs(),
         })
         .where(eq(userTable.id, userId))
@@ -654,13 +590,7 @@ export async function changeSettingsUsername({
             return { outcome: "saved" };
         });
     } catch (error) {
-        const cause = error instanceof Error ? error.cause : undefined;
-        if (
-            cause &&
-            typeof cause === "object" &&
-            "constraint_name" in cause &&
-            cause.constraint_name === "user_username_unique"
-        ) {
+        if (isUsernameConflict(error)) {
             return { outcome: "taken" };
         }
         throw error;

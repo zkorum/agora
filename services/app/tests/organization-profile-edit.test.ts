@@ -41,6 +41,78 @@ test.beforeEach(async ({ page }) => {
   await provisionSignedInDevice(page);
 });
 
+test("deletion during editing closes both editors and offers a way back without submitting", async ({
+  page,
+}) => {
+  const organizationSlugId = "test-organization-slug";
+  const organizationHandle = "town-council";
+  let deleted = false;
+  let writes = 0;
+  let checks = 0;
+  await page.route("**/api/v1/organization/handle/get", (route) =>
+    route.fulfill({ json: { organizationHandle } }),
+  );
+  await page.route("**/api/v1/organization/profile/edit/get", (route) =>
+    deleted
+      ? route.fulfill({ status: 404, json: {} })
+      : route.fulfill({
+          json: {
+            organizationHandle,
+            defaultLanguageCode: "en",
+            original: { displayName: "Town council", description: "" },
+            localizations: [],
+            revision: "initial",
+            uploadsEnabled: false,
+          } satisfies PostApiV1OrganizationProfileEditGetResponse,
+        }),
+  );
+  await page.route("**/api/v1/organization/profile/edit/save", (route) => {
+    writes++;
+    return route.abort();
+  });
+  await page.route("**/api/v1/organization/memberships/status", (route) => {
+    expectBearerToken(route.request());
+    expect(route.request().postDataJSON()).toEqual({ organizationSlugId });
+    checks++;
+    return checks === 1
+      ? route.fulfill({
+          status: 503,
+          headers: {
+            "Access-Control-Expose-Headers": "Retry-After",
+            "Retry-After": "90",
+          },
+        })
+      : route.fulfill({ json: { status: "organization_deleted" } });
+  });
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    route.fulfill({ json: { organizations: [] } }),
+  );
+  await page.goto(`/organizations/${organizationSlugId}/profile`);
+  const main = page.getByRole("main");
+  const name = main.getByRole("textbox", { name: messages.org_name });
+  const handle = main.getByRole("textbox", { name: messages.org_handle });
+  await name.fill("Private draft");
+  await handle.fill("draft-handle");
+  expect(checks).toBe(0);
+  deleted = true;
+  await main.getByRole("button", { name: messages.org_save_profile }).click();
+  await expect(name).toHaveCount(0);
+  await expect(handle).toHaveCount(0);
+  const back = main.getByRole("link", { name: messages.org_mine });
+  await expect(back).toHaveAttribute("href", "/organizations");
+  await expect(main.getByText(messages.org_unavailable)).toBeVisible();
+  await main.getByRole("button", { name: messages.auth_retry }).press("Enter");
+  await expect(
+    main.getByRole("heading", { name: messages.org_deleted }),
+  ).toBeVisible();
+  await expect(main.getByText(messages.org_unavailable)).toHaveCount(0);
+  await back.press("Enter");
+  await expect(page).toHaveURL("/organizations");
+  await expect(main.getByText(messages.org_no_memberships)).toBeVisible();
+  expect(writes).toBe(0);
+  expect(checks).toBe(2);
+});
+
 test("the live profile stages images only on Save and checks a lost response without replay", async ({
   context,
   page,
@@ -391,9 +463,13 @@ test("revoked profile access clears both editors and never revives a draft on re
   await context.setOffline(true);
   handleStatus = 404;
   profileStatus = 503;
+  await page.route("**/api/v1/organization/memberships/status", (route) =>
+    route.fulfill({ json: { status: "active", role: "manager" } }),
+  );
   await context.setOffline(false);
   await expect(handle).toHaveCount(0);
   await expect(name).toHaveCount(0);
+  await expect(page.getByText(messages.org_admin_required)).toBeVisible();
   await context.setOffline(true);
   handleStatus = profileStatus = 200;
   await context.setOffline(false);

@@ -18,6 +18,7 @@
     },
     "dependencies": {
         "@aws-sdk/client-s3": "^3.1185.0",
+        "@valkey/valkey-glide": "^2.5.1",
         "drizzle-orm": "1.0.0-rc.5",
         "pino": "10.3.1",
         "postgres": "^3.4.9",

@@ -1,37 +1,128 @@
-import { and, eq, isNull } from "drizzle-orm";
+import {
+    and,
+    desc,
+    eq,
+    getColumns,
+    isNotNull,
+    isNull,
+    or,
+    sql,
+} from "drizzle-orm";
 import type {
     PostgresTransaction,
     ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import {
     comparisonAnalysisCloseTable,
+    conversationTable,
+    conversationAnalysisCloseTable,
     rankingConversationStatsSnapshotTable,
     realtimeEventOutboxTable,
 } from "@/shared-backend/schema.js";
 import type { SSEEventDataByType } from "@/shared/types/dto.js";
+import {
+    currentAnalysisCloseCondition,
+    readableAnalysisConversationCondition,
+} from "./closedAnalysisQueries.js";
+import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
 
-/** The selection and its counters always refer to the same immutable result. */
-export function selectedComparisonStatsSnapshot(db: ReplicaDatabase) {
-    const snapshot = rankingConversationStatsSnapshotTable;
-    const native = comparisonAnalysisCloseTable;
+export function comparisonSurveyFrame({
+    conversationSlugId,
+    snapshotId,
+}: {
+    conversationSlugId: string;
+    snapshotId: number;
+}) {
+    return analysisCheckpointSlugId({
+        method: "comparison",
+        conversationSlugId,
+        snapshotId,
+    });
+}
+
+/** Correlated with the outer conversation and its current comparison close. */
+export function servedComparisonStatsSnapshot(db: ReplicaDatabase) {
+    const s = rankingConversationStatsSnapshotTable;
+    const c = conversationTable;
+    const close = comparisonAnalysisCloseTable;
     return db
-        .select({
-            id: snapshot.id,
-            itemCount: snapshot.itemCount,
-            totalItemCount: snapshot.totalItemCount,
-            voteCount: snapshot.voteCount,
-            totalVoteCount: snapshot.totalVoteCount,
-            participantCount: snapshot.participantCount,
-            totalParticipantCount: snapshot.totalParticipantCount,
-        })
-        .from(snapshot)
+        .select()
+        .from(s)
         .where(
             and(
-                eq(snapshot.id, native.servedStatsSnapshotId),
-                isNull(snapshot.deletedAt),
+                eq(c.prioritizationType, "comparisons"),
+                eq(s.conversationId, c.id),
+                isNull(s.deletedAt),
+                or(
+                    eq(s.id, close.servedStatsSnapshotId),
+                    and(
+                        isNull(close.closeId),
+                        isNull(s.derivedFromCloseId),
+                        or(
+                            eq(c.isClosed, false),
+                            and(
+                                isNotNull(c.closedFinalizedAt),
+                                eq(
+                                    s.scoringInputRevision,
+                                    c.closingTargetRevision,
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
             ),
         )
-        .as("selected_comparison_stats_snapshot");
+        .orderBy(desc(s.createdAt), desc(s.id))
+        .limit(1)
+        .as("served_comparison");
+}
+
+export async function readServedComparisonSnapshot({
+    db,
+    conversationId,
+}: {
+    db: ReplicaDatabase;
+    conversationId: number;
+}) {
+    const snapshot = servedComparisonStatsSnapshot(db);
+    const rows = await db
+        .select(getColumns(snapshot))
+        .from(conversationTable)
+        .leftJoin(
+            conversationAnalysisCloseTable,
+            currentAnalysisCloseCondition(),
+        )
+        .leftJoin(
+            comparisonAnalysisCloseTable,
+            eq(
+                comparisonAnalysisCloseTable.closeId,
+                conversationAnalysisCloseTable.id,
+            ),
+        )
+        .innerJoinLateral(snapshot, sql`true`)
+        .where(
+            and(
+                eq(conversationTable.id, conversationId),
+                readableAnalysisConversationCondition(db),
+            ),
+        );
+    return rows.at(0);
+}
+
+export function comparisonCounters(
+    snapshot: typeof rankingConversationStatsSnapshotTable.$inferSelect,
+) {
+    return {
+        opinionCount: snapshot.itemCount,
+        totalOpinionCount: snapshot.totalItemCount,
+        voteCount: snapshot.voteCount,
+        totalVoteCount: snapshot.totalVoteCount,
+        participantCount: snapshot.participantCount,
+        totalParticipantCount: snapshot.totalParticipantCount,
+        moderatedOpinionCount: 0,
+        hiddenOpinionCount: 0,
+        isClosed: snapshot.isClosed,
+    } as const;
 }
 
 export async function queueComparisonSelectionChanged({
@@ -53,14 +144,7 @@ export async function queueComparisonSelectionChanged({
         checkpointChanged: false,
         closedSelectionChanged: true,
         comparisonCloseSelectionVersion: version,
-        opinionCount: snapshot.itemCount,
-        totalOpinionCount: snapshot.totalItemCount,
-        voteCount: snapshot.voteCount,
-        totalVoteCount: snapshot.totalVoteCount,
-        participantCount: snapshot.participantCount,
-        totalParticipantCount: snapshot.totalParticipantCount,
-        moderatedOpinionCount: 0,
-        hiddenOpinionCount: 0,
+        ...comparisonCounters(snapshot),
         isClosed: true,
         timestamp: Date.now(),
     };
