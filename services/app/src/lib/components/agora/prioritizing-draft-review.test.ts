@@ -261,16 +261,11 @@ test("QV Setup and Settings choices produce one patch and recheck both baselines
     defaults: {
       directoryVisibility: "listed",
       preModerationEnabled: false,
-      language: {
-        additionalLanguageCodes: [],
-        dynamicTranslationEnabled: false,
-      },
       canConfigureEmailUpdates: true,
       emailUpdatesEnabled: false,
       hasContactEmail: true,
     },
     settings: {
-      language: { languageSettingsSource: "project_inherited" },
       participation: { participationModeSettingsSource: "project_inherited" },
       conversationEmailUpdateEnabledOverride: null,
       isIndexed: true,

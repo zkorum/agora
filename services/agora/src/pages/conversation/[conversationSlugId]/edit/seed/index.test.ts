@@ -193,10 +193,6 @@ vi.mock("src/components/newConversation/ConversationProjectSelect.vue", () => ({
     { props: ["options"], emits: ["update:modelValue"] }
   ),
 }));
-vi.mock(
-  "src/components/newConversation/ConversationProjectLanguageSettings.vue",
-  () => ({ default: () => null })
-);
 vi.mock("src/components/editor/Editor.vue", async () => {
   const { defineComponent, h, ref } = await import("vue");
   return {
@@ -299,12 +295,8 @@ async function mountFlow({
       detectionConfidence: null,
       autoDetectionStatus: "not_attempted",
     },
-    multilingualSetting: {
-      additionalLanguageCodes: [],
-      dynamicTranslationEnabled: false,
-    },
-    languageSettingsSource: "conversation_override",
     currentProjectSlug: "seed-project",
+    currentProjectTitle: "Seed project",
     projectTarget: { kind: "project", projectSlug: "seed-project" },
     projectOptions: [
       {
@@ -331,11 +323,6 @@ async function mountFlow({
         participationMode: "guest",
         organizationSlugs: ["owner"],
         premiumFeatures: [],
-        defaultLanguageCode: "en",
-        languageSettings: {
-          dynamicTranslationEnabled: false,
-          targetLanguageCodes: [],
-        },
         emailUpdates: {
           canConfigure: false,
           hasParticipantContactEmail: false,
@@ -358,7 +345,6 @@ async function mountFlow({
       canEditSurvey: page === "survey",
       canDeleteSurvey: false,
       canUseAnalysisVariantsPreference: false,
-      canUseDynamicTranslation: false,
       restrictedPremiumFeatures: [],
     },
     seedOpinions: [
@@ -385,8 +371,6 @@ async function mountFlow({
         conversationTypeConfig: response.conversationTypeConfig,
         title,
         content: "Original body",
-        multilingualSetting: response.multilingualSetting,
-        inheritProjectLanguages: false,
         isPrivate: false,
         participationMode: "account_required",
         aiLabelingEnabled: true,
@@ -774,67 +758,35 @@ describe("edit conversation statement step", () => {
     ).toBe("/conversation/seedtest/edit?returnTo=/");
   });
 
-  it.each([false, true])(
-    "converts inherited languages using destination access when detaching a project (access=%s)",
-    async (hasTranslationAccess) => {
-      const { router, store, container } = await mountFlow({
-        newSeeds: [],
-        detailsChanged: false,
-      });
-      const session = store.session;
-      if (session === undefined) throw new Error("Missing edit session");
-      session.original.languageSettingsSource = "project_inherited";
-      session.original.projectLanguageProject = {
-        projectSlug: "seed-project",
-        projectTitle: "Source project",
-        participationMode: "guest",
-        defaultLanguageCode: "en",
-        languageSettings: {
-          dynamicTranslationEnabled: false,
-          targetLanguageCodes: [],
-        },
-      };
-      session.form.inheritProjectLanguages = true;
-      const destination = session.original.projectOptions.find(
-        (option) =>
-          option.target.kind === "no_project" &&
-          option.target.organizationSlug === undefined
-      );
-      if (destination === undefined) throw new Error("Missing destination");
-      destination.premiumFeatures = hasTranslationAccess
-        ? ["dynamic_translation"]
-        : [];
-      await router.push("/conversation/seedtest/edit?returnTo=/");
-      await vi.waitUntil(
-        () => container.querySelector("[data-project-options]") !== null
-      );
-      clickButton("No project");
-      await nextTick();
-      clickButton("Next");
-      await vi.waitUntil(() =>
-        router.currentRoute.value.path.endsWith("/seed")
-      );
-      mocks.save.mockResolvedValueOnce({
-        success: false,
-        reason: "not_author",
-      });
-      clickButton("Save");
-      await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
-      expect(mocks.save.mock.calls.at(0)?.at(0)).toMatchObject({
-        projectChange: {
-          expectedProjectSlug: "seed-project",
-          target: { kind: "no_project" },
-        },
-        languageSettingsSource: "conversation_override",
-        editIntent: { languages: true },
-        multilingualSetting: {
-          dynamicTranslationEnabled: false,
-          additionalLanguageCodes: hasTranslationAccess ? ["en"] : [],
-        },
-        newSeedOpinionList: [],
-      });
-    }
-  );
+  it("detaches a project without submitting language overrides", async () => {
+    const { router, container } = await mountFlow({
+      newSeeds: [],
+      detailsChanged: false,
+    });
+    await router.push("/conversation/seedtest/edit?returnTo=/");
+    await vi.waitUntil(
+      () => container.querySelector("[data-project-options]") !== null
+    );
+    clickButton("No project");
+    await nextTick();
+    clickButton("Next");
+    await vi.waitUntil(() => router.currentRoute.value.path.endsWith("/seed"));
+    mocks.save.mockResolvedValueOnce({
+      success: false,
+      reason: "not_author",
+    });
+    clickButton("Save");
+    await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
+    const request = mocks.save.mock.calls.at(0)?.at(0);
+    expect(request).toMatchObject({
+      projectChange: {
+        expectedProjectSlug: "seed-project",
+        target: { kind: "no_project" },
+      },
+      newSeedOpinionList: [],
+    });
+    expect(Dto.updateConversationRequest.safeParse(request).success).toBe(true);
+  });
 
   it("scopes projects to Post as and preserves the identity and project through Next, Back, and Save", async () => {
     const { router, store, container } = await mountFlow({
@@ -977,7 +929,6 @@ describe("edit conversation statement step", () => {
       title: false,
       body: false,
       participationMode: false,
-      languages: false,
     });
   });
 
@@ -998,7 +949,6 @@ describe("edit conversation statement step", () => {
         title: false,
         body: false,
         participationMode: true,
-        languages: false,
       },
     });
   });
@@ -1030,8 +980,6 @@ describe("edit conversation statement step", () => {
     const { store } = await mountFlow({ newSeeds: [] });
     const session = store.session;
     if (session === undefined) throw new Error("Missing edit fixture");
-    session.original.languageSettingsSource = "project_inherited";
-    session.original.projectLanguageProject = undefined;
     session.original.participationModeSettingsSource = "project_inherited";
     session.original.projectTarget = { kind: "no_project" };
     session.projectTarget = session.original.projectTarget;
@@ -1043,7 +991,6 @@ describe("edit conversation statement step", () => {
       title: true,
       body: false,
       participationMode: false,
-      languages: false,
     });
   });
 

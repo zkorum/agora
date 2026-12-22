@@ -11,8 +11,12 @@ import {
 } from "src/utils/notification/transform";
 import { computed, ref } from "vue";
 
+import { useAuthenticationStore } from "./authentication";
+
 export const useNotificationStore = defineStore("notification", () => {
-  const { fetchNotifications } = useNotificationApi();
+  const { fetchNotifications, markAllNotificationsAsRead } =
+    useNotificationApi();
+  const authStore = useAuthenticationStore();
 
   const notificationList = ref<DisplayNotification[]>([]);
   const stickyNotificationList = ref<SecurityAddEmailNotification[]>([]);
@@ -105,7 +109,10 @@ export const useNotificationStore = defineStore("notification", () => {
     }
     listGeneration += 1;
 
-    if (requestBadgeGeneration === badgeGeneration) {
+    if (
+      requestBadgeGeneration === badgeGeneration &&
+      response.numNewNotifications > 0
+    ) {
       numRegularNotifications.value += response.numNewNotifications;
       badgeGeneration += 1;
     }
@@ -156,6 +163,27 @@ export const useNotificationStore = defineStore("notification", () => {
     badgeGeneration += 1;
   }
 
+  async function markVisibleNotificationsRead(isCurrentVisit: () => boolean) {
+    const userId = authStore.userId;
+    if (
+      !authStore.isGuestOrLoggedIn ||
+      userId === undefined ||
+      !isCurrentVisit()
+    )
+      return;
+    const session = sessionGeneration;
+    const badge = badgeGeneration;
+    const isSameAccount = () =>
+      session === sessionGeneration &&
+      authStore.isGuestOrLoggedIn &&
+      authStore.userId === userId;
+    const saved = await markAllNotificationsAsRead(
+      () => isSameAccount() && isCurrentVisit()
+    );
+    if (saved && isSameAccount() && badge === badgeGeneration)
+      clearBadgeCount();
+  }
+
   function clearNotificationData() {
     notificationList.value = [];
     stickyNotificationList.value = [];
@@ -174,6 +202,7 @@ export const useNotificationStore = defineStore("notification", () => {
     hasNotification,
     clearBadgeCount,
     markNotificationAsRead,
+    markVisibleNotificationsRead,
     numNewNotifications,
     notificationList,
     stickyNotificationList,

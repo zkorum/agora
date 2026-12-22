@@ -35,7 +35,7 @@ from credit_voting_worker.inputs import (
     project_live_ballot,
 )
 from credit_voting_worker.survey_report import new_survey_report
-from credit_voting_worker.work import Claim, lock_claim, renew_claim
+from credit_voting_worker.work import Claim, InvalidInputError, lock_claim, renew_claim
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -141,7 +141,9 @@ def capture_inputs(
                 raise InterruptedError("QV capture stopped")
             for item_id, slug, content_id, missing_document in batch:
                 if missing_document:
-                    raise ValueError("Ranking item version is missing its backfilled document")
+                    raise InvalidInputError(
+                        "Ranking item version is missing its backfilled document"
+                    )
                 item_by_id[item_id] = QvItemInput(slug_id=slug, content_id=content_id)
             # Copy documents inside PostgreSQL from the same repeatable-read snapshot.
             session.execute(

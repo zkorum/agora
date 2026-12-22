@@ -93,7 +93,7 @@ async function getNoProjectContainer({
         .where(
             and(
                 eq(
-                    projectTable.autoProvisionedForOrganizationId,
+                    projectTable.legacyVueDefaultForOrganizationId,
                     organizationId,
                 ),
                 isNull(projectTable.deletedAt),
@@ -118,7 +118,7 @@ async function lockNoProjectContainer({
         .where(
             and(
                 eq(
-                    projectTable.autoProvisionedForOrganizationId,
+                    projectTable.legacyVueDefaultForOrganizationId,
                     organizationId,
                 ),
                 isNull(projectTable.deletedAt),

@@ -24,19 +24,10 @@ import {
 } from "./contentTranslation.js";
 import { buildConversationEditLanguageInput } from "./conversationEditLanguagePreparation.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
-import {
-    getConversationMultilingualSetting,
-    upsertConversationMultilingualSetting,
-} from "./conversationMultilingual.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
 import { canAccessProject, publishedSource } from "./draftManagementAccess.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 import { normalizeUserRichTextInput } from "./richText.js";
-import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getManualMultilingualSettingsFromEffectiveTargets,
-    sourceLanguageToDisplayLanguage,
-} from "./translationLanguageSetting.js";
 
 interface Scope {
     db: PostgresJsDatabase;
@@ -79,10 +70,6 @@ export async function readPublishedMappingTitleTarget(scope: Scope) {
                 sourceRawLanguageCode: conversationContentTable.sourceRawLanguageCode,
                 sourceLanguageProvider: conversationContentTable.sourceLanguageProvider,
                 sourceLanguageConfidence: conversationContentTable.sourceLanguageConfidence,
-                languageSettingsSource:
-                    conversationTable.languageSettingsSource,
-                dynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
                 moderationAction: conversationModerationTable.moderationAction,
             })
             .from(conversationTable)
@@ -181,10 +168,7 @@ export async function savePublishedActivityContent({
             return { kind: "saved", conversationTitle, workIds, changedConversationId: undefined } as const;
         }
 
-        const {
-            conversationId,
-            languageSettingsSource,
-        } = current;
+        const { conversationId } = current;
         const now = new Date();
         const surveyConfig = await getSurveyConfigForConversation({
             db: tx,
@@ -197,7 +181,6 @@ export async function savePublishedActivityContent({
                     bodyPlainText ?? htmlToCountedText(conversationBody ?? ""),
                 surveyConfig: surveyConfig ?? null,
             }),
-            // Language detection inside this transaction must not call a remote provider.
             googleCloudCredentials: undefined,
             useGoogleLanguageDetection: false,
         });
@@ -237,51 +220,14 @@ export async function savePublishedActivityContent({
             conversationId,
             conversationSlugId,
             projectId: current.projectId,
-            languageSettingsSource,
-            dynamicTranslationEnabled: current.dynamicTranslationEnabled,
             title: conversationTitle,
             body: conversationBody,
         };
-        const oldDetectedLanguage = sourceLanguageToDisplayLanguage(current);
-        const detectedTargetLanguageCode =
-            sourceLanguageToDisplayLanguage(metadata);
-        let targetLanguagePolicy;
-        if (
-            languageSettingsSource === "conversation_override" &&
-            oldDetectedLanguage !== detectedTargetLanguageCode
-        ) {
-            const effectiveMultilingualSettings =
-                await getConversationMultilingualSetting({
-                    db: tx,
-                    conversationId,
-                });
-            targetLanguagePolicy =
-                getConversationOverrideTranslationTargetLanguagePolicy({
-                    multilingualSettings:
-                        getManualMultilingualSettingsFromEffectiveTargets({
-                            effectiveMultilingualSettings,
-                            detectedTargetLanguageCode: oldDetectedLanguage,
-                        }),
-                    detectedTargetLanguageCode,
-                });
-            await upsertConversationMultilingualSetting({
+        const targetLanguagePolicy =
+            await resolveConversationTranslationTargetLanguagePolicy({
                 db: tx,
-                conversationId,
-                setting: {
-                    dynamicTranslationEnabled:
-                        targetLanguagePolicy.dynamicTranslationEnabled,
-                    additionalLanguageCodes:
-                        targetLanguagePolicy.effectiveTargetLanguageCodes,
-                },
-                now,
+                source: conversationSource,
             });
-        } else {
-            targetLanguagePolicy =
-                await resolveConversationTranslationTargetLanguagePolicy({
-                    db: tx,
-                    source: conversationSource,
-                });
-        }
         const workIds = await createEagerContentTranslationWorkForKnownConversation({
                   db: tx,
                   conversationSource,

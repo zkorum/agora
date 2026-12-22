@@ -27,7 +27,7 @@ type ShelvesBody = PostApiV1ExploreProjectsShelvesData["body"];
 type ProjectPage = PostApiV1ExploreProjectsPageResponse;
 type ProjectShelves = PostApiV1ExploreProjectsShelvesResponse;
 export type ExploreProjectCard = ProjectPage["projects"][number];
-export type ExploreProjectPreviewSize = ShelvesBody["previewSize"];
+type ExploreProjectPreviewSize = ShelvesBody["previewSize"];
 export type ExploreProjectInput =
   | { kind: "shelves"; previewSize: ExploreProjectPreviewSize }
   | Exclude<PageBody, { after: string }>;

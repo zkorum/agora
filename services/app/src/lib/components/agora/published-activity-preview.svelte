@@ -50,8 +50,6 @@
     closed,
     method,
     preferredGroupCount,
-    dirty = false,
-    discard,
     disabled = false,
   }: {
     userId: string;
@@ -62,8 +60,6 @@
     closed: boolean;
     method: VisibilityMethod;
     preferredGroupCount?: number | null;
-    dirty?: boolean;
-    discard?: () => void;
     disabled?: boolean;
   } = $props();
   const session = getProjectManagementSession();
@@ -414,10 +410,9 @@
     visit.register({
       isSupported: () => session.userId === userId,
       isAvailable: () => session.userId === userId && !disabled,
-      isDirty: () => kept.dirty || dirty,
-      discard: () => {
+      isDirty: () => kept.dirty,
+      discard() {
         kept.discard();
-        discard?.();
       },
       getInput: () => input,
       connectAnalysis,

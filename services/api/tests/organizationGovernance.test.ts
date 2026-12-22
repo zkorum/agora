@@ -58,6 +58,7 @@ import {
 import {
     requireOrganizationCapability,
     requireProjectCapabilityBySlug,
+    requireConversationDestination,
     hasConversationCapabilityBySlug,
     requireOpinionManagement,
     getManagementAccess,
@@ -73,6 +74,8 @@ import {
     revokeOrganizationInvitation,
 } from "../src/service/organizationInvitations.js";
 import { organizationRosterRoutes } from "../src/controller/organizationRoster.js";
+import { listOrganizationMemberRoster } from "../src/service/organizationMemberRoster.js";
+import { hasProjectCapability } from "../src/service/projectAccess.js";
 import { projectOwnershipRoutes } from "../src/controller/projectOwnership.js";
 import { projectOwnershipEmailResponse } from "../src/shared/types/project-ownership.js";
 import { saveSurveyConfigByAuthor } from "../src/service/survey.js";
@@ -206,6 +209,36 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     });
 
     afterAll(pg.stop, 120_000);
+
+    it("rechecks the acting account before exposing the roster or granting project access", async () => {
+        const scope = {
+            db,
+            userId: bob,
+            organizationSlugId: rosterOrganizationSlugId,
+        };
+        const canUpdate = () =>
+            hasProjectCapability({
+                db,
+                userId: bob,
+                projectId: 1,
+                capability: "project_update",
+            });
+        const personal = () =>
+            requireConversationDestination({
+                db,
+                userId: bob,
+                target: { kind: "no_project" },
+            });
+        await personal();
+        expect(await canUpdate()).toBe(true);
+        expect((await listOrganizationMemberRoster(scope)).members).toHaveLength(2);
+        await db.update(userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            .where(eq(userTable.id, bob));
+        expect(await canUpdate()).toBe(false);
+        await expect(personal()).rejects.toMatchObject({ statusCode: 403 });
+        await expect(listOrganizationMemberRoster(scope)).rejects.toMatchObject({ statusCode: 403 });
+    });
 
     it("publishes a co-owner's banner choice on Explore and rejects stale resets", async () => {
         const [project] = await db

@@ -24,11 +24,16 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
-from functools import lru_cache
+from functools import lru_cache, partial
 from typing import TYPE_CHECKING
 
+from agora_analysis_worker_shared.postgres_engine import (
+    check_postgres_engine_ready,
+    create_postgres_engine,
+    create_ready_engine,
+    dispose_postgres_engine,
+)
 from pydantic import ValidationError
-from sqlalchemy import make_url, text
 
 from scoring_worker.closing import record_failed_live_result, refresh_pending_closing_results
 from scoring_worker.config import Settings
@@ -45,7 +50,6 @@ from scoring_worker.db import (
 from scoring_worker.generated_diagnostics import configure_logging, error_summary
 from scoring_worker.observations import build_participant_counts
 from scoring_worker.pipeline_config import COMPARISON_RECIPE
-from scoring_worker.postgres_engine import create_scoring_engine
 from scoring_worker.scoring import (
     ConversationScoringOutput,
     score_comparison_observations,
@@ -240,33 +244,6 @@ def _sleep_before_retry(seconds: float) -> None:
         time.sleep(min(0.5, remaining))
 
 
-def _create_engine_with_retry(
-    *,
-    connection_string: str,
-    role: str,
-    retry_interval_seconds: float,
-) -> Engine | None:
-    while _running:
-        engine: Engine | None = None
-        try:
-            engine = create_scoring_engine(make_url(connection_string))
-            with engine.connect() as connection:
-                connection.execute(text("select 1"))
-            log.info("[Worker] PostgreSQL %s connection verified", role)
-            return engine
-        except Exception as error:
-            if engine is not None:
-                engine.dispose()
-            log.warning(
-                "[Worker] PostgreSQL %s unavailable %s; retrying in %.1fs",
-                role,
-                error_summary(error),
-                retry_interval_seconds,
-            )
-            _sleep_before_retry(retry_interval_seconds)
-    return None
-
-
 def _run_worker_once() -> None:
     settings = Settings()
     configure_logging(settings.resolved_log_level)
@@ -303,10 +280,19 @@ def _run_worker_once() -> None:
 
     with ExitStack() as resources:
         resources.callback(vk.close)
-        primary_engine = _create_engine_with_retry(
+        primary_engine = create_ready_engine(
             connection_string=settings.connection_string,
             role="primary",
+            logger=log,
+            log_prefix="[Worker]",
             retry_interval_seconds=settings.valkey_retry_interval_seconds,
+            should_continue=lambda: _running,
+            engine_factory=partial(
+                create_postgres_engine, application_name="scoring-worker", require_writer=True
+            ),
+            readiness_check=check_postgres_engine_ready,
+            dispose_engine=dispose_postgres_engine,
+            sleep_fn=_sleep_before_retry,
         )
         if primary_engine is not None:
             resources.callback(primary_engine.dispose)

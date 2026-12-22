@@ -30,6 +30,7 @@ import {
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
 import { readGatheringFormat } from "./gatheringAccess.js";
 import { eligibleMappingOpinions } from "./linkedMappingOpinions.js";
+import { resolveCurrentVersionPins } from "./draftLinkedConversation.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 
 async function duplicateGatheringSettings({
@@ -120,7 +121,7 @@ export async function readDraftForDuplicate({
                           bookmarkMethod === "qv" ||
                               bookmarkMethod === "comparisons"
                               ? eq(
-                                    sql<string>`${conversationDraftTable.content}->>'prioritizationType'`,
+                                    sql<string>`coalesce(${conversationDraftTable.content}->>'prioritizationType', 'comparisons')`,
                                     bookmarkMethod,
                                 )
                               : undefined,
@@ -138,7 +139,6 @@ export async function readDraftForDuplicate({
         .for("share");
     const source = sources.at(0);
     if (!source) throw httpErrors.notFound("Conversation draft not found");
-    // Review state, version pins and generation jobs belong to the source draft.
     const { content, linkedConversation, mappingSuggestions } =
         splitDraftDocument(source.document);
     const draft = readDraftContent({
@@ -152,31 +152,60 @@ export async function readDraftForDuplicate({
         "draftSlugId" in target &&
         bookmarkMethod === "comparisons" &&
         draft.conversationType === "prioritizing" &&
-        draft.prioritizationType === "comparisons"
+        draft.prioritizationType !== "qv"
     ) {
         return {
             projectId,
             communityResultsVisibility,
             settings: {
                 ...draft,
+                prioritizationType: "comparisons" as const,
                 surveyConfig: duplicateSurvey(draft.surveyConfig),
                 externalSourceConfig: undefined,
             },
         };
     }
     if ("draftSlugId" in target && draft.conversationType === "polis") {
+        const adopted = (mappingSuggestions ?? [])
+            .filter(({ accepted }) => accepted)
+            .map(({ content }) => content);
+        if (adopted.length) {
+            if (
+                linkedConversation?.sourceType !== "gathering" ||
+                !linkedConversation.selectedResponses?.length
+            )
+                throw httpErrors.conflict("Missing Gathering selection");
+            const gatherings = await tx
+                .select({ conversationId: conversationTable.id })
+                .from(conversationTable)
+                .where(
+                    and(
+                        eq(conversationTable.projectId, projectId),
+                        eq(conversationTable.conversationType, "gathering"),
+                        eq(
+                            conversationTable.slugId,
+                            linkedConversation.sourceConversationSlugId,
+                        ),
+                        publishedSource,
+                    ),
+                )
+                .for("share");
+            const gathering = gatherings.at(0);
+            if (!gathering)
+                throw httpErrors.conflict("Gathering source unavailable");
+            await resolveCurrentVersionPins({
+                tx,
+                conversationId: gathering.conversationId,
+                selection: linkedConversation,
+            });
+        }
         return {
             projectId,
             communityResultsVisibility,
             settings: {
                 ...draft,
                 surveyConfig: duplicateSurvey(draft.surveyConfig),
-                seedOpinionList: [
-                    ...(mappingSuggestions ?? [])
-                        .filter(({ accepted }) => accepted)
-                        .map(({ content }) => content),
-                    ...(draft.seedOpinionList ?? []),
-                ],
+                seedOpinionList: [...adopted, ...(draft.seedOpinionList ?? [])],
             },
         };
     }

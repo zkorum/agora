@@ -325,24 +325,12 @@ export const authenticateEmail200 = z.discriminatedUnion("success", [
     authenticateEmailFailure200,
 ]);
 
-export const isLoggedInResponse = z.discriminatedUnion("isLoggedIn", [
-    z.object({ isLoggedIn: z.literal(true), userId: zodUserId }).strict(),
-    z
-        .object({
-            isLoggedIn: z.literal(false),
-        })
-        .strict(),
-]);
-
 export type AuthenticateRequestBody = z.infer<typeof authenticateRequestBody>;
-export type VerifyOtpReqBody = z.infer<typeof verifyOtpReqBody>;
 export type AuthenticateResponse = z.infer<typeof authenticate200>;
 export type VerifyOtp200 = z.infer<typeof verifyOtp200>;
 export type VerifyPhoneOtp200 = z.infer<typeof verifyPhoneOtp200>;
-export type IsLoggedInResponse = z.infer<typeof isLoggedInResponse>;
 export type AuthenticateEmailRequestBody = z.infer<
     typeof authenticateEmailRequestBody
 >;
-export type VerifyEmailOtpReqBody = z.infer<typeof verifyEmailOtpReqBody>;
 export type AuthenticateEmailResponse = z.infer<typeof authenticateEmail200>;
 export type AuthSession = z.infer<typeof authSession>;

@@ -170,11 +170,9 @@ export function createParticipantSurveys() {
   return function flowFor({
     project,
     conversation,
-    onAnswerSaved,
   }: {
     project: { projectSlug: string; survey?: ProjectSurvey };
     conversation: { id: string; settings?: { activitySurvey?: ProjectSurvey } };
-    onAnswerSaved?: (scope: ParticipantSurveyScope) => void;
   }) {
     const projectKey = `project:${project.projectSlug}`;
     const activityKey = `activity:${project.projectSlug}/${conversation.id}`;
@@ -471,7 +469,6 @@ export function createParticipantSurveys() {
           active.kind === "question" ||
           active.position + 1 === active.steps.length;
         if (!complete) visit = { ...active, position: active.position + 1 };
-        onAnswerSaved?.(stage.scope);
         return complete ? "complete" : "question";
       },
       back(): "question" | "close" {

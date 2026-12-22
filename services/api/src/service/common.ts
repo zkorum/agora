@@ -67,7 +67,7 @@ import {
 } from "./conversationLanguage.js";
 import {
     DEFAULT_CONVERSATION_MULTILINGUAL_SETTING,
-    getConversationMultilingualSettingsByConversationId,
+    effectiveMultilingualSetting,
 } from "./conversationMultilingual.js";
 import { fetchConversationProjectContexts } from "./projectPage.js";
 import {
@@ -136,33 +136,6 @@ function requireJoinedPolisConfig({
         `[CommonPost] Polis conversation ${String(conversationId)} is missing Polis config`,
     );
     throw httpErrors.internalServerError("Invalid conversation configuration");
-}
-
-export function useCommonUser() {
-    interface GetUserIdFromUsernameProps {
-        db: PostgresJsDatabase;
-        username: string;
-    }
-
-    async function getUserIdFromUsername({
-        db,
-        username,
-    }: GetUserIdFromUsernameProps) {
-        const userTableResponse = await db
-            .select({ userId: userTable.id })
-            .from(userTable)
-            .where(eq(userTable.username, username));
-
-        if (userTableResponse.length == 1) {
-            return userTableResponse[0].userId;
-        } else {
-            throw httpErrors.notFound(
-                "Failed to locate user by username: " + username,
-            );
-        }
-    }
-
-    return { getUserIdFromUsername };
 }
 
 export function useCommonPost() {
@@ -415,8 +388,7 @@ export function useCommonPost() {
         );
         const [
             latestViewSnapshotCountsByConversationId,
-            multilingualSettingsByConversationId,
-            projectContextsBySlugId,
+            { contexts: projectContextsBySlugId, policies },
             capabilitiesByProjectId,
         ] = await Promise.all([
             fetchConversationDisplayCountsByConversationId({
@@ -432,14 +404,11 @@ export function useCommonPost() {
                 conversationIds,
                 userId: personalizedUserId,
             }),
-            getConversationMultilingualSettingsByConversationId({
-                db,
-                conversationIds,
-            }),
             fetchConversationProjectContexts({
                 db,
                 conversationSlugIds,
                 currentDisplayLanguage,
+                legacyVue: true,
             }),
             getProjectCapabilitiesById({
                 db,
@@ -469,6 +438,7 @@ export function useCommonPost() {
                 conversationId: postItem.conversationId,
             });
             const projectContext = projectContextsBySlugId.get(postItem.slugId);
+            const policy = policies.get(postItem.slugId);
             const metadataBase = {
                 participantStatements:
                     parseStoredParticipantStatements(postItem),
@@ -508,10 +478,9 @@ export function useCommonPost() {
                         sourceLanguageConfidence:
                             postItem.sourceLanguageConfidence,
                     }),
-                multilingualSetting:
-                    multilingualSettingsByConversationId.get(
-                        postItem.conversationId,
-                    ) ?? DEFAULT_CONVERSATION_MULTILINGUAL_SETTING,
+                multilingualSetting: policy
+                    ? effectiveMultilingualSetting(policy)
+                    : DEFAULT_CONVERSATION_MULTILINGUAL_SETTING,
                 participationMode: postItem.participationMode,
                 isClosed:
                     postItem.prioritizationType === "qv" ||

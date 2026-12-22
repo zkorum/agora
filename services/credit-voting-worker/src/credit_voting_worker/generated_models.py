@@ -456,6 +456,10 @@ class Project(Base):
         ),
     )
     auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    legacy_vue_default_for_organization_id: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))

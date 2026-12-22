@@ -25,10 +25,10 @@
             />
           </div>
           <div class="notificationRightPortion">
-            <div class="securityCategory">{{ tSecurity('category') }}</div>
-            <div class="titleStyle unreadTitle">{{ tSecurity('title') }}</div>
-            <div class="messageStyle">{{ tSecurity('description') }}</div>
-            <div class="securityAction">{{ tSecurity('action') }}</div>
+            <div class="securityCategory">{{ tSecurity("category") }}</div>
+            <div class="titleStyle unreadTitle">{{ tSecurity("title") }}</div>
+            <div class="messageStyle">{{ tSecurity("description") }}</div>
+            <div class="securityAction">{{ tSecurity("action") }}</div>
           </div>
         </SpaLink>
       </div>
@@ -114,7 +114,9 @@
         </div>
 
         <div
-          v-if="notificationList.length === 0 && stickyNotificationList.length === 0"
+          v-if="
+            notificationList.length === 0 && stickyNotificationList.length === 0
+          "
           class="endOfFeed"
         >
           {{ t("noNotifications") }}
@@ -138,17 +140,19 @@ import ZKIcon from "src/components/ui-library/ZKIcon.vue";
 import { usePageLayout } from "src/composables/layout/usePageLayout";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { isNetworkOffline } from "src/composables/useNetworkStatus";
-import type { RegularNotificationItem, RouteTarget } from "src/shared/types/zod";
+import type {
+  RegularNotificationItem,
+  RouteTarget,
+} from "src/shared/types/zod";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useNotificationStore } from "src/stores/notification";
-import { useNotificationApi } from "src/utils/api/notification/notification";
 import { handleNotificationRequestError } from "src/utils/api/notification/requestError";
 import {
   type SecurityAddEmailTranslations,
   securityAddEmailTranslations,
 } from "src/utils/notification/securityAddEmail.i18n";
 import type { DisplayNotification } from "src/utils/notification/transform";
-import { onActivated, ref, watch } from "vue";
+import { onActivated, onDeactivated, onScopeDispose, ref, watch } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 
 import {
@@ -169,11 +173,8 @@ const {
   refreshNotificationData,
   loadMoreNotificationData,
   markNotificationAsRead,
-  clearBadgeCount,
   clearNotificationData,
 } = notificationStore;
-
-const { markAllNotificationsAsRead } = useNotificationApi();
 
 const hasMore = ref(true);
 const isLoading = ref(true);
@@ -186,67 +187,77 @@ const { t: tSecurity } = useComponentI18n<SecurityAddEmailTranslations>(
   securityAddEmailTranslations
 );
 
+let visit = 0;
+
+function invalidateVisit() {
+  visit++;
+}
+
+onDeactivated(invalidateVisit);
+onScopeDispose(invalidateVisit);
 onActivated(() => {
   if (!hasLoadedOnce.value) {
     void loadInitialData();
   } else {
-    void silentRefresh();
+    markVisibleNotificationsRead();
   }
 });
 
-// Watch for new notifications arriving via SSE while on this page
-// Guard with isActive to prevent keep-alive watcher from marking notifications
-// as read when the user is on a different page
 watch(numNewNotifications, (newCount, oldCount) => {
-  if (newCount > oldCount && !isLoading.value && isActive.value) {
-    clearBadgeCount();
-    void markAllNotificationsAsRead();
-  }
+  if (newCount > oldCount && !isLoading.value && !isError.value)
+    markVisibleNotificationsRead();
 });
 
-// Reset cached state on logout so stale data isn't shown after re-login
 watch(
-  () => authStore.isLoggedIn,
-  (isLoggedIn) => {
-    if (!isLoggedIn) {
-      hasLoadedOnce.value = false;
-      clearNotificationData();
-    }
-  }
+  () => (authStore.isGuestOrLoggedIn ? authStore.userId : undefined),
+  (userId) => {
+    invalidateVisit();
+    hasLoadedOnce.value = false;
+    hasMore.value = true;
+    clearNotificationData();
+    if (isActive.value && userId !== undefined) void loadInitialData();
+  },
+  { flush: "sync" }
 );
 
 async function loadInitialData() {
+  const request = ++visit;
   try {
     isLoading.value = true;
     isError.value = false;
     await refreshNotificationData();
+    if (request !== visit) return;
     hasLoadedOnce.value = true;
-    clearBadgeCount();
-    void markAllNotificationsAsRead();
+    markVisibleNotificationsRead();
   } catch (error) {
+    if (request !== visit) return;
     isError.value = true;
     handleNotificationRequestError({
       error,
       operation: "Failed to load notifications",
     });
   } finally {
-    isLoading.value = false;
+    if (request === visit) isLoading.value = false;
   }
 }
 
-function silentRefresh(): void {
-  clearBadgeCount();
-  void markAllNotificationsAsRead();
+function markVisibleNotificationsRead(): void {
+  const request = visit;
+  void notificationStore.markVisibleNotificationsRead(
+    () => request === visit && isActive.value
+  );
 }
 
 async function onLoad(
   _index: number,
   done: (stop?: boolean) => void
 ): Promise<void> {
+  const request = visit;
   try {
-    hasMore.value = await loadMoreNotificationData();
+    const more = await loadMoreNotificationData();
+    if (request === visit) hasMore.value = more;
   } catch (error) {
-    // Stop QInfiniteScroll from immediately retrying at the same scroll position.
+    if (request !== visit) return;
     hasMore.value = false;
     handleNotificationRequestError({
       error,
@@ -348,26 +359,21 @@ function getTitleFromNotification(
   return title;
 }
 
-function pullDownTriggered(done: () => void) {
-  if (isNetworkOffline.value) {
+async function pullDownTriggered(done: () => void) {
+  const request = visit;
+  try {
+    if (isNetworkOffline.value) return;
+    await refreshNotificationData();
+    if (request === visit) hasMore.value = true;
+  } catch (error) {
+    if (request !== visit) return;
+    handleNotificationRequestError({
+      error,
+      operation: "Failed to refresh notifications",
+    });
+  } finally {
     done();
-    return;
   }
-  setTimeout(() => {
-    void (async () => {
-      try {
-        await refreshNotificationData();
-        hasMore.value = true;
-      } catch (error) {
-        handleNotificationRequestError({
-          error,
-          operation: "Failed to refresh notifications",
-        });
-      } finally {
-        done();
-      }
-    })();
-  }, 500);
 }
 
 function getRouteFromTarget(routeTarget: RouteTarget): RouteLocationRaw {

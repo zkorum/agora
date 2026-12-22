@@ -456,7 +456,6 @@ const gathering: Pick<Gathering, "draft"> = {
       allowNewResponses: true,
       responseVisibility: "everyone",
       participation: { participationModeSettingsSource: "project_inherited" },
-      languageChoice: { source: "project_inherited" },
     },
   },
 };
@@ -615,14 +614,12 @@ const settings: Pick<
   defaults: {
     directoryVisibility: "unlisted",
     preModerationEnabled: false,
-    language: { dynamicTranslationEnabled: false, additionalLanguageCodes: [] },
     emailUpdatesEnabled: false,
     hasContactEmail: true,
     canConfigureEmailUpdates: true,
   },
   settings: {
     participation: { participationModeSettingsSource: "project_inherited" },
-    language: { languageSettingsSource: "project_inherited" },
     preModerationEnabledOverride: true,
     conversationEmailUpdateEnabledOverride: null,
     surveyConfig: null,
@@ -697,7 +694,7 @@ test("legacy drafts retain partial email reach but recheck the combined particip
   });
 });
 
-test("settings keep inheritance, compare language as a set, and require explicit choices for approval and participation", () => {
+test("settings keep inheritance and require explicit choices for approval and participation", () => {
   const current: typeof settings = {
     ...settings,
     draft: { ...scope, revision: 9 },
@@ -706,13 +703,6 @@ test("settings keep inheritance, compare language as a set, and require explicit
       participation: {
         participationModeSettingsSource: "conversation_override",
         participationMode: "guest",
-      },
-      language: {
-        languageSettingsSource: "conversation_override",
-        multilingualSetting: {
-          dynamicTranslationEnabled: true,
-          additionalLanguageCodes: ["fr", "de"],
-        },
       },
       preModerationEnabledOverride: false,
       isIndexed: true,
@@ -725,13 +715,6 @@ test("settings keep inheritance, compare language as a set, and require explicit
       participation: {
         participationModeSettingsSource: "conversation_override",
         participationMode: "account_required",
-      },
-      language: {
-        languageSettingsSource: "conversation_override",
-        multilingualSetting: {
-          dynamicTranslationEnabled: true,
-          additionalLanguageCodes: ["de", "fr"],
-        },
       },
       preModerationEnabledOverride: null,
       isIndexed: false,

@@ -1696,11 +1696,6 @@ export async function updateGatheringSettings({
             conversation: ctx.conversation,
             ...request,
         });
-        if (!ctx.conversation.isClosed)
-            await requireUsableActivity({
-                tx,
-                conversationId: ctx.conversation.id,
-            });
     });
     return { success: true };
 }
@@ -1725,26 +1720,25 @@ export async function applyGatheringAdmission({
         conversation.config.allowNewResponses !== expected
     )
         throw httpErrors.conflict("Gathering admission changed");
-    if (conversation.config.allowNewResponses === allowNewResponses) return;
-    if (
-        await useCommonPost().isConversationIdLocked({
-            db: tx,
-            conversationId: conversation.id,
-        })
-    )
-        throw httpErrors.forbidden();
-    await tx
-        .update(gatheringConfigTable)
-        .set({ allowNewResponses })
-        .where(eq(gatheringConfigTable.id, conversation.config.id));
+    const changed = conversation.config.allowNewResponses !== allowNewResponses;
+    const conversationId = conversation.id;
+    if (changed) {
+        if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId }))
+            throw httpErrors.forbidden();
+        await tx
+            .update(gatheringConfigTable)
+            .set({ allowNewResponses })
+            .where(eq(gatheringConfigTable.id, conversation.config.id));
+    } else if (conversation.isClosed) return;
+    const settings = conversation.isClosed
+        ? await fetchCurrentConversationTypeSettings({ db: tx, conversationId })
+        : await requireUsableActivity({ tx, conversationId });
+    if (!changed) return;
     await queueConversationSettingsUpdatedEvent({
         db: tx,
         conversationSlugId: conversation.slugId,
         settings: {
-            ...(await fetchCurrentConversationTypeSettings({
-                db: tx,
-                conversationId: conversation.id,
-            })),
+            ...settings,
             isIndexed: conversation.isIndexed,
             participationMode: conversation.participationMode,
             isClosed: conversation.isClosed,

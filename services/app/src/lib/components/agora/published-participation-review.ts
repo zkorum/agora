@@ -2,7 +2,6 @@ import type { ParticipationSettings as Settings } from "#lib/api/published-mappi
 import * as m from "#lib/paraglide/messages.js";
 import { draftFields } from "$logic/agora/draft-edit-comparison.js";
 import {
-  languageKey,
   participationKey,
   withSharingDefault,
 } from "$logic/agora/draft-settings-review.js";
@@ -75,8 +74,7 @@ export function reviewParticipation({
         next.preModeration = undefined;
       else if (
         draft.preferences &&
-        (field === "language" ||
-          field === "isIndexed" ||
+        (field === "isIndexed" ||
           field === "shareWhenClosed" ||
           field === "conversationEmailUpdateEnabledOverride")
       ) {
@@ -121,8 +119,6 @@ export function reviewParticipation({
       : undefined;
   const changes: Partial<Settings["preferences"]> = {};
   const proposed = draft.preferences?.changes;
-  if (keepMine(field({ field: "language", normalize: languageKey })))
-    changes.language = proposed?.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = proposed?.isIndexed;
   if (keepMine(field("shareWhenClosed")))
     changes.shareWhenClosed = proposed?.shareWhenClosed;

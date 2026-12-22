@@ -37,14 +37,11 @@ import {
 import {
     readParticipantProjectSurveyDisplay,
     hasConfiguredSurvey,
-    lockActiveSurveyParticipant,
     saveParticipantProjectAnswer,
     withdrawProjectAnswersInTransaction,
 } from "./participantProjectSurvey.js";
-import {
-    getEffectiveConversationParticipationMode,
-    getEffectiveConversationParticipationModeWithProjectLookup,
-} from "./conversationParticipationMode.js";
+import { getEffectiveConversationParticipationMode } from "./conversationParticipationMode.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import type { ParticipationMode } from "@/shared/participationMode.js";
 import {
     and,
@@ -151,6 +148,7 @@ import {
 import {
     checkConversationParticipation,
     getParticipationBlockedReasonFromSurveyGateStatus,
+    resolveParticipantIdentity,
 } from "./participationGate.js";
 import { queueConversationSurveyUpdatedEvent } from "./realtimeEventOutbox.js";
 import {
@@ -179,17 +177,6 @@ import {
 } from "./contentTranslation.js";
 import { readConversationTranslationPolicy } from "./conversationTranslationPolicy.js";
 import { wakeTranslationWorker } from "./translationWakeup.js";
-interface ConversationAccessContext {
-    conversationId: number;
-    slugId: string;
-    projectId: number;
-    participationMode: (typeof conversationTable.$inferSelect)["participationMode"];
-    conversationType: (typeof conversationTable.$inferSelect)["conversationType"];
-    rankingMode: RankingMode | null;
-    prioritizationType: "comparisons" | "qv" | null;
-    currentContentId: number | null;
-    isClosed: boolean;
-}
 
 interface SurveyConfigUpdateEffect {
     previousRequiresSurvey: boolean;
@@ -360,19 +347,24 @@ export async function lockConversationForSurveyEdit({
 async function lockSurveyParticipantWrite({
     db,
     conversationId,
-    participantId,
-    expectedParticipationMode,
-    allowClosed,
+    didWrite,
+    admission,
 }: {
     db: PostgresTransaction;
     conversationId: number;
-    participantId: string;
-    expectedParticipationMode: ParticipationMode;
-    allowClosed: boolean;
-}): Promise<void> {
-    await lockActiveSurveyParticipant({ db, userId: participantId });
-    // KEY SHARE excludes survey editors' UPDATE lock, but is compatible with
-    // other participants and the analysis scheduler's NO KEY UPDATE lock.
+    didWrite: string;
+    admission:
+        | { participantId: string; participationMode: ParticipationMode }
+        | undefined;
+}) {
+    const owner = await lockGatheringIdentity({
+        tx: db,
+        didWrite,
+        forUpdate: true,
+    });
+    if (!owner) throw httpErrors.unauthorized("Survey owner unavailable");
+    if (admission && owner.userId !== admission.participantId)
+        throw httpErrors.conflict("Identity changed");
     const conversations = await db
         .select({
             mode: getEffectiveConversationParticipationMode(
@@ -397,12 +389,21 @@ async function lockSurveyParticipantWrite({
         .for("key share");
     const conversation = conversations.at(0);
     if (!conversation) throw httpErrors.notFound("Conversation not found");
-    if (
-        !allowClosed &&
-        (conversation.mode !== expectedParticipationMode ||
-            conversation.isClosed)
-    )
-        throw httpErrors.conflict("Conversation participation changed");
+    if (admission) {
+        if (
+            conversation.mode !== admission.participationMode ||
+            conversation.isClosed
+        )
+            throw httpErrors.conflict("Conversation participation changed");
+        const identity = await resolveParticipantIdentity({
+            db,
+            deviceStatus: owner,
+            participationMode: conversation.mode,
+        });
+        if (!identity.success)
+            throw httpErrors.unauthorized("Survey owner unavailable");
+    }
+    return owner.userId;
 }
 
 export function needsSurveyPublication({
@@ -571,18 +572,15 @@ async function getConversationAccessContextBySlugId({
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
-}): Promise<ConversationAccessContext> {
+}) {
     const rows = await db
         .select({
             conversationId: conversationTable.id,
             slugId: conversationTable.slugId,
             projectId: conversationTable.projectId,
-            participationMode:
-                getEffectiveConversationParticipationModeWithProjectLookup(db),
             conversationType: conversationTable.conversationType,
             rankingMode: rankingConversationConfigTable.rankingMode,
             prioritizationType: conversationTable.prioritizationType,
-            currentContentId: conversationTable.currentContentId,
             isClosed: conversationTable.isClosed,
         })
         .from(conversationTable)
@@ -596,8 +594,7 @@ async function getConversationAccessContextBySlugId({
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(db),
             ),
         )
         .limit(1);
@@ -751,20 +748,6 @@ export async function getSurveyConfigForConversation({
     };
 }
 
-export async function fetchSurveyConfig({
-    db,
-    conversationSlugId,
-}: {
-    db: PostgresJsDatabase;
-    conversationSlugId: string;
-}): Promise<SurveyConfig | undefined> {
-    const { conversationId } = await getConversationAccessContextBySlugId({
-        db,
-        conversationSlugId,
-    });
-    return await getSurveyConfigForConversation({ db, conversationId });
-}
-
 export function surveyReviewToken({
     form,
     userId,
@@ -890,12 +873,12 @@ export async function fetchSurveyForm({
 interface SurveyAggregateRowsFromSnapshot {
     questionDisplayContents?: SurveyQuestionResultDisplayContent[];
     suppressedRows: SurveyAggregateRow[];
-    fullRows: SurveyAggregateRow[];
-    hasPublicAggregateSuppressionEnabled: boolean;
+    fullRows?: SurveyAggregateRow[];
 }
 
 async function fetchSurveyAggregateRowsFromSnapshot({
     db,
+    accessLevel,
     suppressionThreshold,
     conversationId,
     conversationSlugId,
@@ -907,6 +890,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     useSystemDescriptions,
 }: {
     db: PostgresJsDatabase;
+    accessLevel: SurveyResultsAccessLevel;
     suppressionThreshold: number;
     conversationId: number;
     conversationSlugId: string;
@@ -1206,7 +1190,10 @@ async function fetchSurveyAggregateRowsFromSnapshot({
         });
     }
 
-    // A regrouped frame reuses the captured catalogue, not the live survey.
+    const ownerRows =
+        accessLevel === "owner" && hasPublicAggregateSuppressionEnabled
+            ? fullRows
+            : undefined;
     const sources = new Set(
         aggregateRows.flatMap((row) =>
             row.projectQuestionId === null ? [] : [row.sourceId],
@@ -1221,16 +1208,15 @@ async function fetchSurveyAggregateRowsFromSnapshot({
                   conversationSlugId,
                   displayLanguage,
                   reference: { sourceId },
-                  rows: suppressedRows,
+                  rows: ownerRows ?? suppressedRows,
               })
             : undefined;
     return {
         suppressedRows: wording
             ? suppressedRows.map(wording.localize)
             : suppressedRows,
-        fullRows: wording ? fullRows.map(wording.localize) : fullRows,
+        fullRows: wording ? ownerRows?.map(wording.localize) : ownerRows,
         questionDisplayContents: wording?.readings,
-        hasPublicAggregateSuppressionEnabled,
     };
 }
 
@@ -1523,6 +1509,7 @@ export async function readComparisonSurveyResults({
         };
     const rows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
+        accessLevel,
         suppressionThreshold: snapshot.suppressionThreshold,
         conversationId,
         conversationSlugId,
@@ -1540,13 +1527,7 @@ export async function readComparisonSurveyResults({
             accessLevel,
             hasSurvey: true,
             suppressionThreshold: snapshot.suppressionThreshold,
-            questionDisplayContents: rows.questionDisplayContents,
-            suppressedRows: rows.suppressedRows,
-            fullRows:
-                accessLevel === "owner" &&
-                rows.hasPublicAggregateSuppressionEnabled
-                    ? rows.fullRows
-                    : undefined,
+            ...rows,
         },
     };
 }
@@ -1594,6 +1575,7 @@ export async function readMappingSurveyResults({
 
     const aggregateRows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
+        accessLevel,
         suppressionThreshold: snapshot.suppressionThreshold,
         conversationId,
         conversationSlugId,
@@ -1608,9 +1590,8 @@ export async function readMappingSurveyResults({
         useSystemDescriptions: candidate?.useSystemDescriptions ?? false,
     });
 
-    // Historical frames may still point at an empty snapshot from a retired
-    // text-only survey. A saved choice report still has aggregate rows.
-    if (!hasCurrentSurvey && aggregateRows.suppressedRows.length === 0)
+    const visibleRows = aggregateRows.fullRows ?? aggregateRows.suppressedRows;
+    if (!hasCurrentSurvey && visibleRows.length === 0)
         return emptySurveyResults(accessLevel);
 
     return {
@@ -1618,13 +1599,7 @@ export async function readMappingSurveyResults({
         accessLevel,
         suppressionThreshold: snapshot.suppressionThreshold,
         source: snapshot.source,
-        questionDisplayContents: aggregateRows.questionDisplayContents,
-        suppressedRows: aggregateRows.suppressedRows,
-        fullRows:
-            accessLevel === "owner" &&
-            aggregateRows.hasPublicAggregateSuppressionEnabled
-                ? aggregateRows.fullRows
-                : undefined,
+        ...aggregateRows,
     };
 }
 
@@ -1822,9 +1797,8 @@ export async function saveSurveyAnswer({
         await lockSurveyParticipantWrite({
             db: tx,
             conversationId: conversation.conversationId,
-            participantId,
-            expectedParticipationMode: participationCheck.participationMode,
-            allowClosed: false,
+            didWrite,
+            admission: participationCheck,
         });
         await requireParticipationAllowed({
             db: tx,
@@ -2077,19 +2051,11 @@ export async function withdrawSurveyResponse({
     const conversation = buildSurveyAnalysisRefreshContext(metadata);
 
     const surveyTransition = await db.transaction(async (tx) => {
-        const owner = await lockGatheringIdentity({
-            tx,
-            didWrite,
-            forUpdate: true,
-        });
-        if (!owner) throw httpErrors.unauthorized("Survey owner unavailable");
-        const { userId } = owner;
-        await lockSurveyParticipantWrite({
+        const userId = await lockSurveyParticipantWrite({
             db: tx,
             conversationId: conversation.conversationId,
-            participantId: userId,
-            expectedParticipationMode: metadata.participationMode,
-            allowClosed: true,
+            didWrite,
+            admission: undefined,
         });
         const walkthrough = await loadWalkthrough({
             db: tx,

@@ -964,6 +964,14 @@ async function readComparisonResults({
         });
     }
 
+    if (requestedRankingStatsSnapshotId !== undefined) {
+        await requireRankingSnapshotReadFloor({
+            db: readDb,
+            conversationId,
+            requestedRankingStatsSnapshotId,
+        });
+    }
+
     if (lifecycleFilter === "active" && closeId !== null) {
         const selected = await readSelectedComparisonResult({
             db: readDb,
@@ -972,14 +980,6 @@ async function readComparisonResults({
         });
         if (selected !== undefined) return selected;
         throw httpErrors.conflict("The active comparison result changed");
-    }
-
-    if (requestedRankingStatsSnapshotId !== undefined) {
-        await requireRankingSnapshotReadFloor({
-            db: readDb,
-            conversationId,
-            requestedRankingStatsSnapshotId,
-        });
     }
 
     if (lifecycleFilter === "active") {

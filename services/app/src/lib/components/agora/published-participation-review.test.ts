@@ -15,16 +15,11 @@ const current: ParticipationSettings = {
   effectiveParticipationMode: "email_verification",
   isLocked: false,
   preferences: {
-    language: { languageSettingsSource: "project_inherited" },
     isIndexed: true,
     conversationEmailUpdateEnabledOverride: null,
   },
   defaults: {
     directoryVisibility: "listed",
-    language: {
-      dynamicTranslationEnabled: false,
-      additionalLanguageCodes: [],
-    },
     emailUpdatesEnabled: true,
     canConfigureEmailUpdates: true,
     hasContactEmail: true,

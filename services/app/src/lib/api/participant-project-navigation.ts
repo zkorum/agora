@@ -30,6 +30,7 @@ export function participantProjectNavigationOptions({
       expectedIdentity,
       conversationSlugIds,
     ],
+    meta: userId ? { privateResultsUserId: userId } : undefined,
     enabled:
       !!client &&
       !!expectedIdentity &&

@@ -271,7 +271,7 @@ describe("project and conversation links", () => {
         await migrate("V0126__allocate_organization_handles");
         await migrate("V0127__reconcile_project_addresses");
         await migrate("V0128__maintain_project_conversation_order");
-        // Retiring the first member must close gaps and invalidate public cursors.
+        await migrate("V0141.0.1__separate_vue_project_routing");
         await db
             .update(schema.conversationTable)
             .set({ deletedAt: new Date(), currentContentId: null })
@@ -814,8 +814,65 @@ describe("project and conversation links", () => {
         expect(disabled.contact).toBeUndefined();
     });
 
+    it("keeps legacy manual targets editable without allowing additions or deleting translations", async () => {
+        const { projectId, projectSlugId, projectContentId } = await addProject({
+            slug: "manual-project",
+        });
+        await db.insert(schema.projectTranslationTargetLanguageTable).values({
+            projectId,
+            languageCode: "fr",
+        });
+        const translation = schema.projectContentTranslationTable;
+        await db.insert(translation).values({
+            projectContentId,
+            displayLanguageCode: "fr",
+            sourceKind: "manual",
+            translatedTitle: "Ville",
+        });
+        const scope = { db, userId, projectSlugId };
+        const save = async (targetLanguageCodes: ("de" | "fr")[]) => {
+            const { editToken } = await getProjectManagementSettings(scope);
+            return await saveProjectManagementSettings({
+                db,
+                userId,
+                googleCloudCredentials: undefined,
+                enqueueTranslationWork: async () => {},
+                request: {
+                    projectSlugId,
+                    editToken,
+                    defaults: {
+                        participationMode: "account_required",
+                        languageSettings: {
+                            dynamicTranslationEnabled: false,
+                            targetLanguageCodes,
+                        },
+                    },
+                },
+            });
+        };
+        await expect(save(["fr", "de"])).rejects.toMatchObject({
+            statusCode: 400,
+        });
+        const kept = await save(["fr"]);
+        expect(kept.languageSettings.targetLanguageCodes).toEqual(["fr"]);
+        const removed = await save([]);
+        expect(removed.languageSettings.targetLanguageCodes).toEqual([]);
+        await expect(save(["fr"])).rejects.toMatchObject({ statusCode: 400 });
+        const stored = await db
+            .select()
+            .from(translation)
+            .where(eq(translation.projectContentId, projectContentId));
+        expect(stored).toMatchObject([{ translatedTitle: "Ville", deletedAt: null }]);
+    });
+
     it("saves project details and defaults together and rolls both back on a survey conflict", async () => {
-        const { projectSlugId } = await addProject({ slug: "settings-batch" });
+        const { projectId, projectSlugId } = await addProject({
+            slug: "settings-batch",
+        });
+        const { contentId } = await addConversation({
+            projectId,
+            slugId: "settings",
+        });
         const scope = { db, userId, projectSlugId };
         const before = await getProjectManagementSettings(scope);
         const save = (expectedRevision: number) =>
@@ -831,7 +888,7 @@ describe("project and conversation links", () => {
                         participationMode: "account_required",
                         preModerationEnabled: true,
                         languageSettings: {
-                            dynamicTranslationEnabled: false,
+                            dynamicTranslationEnabled: true,
                             targetLanguageCodes: ["fr"],
                         },
                     },
@@ -854,6 +911,12 @@ describe("project and conversation links", () => {
             languageSettings: { targetLanguageCodes: ["fr"] },
         });
         expect(await getProjectManagementSettings(scope)).toEqual(saved);
+        const work = schema.contentTranslationWorkTable;
+        const activityWork = await db
+            .select({ language: work.displayLanguageCode })
+            .from(work)
+            .where(eq(work.conversationContentId, contentId));
+        expect(activityWork).toContainEqual({ language: "fr" });
     });
 
     it("accepts only one concurrent mixed reorder and rejects a cursor from the old order", async () => {
@@ -1444,10 +1507,6 @@ describe("project and conversation links", () => {
                     projectContentId,
                 ),
             );
-        await db
-            .update(schema.conversationTable)
-            .set({ languageSettingsSource: "project_inherited" })
-            .where(eq(schema.conversationTable.id, id));
         await db
             .update(schema.conversationContentTable)
             .set({ sourceLanguageCode: "fr" })

@@ -84,16 +84,6 @@
     :can-use-analysis-variants-preference="canUseAnalysisVariantsPreference"
   />
 
-  <ConversationLanguageSettingDialog
-    v-model:show-dialog="showLanguageSettingDialog"
-    v-model:multilingual-setting="multilingualSetting"
-    :can-use-dynamic-translation="canUseDynamicTranslation"
-    :detected-language-code="props.detectedLanguageCode"
-    :detected-source-language-code="props.detectedSourceLanguageCode"
-    :detected-raw-language-code="props.detectedRawLanguageCode"
-    :auto-detection-status="props.autoDetectionStatus"
-  />
-
   <LoginRequirementDialog
     v-model:show-dialog="showLoginRequirementDialog"
     v-model:participation-mode="participationMode"
@@ -106,7 +96,6 @@ import DynamicProfileImage from "src/components/account/DynamicProfileImage.vue"
 import ConversationControlButton from "src/components/newConversation/ConversationControlButton.vue";
 import AiLabelingOptionsDialog from "src/components/newConversation/dialog/AiLabelingOptionsDialog.vue";
 import AnalysisPreferenceDialog from "src/components/newConversation/dialog/AnalysisPreferenceDialog.vue";
-import ConversationLanguageSettingDialog from "src/components/newConversation/dialog/ConversationLanguageSettingDialog.vue";
 import LoginRequirementDialog from "src/components/newConversation/dialog/LoginRequirementDialog.vue";
 import ModeChangeConfirmationDialog from "src/components/newConversation/dialog/ModeChangeConfirmationDialog.vue";
 import PostAsAccountDialog from "src/components/newConversation/dialog/PostAsAccountDialog.vue";
@@ -117,13 +106,7 @@ import {
   type PostAsSettings,
 } from "src/composables/conversation/draft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import {
-  type SupportedDisplayLanguageCodes,
-  type SupportedSpokenLanguageCodes,
-} from "src/shared/languages";
 import type {
-  AutoLanguageDetectionStatus,
-  ConversationMultilingualSetting,
   ConversationTypeConfig,
   ExternalSourceConfig,
   ParticipationMode,
@@ -140,9 +123,7 @@ import { usePremiumFeatureApi } from "src/utils/api/premiumFeature";
 import { processEnv } from "src/utils/processEnv";
 import { computed, ref, watch } from "vue";
 
-import { formatLanguageControlLabel } from "./conversationLanguageControlLabel";
 import ComparisonSourceDialog from "./dialog/ComparisonSourceDialog.vue";
-import { getLanguageLabel } from "./dialog/conversationLanguageSettings.utils";
 import PostTypeDialog from "./dialog/PostTypeDialog.vue";
 import {
   type VotingPresentationTranslations,
@@ -167,25 +148,13 @@ interface Props {
   allowedPostAs: readonly PostAsSettings[] | undefined;
   isEditMode: boolean;
   canUseAnalysisVariantsPreference?: boolean;
-  canUseDynamicTranslation?: boolean;
-  detectedLanguageCode?: SupportedDisplayLanguageCodes | null;
-  detectedSourceLanguageCode?: SupportedSpokenLanguageCodes | null;
-  detectedRawLanguageCode?: string | null;
-  autoDetectionStatus?: AutoLanguageDetectionStatus;
-  hideLanguageSetting?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   canUseAnalysisVariantsPreference: false,
-  canUseDynamicTranslation: false,
-  detectedLanguageCode: undefined,
-  detectedSourceLanguageCode: undefined,
-  detectedRawLanguageCode: undefined,
-  autoDetectionStatus: undefined,
-  hideLanguageSetting: false,
 });
 
-const { t, locale } = useComponentI18n<NewConversationControlBarTranslations>(
+const { t } = useComponentI18n<NewConversationControlBarTranslations>(
   newConversationControlBarTranslations
 );
 const { t: tVotingPresentation } =
@@ -241,10 +210,6 @@ const preferredOpinionGroupCount = defineModel<PreferredOpinionGroupCount>(
   "preferredOpinionGroupCount",
   { required: true }
 );
-const multilingualSetting = defineModel<ConversationMultilingualSetting>(
-  "multilingualSetting",
-  { required: true }
-);
 
 // For checking if there's content that would be cleared (parent needs to provide these)
 const title = defineModel<string>("title", { required: true });
@@ -282,7 +247,6 @@ const showVotingPresentationDialog = ref(false);
 const showVisibilityDialog = ref(false);
 const showAiLabelingDialog = ref(false);
 const showAnalysisPreferenceDialog = ref(false);
-const showLanguageSettingDialog = ref(false);
 const showLoginRequirementDialog = ref(false);
 
 watch(supportsOpinionGroupAnalysis, (isSupported) => {
@@ -407,10 +371,6 @@ const toggleAnalysisPreference = (): void => {
   showAnalysisPreferenceDialog.value = true;
 };
 
-const toggleLanguageSetting = (): void => {
-  showLanguageSettingDialog.value = true;
-};
-
 const toggleLoginRequirement = (): void => {
   showLoginRequirementDialog.value = true;
 };
@@ -449,19 +409,12 @@ const isComparisonGitHubAllowed = computed(() => {
 
 const { checkPremiumFeatureAccess } = usePremiumFeatureApi();
 const createModeCanUseAnalysisVariantsPreference = ref<boolean | null>(null);
-const createModeCanUseDynamicTranslation = ref<boolean | null>(null);
 let createModePremiumAccessRequestId = 0;
 
 const canUseAnalysisVariantsPreference = computed(() => {
   return props.isEditMode
     ? props.canUseAnalysisVariantsPreference
     : createModeCanUseAnalysisVariantsPreference.value === true;
-});
-
-const canUseDynamicTranslation = computed(() => {
-  return props.isEditMode
-    ? props.canUseDynamicTranslation
-    : createModeCanUseDynamicTranslation.value === true;
 });
 
 watch(
@@ -481,28 +434,19 @@ watch(
 
     if (!isLoggedIn.value) {
       createModeCanUseAnalysisVariantsPreference.value = null;
-      createModeCanUseDynamicTranslation.value = null;
       return;
     }
 
     createModeCanUseAnalysisVariantsPreference.value = null;
-    createModeCanUseDynamicTranslation.value = null;
 
     try {
       const postAsOrganization = postAs.value.postAsOrganization
         ? postAs.value.organizationName
         : undefined;
-      const [analysisVariantsAccess, dynamicTranslationAccess] =
-        await Promise.all([
-          checkPremiumFeatureAccess({
-            feature: "analysis_variants",
-            postAsOrganization,
-          }),
-          checkPremiumFeatureAccess({
-            feature: "dynamic_translation",
-            postAsOrganization,
-          }),
-        ]);
+      const analysisVariantsAccess = await checkPremiumFeatureAccess({
+        feature: "analysis_variants",
+        postAsOrganization,
+      });
 
       if (requestId !== createModePremiumAccessRequestId) {
         return;
@@ -510,15 +454,12 @@ watch(
 
       createModeCanUseAnalysisVariantsPreference.value =
         analysisVariantsAccess.hasAccess;
-      createModeCanUseDynamicTranslation.value =
-        dynamicTranslationAccess.hasAccess;
     } catch {
       if (requestId !== createModePremiumAccessRequestId) {
         return;
       }
 
       createModeCanUseAnalysisVariantsPreference.value = false;
-      createModeCanUseDynamicTranslation.value = false;
     }
   },
   { immediate: true }
@@ -536,19 +477,6 @@ watch(
   { immediate: true }
 );
 
-watch(
-  () => !props.isEditMode && createModeCanUseDynamicTranslation.value === false,
-  (shouldReset) => {
-    if (shouldReset) {
-      multilingualSetting.value = {
-        dynamicTranslationEnabled: false,
-        additionalLanguageCodes: [],
-      };
-    }
-  },
-  { immediate: true }
-);
-
 const showComparisonSourceDialog = ref(false);
 
 function handleSourceSelected(config: ExternalSourceConfig | null): void {
@@ -559,25 +487,6 @@ const analysisPreferenceLabel = computed(() => {
   return preferredOpinionGroupCount.value === null
     ? t("recommendedDefault")
     : t("groupsLabel", { count: String(preferredOpinionGroupCount.value) });
-});
-
-const languageSettingLabel = computed(() => {
-  const detectedLanguage =
-    props.detectedLanguageCode === null ||
-    props.detectedLanguageCode === undefined
-      ? t("languagePrimaryAuto")
-      : getLanguageLabel({
-          languageCode: props.detectedLanguageCode,
-          locale: locale.value,
-        });
-
-  return formatLanguageControlLabel({
-    languagesLabel: t("languagesLabel"),
-    primaryLanguage: detectedLanguage,
-    multilingualSetting: multilingualSetting.value,
-    canUseDynamicTranslation: canUseDynamicTranslation.value,
-    languageTranslateSuffix: t("languageTranslateSuffix"),
-  });
 });
 
 const controlButtons = computed((): ControlButton[] => [
@@ -673,16 +582,6 @@ const controlButtons = computed((): ControlButton[] => [
       : "pi pi-chevron-down",
     isVisible: true,
     clickHandler: toggleLoginRequirement,
-    clickable: true,
-  },
-  {
-    id: "language-setting",
-    label: languageSettingLabel.value,
-    icon: showLanguageSettingDialog.value
-      ? "pi pi-chevron-up"
-      : "pi pi-chevron-down",
-    isVisible: !props.hideLanguageSetting,
-    clickHandler: toggleLanguageSetting,
     clickable: true,
   },
 ]);

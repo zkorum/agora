@@ -1,0 +1,39 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "1ec82d3c-c27a-4e8d-9393-8db635a08a18",
+  "prevIds": [
+    "54e35083-0d2a-4016-817b-dc7d95d4ea93"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation",
+        "language_settings_source"
+      ],
+      "writes": [
+        "s|colprop|public.conversation.language_settings_source.default"
+      ],
+      "reads": [
+        "n|tbl|public.conversation",
+        "n|sch|public",
+        "n|col|public.conversation.language_settings_source",
+        "n|enum|public.conversation_language_settings_source"
+      ],
+      "sqlHash": "7467b5b65fd16fa8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"conversation\",\"language_settings_source\"]",
+      "set": {
+        "default": "'project_inherited'"
+      }
+    }
+  ]
+}

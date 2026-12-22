@@ -6,6 +6,7 @@ import {
 import type { z } from "zod";
 import { httpErrors } from "@fastify/sensible";
 import { hasScopedProjectCapability } from "./organizationAuthorization.js";
+import { legacyVueNoProject } from "./organizationProvisioning.js";
 import { requireEmailParticipation } from "./projectEmailContact.js";
 import {
     lockActor,
@@ -26,7 +27,10 @@ import {
     fetchProjectAttributions,
     readManagedProjectPresentation,
 } from "./projectPage.js";
-import { publishedSource, resolveManagementProject } from "./draftManagementAccess.js";
+import {
+    publishedSource,
+    resolveManagementProject,
+} from "./draftManagementAccess.js";
 import {
     conversationEmailImageOrigins,
     resolveConversationEmailImage,
@@ -55,6 +59,7 @@ import {
     isNull,
     lt,
     lte,
+    not,
     notExists,
     notInArray,
     or,
@@ -806,7 +811,7 @@ function historyProjectPredicate(context: HistoryContext) {
     if (context.kind === "project")
         return and(
             eq(projectTable.slug, context.projectSlug),
-            isNull(projectTable.autoProvisionedForOrganizationId),
+            not(legacyVueNoProject()),
         );
 }
 type HistoryConversationDao = Awaited<
@@ -1162,10 +1167,8 @@ function isUniqueViolation(error: unknown): boolean {
     );
 }
 
-function getProjectScopeKind(
-    autoProvisionedForOrganizationId: number | null,
-): "project" | "no_project" {
-    return autoProvisionedForOrganizationId === null ? "project" : "no_project";
+function getProjectScopeKind(isNoProject: boolean): "project" | "no_project" {
+    return isNoProject ? "no_project" : "project";
 }
 
 async function getPrimaryEmail({
@@ -1278,8 +1281,7 @@ async function listAuthorizedConversations({
             project_visibility: projectTable.directoryVisibility,
             projectSlugId: projectTable.slugId,
             publicSlug: projectPublicSlugTable.slug,
-            auto_provisioned_for_organization_id:
-                projectTable.autoProvisionedForOrganizationId,
+            isNoProject: legacyVueNoProject().mapWith(Boolean),
             project_default_enabled:
                 projectTable.conversationEmailUpdateDefaultEnabled,
             conversation_id: conversationTable.id,
@@ -1410,9 +1412,7 @@ async function listAuthorizedConversations({
             project_listed: row.project_visibility === "listed",
             projectSlugId: row.projectSlugId,
             publicSlug: row.publicSlug ?? undefined,
-            scope_kind: getProjectScopeKind(
-                row.auto_provisioned_for_organization_id,
-            ),
+            scope_kind: getProjectScopeKind(row.isNoProject),
             configured: isConversationEmailUpdateConfigured({
                 projectDefaultEnabled: row.project_default_enabled,
                 conversationOverrideEnabled: row.conversation_override,
@@ -2949,8 +2949,8 @@ function buildPreferenceScopeAvailabilityCondition({
     return and(
         isNull(projectTable.deletedAt),
         scopeKind === "project"
-            ? isNull(projectTable.autoProvisionedForOrganizationId)
-            : isNotNull(projectTable.autoProvisionedForOrganizationId),
+            ? not(legacyVueNoProject())
+            : legacyVueNoProject(),
         hasContactEmail,
         hasAvailableEmailOwner(db),
         notExists(activeProjectEmailBlocks(db)),
@@ -3017,12 +3017,10 @@ function buildPreferenceConversationDiscoveryCondition({
     focusConversationSlugId: string | undefined;
     participationCondition: SQL;
 }) {
-    // Settings must not disclose an unlisted parent through an indexed
-    // activity or an activity bookmark. Saved choices are matched separately.
     return and(
         or(
             eq(projectTable.directoryVisibility, "listed"),
-            isNotNull(projectTable.autoProvisionedForOrganizationId),
+            legacyVueNoProject(),
             participationCondition,
         ),
         focusConversationSlugId === undefined
@@ -3194,10 +3192,7 @@ export async function queryPreferenceGroupPage({
     );
     const persistedProjectIntent = or(
         projectPreference,
-        and(
-            isNull(projectTable.autoProvisionedForOrganizationId),
-            explicitConversationPreference,
-        ),
+        and(not(legacyVueNoProject()), explicitConversationPreference),
     );
     const participatedProject = exists(
         db
@@ -3218,7 +3213,7 @@ export async function queryPreferenceGroupPage({
         participatedProject,
     );
     const matchingProjectConversation = and(
-        isNull(projectTable.autoProvisionedForOrganizationId),
+        not(legacyVueNoProject()),
         matchingConversation,
     );
     const projectConditions =
@@ -3240,7 +3235,7 @@ export async function queryPreferenceGroupPage({
             userId,
         });
     const noProjectConditions = and(
-        isNotNull(projectTable.autoProvisionedForOrganizationId),
+        legacyVueNoProject(),
         buildPreferenceConversationConfiguredCondition(),
         or(
             isNotNull(
@@ -3489,8 +3484,8 @@ function buildPreferenceConversationScopeConditions({
         availableCondition,
         baseCondition: and(
             scopeKind === "project"
-                ? isNull(projectTable.autoProvisionedForOrganizationId)
-                : isNotNull(projectTable.autoProvisionedForOrganizationId),
+                ? not(legacyVueNoProject())
+                : legacyVueNoProject(),
             buildPreferenceConversationConfiguredCondition(),
             or(
                 explicitPreference,
@@ -3777,9 +3772,8 @@ export async function queryInitialPreferenceConversationPages({
         return { rows: [], nextCursorByGroup: new Map() };
     }
     const groupPartition = sql<number>`CASE
-        WHEN ${projectTable.autoProvisionedForOrganizationId} IS NULL
-            THEN ${projectTable.id}
-        ELSE 0
+        WHEN ${legacyVueNoProject()} THEN 0
+        ELSE ${projectTable.id}
     END`;
     const rankedConversations = joinConversationPreferences({
         userId,
@@ -3787,9 +3781,9 @@ export async function queryInitialPreferenceConversationPages({
             .select({
                 ...preferenceConversationFields,
                 available: sql<boolean>`CASE
-                    WHEN ${projectTable.autoProvisionedForOrganizationId} IS NULL
-                        THEN ${projectScope.availableCondition}
-                    ELSE ${noProjectScope.availableCondition}
+                    WHEN ${legacyVueNoProject()}
+                        THEN ${noProjectScope.availableCondition}
+                    ELSE ${projectScope.availableCondition}
                 END`.as("available"),
                 group_partition: groupPartition.as("group_partition"),
                 preference_row_number: sql<number>`CAST(
@@ -4206,8 +4200,7 @@ async function queryProjectConfigurationRows({
             participation_mode: projectTable.participationMode,
             project_slug: projectTable.slug,
             directory_visibility: projectTable.directoryVisibility,
-            auto_provisioned_for_organization_id:
-                projectTable.autoProvisionedForOrganizationId,
+            isNoProject: legacyVueNoProject().mapWith(Boolean),
             default_enabled: projectTable.conversationEmailUpdateDefaultEnabled,
             contact_email: projectContactTable.email,
             safety_blocked: exists(activeProjectEmailBlocks(db)),
@@ -4247,7 +4240,9 @@ export async function getProjectConfigurationRow({
 }
 
 export function projectEmailUpdateFields({
-    enabled, now, userId,
+    enabled,
+    now,
+    userId,
 }: {
     enabled: boolean;
     now: Date;
@@ -4280,9 +4275,13 @@ export async function enableNewProjectEmailUpdates({
         throw httpErrors.forbidden(
             "Email updates unavailable for this project",
         );
-    requireEmailParticipation({enabled: true, participationMode: row.participation_mode});
-    await db.update(projectTable)
-        .set(projectEmailUpdateFields({enabled: true, userId, now}))
+    requireEmailParticipation({
+        enabled: true,
+        participationMode: row.participation_mode,
+    });
+    await db
+        .update(projectTable)
+        .set(projectEmailUpdateFields({ enabled: true, userId, now }))
         .where(eq(projectTable.id, row.project_id));
 }
 
@@ -4347,8 +4346,7 @@ async function queryConversationConfigurationRows({
             project_slug: projectTable.slug,
             default_enabled: projectTable.conversationEmailUpdateDefaultEnabled,
             contact_email: projectContactTable.email,
-            auto_provisioned_for_organization_id:
-                projectTable.autoProvisionedForOrganizationId,
+            isNoProject: legacyVueNoProject().mapWith(Boolean),
             conversation_id: conversationTable.id,
             conversation_slug_id: conversationTable.slugId,
             override_enabled:
@@ -4404,9 +4402,7 @@ async function queryConversationConfigurationRows({
         conversation_id: row.conversation_id,
         conversation_slug_id: row.conversation_slug_id,
         override_enabled: row.override_enabled,
-        scope_kind: getProjectScopeKind(
-            row.auto_provisioned_for_organization_id,
-        ),
+        scope_kind: getProjectScopeKind(row.isNoProject),
         has_history: row.has_history === true,
         safety_blocked: row.safety_blocked === true,
         feature_available: row.feature_available === true,
@@ -4552,7 +4548,9 @@ export async function prepareConversationEmailUpdateProjectMove({
 }
 
 export function conversationEmailUpdateFields({
-    enabledOverride, now, userId,
+    enabledOverride,
+    now,
+    userId,
 }: {
     enabledOverride: boolean | null;
     now: Date;
@@ -5259,12 +5257,8 @@ export function createConversationEmailUpdateService({
                         and(
                             eq(projectTable.slug, request.context.projectSlug),
                             isNull(projectTable.deletedAt),
-                            // No authorized workspace matched. Only a listed
-                            // project may be acknowledged by its public slug.
                             eq(projectTable.directoryVisibility, "listed"),
-                            isNull(
-                                projectTable.autoProvisionedForOrganizationId,
-                            ),
+                            not(legacyVueNoProject()),
                         ),
                     )
                     .limit(1);
@@ -6454,7 +6448,10 @@ export function createConversationEmailUpdateService({
                                 "Accepted delivery insert returned no row",
                             );
                         }
-                        await recordEmailDependencyChange({ db: tx, projectId: attempt.project_id });
+                        await recordEmailDependencyChange({
+                            db: tx,
+                            projectId: attempt.project_id,
+                        });
                         const insertedOwners = await tx
                             .insert(conversationEmailUpdateRecipientTable)
                             .values(
@@ -7065,8 +7062,15 @@ export function createConversationEmailUpdateService({
                             reason: "active_delivery_conflict",
                         };
                     }
-                    await tx.update(projectTable)
-                        .set(projectEmailUpdateFields({enabled: request.defaultEnabled, now, userId}))
+                    await tx
+                        .update(projectTable)
+                        .set(
+                            projectEmailUpdateFields({
+                                enabled: request.defaultEnabled,
+                                now,
+                                userId,
+                            }),
+                        )
                         .where(eq(projectTable.id, row.project_id));
                     return {
                         success: true,
@@ -7081,26 +7085,35 @@ export function createConversationEmailUpdateService({
                         },
                     };
                 } else {
-                    const result =
-                        await prepareConversationEmailUpdateOverride(
-                            {
-                                db: tx,
-                                userId,
-                                conversationSlugId: request.conversationSlugId,
-                                enabledOverride:
-                                    request.setting === "inherit"
-                                        ? null
-                                        : request.setting === "enabled",
-                            },
-                        );
+                    const result = await prepareConversationEmailUpdateOverride(
+                        {
+                            db: tx,
+                            userId,
+                            conversationSlugId: request.conversationSlugId,
+                            enabledOverride:
+                                request.setting === "inherit"
+                                    ? null
+                                    : request.setting === "enabled",
+                        },
+                    );
                     if (!result.success) {
                         return result;
                     }
-                    await tx.update(conversationTable)
-                        .set(conversationEmailUpdateFields({
-                            enabledOverride: result.row.override_enabled, userId, now,
-                        }))
-                        .where(eq(conversationTable.id, result.row.conversation_id));
+                    await tx
+                        .update(conversationTable)
+                        .set(
+                            conversationEmailUpdateFields({
+                                enabledOverride: result.row.override_enabled,
+                                userId,
+                                now,
+                            }),
+                        )
+                        .where(
+                            eq(
+                                conversationTable.id,
+                                result.row.conversation_id,
+                            ),
+                        );
                     return mapConfiguration({
                         row: result.row,
                         canConfigure: true,
@@ -7222,7 +7235,7 @@ export function createConversationEmailUpdateService({
                 db,
                 projectSlug: request.projectSlug,
             });
-            if (configuration?.auto_provisioned_for_organization_id !== null) {
+            if (configuration === undefined || configuration.isNoProject) {
                 return { success: false, reason: "project_not_found" };
             }
 

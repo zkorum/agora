@@ -26,7 +26,6 @@ type AdmittedImport = ImportRequest & ImportSource;
 
 export interface ImportBuffer {
     addImport: (request: AdmittedImport) => Promise<void>;
-    flush: () => Promise<void>;
     shutdown: () => Promise<void>;
 }
 
@@ -61,15 +60,10 @@ export function createImportBuffer({
         );
     }
 
-    function flush(): Promise<void> {
-        // Import consumption happens in services/import-worker.
-        return Promise.resolve();
-    }
-
     function shutdown(): Promise<void> {
         isShuttingDown = true;
         return Promise.resolve();
     }
 
-    return { addImport, flush, shutdown };
+    return { addImport, shutdown };
 }

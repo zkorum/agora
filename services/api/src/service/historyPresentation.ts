@@ -1,11 +1,10 @@
-import { and, count, eq, exists, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { readKnownActivities } from "@/shared-backend/activityParticipation.js";
 import { visitRetentionSeconds } from "@/shared-backend/participantVisits.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import {
     conversationTable as activity,
     conversationContentTable as content,
@@ -18,7 +17,6 @@ import {
     rankingConversationConfigTable as ranking,
     projectContentTranslationTable as pt,
     conversationContentTranslationTable as ct,
-    conversationTranslationTargetLanguageTable as target,
     organizationTable as org,
     organizationLocalizationTable as localized,
     projectOrganizationOwnershipTable as ownership,
@@ -45,7 +43,6 @@ export async function resolveHistory({
     userId: string | undefined;
     language: GuestRequest["language"];
     destinations: HistoryDestination[];
-    valkey?: Valkey;
 }): Promise<Visits> {
     const primary = getPrimaryDatabase(db);
     const cutoff = Date.now() - visitRetentionSeconds * 1000;
@@ -54,7 +51,7 @@ export async function resolveHistory({
     const localizedProject = localizedProjectContent({
         db: primary,
         displayLanguage: language,
-        requirePublicAddress: true,
+        includeMachineTranslations: true,
     });
     const projects = recent.filter((v) => v.kind === "project");
     const slugs = recent.flatMap((v) =>
@@ -63,8 +60,6 @@ export async function resolveHistory({
     const invitations = projects.flatMap((v) =>
         v.projectAddress.startsWith("p_") ? [v.projectAddress.slice(2)] : [],
     );
-    // A public address can be reassigned. A version the visitor actually saw
-    // identifies the original project, but never grants invitation access.
     const sourceVersions = projects.flatMap((v) =>
         v.projectIdentity && !v.projectAddress.startsWith("p_")
             ? [v.projectIdentity]
@@ -89,7 +84,9 @@ export async function resolveHistory({
         ? await primary
               .select({ slug: address.slug, id: address.projectId })
               .from(address)
-              .where(inArray(address.slug, publicVisits))
+              .where(
+                  and(eq(address.isCurrent, true), inArray(address.slug, publicVisits)),
+              )
         : [];
     const activities = slugs.length
         ? await primary
@@ -116,40 +113,9 @@ export async function resolveHistory({
                   and(
                       eq(ct.conversationContentId, content.id),
                       eq(ct.displayLanguageCode, language),
-                      // Match the active source, including unknown language on both sides.
                       sql`${ct.sourceLanguageCode} is not distinct from ${content.sourceLanguageCode}`,
-                      or(
-                          and(
-                              eq(
-                                  activity.languageSettingsSource,
-                                  "project_inherited",
-                              ),
-                              eq(project.dynamicTranslationEnabled, true),
-                              localizedProject.configuredLanguage,
-                          ),
-                          and(
-                              eq(
-                                  activity.languageSettingsSource,
-                                  "conversation_override",
-                              ),
-                              eq(activity.dynamicTranslationEnabled, true),
-                              exists(
-                                  primary
-                                      .select({ id: target.id })
-                                      .from(target)
-                                      .where(
-                                          and(
-                                              eq(
-                                                  target.conversationId,
-                                                  activity.id,
-                                              ),
-                                              eq(target.languageCode, language),
-                                              isNull(target.deletedAt),
-                                          ),
-                                      ),
-                              ),
-                          ),
-                      ),
+                      eq(project.dynamicTranslationEnabled, true),
+                      localizedProject.configuredLanguage,
                   ),
               )
               .where(

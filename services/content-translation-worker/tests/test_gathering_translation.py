@@ -19,7 +19,6 @@ from content_translation_worker.generated_models import (
     Conversation,
     ConversationContent,
     ConversationLanguageSettingsSource,
-    ConversationTranslationTargetLanguage,
     ConversationType,
     DirectoryVisibility,
     DisplayLanguageCode,
@@ -48,7 +47,7 @@ from content_translation_worker.models import (
 )
 from content_translation_worker.target_policy import (
     conversation_translation_targets,
-    project_target_allowed,
+    project_translation_targets,
 )
 from content_translation_worker.translation import (
     ContentTranslationProviderError,
@@ -74,7 +73,6 @@ def gathering_session() -> Iterator[Session]:
                 Project,
                 Conversation,
                 ConversationContent,
-                ConversationTranslationTargetLanguage,
                 ProjectContent,
                 ProjectTranslationTargetLanguage,
                 GatheringConfig,
@@ -110,6 +108,8 @@ def gathering_session() -> Iterator[Session]:
                 id=1,
                 slug="project",
                 title="Project",
+                dynamic_translation_enabled=True,
+                current_content_id=1,
                 directory_visibility=DirectoryVisibility.unlisted,
                 participation_mode=ParticipationMode.guest,
                 created_at=now,
@@ -132,8 +132,7 @@ def gathering_session() -> Iterator[Session]:
                 current_content_id=1,
                 gathering_config_id=1,
                 is_importing=False,
-                dynamic_translation_enabled=True,
-                language_settings_source=ConversationLanguageSettingsSource.conversation_override,
+                language_settings_source=ConversationLanguageSettingsSource.project_inherited,
                 participation_mode=ParticipationMode.guest,
                 conversation_type=ConversationType.gathering,
                 created_at=now,
@@ -151,9 +150,18 @@ def gathering_session() -> Iterator[Session]:
             )
         )
         session.add(
-            ConversationTranslationTargetLanguage(
+            ProjectContent(
                 id=1,
-                conversation_id=1,
+                project_id=1,
+                title="Project",
+                source_language_code="en",
+                created_at=now,
+            )
+        )
+        session.add(
+            ProjectTranslationTargetLanguage(
+                id=1,
+                project_id=1,
                 language_code=DisplayLanguageCode.fr,
                 created_at=now,
             )
@@ -290,7 +298,7 @@ def test_ineligible_responses_cannot_be_prepared_or_published(
     elif exclusion == "restricted_author":
         session.execute(update(User).values(auth_restricted_at=datetime.now(UTC)))
     else:
-        session.execute(update(Conversation).values(dynamic_translation_enabled=False))
+        session.execute(update(Project).values(dynamic_translation_enabled=False))
     session.flush()
     assert fetch_gathering_response_source(session, content_id=1) is None
 
@@ -308,7 +316,7 @@ def test_moved_but_visible_responses_remain_eligible(gathering_session: Session)
     assert fetch_gathering_response_source(gathering_session, content_id=1) is not None
 
 
-def test_target_revocation_and_project_inheritance_are_rechecked(
+def test_project_target_changes_are_rechecked(
     gathering_session: Session,
 ) -> None:
     session = gathering_session
@@ -317,13 +325,11 @@ def test_target_revocation_and_project_inheritance_are_rechecked(
         DisplayLanguageCode.fr,
     }
     session.execute(
-        update(ConversationTranslationTargetLanguage).values(deleted_at=datetime.now(UTC))
+        update(ProjectTranslationTargetLanguage).values(deleted_at=datetime.now(UTC))
     )
     assert conversation_translation_targets(session, conversation_slug_id="gather01") == {
         DisplayLanguageCode.en
     }
-    session.execute(update(Conversation).values(language_settings_source="project_inherited"))
-    session.execute(update(Project).values(dynamic_translation_enabled=True))
     session.add(
         ProjectTranslationTargetLanguage(
             project_id=1,
@@ -340,27 +346,16 @@ def test_target_revocation_and_project_inheritance_are_rechecked(
     assert conversation_translation_targets(session, conversation_slug_id="gather01") == frozenset()
 
 
-def test_override_can_enable_shared_questions_but_not_disabled_project_text(
+def test_project_targets_are_independent_of_activity_availability(
     gathering_session: Session,
 ) -> None:
     session = gathering_session
-    session.add(
-        ProjectContent(
-            id=1,
-            project_id=1,
-            title="Project",
-            source_language_code="en",
-            created_at=datetime.now(UTC),
-        )
-    )
-    session.execute(update(Project).values(current_content_id=1, dynamic_translation_enabled=False))
-    targets = (DisplayLanguageCode.fr,)
-    assert project_target_allowed(session, project_id=1, targets=targets, survey=True)
-    assert not project_target_allowed(session, project_id=1, targets=targets, survey=False)
+    session.execute(update(Project).values(dynamic_translation_enabled=False))
+    assert not project_translation_targets(session, project_id=1)
     session.execute(update(Project).values(dynamic_translation_enabled=True))
-    assert project_target_allowed(session, project_id=1, targets=targets, survey=False)
+    assert DisplayLanguageCode.fr in project_translation_targets(session, project_id=1)
     session.execute(update(Conversation).values(deleted_at=datetime.now(UTC)))
-    assert not project_target_allowed(session, project_id=1, targets=targets, survey=True)
+    assert DisplayLanguageCode.fr in project_translation_targets(session, project_id=1)
 
 
 def test_author_rebinding_cannot_admit_an_unlocked_replacement(
@@ -431,7 +426,7 @@ def test_preparation_rechecks_work_parent_and_target(
         prepare_claimed_work(gathering_session, claim=claim), PreparedContentTranslation
     )
     gathering_session.execute(
-        update(ConversationTranslationTargetLanguage).values(deleted_at=datetime.now(UTC))
+        update(ProjectTranslationTargetLanguage).values(deleted_at=datetime.now(UTC))
     )
     result = prepare_claimed_work(gathering_session, claim=claim)
     assert isinstance(result, ProcessWorkResult)

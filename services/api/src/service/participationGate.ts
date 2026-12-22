@@ -280,7 +280,7 @@ export function resolveParticipantIdentityFromDeviceStatus({
     return { success: true, participantId: deviceStatus.userId };
 }
 
-async function resolveParticipantIdentity({
+export async function resolveParticipantIdentity({
     db,
     deviceStatus,
     participationMode,

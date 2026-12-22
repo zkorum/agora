@@ -29,7 +29,7 @@ export default defineConfig({
         // Legacy Vue administration, creation, editing and analysis contracts.
         exclude: [
           "/^POST /api/v1/administrator/premium-entitlement//",
-          "/^POST /api/v1/administrator/project/(create|update|language-settings/update)$/",
+          "/^POST /api/v1/administrator/project/(create|update)$/",
           "/^POST /api/v1/administrator/organization/no-project-email-updates//",
           "POST /api/v1/administrator/organization/get-all-organizations",
           "POST /api/v1/administrator/organization/get-organization-options",

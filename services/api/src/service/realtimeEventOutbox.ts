@@ -10,6 +10,7 @@ import {
     isNull,
     lte,
     sql,
+    type SQLWrapper,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type pino from "pino";
@@ -692,16 +693,14 @@ export async function queueProjectSurveyUpdatedEvents({
             ),
         );
     if (activities.length === 0) return;
-    await db
-        .insert(realtimeEventOutboxTable)
-        .values(
-            activities.map(({ conversationSlugId }) =>
-                surveyUpdatedEvent({
-                    conversationSlugId,
-                    configChanged: userId === undefined,
-                }),
-            ),
-        );
+    await db.insert(realtimeEventOutboxTable).values(
+        activities.map(({ conversationSlugId }) =>
+            surveyUpdatedEvent({
+                conversationSlugId,
+                configChanged: userId === undefined,
+            }),
+        ),
+    );
 }
 
 export async function queueOpinionRedactedEvent({
@@ -767,17 +766,27 @@ export async function queueSourceInvalidationEvent(
     });
 }
 
-// These selections double as the public fields of the corresponding SSE payloads.
 const snapshotStatsFields = {
     conversationSlugId: conversationTable.slugId,
     ...snapshotCountFields,
     isClosed: conversationTable.isClosed,
 };
 
-const analysisSnapshotFields = {
-    ...snapshotStatsFields,
-    analysisSnapshotId: conversationViewSnapshotTable.analysisSnapshotId,
-};
+function hasCheckpoint({
+    db,
+    viewId,
+}: {
+    db: PostgresJsDatabase;
+    viewId: SQLWrapper;
+}) {
+    const reason = conversationViewSnapshotCheckpointReasonTable;
+    return exists(
+        db
+            .select({ id: reason.id })
+            .from(reason)
+            .where(eq(reason.conversationViewSnapshotId, viewId)),
+    ).mapWith((value: unknown) => value === true);
+}
 
 export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
     db,
@@ -789,7 +798,15 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
 
     const primaryDb = getPrimaryDatabase(db);
     const rows = await primaryDb
-        .select(analysisSnapshotFields)
+        .select({
+            ...snapshotStatsFields,
+            analysisSnapshotId:
+                conversationViewSnapshotTable.analysisSnapshotId,
+            checkpointChanged: hasCheckpoint({
+                db: primaryDb,
+                viewId: conversationViewSnapshotTable.id,
+            }),
+        })
         .from(conversationViewSnapshotTable)
         .innerJoin(
             conversationTable,
@@ -809,25 +826,12 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
             ),
         );
 
-    const checkpointRows = await primaryDb
-        .select({
-            conversationViewSnapshotId:
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-        })
-        .from(conversationViewSnapshotCheckpointReasonTable)
-        .where(
-            inArray(
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-                conversationViewSnapshotIds,
-            ),
-        );
-    const checkpointViewSnapshotIds = new Set(
-        checkpointRows.map((row) => row.conversationViewSnapshotId),
-    );
     const displayableGroupCountsByViewSnapshotId =
         await fetchDisplayableGroupCountsByViewSnapshotId({
             db: primaryDb,
-            conversationViewSnapshotIds,
+            conversationViewSnapshotIds: rows.map(
+                (row) => row.conversationViewSnapshotId,
+            ),
         });
 
     const timestamp = Date.now();
@@ -840,9 +844,6 @@ export async function queueConversationAnalysisUpdatedEventsForViewSnapshots({
             ...row,
             analysisSnapshotId: row.analysisSnapshotId,
             changeKind: "snapshot",
-            checkpointChanged: checkpointViewSnapshotIds.has(
-                row.conversationViewSnapshotId,
-            ),
             displayableGroupCounts:
                 displayableGroupCountsByViewSnapshotId.get(
                     row.conversationViewSnapshotId,
@@ -935,6 +936,10 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
             ...getColumns(served),
             conversationSlugId: conversationTable.slugId,
             isClosed: conversationTable.isClosed,
+            checkpointChanged: hasCheckpoint({
+                db: primaryDb,
+                viewId: served.conversationViewSnapshotId,
+            }),
         })
         .from(conversationTable)
         .innerJoinLateral(served, sql`true`)
@@ -954,19 +959,6 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
         return undefined;
     }
 
-    const checkpointRows = await primaryDb
-        .select({
-            conversationViewSnapshotId:
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-        })
-        .from(conversationViewSnapshotCheckpointReasonTable)
-        .where(
-            eq(
-                conversationViewSnapshotCheckpointReasonTable.conversationViewSnapshotId,
-                row.conversationViewSnapshotId,
-            ),
-        )
-        .limit(1);
     const displayableGroupCountsByViewSnapshotId =
         await fetchDisplayableGroupCountsByViewSnapshotId({
             db: primaryDb,
@@ -977,7 +969,6 @@ export async function fetchConversationAnalysisUpdatedEventForLatestViewSnapshot
         ...row,
         analysisSnapshotId: row.analysisSnapshotId,
         changeKind: "latest_state",
-        checkpointChanged: checkpointRows.length > 0,
         displayableGroupCounts:
             displayableGroupCountsByViewSnapshotId.get(
                 row.conversationViewSnapshotId,

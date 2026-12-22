@@ -41,7 +41,7 @@ export const createConversationTranslations: Record<
     organizationUnavailable:
       "The selected organization is no longer available.",
     missingProjectCreateCapability:
-      "You do not have permission to create conversations in this organization's listed projects.",
+      "You do not have permission to create conversations in this organization's projects.",
     missingRequiredCsvFiles: "Missing required CSV files",
     csvImportError: "Error while importing conversation from CSV",
     polisImportError: "Error while trying to import conversation from Polis",
@@ -87,7 +87,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "रोडमैप",
     organizationUnavailable: "चयनित संगठन अब उपलब्ध नहीं है।",
     missingProjectCreateCapability:
-      "आपके पास इस संगठन की सूचीबद्ध परियोजनाओं में चर्चाएँ बनाने की अनुमति नहीं है।",
+      "आपके पास इस संगठन की परियोजनाओं में चर्चाएँ बनाने की अनुमति नहीं है।",
     missingRequiredCsvFiles: "आवश्यक CSV फ़ाइलें गायब हैं",
     csvImportError: "CSV से चर्चा आयात करते समय त्रुटि",
     polisImportError: "Polis से चर्चा आयात करने का प्रयास करते समय त्रुटि",
@@ -110,7 +110,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "المؤسسة المحددة لم تعد متاحة.",
     missingProjectCreateCapability:
-      "ليست لديك صلاحية إنشاء محادثات في المشاريع المدرجة لهذه المؤسسة.",
+      "ليست لديك صلاحية إنشاء محادثات في مشاريع هذه المؤسسة.",
     missingRequiredCsvFiles: "ملفات CSV المطلوبة مفقودة",
     csvImportError: "حدث خطأ أثناء استيراد المحادثة من CSV",
     polisImportError: "حدث خطأ أثناء محاولة استيراد المحادثة من Polis",
@@ -132,7 +132,7 @@ export const createConversationTranslations: Record<
     organizationUnavailable:
       "La organización seleccionada ya no está disponible.",
     missingProjectCreateCapability:
-      "No tiene permiso para crear conversaciones en los proyectos listados de esta organización.",
+      "No tiene permiso para crear conversaciones en los proyectos de esta organización.",
     missingRequiredCsvFiles: "Faltan los archivos CSV obligatorios",
     csvImportError: "Error al importar la conversación desde CSV",
     polisImportError: "Error al intentar importar la conversación desde Polis",
@@ -154,7 +154,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "سازمان انتخاب‌شده دیگر در دسترس نیست.",
     missingProjectCreateCapability:
-      "شما اجازه ایجاد گفتگو در پروژه‌های فهرست‌شده این سازمان را ندارید.",
+      "شما اجازه ایجاد گفتگو در پروژه‌های این سازمان را ندارید.",
     missingRequiredCsvFiles: "فایل‌های CSV الزامی موجود نیستند",
     csvImportError: "هنگام وارد کردن گفتگو از CSV خطایی رخ داد",
     polisImportError: "هنگام تلاش برای وارد کردن گفتگو از Polis خطایی رخ داد",
@@ -176,7 +176,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "הארגון שנבחר אינו זמין עוד.",
     missingProjectCreateCapability:
-      "אין לך הרשאה ליצור שיחות בפרויקטים הרשומים של הארגון הזה.",
+      "אין לך הרשאה ליצור שיחות בפרויקטים של הארגון הזה.",
     missingRequiredCsvFiles: "קובצי ה-CSV הנדרשים חסרים",
     csvImportError: "אירעה שגיאה בייבוא השיחה מ-CSV",
     polisImportError: "אירעה שגיאה בניסיון לייבא את השיחה מ-Polis",
@@ -198,7 +198,7 @@ export const createConversationTranslations: Record<
     organizationUnavailable:
       "L'organisation sélectionnée n'est plus disponible.",
     missingProjectCreateCapability:
-      "Vous n'avez pas l'autorisation de créer des conversations dans les projets listés de cette organisation.",
+      "Vous n'avez pas l'autorisation de créer des conversations dans les projets de cette organisation.",
     missingRequiredCsvFiles: "Fichiers CSV requis manquants",
     csvImportError: "Erreur lors de l'import de la conversation depuis un CSV",
     polisImportError:
@@ -218,7 +218,7 @@ export const createConversationTranslations: Record<
     githubLabel: "Issue 标签",
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "所选组织已不可用。",
-    missingProjectCreateCapability: "你无权在该组织列出的项目中创建对话。",
+    missingProjectCreateCapability: "你无权在该组织的项目中创建对话。",
     missingRequiredCsvFiles: "缺少必需的 CSV 文件",
     csvImportError: "从 CSV 导入对话时出错",
     polisImportError: "尝试从 Polis 导入对话时出错",
@@ -237,7 +237,7 @@ export const createConversationTranslations: Record<
     githubLabel: "Issue 標籤",
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "所選組織已無法使用。",
-    missingProjectCreateCapability: "你沒有權限在此組織列出的專案中建立對話。",
+    missingProjectCreateCapability: "你沒有權限在此組織的專案中建立對話。",
     missingRequiredCsvFiles: "缺少必要的 CSV 檔案",
     csvImportError: "從 CSV 匯入對話時發生錯誤",
     polisImportError: "嘗試從 Polis 匯入對話時發生錯誤",
@@ -259,7 +259,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "選択した組織は利用できなくなりました。",
     missingProjectCreateCapability:
-      "この組織の一覧掲載プロジェクトで会話を作成する権限がありません。",
+      "この組織のプロジェクトで会話を作成する権限がありません。",
     missingRequiredCsvFiles: "必要な CSV ファイルがありません",
     csvImportError: "CSV から会話をインポート中にエラーが発生しました",
     polisImportError:
@@ -282,7 +282,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "Тандалган уюм жеткиликтүү эмес.",
     missingProjectCreateCapability:
-      "Бул уюмдун тизмеленген долбоорлорунда талкуу түзүүгө уруксатыңыз жок.",
+      "Бул уюмдун долбоорлорунда талкуу түзүүгө уруксатыңыз жок.",
     missingRequiredCsvFiles: "Талап кылынган CSV файлдары жетишпейт",
     csvImportError: "CSV файлынан талкууну импорттоодо ката кетти",
     polisImportError: "Polis'тен талкууну импорттоо аракетинде ката кетти",
@@ -304,7 +304,7 @@ export const createConversationTranslations: Record<
     githubLabelPlaceholder: "roadmap",
     organizationUnavailable: "Выбранная организация больше недоступна.",
     missingProjectCreateCapability:
-      "У вас нет разрешения создавать обсуждения в перечисленных проектах этой организации.",
+      "У вас нет разрешения создавать обсуждения в проектах этой организации.",
     missingRequiredCsvFiles: "Отсутствуют обязательные CSV-файлы",
     csvImportError: "Ошибка при импорте обсуждения из CSV",
     polisImportError: "Ошибка при попытке импортировать обсуждение из Polis",

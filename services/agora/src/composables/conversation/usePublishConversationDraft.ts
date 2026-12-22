@@ -65,12 +65,6 @@ function buildBaseCreateConversationRequest({
     conversationBody:
       conversationDraft.content === "" ? undefined : conversationDraft.content,
     projectSlug: conversationDraft.selectedProjectSlug,
-    languageSettingsSource:
-      conversationDraft.selectedProjectSlug !== undefined &&
-      conversationDraft.inheritProjectLanguages
-        ? "project_inherited"
-        : "conversation_override",
-    multilingualSetting: conversationDraft.multilingualSetting,
     postAsOrganization: postAsOrganizationSlug ?? "",
     isIndexed: !conversationDraft.isPrivate,
     participationMode: conversationDraft.participationMode,

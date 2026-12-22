@@ -67,11 +67,15 @@ describe("default project provisioning", () => {
 
         expect(new Set(results.map(({ projectId }) => projectId)).size).toBe(1);
         await expect(db.select().from(projectTable)).resolves.toMatchObject([
-            { directoryVisibility: "unlisted" },
+            {
+                directoryVisibility: "unlisted",
+                autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
+            },
         ]);
-        await expect(
-            db.select().from(projectPublicSlugTable),
-        ).resolves.toEqual([]);
+        await expect(db.select().from(projectPublicSlugTable)).resolves.toEqual(
+            [],
+        );
         await expect(
             db.select().from(projectContentTable),
         ).resolves.toHaveLength(1);
@@ -101,6 +105,7 @@ describe("default project provisioning", () => {
                 title: "Test Organization",
                 directoryVisibility: "unlisted",
                 autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
                 deletedAt: NOW,
             })
             .returning({
@@ -184,6 +189,7 @@ describe("default project provisioning", () => {
                 title: "Unowned",
                 directoryVisibility: "unlisted",
                 autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
             })
             .returning();
         if (project === undefined) throw new Error("Missing default fixture");

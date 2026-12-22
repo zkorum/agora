@@ -3,11 +3,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
 import { projectTable } from "@/shared-backend/schema.js";
 import { eligibleOwners } from "./draftManagementAccess.js";
-import {
-    getProjectLanguageSettings,
-    hasProjectParticipantContactEmail,
-} from "./projectAccess.js";
-import { getManualMultilingualSettingsFromProjectLanguageSettings } from "./translationLanguageSetting.js";
+import { hasProjectParticipantContactEmail } from "./projectAccess.js";
 
 export async function readConversationSettingsDefaults({
     db,
@@ -38,15 +34,8 @@ export async function readConversationSettingsDefaults({
         .where(eq(projectTable.id, projectId));
     const project = projects.at(0);
     if (!project) throw new Error("Missing project for activity settings");
-    const languageSettings = await getProjectLanguageSettings({
-        db,
-        projectId,
-    });
     return {
         ...project,
-        language: getManualMultilingualSettingsFromProjectLanguageSettings({
-            languageSettings,
-        }),
         hasContactEmail: await hasProjectParticipantContactEmail({
             db,
             projectId,

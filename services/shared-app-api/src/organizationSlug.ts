@@ -17,9 +17,3 @@ export function createRandomOrganizationSlugFallback(): string {
     const randomPart = Math.random().toString(36).slice(2, 10);
     return `${ORGANIZATION_SLUG_FALLBACK_PREFIX}-${randomPart}`;
 }
-
-export function suggestOrganizationSlug(name: string): string {
-    return (
-        slugifyOrganizationDisplayName(name) ?? createRandomOrganizationSlugFallback()
-    );
-}

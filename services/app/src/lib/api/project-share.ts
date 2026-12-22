@@ -18,6 +18,7 @@ import {
   postApiV1ProjectManagementShareRead,
 } from "./generated/sdk.gen.js";
 import type {
+  PostApiV1ParticipantHistoryListResponse,
   PostApiV1ProjectManagementNavigationResponse,
   PostApiV1ProjectManagementOverviewResponse,
   PostApiV1ProjectManagementShareListingData,
@@ -58,6 +59,35 @@ export function refreshProjectLinks({
 }) {
   const { projectSlugId, directoryVisibility, publicSlug } = project;
   const permanent = projectInvitationAddress(projectSlugId);
+  if (previousSlug !== publicSlug) {
+    const history = { queryKey: ["participant-history", userId] };
+    void cache.cancelQueries(history);
+    cache.setQueriesData<InfiniteData<PostApiV1ParticipantHistoryListResponse>>(
+      history,
+      (entry) =>
+        entry && {
+          ...entry,
+          pages: entry.pages.map((page) => ({
+            ...page,
+            visits: page.visits.map((visit) => {
+              if (visit.projectSlugId === projectSlugId)
+                return { ...visit, projectAddress: publicSlug ?? permanent };
+              if (
+                publicSlug &&
+                visit.projectAddress === publicSlug &&
+                visit.projectSlugId
+              )
+                return {
+                  ...visit,
+                  projectAddress: projectInvitationAddress(visit.projectSlugId),
+                };
+              return visit;
+            }),
+          })),
+        },
+    );
+    void cache.invalidateQueries(history);
+  }
   const discovery = {
     cache,
     unlistedPublicSlug:

@@ -155,7 +155,6 @@ export async function accountVisits({
     const visits = await resolveHistory({
         db,
         userId,
-        valkey,
         language: request.language ?? "en",
         destinations: history.visits,
     });

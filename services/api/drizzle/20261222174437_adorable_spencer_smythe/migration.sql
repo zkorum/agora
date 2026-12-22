@@ -1,0 +1,1 @@
+ALTER TABLE "conversation" ALTER COLUMN "language_settings_source" SET DEFAULT 'project_inherited'::"conversation_language_settings_source";

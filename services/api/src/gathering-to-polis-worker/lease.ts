@@ -14,9 +14,8 @@ import {
     type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { z } from "zod";
 import {
-    isAiLimit,
+    type AiLimit,
     releaseAiHold,
     reserveAi,
     type AiDispatch,
@@ -304,16 +303,10 @@ export async function claimGeneration({
             await clearGenerationEvidence(tx, job.id);
             return { outcome: "ready" as const, ...totals };
         },
-        async fail(error: unknown) {
-            const reason = isAiLimit(error)
-                ? error.reason
-                : error instanceof GenerationError
-                  ? error.reason
-                  : error instanceof z.ZodError || error instanceof SyntaxError
-                    ? "invalid"
-                    : "transient";
+        async fail(reason: GenerationError["reason"] | AiLimit | "application") {
             if (reason === "lease_lost") return;
             const failure = {
+                application: null,
                 transient: "provider_unavailable",
                 invalid: "invalid_output",
                 too_large: "input_too_large",
@@ -324,7 +317,9 @@ export async function claimGeneration({
                 configuration: "provider_configuration",
                 needs_refresh: "selection_unavailable",
             } as const;
-            const retry = reason === "transient" && job.attempts < 3;
+            const retry =
+                (reason === "transient" || reason === "application") &&
+                job.attempts < 3;
             const seconds = 2 ** Math.min(job.attempts, 5) + Math.random();
             const outcome = retry
                 ? "retry"
@@ -356,6 +351,7 @@ export async function claimGeneration({
                     await releaseAiHold({ tx, ids: [job.id] });
                     await clearGenerationEvidence(tx, job.id);
                 }
+                if (reason === "application") return;
                 return { outcome, reason: failure[reason], ...totals } as const;
             });
         },

@@ -17,11 +17,17 @@ export async function refreshClosedAnalysisSelection({
       : typeof checkpoint === "number" &&
         (closingCheckpointIds === "all" ||
           closingCheckpointIds.includes(checkpoint));
-  const manifests = {
-    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
-      queryKey[0] === "analysisFrameManifest" &&
-      queryKey[1] === conversationSlugId &&
-      matchesCheckpoint(queryKey[3]),
+  const frameReads = {
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) => {
+      if (queryKey[1] !== conversationSlugId) return false;
+      if (queryKey[0] === "analysisFrameManifest")
+        return matchesCheckpoint(queryKey[3]);
+      return (
+        closingCheckpointIds === "all" &&
+        (queryKey[0] === "analysisFrameContent" ||
+          queryKey[0] === "analysisFrameGroupLabels")
+      );
+    },
   };
   const sections = {
     predicate: ({ queryKey: [family, slug, , checkpoint] }) => {
@@ -45,11 +51,11 @@ export async function refreshClosedAnalysisSelection({
     },
   } satisfies Parameters<QueryClient["invalidateQueries"]>[0];
   await Promise.all([
-    queryClient.cancelQueries(manifests),
+    queryClient.cancelQueries(frameReads),
     queryClient.cancelQueries(sections),
   ]);
   await queryClient.invalidateQueries({
-    ...manifests,
+    ...frameReads,
     refetchType: "none",
   });
   await queryClient.invalidateQueries(sections);

@@ -1349,7 +1349,7 @@ export const organizationLocalizationTable = pgTable(
     ],
 );
 
-/** @service scoring-worker, api, math-updater, import-worker, content-translation-worker, credit-voting-worker */
+/** @service scoring-worker, api, math-updater, import-worker, content-translation-worker, credit-voting-worker, shared-analysis-worker */
 /** @service export-worker */
 export const projectTable = pgTable(
     "project",
@@ -1367,6 +1367,9 @@ export const projectTable = pgTable(
         ).notNull(),
         autoProvisionedForOrganizationId: integer(
             "auto_provisioned_for_organization_id",
+        ).references(() => organizationTable.id),
+        legacyVueDefaultForOrganizationId: integer(
+            "legacy_vue_default_for_organization_id",
         ).references(() => organizationTable.id),
         // Project creation inserts the project before its content row because project_content references project.
         currentContentId: integer("current_content_id")
@@ -1413,8 +1416,21 @@ export const projectTable = pgTable(
             .on(table.slug)
             .where(isNull(table.deletedAt)),
         uniqueIndex("project_active_default_organization_unique")
-            .on(table.autoProvisionedForOrganizationId)
+            .on(table.legacyVueDefaultForOrganizationId)
             .where(isNull(table.deletedAt)),
+        check(
+            "project_vue_default_matches_origin",
+            sqlOr(
+                isNull(table.legacyVueDefaultForOrganizationId),
+                sqlAnd(
+                    isNotNull(table.autoProvisionedForOrganizationId),
+                    eq(
+                        table.legacyVueDefaultForOrganizationId,
+                        table.autoProvisionedForOrganizationId,
+                    ),
+                ),
+            ),
+        ),
         check(
             "project_email_update_default_audit_check",
             sqlOr(
@@ -1488,7 +1504,7 @@ export const projectBannerGradientEnum = pgEnum(
     projectBannerGradientValues,
 );
 
-/** @service api, content-translation-worker */
+/** @service api, content-translation-worker, shared-analysis-worker, import-worker */
 export const projectContentTable = pgTable(
     "project_content",
     {
@@ -1575,7 +1591,7 @@ export const projectContentBannerLocalizationTable = pgTable(
     ],
 );
 
-/** @service api, content-translation-worker */
+/** @service api, content-translation-worker, shared-analysis-worker, import-worker */
 export const projectTranslationTargetLanguageTable = pgTable(
     "project_translation_target_language",
     {
@@ -3591,7 +3607,7 @@ export const conversationTable = pgTable(
             "language_settings_source",
         )
             .notNull()
-            .default("conversation_override"),
+            .default("project_inherited"),
         isIndexed: boolean("is_indexed").notNull().default(true),
         shareWhenClosed: boolean("share_when_closed").notNull().default(true),
         // Null preserves the activity's legacy publication and collection rules.

@@ -3,6 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { eq, exists, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { encode } from "html-entities";
+import { z } from "zod";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import {
     conversationDraftTable as drafts,
@@ -30,7 +31,7 @@ import {
     mistralLarge3,
     qwen3,
 } from "../service/aiPricing.js";
-import { settleAi } from "../service/aiBudget.js";
+import { isAiLimit, settleAi } from "../service/aiBudget.js";
 import { measureTurn, type GenerationModelInput } from "./converseInput.js";
 import {
     GenerationError,
@@ -74,6 +75,7 @@ export function createGatheringToPolisWorker({
     regions = { writer: mistralLarge3.region, checker: qwen3.region },
     signal,
     onEvent,
+    onApplicationError,
 }: {
     database: PostgresJsDatabase;
     provider: GenerationProvider;
@@ -81,6 +83,7 @@ export function createGatheringToPolisWorker({
     regions?: GenerationRegions;
     signal: AbortSignal;
     onEvent: (event: GatheringToPolisLogEvent) => void;
+    onApplicationError: (error: unknown) => void;
 }) {
     const db = getPrimaryDatabase(database);
 
@@ -253,7 +256,18 @@ export function createGatheringToPolisWorker({
         try {
             outcome = await processGeneration(lease);
         } catch (error) {
-            if (!signal.aborted) outcome = await lease.fail(error);
+            if (signal.aborted) return true;
+            if (error instanceof GenerationError || isAiLimit(error)) {
+                outcome = await lease.fail(error.reason);
+            } else if (
+                error instanceof z.ZodError ||
+                error instanceof SyntaxError
+            ) {
+                outcome = await lease.fail("invalid");
+            } else {
+                onApplicationError(error);
+                outcome = await lease.fail("application");
+            }
         }
         if (outcome) onEvent(outcome);
         return true;

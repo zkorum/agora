@@ -7,14 +7,14 @@ Column name typos are caught by basedpyright at static analysis time.
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict
 from uuid import uuid4
 
-from sqlalchemy import and_, case, or_, select, text, update
+from sqlalchemy import ARRAY, Integer, and_, case, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -142,55 +142,50 @@ def checkpoint_milestones_at_or_below(*, count: int, seeds: tuple[int, ...]) -> 
     return sorted(milestones)
 
 
+def _lock_ids(ids: Iterable[int]):
+    return func.unnest(
+        literal(list(ids), type_=ARRAY(Integer)), type_=Integer
+    ).column_valued("conversation_id")
+
+
 def acquire_conversation_locks(
     engine: Engine,
     *,
     conversation_ids: list[int],
 ) -> tuple[frozenset[int], Connection, Callable[[], None]]:
-    """Acquire session-level locks that serialize workers per conversation."""
+    conversation_id = _lock_ids(sorted(set(conversation_ids)))
     connection = engine.connect()
-    locked_conversation_ids: list[int] = []
     try:
-        for conversation_id in sorted(set(conversation_ids)):
-            acquired = connection.execute(
-                text("SELECT pg_try_advisory_lock(:namespace, :conversation_id)"),
-                {
-                    "namespace": SCORING_ADVISORY_LOCK_NAMESPACE,
-                    "conversation_id": conversation_id,
-                },
-            ).scalar_one()
-            if acquired:
-                locked_conversation_ids.append(conversation_id)
-    except Exception:
-        try:
-            for conversation_id in locked_conversation_ids:
-                connection.execute(
-                    text("SELECT pg_advisory_unlock(:namespace, :conversation_id)"),
-                    {
-                        "namespace": SCORING_ADVISORY_LOCK_NAMESPACE,
-                        "conversation_id": conversation_id,
-                    },
+        with connection.begin():
+            locked_conversation_ids = frozenset(
+                connection.scalars(
+                    select(conversation_id).where(
+                        func.pg_try_advisory_lock(SCORING_ADVISORY_LOCK_NAMESPACE, conversation_id)
+                    )
                 )
-        finally:
-            connection.close()
+            )
+    except BaseException:
+        connection.invalidate()
+        connection.close()
         raise
-
-    connection.commit()
 
     def release() -> None:
         try:
-            for conversation_id in locked_conversation_ids:
+            if locked_conversation_ids and not connection.invalidated:
                 connection.execute(
-                    text("SELECT pg_advisory_unlock(:namespace, :conversation_id)"),
-                    {
-                        "namespace": SCORING_ADVISORY_LOCK_NAMESPACE,
-                        "conversation_id": conversation_id,
-                    },
+                    select(
+                        func.pg_advisory_unlock(
+                            SCORING_ADVISORY_LOCK_NAMESPACE, _lock_ids(locked_conversation_ids)
+                        )
+                    )
                 )
+        except BaseException:
+            connection.invalidate()
+            raise
         finally:
             connection.close()
 
-    return frozenset(locked_conversation_ids), connection, release
+    return locked_conversation_ids, connection, release
 
 
 # --- Batch READ queries (one query per data type for all conversations) ---

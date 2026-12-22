@@ -136,10 +136,12 @@
     }
   />
 {:else if dialog === "qr" && shareUrl}
-  <ParticipantShareActions
-    variant="qr"
-    url={shareUrl}
-    open
-    onclose={() => (dialog = undefined)}
-  />
+  {#key shareUrl}
+    <ParticipantShareActions
+      variant="qr"
+      url={shareUrl}
+      open
+      onclose={() => (dialog = undefined)}
+    />
+  {/key}
 {/if}

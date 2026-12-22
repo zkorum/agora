@@ -54,8 +54,10 @@ function createScope(userId: string | undefined) {
   };
 }
 
-export const [getGatheringDraftEdits, setGatheringDraftEdits] =
+const [getGatheringDraftEdits, setGatheringDraftEdits] =
   createContext<() => ReturnType<typeof createScope>>();
+
+export { getGatheringDraftEdits };
 
 export function provideGatheringDraftEdits(
   getUserId: () => string | undefined,

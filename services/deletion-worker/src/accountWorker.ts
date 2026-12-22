@@ -37,6 +37,7 @@ async function main() {
     const db = drizzle({ client });
     for (let i = 0; i < config.ACCOUNT_PURGE_PAGE_BUDGET && !stopping; i++) {
       const expired = journalOnly ? 0 : await expireReceipts(db);
+      if (stopping) break;
       const phase = await runAccountPage({
         db,
         directory: config.ACCOUNT_DELETION_JOURNAL,

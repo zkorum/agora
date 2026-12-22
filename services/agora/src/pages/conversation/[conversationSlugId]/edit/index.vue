@@ -25,7 +25,6 @@
         v-model:external-source-config="externalSourceConfig"
         v-model:title="title"
         v-model:content="content"
-        v-model:multilingual-setting="multilingualSetting"
         v-model:conversation-type-config="conversationTypeConfig"
         v-model:ai-labeling-enabled="aiLabelingEnabled"
         v-model:preferred-opinion-group-count="preferredOpinionGroupCount"
@@ -34,12 +33,6 @@
         :participation-mode="participationMode"
         :is-edit-mode="true"
         :can-use-analysis-variants-preference="canUseAnalysisVariantsPreference"
-        :can-use-dynamic-translation="canUseDynamicTranslation"
-        :hide-language-setting="currentProjectLanguageProject !== undefined"
-        :detected-language-code="visibleDetectedLanguageCode"
-        :detected-source-language-code="visibleDetectedSourceLanguageCode"
-        :detected-raw-language-code="visibleDetectedRawLanguageCode"
-        :auto-detection-status="visibleAutoDetectionStatus"
         @update:participation-mode="updateParticipationModeWithReachWarning"
         @update:post-as="updatePostAs"
       >
@@ -50,23 +43,15 @@
             "
             :options="projectSelectOptions"
             :model-value="projectTarget"
-            :fallback-label="currentProjectLanguageProject?.projectTitle"
+            :fallback-label="selectedProjectTitle"
             @update:model-value="selectProject"
-          />
-          <ConversationProjectLanguageSettings
-            v-if="currentProjectLanguageProject !== undefined"
-            v-model:inherit-project-languages="inheritProjectLanguages"
-            v-model:override-multilingual-setting="multilingualSetting"
-            :project="currentProjectLanguageProject"
-            :can-use-dynamic-translation="canUseDynamicTranslation"
-            :detected-language-code="visibleDetectedLanguageCode"
           />
           <CreateConversationUpdatesSettings
             :model-value="conversationUpdatesOverride"
             :scope-kind="
               projectTarget?.kind === 'project' ? 'project' : 'no-project'
             "
-            :project-title="currentProjectLanguageProject?.projectTitle"
+            :project-title="selectedProjectTitle"
             :scope-default-enabled="conversationUpdatesScopeDefault"
             :access="
               selectedEmailUpdatesConfiguration?.canConfigure === true
@@ -168,8 +153,6 @@ import {
   type ConversationProjectEditTranslations,
   conversationProjectEditTranslations,
 } from "src/components/newConversation/conversationProjectEdit.i18n";
-import { getProjectLanguageOverride } from "src/components/newConversation/conversationProjectLanguage";
-import ConversationProjectLanguageSettings from "src/components/newConversation/ConversationProjectLanguageSettings.vue";
 import ConversationProjectSelect from "src/components/newConversation/ConversationProjectSelect.vue";
 import ConversationUpdatesPartialEmailReachDialog from "src/components/newConversation/ConversationUpdatesPartialEmailReachDialog.vue";
 import {
@@ -328,15 +311,6 @@ const canUseAnalysisVariantsPreference = computed(() => {
     );
   return editPermissions.value?.canUseAnalysisVariantsPreference ?? false;
 });
-const canUseDynamicTranslation = computed(() => {
-  if (hasProjectChange.value)
-    return (
-      selectedProjectOption.value?.premiumFeatures.includes(
-        "dynamic_translation"
-      ) ?? false
-    );
-  return editPermissions.value?.canUseDynamicTranslation ?? false;
-});
 
 const hasUnsavedChanges = computed(() => {
   const details = getLiveDetails();
@@ -351,9 +325,7 @@ const hasUnsavedChanges = computed(() => {
 const {
   title,
   content,
-  multilingualSetting,
   selectedProjectSlug,
-  inheritProjectLanguages,
   isPrivate,
   participationMode,
   aiLabelingEnabled,
@@ -498,20 +470,13 @@ function handlePartialEmailReachAction(action: PartialEmailReachAction): void {
   partialEmailReachWarningMode.value = undefined;
 }
 
-const currentProjectLanguageProject = computed<
-  EditableConversation["projectLanguageProject"]
->(() => {
+const selectedProjectTitle = computed(() => {
+  const target = projectTarget.value;
+  if (target?.kind !== "project") return undefined;
   if (!hasProjectChange.value)
-    return loadedConversation.value?.projectLanguageProject;
+    return loadedConversation.value?.currentProjectTitle;
   const option = selectedProjectOption.value;
-  if (option === undefined || !("languageSettings" in option)) return undefined;
-  return {
-    projectSlug: option.target.projectSlug,
-    projectTitle: option.title,
-    participationMode: option.participationMode,
-    defaultLanguageCode: option.defaultLanguageCode,
-    languageSettings: option.languageSettings,
-  };
+  return option && "title" in option ? option.title : target.projectSlug;
 });
 
 function updatePostAs(selection: PostAsSettings): void {
@@ -533,7 +498,8 @@ function updatePostAs(selection: PostAsSettings): void {
     showNotifyMessage(tProjectEdit("projectPermissionError"));
     return;
   }
-  if (applyProjectTarget(target.target)) postAs.value = selection;
+  applyProjectTarget(target.target);
+  postAs.value = selection;
 }
 
 function selectProject(target: ConversationProjectTarget): void {
@@ -545,44 +511,20 @@ function selectProject(target: ConversationProjectTarget): void {
   if (option !== undefined) applyProjectTarget(option.target);
 }
 
-function applyProjectTarget(target: ConversationProjectTarget): boolean {
+function applyProjectTarget(target: ConversationProjectTarget): void {
   if (
     projectTarget.value !== undefined &&
     getConversationProjectTargetKey(projectTarget.value) ===
       getConversationProjectTargetKey(target)
   )
-    return true;
+    return;
   const previous = getEditConversationUpdatesReachState({
     mode: participationMode.value,
     override: conversationUpdatesOverride.value,
   });
-  if (
-    target.kind === "no_project" &&
-    inheritProjectLanguages.value &&
-    currentProjectLanguageProject.value !== undefined
-  ) {
-    const override = getProjectLanguageOverride({
-      project: currentProjectLanguageProject.value,
-      detectedLanguageCode: visibleDetectedLanguageCode.value,
-      canUseDynamicTranslation:
-        loadedConversation.value?.projectOptions
-          .find(
-            (option) =>
-              getConversationProjectTargetKey(option.target) ===
-              getConversationProjectTargetKey(target)
-          )
-          ?.premiumFeatures.includes("dynamic_translation") ?? false,
-    });
-    if (!override.success) {
-      showNotifyMessage(tProjectEdit("detachLanguagesError"));
-      return false;
-    }
-    multilingualSetting.value = override.data;
-  }
   projectTarget.value = target;
   selectedProjectSlug.value =
     target.kind === "project" ? target.projectSlug : undefined;
-  if (target.kind === "no_project") inheritProjectLanguages.value = false;
   showReachWarningForTransition({
     previous,
     next: getEditConversationUpdatesReachState({
@@ -590,40 +532,7 @@ function applyProjectTarget(target: ConversationProjectTarget): boolean {
       override: conversationUpdatesOverride.value,
     }),
   });
-  return true;
 }
-
-const canShowStoredAutoDetection = computed(() => {
-  const original = loadedConversation.value;
-  return (
-    original !== undefined &&
-    title.value === original.conversationTitle &&
-    content.value === (original.conversationBody ?? "")
-  );
-});
-
-const visibleDetectedLanguageCode = computed(() =>
-  canShowStoredAutoDetection.value
-    ? loadedConversation.value?.contentLanguageMetadata
-        .detectedDisplayLanguageCode
-    : undefined
-);
-const visibleDetectedSourceLanguageCode = computed(() =>
-  canShowStoredAutoDetection.value
-    ? loadedConversation.value?.contentLanguageMetadata
-        .detectedSourceLanguageCode
-    : undefined
-);
-const visibleDetectedRawLanguageCode = computed(() =>
-  canShowStoredAutoDetection.value
-    ? loadedConversation.value?.contentLanguageMetadata.detectedRawLanguageCode
-    : undefined
-);
-const visibleAutoDetectionStatus = computed(() =>
-  canShowStoredAutoDetection.value
-    ? loadedConversation.value?.contentLanguageMetadata.autoDetectionStatus
-    : undefined
-);
 
 const isNextButtonDisabled = computed(() => {
   return (
@@ -687,9 +596,7 @@ function getLiveDetails(): EditConversationDetails | undefined {
       participantStatements: original.participantStatements,
       title: title.value,
       content: content.value,
-      multilingualSetting: multilingualSetting.value,
       selectedProjectSlug: selectedProjectSlug.value,
-      inheritProjectLanguages: inheritProjectLanguages.value,
       isPrivate: isPrivate.value,
       participationMode: participationMode.value,
       conversationTypeConfig: conversationTypeConfig.value,

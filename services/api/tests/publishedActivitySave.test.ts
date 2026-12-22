@@ -23,6 +23,7 @@ import { readPublishedActivitySurvey } from "../src/service/publishedActivitySur
 import { openConversation } from "../src/service/post.js";
 import {
     getOrCreatePersonalOrganization,
+    resolveConversationCreateTarget,
     setOrganizationMembershipRole,
 } from "../src/service/projectAccess.js";
 import { getPublishedParticipationSettings } from "../src/service/publishedParticipationSettings.js";
@@ -59,6 +60,17 @@ describe("published activity save", () => {
             { id: userId, username: "editor" },
             { id: other, username: "other" },
         ]);
+        const { projectId } = await resolveConversationCreateTarget({
+            db,
+            userId,
+            postAsOrganizationSlug: undefined,
+            autoProvisionedDefaultLanguage: "en",
+        });
+        await db.update(schema.projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, projectId));
+        await db.insert(schema.projectTranslationTargetLanguageTable)
+            .values({ projectId, languageCode: "fr" });
         const voteBuffer = createVoteBufferMock();
         writes = createConversationWriteService({
             db,
@@ -105,10 +117,6 @@ describe("published activity save", () => {
                 conversationTitle: "Before",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    additionalLanguageCodes: ["fr"],
-                    dynamicTranslationEnabled: true,
-                },
             }),
         });
         if (!result.success) throw new Error("Published fixture rejected");

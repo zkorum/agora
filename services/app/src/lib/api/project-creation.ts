@@ -1,7 +1,10 @@
 import { queryOptions } from "@tanstack/svelte-query";
 import { z } from "zod";
 
-import type { CreateProjectInput } from "$logic/agora/project-creation.js";
+import {
+  type CreateProjectInput,
+  projectLanguageSettingsSchema,
+} from "$logic/agora/project-creation.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { projectSlugIdSchema } from "../../../../shared/src/types/project-links.js";
@@ -88,7 +91,9 @@ export async function submitProjectCreation({
       projectTitle: form.projectTitle,
       body: form.body,
       participationMode: form.authentication,
-      languageSettings: form.languageSettings,
+      languageSettings: projectLanguageSettingsSchema.parse(
+        form.languageSettings,
+      ),
       emailUpdates:
         form.emailUpdates === "ask" && contactEmail
           ? { enabled: true, contactEmail }

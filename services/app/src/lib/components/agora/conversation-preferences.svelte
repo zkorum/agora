@@ -5,8 +5,6 @@
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
   import Select from "$ui/shared/select.svelte";
 
-  import TranslationLanguageFields from "./translation-language-fields.svelte";
-
   type Preferences = ParticipationSettings["preferences"];
   let {
     defaults,
@@ -25,62 +23,9 @@
   } = $props();
   const id = $props.id();
   const dir = $derived(getTextDirection());
-  const custom = $derived(
-    value.language.languageSettingsSource === "conversation_override"
-      ? value.language.multilingualSetting
-      : undefined,
-  );
   const email = $derived(value.conversationEmailUpdateEnabledOverride);
-  function updateLanguage(
-    change: Partial<ParticipationSettings["defaults"]["language"]>,
-  ) {
-    onchange({
-      language: {
-        languageSettingsSource: "conversation_override",
-        multilingualSetting: { ...(custom ?? defaults.language), ...change },
-      },
-    });
-  }
 </script>
 
-<Select
-  type="single"
-  {dir}
-  {disabled}
-  label={m.project_create_languages()}
-  placeholder={m.project_create_languages()}
-  value={value.language.languageSettingsSource}
-  items={[
-    { value: "project_inherited", label: m.conversation_settings_defaults() },
-    {
-      value: "conversation_override",
-      label: m.conversation_settings_custom_languages(),
-    },
-  ]}
-  onValueChange={(source: string | undefined) => {
-    if (source === "conversation_override") updateLanguage({});
-    if (source === "project_inherited")
-      onchange({ language: { languageSettingsSource: source } });
-  }}
-/>
-<TranslationLanguageFields
-  {dir}
-  disabled={disabled || !custom}
-  bind:targetLanguageCodes={
-    () => (custom ?? defaults.language).additionalLanguageCodes,
-    (
-      additionalLanguageCodes: ParticipationSettings["defaults"]["language"]["additionalLanguageCodes"],
-    ) => {
-      updateLanguage({ additionalLanguageCodes });
-    }
-  }
-  bind:dynamicTranslationEnabled={
-    () => (custom ?? defaults.language).dynamicTranslationEnabled,
-    (dynamicTranslationEnabled: boolean) => {
-      updateLanguage({ dynamicTranslationEnabled });
-    }
-  }
-/>
 <Select
   type="single"
   {dir}

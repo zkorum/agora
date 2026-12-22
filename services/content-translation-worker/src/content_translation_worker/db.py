@@ -91,7 +91,7 @@ from content_translation_worker.models import (
 )
 from content_translation_worker.target_policy import (
     conversation_translation_targets,
-    project_target_allowed,
+    project_translation_targets,
 )
 from content_translation_worker.translation import ContentTranslationProviderError
 from content_translation_worker.work_policy import (
@@ -771,7 +771,21 @@ def _fetch_source_for_active_claim(
     *,
     claim: ClaimedContentTranslationWork,
 ) -> TranslationSource | None:
-    if claim.source_kind in {
+    if claim.conversation_slug_id is not None:
+        session.scalar(
+            select(Project.id)
+            .join(Conversation, Conversation.project_id == Project.id)
+            .where(Conversation.slug_id == claim.conversation_slug_id)
+            .with_for_update(read=True, of=Project)
+        )
+    elif isinstance(claim.source_revision, SurveyRevision):
+        session.scalar(
+            select(Project.id)
+            .join(SurveyQuestion, SurveyQuestion.project_id == Project.id)
+            .where(SurveyQuestion.current_content_id == claim.source_revision.content_id)
+            .with_for_update(read=True, of=Project)
+        )
+    if claim.conversation_slug_id is not None and claim.source_kind in {
         ContentTranslationSourceKind.conversation,
         ContentTranslationSourceKind.opinion,
         ContentTranslationSourceKind.survey_question,
@@ -785,18 +799,14 @@ def _fetch_source_for_active_claim(
     lock_active_claim(session, claim=claim)
     if source is None:
         return None
-    # Either configured Chinese script admits the shared execution group.
     targets = translation_target_languages(claim.display_language_code)
     if isinstance(source, ProjectSource) or (
         isinstance(source, SurveyQuestionSource) and source.project_id is not None
     ):
         project_id = source.project_id
-        if project_id is None or not project_target_allowed(
-            session,
-            project_id=project_id,
-            targets=targets,
-            survey=isinstance(source, SurveyQuestionSource),
-        ):
+        if project_id is None or project_translation_targets(
+            session, project_id=project_id
+        ).isdisjoint(targets):
             return None
     elif (
         source.conversation_slug_id is None
@@ -1310,7 +1320,7 @@ def _fetch_survey_question_source(
     geography = row.constraints.get("geography")
     directory = isinstance(geography, dict) and "resolved" in geography
     option_rows = (
-        []
+        ()
         if directory
         else session.execute(
             select(

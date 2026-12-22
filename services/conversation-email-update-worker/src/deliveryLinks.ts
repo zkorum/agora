@@ -16,7 +16,7 @@ export interface DeliveryLinkRow {
     listed: "listed" | "unlisted";
     publicSlug: string | null;
     projectSlugId?: string;
-    autoProvisionedForOrganizationId: number | null;
+    isLegacyVueNoProject: boolean;
     includeLink?: boolean;
 }
 
@@ -124,11 +124,10 @@ export function resolveDeliveryLinks({
         });
         let url = standalone;
         if (conversationUrlSnapshot === null) {
-            // Only pre-review deliveries can lack a snapshot.
             if (
                 currentSlug &&
                 publicProjectSlugSchema.safeParse(currentSlug).success &&
-                row.autoProvisionedForOrganizationId === null
+                !row.isLegacyVueNoProject
             ) {
                 linkedProjectSlug = currentSlug;
                 url = buildConversationLinkUrl({

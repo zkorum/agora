@@ -121,6 +121,33 @@ export function refreshConversationView({
   );
 }
 
+export function refreshConversationPages({
+  cache,
+  conversationSlugIds,
+  throwOnError,
+}: {
+  cache: QueryClient;
+  conversationSlugIds: readonly string[];
+  throwOnError?: boolean;
+}) {
+  const slugs = new Set(conversationSlugIds);
+  return refreshLiveReportQueries({
+    cache,
+    throwOnError,
+    filters: {
+      predicate: ({ queryKey: [key, first, second] }) => {
+        if (key === "branded-conversation-page")
+          return typeof second === "string" && slugs.has(second);
+        return (
+          key === "conversation-page" &&
+          typeof first === "string" &&
+          slugs.has(first)
+        );
+      },
+    },
+  });
+}
+
 export function refreshAfterActivityLifecycle({
   cache,
   userId,
@@ -171,8 +198,9 @@ export function refreshAfterActivityLifecycle({
       },
   );
   refreshDraftOverview({ cache, userId, projectSlugId });
-  void cache.invalidateQueries({
-    queryKey: ["conversation-page", conversationSlugId],
+  void refreshConversationPages({
+    cache,
+    conversationSlugIds: [conversationSlugId],
   });
   void refreshActivityReports({
     cache,
@@ -257,11 +285,12 @@ export function resetActivityReports({
 export async function refreshLiveReportQueries({
   cache,
   filters,
+  throwOnError,
 }: {
   cache: QueryClient;
   filters: QueryFilters;
+  throwOnError?: boolean;
 }) {
-  // An initial read may already be in flight and predate the wakeup.
   await cache.cancelQueries(filters);
-  await cache.invalidateQueries(filters);
+  await cache.invalidateQueries(filters, { throwOnError });
 }

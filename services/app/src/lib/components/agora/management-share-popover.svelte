@@ -198,6 +198,7 @@
 {:else if embed && destination.kind === "activity"}
   <EmbedDialog
     conversationSlugId={destination.conversationSlugId}
+    publicSlug={destination.publicSlug}
     bind:open={embed}
   />
 {/if}

@@ -7,6 +7,7 @@ import type { PostgresTransaction } from "@/shared-backend/dbTypes.js";
 import {
   accountDeletionReceiptTable as receipt,
   accountPurgeTaskTable as task,
+  activitySaveReceiptTable as activityReceipt,
   userTable as account,
 } from "@/shared-backend/schema.js";
 import { ensureJournalEntry } from "./accountJournal.js";
@@ -70,7 +71,15 @@ async function advance(page: Page & { phase: Phase }): Promise<Phase | "done"> {
     case "private_data":
       return (await erasePrivateData(page)) ? "private_data" : "finalize";
     case "finalize": {
-      // The FK graph is a last fence, never cascade through an unknown owner.
+      const saves = page.db
+        .select({ id: activityReceipt.saveId })
+        .from(activityReceipt)
+        .where(eq(activityReceipt.userId, page.userId))
+        .limit(page.limit);
+      const removed = await page.db
+        .delete(activityReceipt)
+        .where(and(eq(activityReceipt.userId, page.userId), inArray(activityReceipt.saveId, saves)));
+      if (removed.count >= page.limit) return "finalize";
       await page.db.delete(task).where(eq(task.userId, page.userId));
       const erased = await page.db
         .delete(account)

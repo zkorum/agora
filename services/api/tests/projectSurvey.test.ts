@@ -6,6 +6,7 @@ import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
+import { getSurveyParticipationStatus } from "../src/service/surveyParticipation.js";
 import {
     geographicReportRows,
     readGeography,
@@ -25,7 +26,6 @@ import {
     surveyConfigTable,
     conversationContentTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
     organizationMembershipTable,
     organizationTable,
     projectContentTable,
@@ -258,6 +258,24 @@ it("resolves broader alternatives and only restores the participant's own geogra
     const load = async () =>
         (await loadSurveyQuestions({ db, surveyConfig })).questions[0];
     const question = await load();
+    const [activity] = await db
+        .insert(conversationTable)
+        .values({
+            projectId,
+            slugId: "georeprt",
+            conversationType: "gathering",
+            gatheringConfigId: 99,
+        })
+        .returning({ id: conversationTable.id });
+    await expect(
+        getSurveyParticipationStatus({
+            db,
+            conversationId: activity.id,
+            participantId: outsider,
+        }),
+    ).resolves.toMatchObject({
+        surveyGate: { status: "not_started", canParticipate: false },
+    });
     const resolve = async (id: string) =>
         await db.transaction(
             async (tx) =>
@@ -274,15 +292,6 @@ it("resolves broader alternatives and only restores the participant's own geogra
     const answer = await resolve("geo:SP");
     await resolve("geo:29");
     const saved = await load();
-    const [activity] = await db
-        .insert(conversationTable)
-        .values({
-            projectId,
-            slugId: "georeprt",
-            conversationType: "gathering",
-            gatheringConfigId: 99,
-        })
-        .returning({ id: conversationTable.id });
     const report = async () =>
         geographicReportRows({
             db,
@@ -722,12 +731,11 @@ it("prepares each shared question once per eligible language and wording revisio
         slug,
         dynamicTranslationEnabled: true,
     });
-    await db
-        .insert(projectTranslationTargetLanguageTable)
-        .values({ projectId, languageCode: "es" });
-    for (const [index, languageCode] of (
-        ["fr", "fr", "de"] as const
-    ).entries()) {
+    await db.insert(projectTranslationTargetLanguageTable).values([
+        { projectId, languageCode: "es" },
+        { projectId, languageCode: "fr" },
+    ]);
+    for (const index of [0, 1]) {
         const [activity] = await db
             .insert(conversationTable)
             .values({
@@ -735,8 +743,6 @@ it("prepares each shared question once per eligible language and wording revisio
                 slugId: `lang${index}`,
                 conversationType: "gathering",
                 gatheringConfigId: index + 1,
-                dynamicTranslationEnabled: languageCode !== "de",
-                languageSettingsSource: "conversation_override",
             })
             .returning();
         if (!activity) throw new Error("Missing test activity");
@@ -754,9 +760,6 @@ it("prepares each shared question once per eligible language and wording revisio
             .update(conversationTable)
             .set({ currentContentId: content.id })
             .where(eq(conversationTable.id, conversationId));
-        await db
-            .insert(conversationTranslationTargetLanguageTable)
-            .values({ conversationId, languageCode });
     }
 
     const id = randomUUID();
@@ -804,7 +807,7 @@ it("prepares each shared question once per eligible language and wording revisio
             .filter((event) => event.configChanged)
             .map((event) => event.conversationSlugId)
             .sort(),
-    ).toEqual(["lang0", "lang0", "lang1", "lang1", "lang2", "lang2"]);
+    ).toEqual(["lang0", "lang0", "lang1", "lang1"]);
     const work = contentTranslationWorkTable;
     const rows = await db
         .select({

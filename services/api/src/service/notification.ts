@@ -40,19 +40,16 @@ import {
     eq,
     exists,
     inArray,
-    isNotNull,
     isNull,
     lt,
     ne,
     notExists,
-    notInArray,
     or,
-    sql,
-    type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
 import { readDecisionTargets } from "./notificationDecision.js";
+import { activeManagementAccount } from "./authUtil.js";
 import {
     activeProjectContent,
     publishedConversation,
@@ -112,29 +109,142 @@ export async function ensureAddEmailSecurityNotification({
         });
 }
 
+type NotificationScope = "legacy" | "inbox";
+const exportTypes = [
+    "export_started",
+    "export_completed",
+    "export_failed",
+    "export_cancelled",
+] as const;
+const importTypes = [
+    "import_started",
+    "import_completed",
+    "import_failed",
+] as const;
+
+function readableNotificationOpinion(db: PostgresJsDatabase) {
+    return and(
+        eq(opinionTable.conversationId, conversationTable.id),
+        eq(conversationTable.conversationType, "polis"),
+        currentOpinionSourceCondition(),
+        exists(
+            db
+                .select({ id: projectTable.id })
+                .from(projectTable)
+                .innerJoin(projectContentTable, activeProjectContent)
+                .where(
+                    and(
+                        eq(projectTable.id, conversationTable.projectId),
+                        publishedConversation,
+                    ),
+                ),
+        ),
+        notExists(
+            db
+                .select({ id: opinionModerationTable.id })
+                .from(opinionModerationTable)
+                .where(
+                    and(
+                        eq(opinionModerationTable.opinionId, opinionTable.id),
+                        eq(opinionModerationTable.moderationAction, "hide"),
+                        isNull(opinionModerationTable.deletedAt),
+                    ),
+                ),
+        ),
+    );
+}
+
+function legacyOpinionFilter(db: PostgresJsDatabase) {
+    function visible(
+        detail:
+            | typeof notificationNewOpinionTable
+            | typeof notificationOpinionVoteTable,
+    ) {
+        return exists(
+            db
+                .select({ id: detail.id })
+                .from(detail)
+                .innerJoin(opinionTable, eq(opinionTable.id, detail.opinionId))
+                .innerJoin(
+                    opinionContentTable,
+                    eq(opinionContentTable.id, opinionTable.currentContentId),
+                )
+                .innerJoin(
+                    conversationTable,
+                    eq(conversationTable.id, detail.conversationId),
+                )
+                .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
+                .where(
+                    and(
+                        eq(detail.notificationId, notificationTable.id),
+                        readableNotificationOpinion(db),
+                        ne(opinionContentTable.content, ""),
+                        detail === notificationNewOpinionTable
+                            ? ne(userTable.username, "")
+                            : undefined,
+                    ),
+                ),
+        );
+    }
+    return and(
+        or(
+            ne(notificationTable.notificationType, "new_opinion"),
+            visible(notificationNewOpinionTable),
+        ),
+        or(
+            ne(notificationTable.notificationType, "opinion_vote"),
+            visible(notificationOpinionVoteTable),
+        ),
+    );
+}
+
+function regularNotificationFilter({
+    db,
+    userId,
+    scope,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    scope: NotificationScope;
+}) {
+    return and(
+        eq(notificationTable.userId, userId),
+        scope === "legacy"
+            ? and(
+                  inArray(notificationTable.notificationType, [
+                      "new_opinion",
+                      "opinion_vote",
+                      ...exportTypes,
+                      ...importTypes,
+                  ]),
+                  legacyOpinionFilter(db),
+              )
+            : ne(notificationTable.notificationType, "security_add_email"),
+    );
+}
+
 interface MarkAllNotificationsAsReadProps {
     db: PostgresJsDatabase;
     userId: string;
+    scope: NotificationScope;
 }
 
 export async function markAllNotificationsAsRead({
     db,
     userId,
+    scope,
 }: MarkAllNotificationsAsReadProps) {
     try {
-        await db
+        const primary = getPrimaryDatabase(db);
+        await primary
             .update(notificationTable)
             .set({
                 isRead: true,
             })
             .where(
                 and(
-                    eq(notificationTable.userId, userId),
+                    regularNotificationFilter({ db: primary, userId, scope }),
                     eq(notificationTable.isRead, false),
-                    ne(
-                        notificationTable.notificationType,
-                        "security_add_email",
-                    ),
                 ),
             );
     } catch (error) {
@@ -212,13 +322,24 @@ export async function getNotifications({
     userId,
     lastSlugId,
 }: GetNotificationsProps): Promise<FetchNotificationsResponse> {
-    const { notifications } = await readNotificationPage({
-        db,
-        userId,
-        lastSlugId,
-        requireReadableOpinion: false,
-    });
-    return notifications;
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const scope = { db: tx, userId, scope: "legacy" } as const;
+            let page = await readNotificationPage({ ...scope, lastSlugId });
+            const { stickyNotificationList } = page.notifications;
+            while (
+                page.notifications.notificationList.length === 0 &&
+                page.nextCursor
+            ) {
+                page = await readNotificationPage({
+                    ...scope,
+                    lastSlugId: page.nextCursor,
+                });
+            }
+            return { ...page.notifications, stickyNotificationList };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function getInbox({
@@ -233,7 +354,7 @@ export async function getInbox({
                     db: tx,
                     userId,
                     lastSlugId,
-                    requireReadableOpinion: true,
+                    scope: "inbox",
                 });
             type InboxRow = z.infer<
                 typeof Dto.fetchInboxResponse
@@ -481,8 +602,8 @@ async function readNotificationPage({
     db,
     userId,
     lastSlugId,
-    requireReadableOpinion,
-}: GetNotificationsProps & { requireReadableOpinion: boolean }) {
+    scope,
+}: GetNotificationsProps & { scope: NotificationScope }) {
     const notificationItemList: z.infer<typeof zodInboxNotificationItem>[] = [];
 
     const stickyNotificationList: SecurityAddEmailNotification[] = [];
@@ -561,24 +682,10 @@ async function readNotificationPage({
         })
         .from(notificationTable)
         .where(
-            and(
-                eq(notificationTable.userId, userId),
-                ne(notificationTable.notificationType, "security_add_email"),
-                requireReadableOpinion
-                    ? undefined
-                    : notInArray(
-                          sql`${notificationTable.notificationType}::text`,
-                          [
-                              "contribution_decision",
-                              "participant_moderation",
-                              "follow_up_published",
-                          ],
-                      ),
-                cursorFilter,
-            ),
+            and(regularNotificationFilter({ db, userId, scope }), cursorFilter),
         )
         .orderBy(desc(notificationTable.createdAt), desc(notificationTable.id))
-        .limit(requireReadableOpinion ? fetchLimit + 1 : fetchLimit);
+        .limit(fetchLimit + 1);
     const pageRows = pageNotificationRows.slice(0, fetchLimit);
     const nextCursor =
         pageNotificationRows.length > fetchLimit
@@ -597,85 +704,31 @@ async function readNotificationPage({
         };
     }
 
-    const pageNotificationIds = pageRows.map((row) => row.id);
     const notificationOrderBySlugId = new Map(
         pageRows.map((row, index) => [row.slugId, index]),
     );
 
-    const orderByClause = desc(notificationTable.createdAt);
-
-    // Details queries are scoped to the already-paginated notification IDs so
-    // mixed notification types cannot consume each other's page slots.
-    function buildWhereClause(typeFilter: SQL) {
-        return and(
-            inArray(notificationTable.id, pageNotificationIds),
-            typeFilter,
-        );
+    function idsFor(...types: (typeof pageRows)[number]["type"][]) {
+        return pageRows
+            .filter((row) => types.includes(row.type))
+            .map((row) => row.id);
     }
 
-    const readableOpinion = requireReadableOpinion
-        ? and(
-              eq(opinionTable.conversationId, conversationTable.id),
-              eq(conversationTable.conversationType, "polis"),
-              isNull(conversationTable.deletedAt),
-              currentOpinionSourceCondition(),
-              exists(
-                  db
-                      .select({ id: projectTable.id })
-                      .from(projectTable)
-                      .innerJoin(
-                          projectContentTable,
-                          and(
-                              eq(
-                                  projectContentTable.id,
-                                  projectTable.currentContentId,
-                              ),
-                              eq(
-                                  projectContentTable.projectId,
-                                  projectTable.id,
-                              ),
-                              isNull(projectContentTable.deletedAt),
-                          ),
-                      )
-                      .where(
-                          and(
-                              eq(projectTable.id, conversationTable.projectId),
-                              isNull(projectTable.deletedAt),
-                          ),
-                      ),
-              ),
-              notExists(
-                  db
-                      .select({ id: opinionModerationTable.id })
-                      .from(opinionModerationTable)
-                      .where(
-                          and(
-                              eq(
-                                  opinionModerationTable.opinionId,
-                                  opinionTable.id,
-                              ),
-                              eq(
-                                  opinionModerationTable.moderationAction,
-                                  "hide",
-                              ),
-                              isNull(opinionModerationTable.deletedAt),
-                          ),
-                      ),
-              ),
-          )
-        : undefined;
+    const readableOpinion =
+        scope === "inbox" ? readableNotificationOpinion(db) : undefined;
 
     const currentConversation = eq(
         conversationContentTable.id,
         conversationTable.currentContentId,
     );
     function inboxContext(conversationTitle: string | null) {
-        return requireReadableOpinion && conversationTitle
+        return scope === "inbox" && conversationTitle
             ? { conversationTitle }
             : {};
     }
 
-    {
+    const newOpinionIds = idsFor("new_opinion");
+    if (newOpinionIds.length) {
         const notificationTableResponse = await db
             .select({
                 createdAt: notificationTable.createdAt,
@@ -711,27 +764,13 @@ async function readNotificationPage({
                 ),
             )
             .leftJoin(conversationContentTable, currentConversation)
-            .leftJoin(
-                userTable,
-                eq(
-                    userTable.id,
-                    requireReadableOpinion
-                        ? opinionTable.authorId
-                        : notificationNewOpinionTable.authorId,
-                ),
-            )
+            .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
             .where(
                 and(
-                    buildWhereClause(
-                        eq(notificationTable.notificationType, "new_opinion"),
-                    ),
-                    eq(conversationTable.isImporting, false),
-                    isNotNull(conversationTable.currentContentId),
+                    inArray(notificationTable.id, newOpinionIds),
                     readableOpinion,
                 ),
-            )
-            .orderBy(orderByClause)
-            .limit(fetchLimit);
+            );
 
         notificationTableResponse.forEach((notificationItem) => {
             if (
@@ -765,7 +804,8 @@ async function readNotificationPage({
         });
     }
 
-    {
+    const voteNotificationIds = idsFor("opinion_vote");
+    if (voteNotificationIds.length) {
         const notificationTableResponse = await db
             .select({
                 createdAt: notificationTable.createdAt,
@@ -805,16 +845,10 @@ async function readNotificationPage({
             .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
             .where(
                 and(
-                    buildWhereClause(
-                        eq(notificationTable.notificationType, "opinion_vote"),
-                    ),
-                    eq(conversationTable.isImporting, false),
-                    isNotNull(conversationTable.currentContentId),
+                    inArray(notificationTable.id, voteNotificationIds),
                     readableOpinion,
                 ),
-            )
-            .orderBy(orderByClause)
-            .limit(fetchLimit);
+            );
 
         notificationTableResponse.forEach((notificationItem) => {
             if (
@@ -849,8 +883,8 @@ async function readNotificationPage({
         });
     }
 
-    // Fetch export notifications
-    {
+    const exportNotificationIds = idsFor(...exportTypes);
+    if (exportNotificationIds.length) {
         const notificationTableResponse = await db
             .select({
                 createdAt: notificationTable.createdAt,
@@ -878,25 +912,8 @@ async function readNotificationPage({
                     notificationExportTable.conversationId,
                 ),
             )
-            .leftJoin(
-                conversationContentTable,
-                eq(
-                    conversationContentTable.id,
-                    conversationTable.currentContentId,
-                ),
-            )
-            .where(
-                buildWhereClause(
-                    inArray(notificationTable.notificationType, [
-                        "export_started",
-                        "export_completed",
-                        "export_failed",
-                        "export_cancelled",
-                    ]),
-                ),
-            )
-            .orderBy(orderByClause)
-            .limit(fetchLimit);
+            .leftJoin(conversationContentTable, currentConversation)
+            .where(inArray(notificationTable.id, exportNotificationIds));
 
         for (const notificationItem of notificationTableResponse) {
             if (
@@ -952,7 +969,6 @@ async function readNotificationPage({
                     };
                     break;
                 default:
-                    // Skip non-export notification types
                     continue;
             }
 
@@ -966,8 +982,8 @@ async function readNotificationPage({
         }
     }
 
-    // Fetch import notifications
-    {
+    const importNotificationIds = idsFor(...importTypes);
+    if (importNotificationIds.length) {
         const notificationTableResponse = await db
             .select({
                 createdAt: notificationTable.createdAt,
@@ -1001,24 +1017,8 @@ async function readNotificationPage({
                     notificationImportTable.conversationId,
                 ),
             )
-            .leftJoin(
-                conversationContentTable,
-                eq(
-                    conversationContentTable.id,
-                    conversationTable.currentContentId,
-                ),
-            )
-            .where(
-                buildWhereClause(
-                    inArray(notificationTable.notificationType, [
-                        "import_started",
-                        "import_completed",
-                        "import_failed",
-                    ]),
-                ),
-            )
-            .orderBy(orderByClause)
-            .limit(fetchLimit);
+            .leftJoin(conversationContentTable, currentConversation)
+            .where(inArray(notificationTable.id, importNotificationIds));
 
         for (const notificationItem of notificationTableResponse) {
             if (!notificationItem.importSlugId) {
@@ -1068,7 +1068,6 @@ async function readNotificationPage({
                     };
                     break;
                 default:
-                    // Skip non-import notification types
                     continue;
             }
 
@@ -1146,7 +1145,7 @@ export async function getProjectNotificationRecipientIds({
                 eq(conversationTable.id, conversationId),
                 isNull(projectOrganizationOwnershipTable.deletedAt),
                 isNull(organizationTable.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 excludeUserId === undefined
                     ? undefined
                     : ne(userTable.id, excludeUserId),

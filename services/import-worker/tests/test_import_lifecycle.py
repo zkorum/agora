@@ -280,11 +280,6 @@ def test_wrong_actor_cannot_start_heartbeat_or_fail_another_import(session: Sess
             "formData": {
                 "participationMode": "guest",
                 "isIndexed": True,
-                "languageTargetPolicy": {
-                    "source": "conversation_override",
-                    "dynamicTranslationEnabled": False,
-                    "manualTargetLanguageCodes": [],
-                },
             },
         }
     )
@@ -485,6 +480,15 @@ def test_ready_imports_including_old_ones_recover_before_cleanup_and_are_idempot
         with_conversation=True,
     )
     assert conversation_id is not None
+    user_id = session.scalars(select(ConversationImport.user_id)).one()
+    assert user_id is not None
+    failure = mark_import_failed(
+        session,
+        import_slug_id="ready001",
+        user_id=user_id,
+        failure_reason=FailureReason.invalid_data_format,
+    )
+    assert failure is None
     events = complete_ready_imports(session)
 
     assert len(events) == 1
@@ -563,11 +567,6 @@ def csv_request(session: Session) -> ImportRequest:
                 "isIndexed": True,
                 "aiLabelingEnabled": False,
                 "preferredOpinionGroupCount": None,
-                "languageTargetPolicy": {
-                    "source": "conversation_override",
-                    "dynamicTranslationEnabled": False,
-                    "manualTargetLanguageCodes": [],
-                },
             },
             "files": {
                 "summaryFile": "topic,An empty vote matrix\nvoters,1\nvoters-in-conv,1\n"

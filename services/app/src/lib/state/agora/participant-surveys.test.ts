@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
 import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
 import { createParticipantSurveys } from "./participant-surveys.svelte.js";
@@ -17,9 +17,7 @@ it("requires distinct choices from the current question before unlocking partici
     maxSelections: 2,
   };
   const surveys = createParticipantSurveys();
-  const onAnswerSaved = vi.fn();
   const flow = surveys({
-    onAnswerSaved,
     project: { projectSlug: "neighbourhood" },
     conversation: {
       id: crypto.randomUUID(),
@@ -44,7 +42,11 @@ it("requires distinct choices from the current question before unlocking partici
   flow.forgetVisit(token);
   expect(flow.current).toBeUndefined();
   expect(flow.next()).toBe("close");
-  expect(onAnswerSaved.mock.calls).toEqual([["activity"]]);
+  expect(flow.required).toBe(false);
+  expect(flow.sections[0].questions[0].selectedOptions).toEqual([
+    first,
+    second,
+  ]);
 });
 
 it("shares only project answers, preserves prior choices on edit, and withdraws each scope independently", () => {
@@ -63,9 +65,7 @@ it("shares only project answers, preserves prior choices on edit, and withdraws 
   const survey = { questions: [question] };
   const project = { projectSlug: "neighbourhood", survey };
   const surveys = createParticipantSurveys();
-  const onAnswerSaved = vi.fn();
   const first = surveys({
-    onAnswerSaved,
     project,
     conversation: { id: "a", settings: { activitySurvey: survey } },
   });
@@ -80,9 +80,9 @@ it("shares only project answers, preserves prior choices on edit, and withdraws 
   expect(first.beginWithdrawal("activity")).toBeUndefined();
   expect(first.current?.scope).toBe("project");
   first.current?.select([option.id]);
-  expect(onAnswerSaved).not.toHaveBeenCalled();
+  expect(first.hasSavedAnswers).toBe(false);
   expect(first.next()).toBe("question");
-  expect(onAnswerSaved.mock.calls).toEqual([["project"]]);
+  expect(second.hasSavedAnswers).toBe(true);
   expect(first.current?.scope).toBe("activity");
   expect(first.current?.selected).toEqual([]);
   expect(first.back()).toBe("question");

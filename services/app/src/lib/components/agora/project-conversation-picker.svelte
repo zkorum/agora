@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type Snippet, untrack } from "svelte";
+  import { type Snippet, tick, untrack } from "svelte";
 
   import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
   import type {
@@ -103,6 +103,30 @@
   );
   let sourceTrigger = $state.raw<HTMLButtonElement | null>(null);
 
+  function restoreRetryFocus() {
+    if (
+      open &&
+      !retrySources &&
+      !loadingSources &&
+      document.getElementById(`${id}-retry`)?.contains(document.activeElement)
+    )
+      void focusRecoveredSources();
+  }
+  $effect.pre(restoreRetryFocus);
+
+  async function focusRecoveredSources() {
+    await tick();
+    if (!open || choosing || submitting) return;
+    const form = document.getElementById(id);
+    const control =
+      sourceTrigger ??
+      form?.querySelector<HTMLInputElement>(
+        'input[type="radio"]:checked:enabled',
+      ) ??
+      form?.querySelector<HTMLInputElement>('input[type="radio"]:enabled');
+    control?.focus();
+  }
+
   function allows(targetType: DraftType): boolean {
     return (
       sourceId === undefined ||
@@ -202,7 +226,7 @@
     aria-busy={submitting}
   >
     {#if retrySources}
-      <div class="mb-6">
+      <div id={`${id}-retry`} class="mb-6">
         <ReadRetry
           message={m.linked_conversation_project_unavailable()}
           {...retrySources}

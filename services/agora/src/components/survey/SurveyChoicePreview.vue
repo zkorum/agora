@@ -11,7 +11,7 @@
       "
       :options="preview.options"
       :select-option-label="preview.questionText"
-      :is-multiple-selection="preview.maxSelections !== 1"
+      :is-multiple-selection="preview.multiple"
       :max-selections="preview.maxSelections"
       :is-required="preview.isRequired"
       :popup-bottom-boundary="undefined"
@@ -24,6 +24,7 @@
 <script setup lang="ts">
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { ProjectSurveyQuestion } from "src/shared/projectSurvey";
+import { isSingleChoice } from "src/shared/surveyChoice";
 import type { SurveyQuestionConfig } from "src/shared/types/zod";
 import { computed, ref, watch } from "vue";
 
@@ -45,11 +46,13 @@ const preview = computed(() => {
       ? {
           questionText: question.prompt,
           isRequired: question.required,
+          multiple: question.multiple,
           maxSelections: question.multiple ? question.maxSelections : 1,
         }
       : {
           questionText: question.questionText,
           isRequired: question.isRequired,
+          multiple: !isSingleChoice(question.constraints),
           maxSelections: question.constraints.maxSelections,
         };
   return {

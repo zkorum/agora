@@ -240,7 +240,7 @@
       <PublishedActivityReadState
         query={setup}
         available={management && management !== "unavailable"}
-        background
+        background={!settingsOpen}
       />
     {/if}
   </div>

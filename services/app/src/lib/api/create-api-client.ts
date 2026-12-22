@@ -106,14 +106,13 @@ export function createApiClient({
   const client = createClient({
     baseUrl: origin,
     fetch: async (input, init) => {
+      const signal =
+        init?.signal ?? (input instanceof Request ? input.signal : undefined);
       try {
         return await fetch(input, init);
       } catch (cause) {
-        if (
-          cause instanceof TypeError &&
-          !(input instanceof Request && input.signal.aborted) &&
-          !init?.signal?.aborted
-        ) {
+        if (signal) throwIfAborted(signal);
+        if (cause instanceof TypeError) {
           throw new ApiRequestError({ kind: "network" });
         }
         throw cause;
@@ -140,6 +139,7 @@ export function createApiClient({
       if (!options.security?.some(({ scheme }) => scheme === "bearer"))
         return request;
       const authorization = await authorizationFor(request);
+      throwIfAborted(request.signal);
       if (authorization !== undefined) {
         request.headers.set("Authorization", authorization);
       }
@@ -147,20 +147,24 @@ export function createApiClient({
     });
   }
 
-  client.interceptors.response.use((response, _request, options) => {
-    // The SDK skips Zod for non-JSON and explicitly empty responses.
-    if (response.ok && options.responseValidator) {
-      const mediaType = response.headers
-        .get("content-type")
-        ?.split(";")[0]
-        .trim()
-        .toLowerCase();
+  client.interceptors.response.use((response, request, options) => {
+    throwIfAborted(request.signal);
+    if (!response.ok) return response;
+    const mediaType = response.headers
+      .get("content-type")
+      ?.split(";")[0]
+      .trim()
+      .toLowerCase();
+    if (response.status === 204 && !options.responseValidator) return response;
+    if (response.status !== 200 || mediaType === "text/html")
+      throw new ApiRequestError({ kind: "invalid-response" });
+    if (options.responseValidator) {
       if (
-        response.status === 204 ||
+        response.body === null ||
         response.headers.get("content-length") === "0" ||
         !(mediaType === "application/json" || mediaType?.endsWith("+json"))
       ) {
-        throw new Error("Expected a JSON payload from the API");
+        throw new ApiRequestError({ kind: "invalid-response" });
       }
       options.parseAs = "json";
     }
@@ -168,7 +172,9 @@ export function createApiClient({
   });
 
   client.interceptors.error.use((cause, response, request) => {
-    if (!response || request?.signal.aborted) return cause;
+    if (request?.signal.aborted)
+      return request.signal.reason ?? new DOMException("Aborted", "AbortError");
+    if (!response) return cause;
     if (response.status === 403) {
       const rejection = restrictionError.safeParse(cause);
       if (rejection.success)
@@ -184,8 +190,8 @@ export function createApiClient({
       if (rejection.success)
         return new InvitationEmailRejectedError(rejection.data.status);
     }
-    // Provider response bodies and Zod errors may carry private values.
-    // Expose only the classification needed for retry and reconciliation.
+    if (response.ok && response.bodyUsed && cause instanceof TypeError)
+      return new ApiRequestError({ kind: "network" });
     return response.ok
       ? new ApiRequestError({ kind: "invalid-response" })
       : httpError(response);

@@ -11,6 +11,7 @@
     type BallotChange,
     type BallotRecoveryScope,
     type ComparisonBallot,
+    ComparisonRejectedError,
     comparisonStatementIdentity,
     readBallot,
     recheckBallot,
@@ -871,8 +872,19 @@
       if (!current()) return;
       forgetParticipationStatus({ cache, conversationSlugId });
       cancelChoice();
-      session.reportSessionError(error);
       interrupt(local);
+      if (error instanceof ComparisonRejectedError) {
+        if (
+          editing === local &&
+          !paused &&
+          opener instanceof HTMLElement &&
+          opener === document.activeElement
+        )
+          entry?.showParticipationRejection({ status: error.status, opener });
+        else refresh();
+        return;
+      }
+      session.reportSessionError(error);
       if (access.reportRestriction(error)) return;
       changed = true;
       refresh();

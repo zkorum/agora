@@ -12,6 +12,3 @@ export const CSV_UPLOAD_FIELD_NAMES = {
     COMMENTS_FILE: "commentsFile",
     VOTES_FILE: "votesFile",
 } as const;
-
-export type CsvUploadFieldName =
-    (typeof CSV_UPLOAD_FIELD_NAMES)[keyof typeof CSV_UPLOAD_FIELD_NAMES];

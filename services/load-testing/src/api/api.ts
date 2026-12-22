@@ -1038,7 +1038,7 @@ export interface ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectLi
     'bannerIsFullPath': boolean;
     'contentLocalizations': Array<ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContentLocalizationsInner>;
     'machineContentLocalizations': Array<ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContentLocalizationsInner>;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
+    'languageSettings': ApiV1ProjectManagementCreatePostRequestLanguageSettings;
     'attributions': Array<ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerAttributionsInner>;
     'contact'?: ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContact;
 }
@@ -1253,7 +1253,7 @@ export interface ApiV1AdministratorProjectGetProjectDetailsPost200ResponseProjec
     'bannerIsFullPath': boolean;
     'contentLocalizations': Array<ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContentLocalizationsInner>;
     'machineContentLocalizations': Array<ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContentLocalizationsInner>;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
+    'languageSettings': ApiV1ProjectManagementCreatePostRequestLanguageSettings;
     'attributions': Array<ApiV1AdministratorProjectGetProjectDetailsPost200ResponseProjectAttributionsInner>;
     'contact'?: ApiV1AdministratorProjectGetAllProjectsPost200ResponseProjectListInnerContact;
     'editRevision': string;
@@ -1350,28 +1350,6 @@ export interface ApiV1AdministratorProjectGetProjectOptionsPost200ResponseProjec
     'projectTitle': string;
 }
 /**
- * @type ApiV1AdministratorProjectLanguageSettingsUpdatePost200Response
- */
-export type ApiV1AdministratorProjectLanguageSettingsUpdatePost200Response = ApiV1AccountCredentialVerifyPost200ResponseOneOf | ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOf;
-
-export interface ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOf {
-    'success': boolean;
-    'reason': ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOfReasonEnum;
-}
-
-export const ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOfReasonEnum = {
-    ProjectNotFound: 'project_not_found',
-    DynamicTranslationEntitlementRequired: 'dynamic_translation_entitlement_required',
-    MissingManualProjectContentLocalization: 'missing_manual_project_content_localization',
-} as const;
-
-export type ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOfReasonEnum = typeof ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOfReasonEnum[keyof typeof ApiV1AdministratorProjectLanguageSettingsUpdatePost200ResponseOneOfReasonEnum];
-
-export interface ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest {
-    'projectSlug': string;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
-}
-/**
  * @type ApiV1AdministratorProjectSlugUpdatePost200Response
  */
 export type ApiV1AdministratorProjectSlugUpdatePost200Response = ApiV1AccountCredentialVerifyPost200ResponseOneOf | ApiV1AdministratorProjectSlugUpdatePost200ResponseOneOf;
@@ -1424,7 +1402,7 @@ export interface ApiV1AdministratorProjectUpdatePostRequest {
     'bannerPath'?: string | null;
     'bannerIsFullPath'?: boolean;
     'contentLocalizations'?: Array<ApiV1AdministratorProjectCreatePostRequestContentLocalizationsInner>;
-    'languageSettings'?: ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
+    'languageSettings'?: ApiV1ProjectManagementCreatePostRequestLanguageSettings;
     'attributions'?: Array<ApiV1AdministratorProjectUpdatePostRequestAttributionsInner>;
     'contact'?: ApiV1AdministratorProjectUpdatePostRequestContact | null;
     'currentProjectSlug': string;
@@ -4150,13 +4128,11 @@ export interface ApiV1ConversationCreatePostRequestOneOf {
     'conversationTitle': string;
     'conversationBody'?: string;
     'projectSlug'?: string;
-    'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
     'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -4164,12 +4140,6 @@ export interface ApiV1ConversationCreatePostRequestOneOf {
     'gathering': ApiV1ConversationCreatePostRequestOneOfGathering;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationCreatePostRequestOneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4194,13 +4164,11 @@ export interface ApiV1ConversationCreatePostRequestOneOf1 {
     'conversationTitle': string;
     'conversationBody'?: string;
     'projectSlug'?: string;
-    'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
     'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList': Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -4211,12 +4179,6 @@ export interface ApiV1ConversationCreatePostRequestOneOf1 {
     'preferredOpinionGroupCount'?: number | null;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationCreatePostRequestOneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4252,13 +4214,11 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf {
     'conversationTitle': string;
     'conversationBody'?: string;
     'projectSlug'?: string;
-    'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
     'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList': Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -4269,12 +4229,6 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf {
     'externalSourceConfig'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ExternalSourceConfig | null;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf2OneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationCreatePostRequestOneOf2OneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4310,13 +4264,11 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf1 {
     'conversationTitle': string;
     'conversationBody'?: string;
     'projectSlug'?: string;
-    'languageSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
     'shareWhenClosed'?: boolean;
     'participationMode': ApiV1ConversationCreatePostRequestOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationCreatePostRequestOneOf2OneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -4327,12 +4279,6 @@ export interface ApiV1ConversationCreatePostRequestOneOf2OneOf1 {
     'seedStatements': Array<ApiV1ConversationCreatePostRequestOneOf2OneOf1SeedStatementsInner>;
 }
 
-export const ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationCreatePostRequestOneOf2OneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationCreatePostRequestOneOf2OneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4552,12 +4498,10 @@ export type ApiV1ConversationDraftCreatePost200ResponseContent = ApiV1Conversati
 export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
     'preModerationEnabledOverride'?: boolean | null;
@@ -4565,12 +4509,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf {
     'gathering'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfGathering;
 }
 
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4594,12 +4532,10 @@ export type ApiV1ConversationDraftCreatePost200ResponseContentOneOfConversationT
 export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
@@ -4611,12 +4547,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf1 {
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4651,12 +4581,10 @@ export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2 = ApiV1Conv
 export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
     'preModerationEnabledOverride'?: boolean | null;
@@ -4664,12 +4592,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf {
     'prioritizationType'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfPrioritizationTypeEnum | null;
 }
 
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4697,12 +4619,10 @@ export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOfPriorit
 export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
@@ -4714,12 +4634,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1 
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4754,12 +4668,10 @@ export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf1Compar
 export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
     'conversationType': ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ConversationTypeEnum;
@@ -4770,12 +4682,6 @@ export interface ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2 
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftCreatePost200ResponseContentOneOf2OneOf2ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -4967,7 +4873,6 @@ export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraft
     'communityResultsVisibility'?: ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum;
     'closeSourceOnPublish'?: boolean;
     'participation': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
-    'languageChoice': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoice;
 }
 
 export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeResponseVisibilityEnum = {
@@ -4983,32 +4888,6 @@ export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChan
 } as const;
 
 export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeCommunityResultsVisibilityEnum];
-
-/**
- * @type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoice
- */
-export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoice = ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf | ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1;
-
-export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf {
-    'source': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOfSourceEnum;
-}
-
-export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOfSourceEnum = {
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOfSourceEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOfSourceEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOfSourceEnum];
-
-export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1 {
-    'source': ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1SourceEnum;
-    'setting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
-}
-
-export const ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1SourceEnum = {
-    ConversationOverride: 'conversation_override',
-} as const;
-
-export type ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1SourceEnum = typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1SourceEnum[keyof typeof ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoiceOneOf1SourceEnum];
 
 export interface ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeResponseFormatInner {
     'fieldId': string;
@@ -5061,7 +4940,6 @@ export interface ApiV1ConversationDraftGatheringSavePostRequestChange {
     'communityResultsVisibility'?: ApiV1ConversationDraftGatheringSavePostRequestChangeCommunityResultsVisibilityEnum;
     'closeSourceOnPublish'?: boolean;
     'participation'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
-    'languageChoice'?: ApiV1ConversationDraftGatheringResolvePost200ResponseOneOfDraftChangeLanguageChoice;
     'responseSetup'?: ApiV1ConversationDraftGatheringSavePostRequestChangeResponseSetup;
 }
 
@@ -6201,7 +6079,6 @@ export type ApiV1ConversationDraftQvResolvePost200ResponseOneOf1KindEnum = typeo
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaults {
     'preModerationEnabled': boolean;
     'directoryVisibility': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum;
-    'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'emailUpdatesEnabled': boolean;
     'hasContactEmail': boolean;
     'canConfigureEmailUpdates': boolean;
@@ -6213,29 +6090,6 @@ export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirector
 } as const;
 
 export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsDirectoryVisibilityEnum];
-
-export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage {
-    'additionalLanguageCodes': Array<ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageAdditionalLanguageCodesEnum>;
-    'dynamicTranslationEnabled': boolean;
-}
-
-export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageAdditionalLanguageCodesEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageAdditionalLanguageCodesEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageAdditionalLanguageCodesEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguageAdditionalLanguageCodesEnum];
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfDraft {
     'draftSlugId': string;
@@ -6312,35 +6166,8 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettings {
     'shareWhenClosed'?: boolean;
     'conversationEmailUpdateEnabledOverride': boolean | null;
     'participation': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
-    'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'surveyConfig': ApiV1ConversationManagementSurveyGetPost200ResponseSurveyConfig | null;
 }
-/**
- * @type ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage
- */
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage = ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1;
-
-export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf {
-    'languageSettingsSource': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOfLanguageSettingsSourceEnum;
-}
-
-export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOfLanguageSettingsSourceEnum = {
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOfLanguageSettingsSourceEnum];
-
-export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1 {
-    'languageSettingsSource': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1LanguageSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
-}
-
-export const ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-} as const;
-
-export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguageOneOf1LanguageSettingsSourceEnum];
-
 /**
  * @type ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation
  */
@@ -6471,12 +6298,10 @@ export type ApiV1ConversationDraftSavePostRequestContent = ApiV1ConversationDraf
 export interface ApiV1ConversationDraftSavePostRequestContentOneOf {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
     'preModerationEnabledOverride'?: boolean | null;
@@ -6484,12 +6309,6 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf {
     'gathering'?: ApiV1ConversationDraftCreatePost200ResponseContentOneOfGathering;
 }
 
-export const ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftSavePostRequestContentOneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftSavePostRequestContentOneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -6513,12 +6332,10 @@ export type ApiV1ConversationDraftSavePostRequestContentOneOfConversationTypeEnu
 export interface ApiV1ConversationDraftSavePostRequestContentOneOf1 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -6530,12 +6347,6 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf1 {
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftSavePostRequestContentOneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftSavePostRequestContentOneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -6570,12 +6381,10 @@ export type ApiV1ConversationDraftSavePostRequestContentOneOf2 = ApiV1Conversati
 export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
     'preModerationEnabledOverride'?: boolean | null;
@@ -6583,12 +6392,6 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf {
     'prioritizationType'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfPrioritizationTypeEnum | null;
 }
 
-export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -6616,12 +6419,10 @@ export type ApiV1ConversationDraftSavePostRequestContentOneOf2OneOfPrioritizatio
 export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'seedOpinionList'?: Array<string>;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
@@ -6633,12 +6434,6 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1 {
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -6685,12 +6480,10 @@ export type ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf1ExternalSour
 export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2 {
     'conversationTitle'?: string;
     'conversationBody'?: string;
-    'languageSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum;
     'isIndexed'?: boolean;
     'shareWhenClosed'?: boolean;
     'participationMode'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ParticipationModeSettingsSourceEnum;
-    'multilingualSetting'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
     'conversationType': ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ConversationTypeEnum;
@@ -6701,12 +6494,6 @@ export interface ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2 {
     'preModerationEnabledOverride'?: boolean | null;
 }
 
-export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum = typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum[keyof typeof ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2LanguageSettingsSourceEnum];
 export const ApiV1ConversationDraftSavePostRequestContentOneOf2OneOf2ParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -6760,7 +6547,6 @@ export interface ApiV1ConversationDraftSettingsSavePostRequestSettings {
     'shareWhenClosed'?: boolean;
     'conversationEmailUpdateEnabledOverride'?: boolean | null;
     'participation'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsParticipation;
-    'language'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'surveyConfig'?: ApiV1ConversationManagementSurveySavePostRequestSurveyConfig | null;
 }
 export interface ApiV1ConversationEmailUpdateActionManageOptOutPostRequest {
@@ -8815,9 +8601,7 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'contentLanguageMetadata': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfContentLanguageMetadata;
     'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'languageSetting': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfLanguageSetting;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
-    'languageSettingsSource': ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum;
-    'projectLanguageProject'?: ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProject;
+    'currentProjectTitle': string;
     'currentProjectSlug': string;
     'projectTarget': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTarget;
     'projectOptions': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInner>;
@@ -8841,12 +8625,6 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'externalSourceConfig': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfExternalSourceConfig | null;
 }
 
-export const ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfLanguageSettingsSourceEnum];
 export const ApiV1ConversationGetForEditPost200ResponseOneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -8888,7 +8666,6 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissions 
     'canEditSurvey': boolean;
     'canDeleteSurvey': boolean;
     'canUseAnalysisVariantsPreference': boolean;
-    'canUseDynamicTranslation': boolean;
     'restrictedPremiumFeatures': Array<ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestrictedPremiumFeaturesEnum>;
     'premiumEditAccessEndsAt'?: string;
 }
@@ -8902,71 +8679,12 @@ export const ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestr
 
 export type ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestrictedPremiumFeaturesEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestrictedPremiumFeaturesEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestrictedPremiumFeaturesEnum];
 
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProject {
-    'projectSlug': string;
-    'projectTitle': string;
-    'participationMode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectParticipationModeEnum;
-    'defaultLanguageCode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectDefaultLanguageCodeEnum;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
-}
-
-export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectParticipationModeEnum = {
-    AccountRequired: 'account_required',
-    StrongVerification: 'strong_verification',
-    EmailVerification: 'email_verification',
-    Guest: 'guest',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectParticipationModeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectParticipationModeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectParticipationModeEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectDefaultLanguageCodeEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectDefaultLanguageCodeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectDefaultLanguageCodeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectDefaultLanguageCodeEnum];
-
-export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings {
-    'dynamicTranslationEnabled': boolean;
-    'targetLanguageCodes': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettingsTargetLanguageCodesEnum>;
-}
-
-export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettingsTargetLanguageCodesEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettingsTargetLanguageCodesEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettingsTargetLanguageCodesEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettingsTargetLanguageCodesEnum];
-
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInner {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf1;
     'title': string;
     'participationMode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerParticipationModeEnum;
-    'organizationSlugs': Array<string>;
+    'organizationSlugs': Array<string | null>;
     'premiumFeatures': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerPremiumFeaturesEnum>;
-    'defaultLanguageCode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDefaultLanguageCodeEnum;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
@@ -8986,32 +8704,13 @@ export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerP
 } as const;
 
 export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerPremiumFeaturesEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerPremiumFeaturesEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerPremiumFeaturesEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDefaultLanguageCodeEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDefaultLanguageCodeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDefaultLanguageCodeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDefaultLanguageCodeEnum];
 
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf;
     'title': string;
     'participationMode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfParticipationModeEnum;
-    'organizationSlugs': Array<string>;
+    'organizationSlugs': Array<string | null>;
     'premiumFeatures': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfPremiumFeaturesEnum>;
-    'defaultLanguageCode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDefaultLanguageCodeEnum;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
@@ -9031,23 +8730,6 @@ export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerA
 } as const;
 
 export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfPremiumFeaturesEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfPremiumFeaturesEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfPremiumFeaturesEnum];
-export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDefaultLanguageCodeEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDefaultLanguageCodeEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDefaultLanguageCodeEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDefaultLanguageCodeEnum];
 
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1 {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf1;
@@ -9206,21 +8888,13 @@ export type ApiV1ConversationImportPost200ResponseOneOf1ReasonEnum = typeof ApiV
 export interface ApiV1ConversationImportPostRequest {
     'polisUrl': string;
     'projectSlug'?: string;
-    'languageSettingsSource'?: ApiV1ConversationImportPostRequestLanguageSettingsSourceEnum;
     'postAsOrganization': string;
     'isIndexed': boolean;
     'participationMode': ApiV1ConversationImportPostRequestParticipationModeEnum;
-    'multilingualSetting'?: ApiV1ConversationImportPostRequestMultilingualSetting;
     'aiLabelingEnabled'?: boolean;
     'preferredOpinionGroupCount'?: number | null;
 }
 
-export const ApiV1ConversationImportPostRequestLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationImportPostRequestLanguageSettingsSourceEnum = typeof ApiV1ConversationImportPostRequestLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationImportPostRequestLanguageSettingsSourceEnum];
 export const ApiV1ConversationImportPostRequestParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -9229,29 +8903,6 @@ export const ApiV1ConversationImportPostRequestParticipationModeEnum = {
 } as const;
 
 export type ApiV1ConversationImportPostRequestParticipationModeEnum = typeof ApiV1ConversationImportPostRequestParticipationModeEnum[keyof typeof ApiV1ConversationImportPostRequestParticipationModeEnum];
-
-export interface ApiV1ConversationImportPostRequestMultilingualSetting {
-    'additionalLanguageCodes': Array<ApiV1ConversationImportPostRequestMultilingualSettingAdditionalLanguageCodesEnum>;
-    'dynamicTranslationEnabled': boolean;
-}
-
-export const ApiV1ConversationImportPostRequestMultilingualSettingAdditionalLanguageCodesEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ConversationImportPostRequestMultilingualSettingAdditionalLanguageCodesEnum = typeof ApiV1ConversationImportPostRequestMultilingualSettingAdditionalLanguageCodesEnum[keyof typeof ApiV1ConversationImportPostRequestMultilingualSettingAdditionalLanguageCodesEnum];
 
 /**
  * @type ApiV1ConversationImportStatusPost200Response
@@ -9501,7 +9152,6 @@ export interface ApiV1ConversationManagementActivitySavePostRequestOneOfParticip
 }
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOfParticipationPreferencesChanges {
     'shareWhenClosed'?: boolean;
-    'language'?: ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'conversationEmailUpdateEnabledOverride'?: boolean | null;
     'isIndexed'?: boolean;
 }
@@ -10643,7 +10293,6 @@ export interface ApiV1ConversationManagementPreviewContextPost200ResponsePartici
 }
 export interface ApiV1ConversationManagementPreviewContextPost200ResponseParticipationPreferences {
     'shareWhenClosed'?: boolean;
-    'language': ApiV1ConversationDraftQvResolvePost200ResponseOneOfSettingsLanguage;
     'conversationEmailUpdateEnabledOverride': boolean | null;
     'isIndexed': boolean;
 }
@@ -13282,8 +12931,6 @@ export interface ApiV1ConversationUpdatePostRequest {
     'isIndexed': boolean;
     'participationMode': ApiV1ConversationUpdatePostRequestParticipationModeEnum;
     'participationModeSettingsSource'?: ApiV1ConversationUpdatePostRequestParticipationModeSettingsSourceEnum;
-    'multilingualSetting': ApiV1ConversationDraftQvResolvePost200ResponseOneOfDefaultsLanguage;
-    'languageSettingsSource'?: ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum;
     'conversationTypeConfig': ApiV1ConversationUpdatePostRequestConversationTypeConfig;
     'expectedConversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
     'participantStatementsChange'?: ApiV1ConversationUpdatePostRequestParticipantStatementsChange;
@@ -13309,12 +12956,6 @@ export const ApiV1ConversationUpdatePostRequestParticipationModeSettingsSourceEn
 } as const;
 
 export type ApiV1ConversationUpdatePostRequestParticipationModeSettingsSourceEnum = typeof ApiV1ConversationUpdatePostRequestParticipationModeSettingsSourceEnum[keyof typeof ApiV1ConversationUpdatePostRequestParticipationModeSettingsSourceEnum];
-export const ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum = {
-    ConversationOverride: 'conversation_override',
-    ProjectInherited: 'project_inherited',
-} as const;
-
-export type ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum = typeof ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum[keyof typeof ApiV1ConversationUpdatePostRequestLanguageSettingsSourceEnum];
 
 /**
  * @type ApiV1ConversationUpdatePostRequestConversationTypeConfig
@@ -13344,7 +12985,6 @@ export interface ApiV1ConversationUpdatePostRequestEditIntent {
     'title': boolean;
     'body': boolean;
     'participationMode': boolean;
-    'languages': boolean;
     'isIndexed'?: boolean;
 }
 export interface ApiV1ConversationUpdatePostRequestParticipantStatementsChange {
@@ -16787,10 +16427,7 @@ export interface ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInn
     'projectSlug': string;
     'projectTitle': string;
     'participationMode': ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum;
-    'defaultLanguageCode': ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDefaultLanguageCodeEnum;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
-    'canUseDynamicTranslation': boolean;
 }
 
 export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum = {
@@ -16801,23 +16438,6 @@ export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerPa
 } as const;
 
 export type ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum = typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum[keyof typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum];
-export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDefaultLanguageCodeEnum = {
-    En: 'en',
-    Ar: 'ar',
-    ZhHans: 'zh-Hans',
-    ZhHant: 'zh-Hant',
-    Fr: 'fr',
-    De: 'de',
-    He: 'he',
-    Hi: 'hi',
-    Ja: 'ja',
-    Ky: 'ky',
-    Fa: 'fa',
-    Ru: 'ru',
-    Es: 'es',
-} as const;
-
-export type ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDefaultLanguageCodeEnum = typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDefaultLanguageCodeEnum[keyof typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDefaultLanguageCodeEnum];
 
 export interface ApiV1ProjectCreateOptionsListPostRequest {
     'postAsOrganization': string;
@@ -17571,7 +17191,7 @@ export interface ApiV1ProjectManagementCreatePostRequest {
     'body'?: string;
     'participationMode': ApiV1ProjectManagementCreatePostRequestParticipationModeEnum;
     'emailUpdates': ApiV1ProjectManagementCreatePostRequestEmailUpdates;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
+    'languageSettings': ApiV1ProjectManagementCreatePostRequestLanguageSettings;
 }
 
 export const ApiV1ProjectManagementCreatePostRequestParticipationModeEnum = {
@@ -17595,6 +17215,29 @@ export interface ApiV1ProjectManagementCreatePostRequestEmailUpdatesOneOf1 {
     'enabled': boolean;
     'contactEmail': string;
 }
+export interface ApiV1ProjectManagementCreatePostRequestLanguageSettings {
+    'dynamicTranslationEnabled': boolean;
+    'targetLanguageCodes': Array<ApiV1ProjectManagementCreatePostRequestLanguageSettingsTargetLanguageCodesEnum>;
+}
+
+export const ApiV1ProjectManagementCreatePostRequestLanguageSettingsTargetLanguageCodesEnum = {
+    En: 'en',
+    Ar: 'ar',
+    ZhHans: 'zh-Hans',
+    ZhHant: 'zh-Hant',
+    Fr: 'fr',
+    De: 'de',
+    He: 'he',
+    Hi: 'hi',
+    Ja: 'ja',
+    Ky: 'ky',
+    Fa: 'fa',
+    Ru: 'ru',
+    Es: 'es',
+} as const;
+
+export type ApiV1ProjectManagementCreatePostRequestLanguageSettingsTargetLanguageCodesEnum = typeof ApiV1ProjectManagementCreatePostRequestLanguageSettingsTargetLanguageCodesEnum[keyof typeof ApiV1ProjectManagementCreatePostRequestLanguageSettingsTargetLanguageCodesEnum];
+
 export interface ApiV1ProjectManagementDeletionConfirmPostRequest {
     'target': ApiV1ProjectManagementDeletionReadPostRequestTarget;
     'reviewToken': string;
@@ -18185,7 +17828,7 @@ export interface ApiV1ProjectManagementSettingsGetPost200Response {
     'projectTitle': string;
     'body': string;
     'editToken': string;
-    'languageSettings': ApiV1ConversationGetForEditPost200ResponseOneOfProjectLanguageProjectLanguageSettings;
+    'languageSettings': ApiV1ProjectManagementCreatePostRequestLanguageSettings;
     'participationMode': ApiV1ProjectManagementSettingsGetPost200ResponseParticipationModeEnum;
     'emailUpdatesEnabled': boolean;
     'contact'?: ApiV1ProjectManagementSettingsGetPost200ResponseContact;
@@ -23874,44 +23517,6 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-
-            return {
-                url: toPathString(localVarUrlObj),
-                options: localVarRequestOptions,
-            };
-        },
-        /**
-         * 
-         * @param {ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest} apiV1AdministratorProjectLanguageSettingsUpdatePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1AdministratorProjectLanguageSettingsUpdatePost: async (apiV1AdministratorProjectLanguageSettingsUpdatePostRequest: ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1AdministratorProjectLanguageSettingsUpdatePostRequest' is not null or undefined
-            assertParamExists('apiV1AdministratorProjectLanguageSettingsUpdatePost', 'apiV1AdministratorProjectLanguageSettingsUpdatePostRequest', apiV1AdministratorProjectLanguageSettingsUpdatePostRequest)
-            const localVarPath = `/api/v1/administrator/project/language-settings/update`;
-            // use dummy base URL string because the URL constructor only accepts absolute URLs.
-            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
-            let baseOptions;
-            if (configuration) {
-                baseOptions = configuration.baseOptions;
-            }
-
-            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
-            const localVarHeaderParameter = {} as any;
-            const localVarQueryParameter = {} as any;
-
-            // authentication BearerAuth required
-            // http bearer authentication required
-            await setBearerAuthToObject(localVarHeaderParameter, configuration)
-
-            localVarHeaderParameter['Content-Type'] = 'application/json';
-            localVarHeaderParameter['Accept'] = 'application/json';
-
-            setSearchParams(localVarUrlObj, localVarQueryParameter);
-            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
-            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -32225,6 +31830,38 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1NotificationInboxMarkAllReadPost: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            const localVarPath = `/api/v1/notification/inbox/mark-all-read`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -36127,18 +35764,6 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest} apiV1AdministratorProjectLanguageSettingsUpdatePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        async apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest: ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1AdministratorProjectLanguageSettingsUpdatePost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options);
-            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
-            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1AdministratorProjectLanguageSettingsUpdatePost']?.[localVarOperationServerIndex]?.url;
-            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
-        },
-        /**
-         * 
          * @param {ApiV1AdministratorProjectSlugUpdatePostRequest} apiV1AdministratorProjectSlugUpdatePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -38791,6 +38416,17 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxMarkAllReadPost(options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1NotificationInboxMarkAllReadPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -40240,15 +39876,6 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1AdministratorProjectGetProjectOptionsPost(options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AdministratorProjectGetProjectOptionsPost200Response> {
             return localVarFp.apiV1AdministratorProjectGetProjectOptionsPost(options).then((request) => request(axios, basePath));
-        },
-        /**
-         * 
-         * @param {ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest} apiV1AdministratorProjectLanguageSettingsUpdatePostRequest 
-         * @param {*} [options] Override http request option.
-         * @throws {RequiredError}
-         */
-        apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest: ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1AdministratorProjectLanguageSettingsUpdatePost200Response> {
-            return localVarFp.apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -42247,6 +41874,14 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.apiV1NotificationInboxMarkAllReadPost(options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -43459,16 +43094,6 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1AdministratorProjectGetProjectOptionsPost(options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1AdministratorProjectGetProjectOptionsPost(options).then((request) => request(this.axios, this.basePath));
-    }
-
-    /**
-     * 
-     * @param {ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest} apiV1AdministratorProjectLanguageSettingsUpdatePostRequest 
-     * @param {*} [options] Override http request option.
-     * @throws {RequiredError}
-     */
-    public apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest: ApiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1AdministratorProjectLanguageSettingsUpdatePost(apiV1AdministratorProjectLanguageSettingsUpdatePostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -45683,6 +45308,15 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1NotificationFetchPost(apiV1NotificationFetchPostRequest: ApiV1NotificationFetchPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1NotificationFetchPost(apiV1NotificationFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1NotificationInboxMarkAllReadPost(options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

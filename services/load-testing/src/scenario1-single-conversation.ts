@@ -21,7 +21,7 @@ import { sleep } from "k6";
 import { Counter, Trend, Rate } from "k6/metrics";
 import { SharedArray } from "k6/data";
 import execution from "k6/execution";
-import { createDidIfDoesNotExist } from "./crypto/ucan/operation.js";
+import { createCredentials } from "./utils/credentials.js";
 import {
     createOpinion,
     fetchOpinions,
@@ -346,7 +346,7 @@ async function fillSurveyForConversation({
     conversationSlugId,
     hasSurvey,
     did,
-    prefixedKey,
+    signingKey,
     backendDid,
     iterationIndex,
     userId,
@@ -354,7 +354,7 @@ async function fillSurveyForConversation({
     conversationSlugId: string;
     hasSurvey: boolean;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
     iterationIndex: number;
     userId: string;
@@ -387,7 +387,7 @@ async function fillSurveyForConversation({
     const surveyForm = await fetchSurveyForm({
         conversationSlugId,
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
     });
     let responseTime = surveyForm.responseTime;
@@ -482,7 +482,7 @@ async function fillSurveyForConversation({
             reviewToken,
             answer: answerResult.answer,
             did,
-            prefixedKey,
+            signingKey,
             backendDid,
         });
         responseTime += saveResult.responseTime;
@@ -702,10 +702,9 @@ export default async function ({ conversations }: ScenarioSetupData) {
         conversationSlugId: assignedConversationSlugId,
     });
 
-    // Step 1: Generate credentials inside this VU to avoid a long serial setup phase.
     console.log(`[${userId}] Generating keypair...`);
     const credentialStartTime = Date.now();
-    const { did, prefixedKey } = await createDidIfDoesNotExist(userId);
+    const { did, signingKey } = await createCredentials();
     logLoadEvent({
         phase: "user_credentials",
         action: "generate_keypair",
@@ -772,7 +771,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
                 conversationSlugId,
                 hasSurvey,
                 did,
-                prefixedKey,
+                signingKey,
                 backendDid: BACKEND_DID,
                 iterationIndex,
                 userId,
@@ -809,7 +808,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
             conversationSlugId: assignedConversationSlugId,
             opinionText,
             did,
-            prefixedKey,
+            signingKey,
             backendDid: BACKEND_DID,
         });
 
@@ -1008,7 +1007,7 @@ export default async function ({ conversations }: ScenarioSetupData) {
     const userActionResult = await performUserActions({
         config: {
             did,
-            prefixedKey,
+            signingKey,
             backendDid: BACKEND_DID,
             userId,
             numOpinionsToCreate: 0,

@@ -8,7 +8,6 @@
  */
 
 import type {
-  ConversationMultilingualSetting,
   ConversationStatementSettings,
   ConversationTypeConfig,
   ExternalSourceConfig,
@@ -57,12 +56,8 @@ export interface ConversationDraftBase {
   title: string;
   /** The main content/body text of the conversation post */
   content: string;
-  /** Additional target languages and Dynamic Translation activation. */
-  multilingualSetting: ConversationMultilingualSetting;
   /** Listed project selected for this conversation; undefined means the hidden default project. */
   selectedProjectSlug?: string;
-  /** Whether the conversation should use the selected project's language settings. */
-  inheritProjectLanguages: boolean;
   /** Per-conversation Email Updates setting; undefined inherits the scope default. */
   conversationEmailUpdateEnabledOverride?: boolean;
   /** Initial opinion responses to seed the conversation */
@@ -176,9 +171,7 @@ export interface ConversationFormState {
   // Basic content
   title: string;
   content: string;
-  multilingualSetting: ConversationMultilingualSetting;
   selectedProjectSlug?: string;
-  inheritProjectLanguages: boolean;
 
   // Privacy settings
   isPrivate: boolean;

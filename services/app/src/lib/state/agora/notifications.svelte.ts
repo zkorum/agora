@@ -11,7 +11,7 @@ import { boundedRead } from "#lib/api/create-api-client.js";
 import type { Client } from "#lib/api/generated/client/index.js";
 import {
   postApiV1NotificationInbox,
-  postApiV1NotificationMarkAllRead,
+  postApiV1NotificationInboxMarkAllRead,
 } from "#lib/api/generated/sdk.gen.js";
 import type { PostApiV1NotificationInboxResponse as NotificationPage } from "#lib/api/generated/types.gen.js";
 import { watchNotificationStream } from "#lib/api/notification-stream.js";
@@ -77,7 +77,7 @@ function createInbox({
   const hasEmailWarning = $derived(
     !!headResult?.data?.stickyNotificationList.length,
   );
-  const headDenied = $derived(headResult?.data?.denied === true);
+  const headDenied = () => headResult?.data?.denied === true;
   let nextCursor = $state<string>();
   const loadedCursors = new SvelteSet<string>();
   let pendingPage = $state.raw<{ coveredByMark: boolean }>();
@@ -125,10 +125,12 @@ function createInbox({
       },
     });
   }
+  let streamReady: Promise<void>;
   const head = new QueryObserver(queryClient, {
     queryKey: [...key, "head"],
     async queryFn({ signal }): Promise<HeadPage> {
       try {
+        await streamReady;
         return await fetchPage({ signal });
       } catch (error) {
         if (isInboxDenied(error)) return deniedPage;
@@ -188,12 +190,12 @@ function createInbox({
     highlights.clear();
     pendingPage = undefined;
     lastMark = undefined;
+    markReadError = false;
     olderReadError = undefined;
     needsEntryMark = open;
   }
 
-  function recordDeniedRead() {
-    // Cancel a head fetch that could still carry a snapshot from before denial.
+  function recordInboxDenial() {
     void queryClient.cancelQueries(
       { queryKey: [...key, "head"] },
       { revert: false },
@@ -211,7 +213,7 @@ function createInbox({
       !open ||
       document.visibilityState !== "visible" ||
       marking ||
-      headDenied ||
+      headDenied() ||
       markReadError ||
       retired()
     )
@@ -230,7 +232,7 @@ function createInbox({
     const unread = unreadHead;
     let confirmed = false;
     try {
-      await postApiV1NotificationMarkAllRead({
+      await postApiV1NotificationInboxMarkAllRead({
         client: owner.client,
         signal: lifetime.signal,
         throwOnError: true,
@@ -239,6 +241,10 @@ function createInbox({
     } catch (error) {
       if (retired()) return;
       reportSessionError(error);
+      if (isInboxDenied(error)) {
+        recordInboxDenial();
+        return;
+      }
       if (isUncertainWrite(error)) {
         const check = await head.refetch();
         // An already-read head can't prove that an unseen older row changed.
@@ -256,7 +262,7 @@ function createInbox({
     } finally {
       marking = false;
     }
-    if (retired()) return;
+    if (retired() || headDenied()) return;
     markReadError = !confirmed;
     lastMark = confirmed ? { newestSlugId } : undefined;
     if (confirmed) {
@@ -279,26 +285,7 @@ function createInbox({
   }
 
   function start() {
-    const unsubscribe = head.subscribe((result) => {
-      if (retired() || result.isFetching) return;
-      const previous = headResult?.data;
-      headResult = result;
-      if (result.isSuccess) {
-        if (result.data.denied) {
-          clearDenied();
-          return;
-        }
-        // TanStack shares unchanged lists. A focus or poll can still
-        // acknowledge the visit without scanning the paginated history.
-        if (
-          previous?.notificationList !== result.data.notificationList ||
-          previous.nextCursor !== result.data.nextCursor
-        )
-          receive(result.data);
-        void acknowledge();
-      }
-    });
-    watchNotificationStream({
+    streamReady = watchNotificationStream({
       client: owner.client,
       signal: lifetime.signal,
       async refresh() {
@@ -308,6 +295,25 @@ function createInbox({
         if (joinedRead && !retired())
           await head.refetch({ cancelRefetch: false });
       },
+    });
+    const unsubscribe = head.subscribe((result) => {
+      if (retired()) return;
+      if (result.data?.denied) {
+        headResult = result;
+        clearDenied();
+        return;
+      }
+      if (result.isFetching) return;
+      const previous = headResult?.data;
+      headResult = result;
+      if (result.isSuccess) {
+        if (
+          previous?.notificationList !== result.data.notificationList ||
+          previous.nextCursor !== result.data.nextCursor
+        )
+          receive(result.data);
+        void acknowledge();
+      }
     });
     return () => {
       lifetime.abort();
@@ -362,7 +368,7 @@ function createInbox({
       } catch (error) {
         if (visit !== activeVisit || retired()) return;
         if (isInboxDenied(error)) {
-          recordDeniedRead();
+          recordInboxDenial();
           return;
         }
         olderReadError = "refresh";
@@ -402,7 +408,7 @@ function createInbox({
       ];
     } catch (error) {
       if (!retired() && pendingPage === request && nextCursor === cursor) {
-        if (isInboxDenied(error)) recordDeniedRead();
+        if (isInboxDenied(error)) recordInboxDenial();
         else olderReadError = "more";
       }
     } finally {
@@ -434,7 +440,7 @@ function createInbox({
       return headResult === undefined;
     },
     get loadError() {
-      return headDenied || headResult?.isError === true;
+      return headDenied() || headResult?.isError === true;
     },
     get hasMore() {
       return nextCursor !== undefined || olderReadError !== undefined;

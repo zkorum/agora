@@ -71,7 +71,6 @@ export async function waitForRead({
   throwIfAborted(signal);
 }
 
-/** Reconcile a submission whose inputs must stay out of query keys and caches. */
 export async function readUncachedOutcome<T>({
   read,
   signal,
@@ -79,7 +78,6 @@ export async function readUncachedOutcome<T>({
 }: {
   read: () => Promise<T>;
   signal: AbortSignal;
-  /** A shared cooldown must see the first 429 before other reads start. */
   retryRateLimit?: boolean;
 }): Promise<T> {
   throwIfAborted(signal);
@@ -96,5 +94,7 @@ export async function readUncachedOutcome<T>({
     await waitForRead({ delayMs: retryDelayMs(error), signal });
     throwIfAborted(signal);
     return await read();
+  } finally {
+    throwIfAborted(signal);
   }
 }

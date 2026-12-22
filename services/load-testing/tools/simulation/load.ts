@@ -28,11 +28,13 @@ export async function runLoad({
     rate: number;
     signal: AbortSignal;
 }) {
+    signal.throwIfAborted();
     await assertInstance(plan);
     const devices = join(directory, "keys.json");
     const report = join(directory, "summary.json");
     try {
         await writeFile(devices, JSON.stringify(keys), { mode: 0o600 });
+        signal.throwIfAborted();
         const child = spawn(
             "k6",
             [
@@ -45,7 +47,6 @@ export async function runLoad({
             {
                 cwd: resolve(import.meta.dirname, "../.."),
                 stdio: "inherit",
-                signal,
                 env: {
                     PATH: process.env.PATH,
                     HOME: directory,
@@ -56,9 +57,20 @@ export async function runLoad({
                 },
             },
         );
-        await once(child, "exit");
+        let escalation: NodeJS.Timeout | undefined;
+        const terminate = () => {
+            child.kill("SIGTERM");
+            escalation = setTimeout(() => child.kill("SIGKILL"), 5000);
+            escalation.unref();
+        };
+        signal.addEventListener("abort", terminate, { once: true });
+        try {
+            await once(child, "close");
+        } finally {
+            signal.removeEventListener("abort", terminate);
+            clearTimeout(escalation);
+        }
         signal.throwIfAborted();
-        // A failed threshold must not prevent database reconciliation.
         if (child.exitCode !== 0) return { success: false } as const;
         const { metrics } = summary.parse(
             JSON.parse(await readFile(report, "utf8")),

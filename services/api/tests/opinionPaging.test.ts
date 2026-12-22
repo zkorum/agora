@@ -13,6 +13,8 @@ import {
     opinionModerationTable,
     opinionTable,
     polisConversationConfigTable,
+    projectContentTable,
+    projectTable,
     userTable,
     voteContentTable,
     voteTable,
@@ -50,7 +52,8 @@ describe("opinion paging and unanswered progress", () => {
         await sqlClient.unsafe(`
             TRUNCATE TABLE "analysis_snapshot", "vote_content", "vote", "opinion_moderation",
                 "opinion_content", "opinion", "conversation_view_snapshot",
-                "conversation_content", "conversation", "polis_conversation_config", "user"
+                "conversation_content", "conversation", "polis_conversation_config", "user",
+                "project_content", "project"
             RESTART IDENTITY;
         `);
         await db.insert(userTable).values([
@@ -64,11 +67,27 @@ describe("opinion paging and unanswered progress", () => {
             .returning({ id: polisConversationConfigTable.id });
         const config = configs.at(0);
         if (config === undefined) throw new Error("Missing Polis config");
+        const [project] = await db
+            .insert(projectTable)
+            .values({
+                slug: "paging-project",
+                title: "Paging project",
+                directoryVisibility: "listed",
+            })
+            .returning();
+        const [projectContent] = await db
+            .insert(projectContentTable)
+            .values({ projectId: project.id, title: project.title })
+            .returning({ id: projectContentTable.id });
+        await db
+            .update(projectTable)
+            .set({ currentContentId: projectContent.id })
+            .where(eq(projectTable.id, project.id));
         const conversations = await db
             .insert(conversationTable)
             .values({
                 slugId: conversationSlugId,
-                projectId: 1,
+                projectId: project.id,
                 polisConfigId: config.id,
             })
             .returning({ id: conversationTable.id });

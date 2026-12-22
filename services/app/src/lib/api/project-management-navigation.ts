@@ -138,6 +138,12 @@ export function projectManagementNavigationOptions({
                   userId,
                   projectSlugId,
                 });
+            } else if (
+              result?.access !== "managing" &&
+              cache.isFetching(lists)
+            ) {
+              void cache.cancelQueries(lists);
+              void cache.invalidateQueries(lists);
             }
             return result;
           }

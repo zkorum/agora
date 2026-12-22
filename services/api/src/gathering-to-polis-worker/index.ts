@@ -61,6 +61,14 @@ async function runWorker() {
                 providerKind: config.GATHERING_TO_POLIS_PROVIDER,
                 regions: provider.regions,
                 signal: shutdown.signal,
+                onApplicationError: (error) => {
+                    logApiError({
+                        logger: log,
+                        level: "error",
+                        event: { event: "application_error" },
+                        error,
+                    });
+                },
                 onEvent: (gatheringToPolis) => {
                     log.info(
                         { gatheringToPolis },

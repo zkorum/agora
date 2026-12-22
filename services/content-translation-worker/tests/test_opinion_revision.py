@@ -73,7 +73,7 @@ def opinion_revision_session() -> Iterator[Session]:
             Conversation.metadata.tables["content_translation_work"],
             Conversation.metadata.tables["conversation"],
             Conversation.metadata.tables["conversation_content"],
-            Conversation.metadata.tables["conversation_translation_target_language"],
+            Conversation.metadata.tables["project_translation_target_language"],
             Conversation.metadata.tables["project"],
             Conversation.metadata.tables["project_content"],
             Conversation.metadata.tables["opinion"],
@@ -109,6 +109,7 @@ def opinion_revision_session() -> Iterator[Session]:
                 id=1,
                 slug="project",
                 title="Project",
+                dynamic_translation_enabled=True,
                 directory_visibility="unlisted",
                 participation_mode=ParticipationMode.guest,
                 created_at=now,
@@ -130,9 +131,8 @@ def opinion_revision_session() -> Iterator[Session]:
                 slug_id="conv1234",
                 project_id=1,
                 current_content_id=1,
-                dynamic_translation_enabled=True,
                 is_importing=False,
-                language_settings_source=(ConversationLanguageSettingsSource.conversation_override),
+                language_settings_source=ConversationLanguageSettingsSource.project_inherited,
                 participation_mode=ParticipationMode.guest,
                 conversation_type=ConversationType.polis,
                 created_at=now,
@@ -405,7 +405,7 @@ def test_revoked_target_blocks_publication_and_provider_failure_events(
     prepared = prepare_claimed_work(session, claim=claim)
     assert isinstance(prepared, PreparedContentTranslation)
     session.commit()
-    session.execute(update(Conversation).values(dynamic_translation_enabled=False))
+    session.execute(update(Project).values(dynamic_translation_enabled=False))
     if provider_failed:
         result = translation_db.fail_claimed_work(
             session, claim=claim, error_type="TimeoutError", prepared_source=prepared.source

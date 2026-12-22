@@ -113,6 +113,11 @@ test("one save recovers staged project details and defaults after a lost reply a
 }) => {
   const update = await setupProject(page);
   const stagedBody = "Bring a neighbour to the next meeting.";
+  const legacyLanguages = {
+    dynamicTranslationEnabled: false,
+    targetLanguageCodes: ["fr"],
+  } satisfies PostApiV1ProjectManagementSettingsGetResponse["languageSettings"];
+  update({ languageSettings: legacyLanguages });
   const writes: unknown[] = [];
   await page.route("**/api/v1/project/management/settings/save", (route) => {
     expectBearerToken(route.request());
@@ -193,7 +198,7 @@ test("one save recovers staged project details and defaults after a lost reply a
       defaults: {
         preModerationEnabled: true,
         participationMode: "account_required",
-        languageSettings,
+        languageSettings: legacyLanguages,
       },
     },
   ] satisfies PostApiV1ProjectManagementSettingsSaveData["body"][]);
@@ -1182,6 +1187,12 @@ test("the project survey automatically switches from inline choices to search at
     name: messages.authoring_preview,
     exact: true,
   });
+  await dialog
+    .getByRole("button", { name: messages.project_survey_add_option })
+    .click();
+  await dialog
+    .getByRole("textbox", { name: m.project_survey_option({ number: "8" }) })
+    .fill("Unknown");
   await preview.click();
   await expect(dialog.getByRole("radio")).toHaveCount(8);
   await dialog

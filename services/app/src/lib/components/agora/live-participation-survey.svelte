@@ -29,6 +29,7 @@
     savedSurveyAnswer,
     surveyAnswerDraft,
     surveyAnswerIssue,
+    surveyOptionText,
   } from "$logic/agora/participant-survey-answer.js";
   import { surveyAnswerEditor } from "$state/agora/survey-answer-editor.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
@@ -106,7 +107,6 @@
     version: number;
     answer: ParticipantSurveyAnswer | null;
   }
-  // A refresh or translation can replace the form without ending this visit.
   const owner = $derived(viewerId);
   const activity = $derived(conversationSlugId);
   const visit = $derived.by(() => {
@@ -114,6 +114,7 @@
       draft?: {
         version: number;
         reviewToken: string;
+        baseline: SavedAnswer;
         answer: ParticipantSurveyAnswer;
       };
       operation?: "check" | "save" | "retry";
@@ -142,6 +143,24 @@
       -1,
   );
   const question = $derived(form?.questions[page]);
+  type SavedAnswer = ParticipantSurveyAnswer | "skipped" | "unanswered";
+  const savedAnswer = $derived.by((): SavedAnswer => {
+    if (question?.currentAnswer) {
+      return {
+        selected: question.currentAnswer.optionSlugIds,
+        optionTextValues: question.currentAnswer.optionTextValues ?? {},
+      };
+    }
+    return question &&
+      (question.isPassed || needsSurveyAnswerConfirmation(question))
+      ? "skipped"
+      : "unanswered";
+  });
+  const draft = $derived(
+    state.draft?.version === question?.currentSemanticVersion
+      ? state.draft
+      : undefined,
+  );
   const field = $derived.by((): ProjectSurveyQuestion | undefined => {
     if (!question) return;
     const base = {
@@ -166,10 +185,7 @@
   });
   const answer = $derived.by(() => {
     if (!question || !field) return;
-    const current =
-      state.draft?.version === question.currentSemanticVersion
-        ? state.draft.answer
-        : undefined;
+    const current = draft?.answer;
     const canPrefill = question.isStale
       ? needsSurveyAnswerConfirmation(question)
       : question.isCurrentAnswerValid;
@@ -181,8 +197,34 @@
       optionTextValues: current?.optionTextValues ?? saved?.optionTextValues,
     });
   });
-  const valid = $derived(
-    field &&
+  function retireDisabledText() {
+    if (!draft || !answer) return;
+    if (
+      Object.keys(answer.optionTextValues).length <
+      Object.keys(draft.answer.optionTextValues).length
+    )
+      draft.answer.optionTextValues = answer.optionTextValues;
+  }
+  $effect(retireDisabledText);
+
+  const intended = $derived(
+    answer?.selected.length ? savedSurveyAnswer(answer) : null,
+  );
+  const conflict = $derived.by(() => {
+    if (!draft || !question || !answer) return false;
+    const { baseline } = draft;
+    const unchanged =
+      typeof baseline === "string"
+        ? baseline === savedAnswer
+        : matchesSurveyAnswer({
+            expected: baseline,
+            actual: question.currentAnswer,
+          });
+    return !unchanged && !matches({ expected: intended, saved: question });
+  });
+  const canSave = $derived(
+    !conflict &&
+      field &&
       answer &&
       surveyAnswerIssue({ question: field, answer }) === undefined,
   );
@@ -215,11 +257,23 @@
   function choose(answer: ParticipantSurveyAnswer) {
     if (!question || !form || pending || state.uncertain) return;
     state.failed = false;
+    if (draft) {
+      draft.answer = answer;
+      return;
+    }
     state.draft = {
       reviewToken: form.reviewToken,
+      baseline: savedAnswer,
       version: question.currentSemanticVersion,
       answer,
     };
+  }
+
+  function keepEditing() {
+    if (!draft || !form || pending || !conflict) return;
+    draft.baseline = savedAnswer;
+    draft.reviewToken = form.reviewToken;
+    state.changed = false;
   }
 
   async function retryForm() {
@@ -346,9 +400,8 @@
   }
 
   async function save() {
-    if (!form || !question || !answer || pending || state.uncertain || !valid)
+    if (!form || !question || !answer || pending || state.uncertain || !canSave)
       return;
-    const intended = answer.selected.length ? savedSurveyAnswer(answer) : null;
     if (!reviewing && matches({ expected: intended, saved: question })) {
       if (!forwardToQuestion?.(form.questions.map((q) => q.questionSlugId))) {
         const current = state;
@@ -367,7 +420,6 @@
       answer: intended,
     };
     const { reviewToken, currentRevision } = form;
-    // Back can dismiss the survey before the save is acknowledged.
     forgetParticipationStatus({ cache, conversationSlugId });
     await submit({
       submission,
@@ -384,12 +436,12 @@
                 expectedQuestionSemanticVersion: submission.version,
                 knownSurveyRevision: currentRevision,
                 answer:
-                  intended === null
+                  submission.answer === null
                     ? null
                     : {
                         questionType: "choice",
-                        optionSlugIds: intended.selected,
-                        optionTextValues: intended.optionTextValues,
+                        optionSlugIds: submission.answer.selected,
+                        optionTextValues: submission.answer.optionTextValues,
                       },
               },
               headers: apiLanguageHeaders(locale),
@@ -453,7 +505,7 @@
       form={`${fieldId}-preview-form`}
       editing={reviewing}
       pending={state.operation === "save"}
-      disabled={pending || !valid}
+      disabled={pending || !canSave}
       {onprevious}
     />
   {/if}
@@ -470,7 +522,7 @@
 {:else if access.restriction === "all"}
   <p role="status">{access.notice}</p>
 {:else}
-  {#if state.changed || (!working && state.draft && form && state.draft.reviewToken !== form.reviewToken)}
+  {#if !conflict && (state.changed || (!working && state.draft && form && state.draft.reviewToken !== form.reviewToken))}
     <p role="status">{m.participant_survey_changed()}</p>
   {/if}
   {#if readFailed}
@@ -494,6 +546,51 @@
           displayContent={question.displayContent}
         >
           {#snippet children(labels: SurveyQuestionLabels, control?: Snippet)}
+            {#if conflict}
+              <div
+                class="
+                  mb-3 grid gap-2 rounded-xl bg-sky-lightest px-3 py-2 text-sm
+                  wrap-anywhere
+                "
+              >
+                <div role="status">
+                  <p class="font-medium">{m.editor_conflict_current()}</p>
+                  {#if typeof savedAnswer === "string"}
+                    <p
+                      >{savedAnswer === "skipped"
+                        ? m.participant_survey_manage_skipped()
+                        : m.participant_survey_manage_unanswered()}</p
+                    >
+                  {:else}
+                    {#each savedAnswer.selected as id (id)}
+                      {@const option = field.options.find(
+                        (item) => item.id === id,
+                      )}
+                      {@const text =
+                        option?.allowsText &&
+                        surveyOptionText({
+                          id,
+                          values: savedAnswer.optionTextValues,
+                        })}
+                      <p dir="auto"
+                        >{labels.options.get(id) ?? option?.label ?? id}</p
+                      >
+                      {#if text}
+                        <p dir="auto" class="whitespace-pre-wrap">{text}</p>
+                      {/if}
+                    {/each}
+                  {/if}
+                </div>
+                <Button
+                  type="button"
+                  class="justify-self-start"
+                  variant="neutral"
+                  size="control"
+                  disabled={pending}
+                  onclick={keepEditing}>{m.editor_keep_editing()}</Button
+                >
+              </div>
+            {/if}
             <ProjectSurveyPreview
               id={fieldId}
               dir={getTextDirection()}

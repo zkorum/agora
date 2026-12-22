@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { readFile, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as wait } from "node:timers/promises";
-import { rsa } from "@ucans/ucans";
+import { createCredentials } from "../../src/utils/credentials.ts";
 import {
     MAPPING_GENERATION_TURNSTILE_ACTION,
     PHONE_SMS_TURNSTILE_ACTION,
@@ -12,7 +12,6 @@ import {
 import { z } from "zod";
 import * as api from "../../../app/src/lib/api/generated/zod.gen.ts";
 import {
-    algorithm,
     isSubmission,
     lostReply,
     participantClient,
@@ -131,19 +130,11 @@ export async function device({
     | { email?: string; phoneNumber?: never }
     | { email?: never; phoneNumber: string }
 )) {
-    const pair = await crypto.subtle.generateKey(
-        {
-            ...algorithm,
-            modulusLength: 2048,
-            publicExponent: new Uint8Array([1, 0, 1]),
-        },
-        true,
-        ["sign", "verify"],
-    );
+    const { did, signingKey } = await createCredentials({ extractable: true });
     const key = {
-        did: rsa.publicKeyToOldDid(await rsa.exportKey(pair.publicKey)),
+        did,
         pkcs8: Buffer.from(
-            await crypto.subtle.exportKey("pkcs8", pair.privateKey),
+            await crypto.subtle.exportKey("pkcs8", signingKey),
         ).toString("base64"),
     };
     const signed = await participantClient({

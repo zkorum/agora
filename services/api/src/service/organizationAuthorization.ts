@@ -54,7 +54,7 @@ export async function authorizeProjectManagement(
     return getProjectManagementPermissions(capabilities);
 }
 
-export function getOrganizationManagementPermissions(
+function getOrganizationManagementPermissions(
     capabilities: ReadonlySet<OrganizationAccessCapability>,
 ): OrganizationManagementPermissions {
     return {
@@ -363,8 +363,27 @@ export async function requireConversationDestination({
         return;
     }
     const rows = await getPrimaryDatabase(db)
-        .select({ role: organizationMembershipTable.role })
-        .from(organizationTable)
+        .select({
+            organizationId: organizationTable.id,
+            role: organizationMembershipTable.role,
+        })
+        .from(userTable)
+        .leftJoin(
+            organizationTable,
+            and(
+                isNull(organizationTable.deletedAt),
+                target.organizationSlug === undefined
+                    ? eq(organizationTable.autoProvisionedForUserId, userId)
+                    : and(
+                          eq(organizationTable.slug, target.organizationSlug),
+                          or(
+                              notAutoProvisioned(),
+                              eq(organizationTable.autoProvisionedForUserId, userId),
+                              eq(organizationTable.directoryVisibility, "listed"),
+                          ),
+                      ),
+            ),
+        )
         .leftJoin(
             organizationMembershipTable,
             and(
@@ -376,31 +395,15 @@ export async function requireConversationDestination({
                 isNull(organizationMembershipTable.deletedAt),
             ),
         )
-        .where(
-            and(
-                target.organizationSlug === undefined
-                    ? eq(organizationTable.autoProvisionedForUserId, userId)
-                    : and(
-                          eq(organizationTable.slug, target.organizationSlug),
-                          or(
-                              notAutoProvisioned(),
-                              eq(
-                                  organizationTable.autoProvisionedForUserId,
-                                  userId,
-                              ),
-                              eq(
-                                  organizationTable.directoryVisibility,
-                                  "listed",
-                              ),
-                          ),
-                      ),
-                isNull(organizationTable.deletedAt),
-            ),
-        )
+        .where(and(eq(userTable.id, userId), activeManagementAccount()))
         .limit(1);
-    // A missing personal backing organization will be provisioned for this account.
-    if (rows.length === 0 && target.organizationSlug === undefined) return;
-    const role = rows.at(0)?.role;
+    const destination = rows.at(0);
+    if (
+        destination?.organizationId === null &&
+        target.organizationSlug === undefined
+    )
+        return;
+    const role = destination?.role;
     if (
         role === undefined ||
         role === null ||

@@ -202,9 +202,6 @@ importers:
       html-entities:
         specifier: ^2.6.0
         version: 2.6.0
-      i:
-        specifier: ^0.3.7
-        version: 0.3.7
       keystore-idb:
         specifier: ^0.15.5
         version: 0.15.5
@@ -217,9 +214,6 @@ importers:
       linkifyjs:
         specifier: ^4.3.2
         version: 4.3.2
-      localforage:
-        specifier: ^1.10.0
-        version: 1.10.0
       multiformats:
         specifier: ^13.4.2
         version: 13.4.2
@@ -851,10 +845,6 @@ packages:
   htmlparser2@12.0.0:
     resolution: {integrity: sha512-Tz7u1i95/g2x2jz81+x0FBVhBhY5aRTvD3tXXdFaljuNdzDLJ8UGNRrTcj2cgQvAg3iW/h77Fz15nLW0L0CrZw==}
     engines: {node: '>=20.19.0'}
-
-  i@0.3.7:
-    resolution: {integrity: sha512-FYz4wlXgkQwIPqhzC5TdNMLSE5+GS1IIDJZY/1ZiEPCT2S3COUVZeT5OW4BmW4r5LHLQuOosSwsvnroG9GR59Q==}
-    engines: {node: '>=0.4'}
 
   ignore@5.3.2:
     resolution: {integrity: sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g==}
@@ -2029,8 +2019,6 @@ snapshots:
       domhandler: 6.0.1
       domutils: 4.0.2
       entities: 8.1.0
-
-  i@0.3.7: {}
 
   ignore@5.3.2: {}
 

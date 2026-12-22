@@ -1,4 +1,4 @@
-import { and, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
@@ -10,6 +10,7 @@ import { gatheringToPolisGenerationProviders } from "@/shared/gatheringToPolisGe
 import { ZodSupportedSpokenLanguageCodes } from "@/shared/languages.js";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "@/shared/types/turnstile.js";
 import { releaseAiHold } from "./aiBudget.js";
+import { rateLimitError } from "./rateLimitError.js";
 
 const generationColumns = {
     id: jobs.id,
@@ -135,13 +136,27 @@ export async function enqueueGatheringToPolisGeneration({
     sourceId: number;
     context: z.infer<typeof generationContext>;
 }) {
-    // The actor lock serializes admissions. Limit queue bursts even for
-    // requests cancelled before the worker can reserve any spending.
+    const perMinuteLimit = 5;
     const recent = gte(jobs.createdAt, sql`now() - interval '1 minute'`);
-    if ((await tx.$count(jobs, and(eq(jobs.requestedBy, userId), recent))) >= 5)
-        throw httpErrors.tooManyRequests(
-            "Mapping generation rate limit exceeded",
-        );
+    const blocked = (
+        await tx
+            .select({
+                retryAfterSeconds: sql<number>`floor(extract(epoch from
+                ${jobs.createdAt} + interval '1 minute' - statement_timestamp())) + 1`.mapWith(
+                    Number,
+                ),
+            })
+            .from(jobs)
+            .where(and(eq(jobs.requestedBy, userId), recent))
+            .orderBy(desc(jobs.createdAt))
+            .offset(perMinuteLimit - 1)
+            .limit(1)
+    ).at(0);
+    if (blocked)
+        throw rateLimitError({
+            retryAfterSeconds: blocked.retryAfterSeconds,
+            message: "Mapping generation rate limit exceeded",
+        });
     requireGenerationVerification(generationVerified);
     const job = (
         await tx

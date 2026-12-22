@@ -1,4 +1,3 @@
-export const MAX_LENGTH_OPTION = 30;
 export const MAX_LENGTH_TITLE = 150;
 export const MAX_LENGTH_CONVERSATION_TITLE = 150;
 export const MAX_LENGTH_BODY = 1000;

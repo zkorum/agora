@@ -14,6 +14,7 @@ from content_translation_worker.generated_models import (
     Base,
     ContentTranslationWork,
     Conversation,
+    ConversationContent,
     DisplayLanguageCode,
     Project,
     ProjectContent,
@@ -38,9 +39,13 @@ from content_translation_worker.translation import (
 )
 
 
-@pytest.mark.parametrize("removed_during_generation", [False, True])
-def test_only_the_requested_project_question_is_translated_while_the_project_exists(
-    removed_during_generation: bool,
+@pytest.mark.parametrize(
+    ("directory", "change"),
+    [(False, None), (True, None), (False, "deleted"), (False, "option"), (True, "revoked")],
+)
+def test_project_question_translation_respects_directory_options_and_current_access(
+    directory: bool,
+    change: str | None,
 ) -> None:
     engine = create_engine("sqlite://")
     tables = (
@@ -55,11 +60,12 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         SurveyQuestionContentTranslation,
         SurveyQuestionOptionContentTranslation,
         Conversation,
+        ConversationContent,
         ContentTranslationWork,
     )
     Base.metadata.create_all(engine, tables=[Base.metadata.tables[m.__tablename__] for m in tables])
     now = datetime.now(UTC)
-    key = SurveyRevision(content_id=1, option_content_ids=(1, 2))
+    key = SurveyRevision(content_id=1, option_content_ids=() if directory else (1, 2))
     claim = ClaimedContentTranslationWork(
         source_revision=key,
         conversation_slug_id=None,
@@ -98,6 +104,13 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         )
         dates = {"created_at": now, "updated_at": now}
         session.add(SurveyConfig(id=1, project_id=1, **dates))
+        geography = {
+            "edition": "a" * 64,
+            "coverage": ["FR", "IT"],
+            "level": "country",
+            "resolved": [{"code": code, "level": "country"} for code in ("FR", "IT")],
+            "outside": False,
+        }
         for i, text in enumerate(["Which?", "Unrequested"], 1):
             session.add(
                 SurveyQuestion(
@@ -116,7 +129,11 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
             )
             session.add(
                 SurveyQuestionContent(
-                    id=i, survey_question_id=i, question_text=text, constraints={}, created_at=now
+                    id=i,
+                    survey_question_id=i,
+                    question_text=text,
+                    constraints={"geography": geography} if directory else {},
+                    created_at=now,
                 )
             )
         for i, text in enumerate(["Sun", "Moon"], 1):
@@ -141,7 +158,7 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
                 id=claim.id,
                 source_kind=claim.source_kind,
                 survey_question_content_id=1,
-                survey_question_option_content_ids=[1, 2],
+                survey_question_option_content_ids=list(key.option_content_ids),
                 display_language_code=claim.display_language_code,
                 status="running",
                 lease_token=claim.lease_token,
@@ -154,34 +171,50 @@ def test_only_the_requested_project_question_is_translated_while_the_project_exi
         assert isinstance(prepared, PreparedContentTranslation)
         session.commit()
         service = create_autospec(ContentTranslationService, instance=True)
+        translated_options = [] if directory else ["Soleil", "Lune"]
         service.translate_texts.return_value = [
-            ContentTranslationResult(text, None, None) for text in ("Lequel ?", "Soleil", "Lune")
+            ContentTranslationResult(text, None, None) for text in ["Lequel ?", *translated_options]
         ]
         bundle = generate_translation_bundle(
             prepared=prepared, translation_service=service, check_active=lambda: None
         )
         service.translate_texts.assert_called_once_with(
-            texts=["Which?", "Sun", "Moon"],
+            texts=["Which?"] if directory else ["Which?", "Sun", "Moon"],
             source_language_code=None,
             target_language_code="fr",
             mime_type="text/plain",
         )
-        if removed_during_generation:
+        if change == "deleted":
             session.execute(update(Project).values(deleted_at=now))
+        elif change == "revoked":
+            session.execute(update(Project).values(dynamic_translation_enabled=False))
+        elif change == "option":
+            session.add(
+                SurveyQuestionOptionContent(
+                    id=3, survey_question_option_id=2, option_text="Star", created_at=now
+                )
+            )
+            session.execute(
+                update(SurveyQuestionOption)
+                .where(SurveyQuestionOption.id == 2)
+                .values(current_content_id=3)
+            )
+        session.commit()
         result = publish_translation_bundle(session, claim=claim, bundle=bundle)
         output = session.scalars(select(SurveyQuestionContentTranslation)).one_or_none()
-        if removed_during_generation:
+        if change is not None:
             assert result.status == "missing_source"
             assert output is None
+            assert session.scalar(select(SurveyQuestionOptionContentTranslation)) is None
         else:
             assert result.status == "completed"
             assert output is not None
             assert output.survey_question_content_id == 1
             assert output.translated_question_text == "Lequel ?"
-            assert list(
-                session.scalars(
-                    select(SurveyQuestionOptionContentTranslation.translated_option_text).order_by(
-                        SurveyQuestionOptionContentTranslation.survey_question_option_content_id
-                    )
+            option = SurveyQuestionOptionContentTranslation
+            saved_options = session.scalars(
+                select(option.translated_option_text).order_by(
+                    option.survey_question_option_content_id
                 )
-            ) == ["Soleil", "Lune"]
+            ).all()
+            assert saved_options == translated_options

@@ -1,9 +1,6 @@
 <template>
   <q-dialog v-model="showDialog" position="bottom">
-    <ZKBottomDialogContainer
-      :title="t('languagesTitle')"
-      :subtitle="overviewSubtitle"
-    >
+    <ZKBottomDialogContainer :title="t('languagesTitle')">
       <div class="language-settings-list">
         <ConversationLanguageSettingsRow
           :title="t('languagesTitle')"
@@ -43,7 +40,7 @@
   <ConversationAdditionalLanguagesDialog
     v-model:show-dialog="showLanguagePickerDialog"
     v-model:multilingual-setting="multilingualSetting"
-    :can-edit-languages="canUseDynamicTranslation"
+    :can-add-languages="canAddLanguages"
     :show-auto-language="showAutoLanguage"
     :auto-language-caption="autoLanguageCaption"
     :detected-language-code="props.detectedLanguageCode"
@@ -111,9 +108,14 @@ const { t, locale } =
 const $q = useQuasar();
 
 const showLanguagePickerDialog = ref(false);
+const canAddLanguages = computed(
+  () =>
+    props.canUseDynamicTranslation &&
+    multilingualSetting.value.dynamicTranslationEnabled
+);
 const canManageLanguages = computed(
   () =>
-    props.canUseDynamicTranslation ||
+    canAddLanguages.value ||
     multilingualSetting.value.additionalLanguageCodes.length > 0
 );
 const canChangeDynamicTranslation = computed(
@@ -130,8 +132,6 @@ const additionalLanguagesValue = computed(() => {
 
   return additionalLanguageLabels.join(", ");
 });
-
-const overviewSubtitle = computed(() => t("languagesDescription"));
 
 const forwardIcon = computed(() =>
   $q.lang.rtl ? "mdi-chevron-left" : "mdi-chevron-right"

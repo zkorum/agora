@@ -13,7 +13,7 @@ export interface ExploreReader {
     displayLanguage: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
     mediaOrigin: string;
-    requirePublicAddress?: true;
+    includeMachineTranslations?: true;
 }
 
 export const currentProjectAddress = and(

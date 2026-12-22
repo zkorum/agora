@@ -10,6 +10,7 @@ import {
     conversationLinkTable,
     deviceTable,
     polisConversationConfigTable,
+    projectTable,
     rankingConversationConfigTable,
     userTable,
 } from "@/shared-backend/schema.js";
@@ -74,13 +75,20 @@ export async function fetchParticipantStatementPolicy({
                 prioritizationType: conversationTable.prioritizationType,
                 isImporting: conversationTable.isImporting,
                 dynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
+                    projectTable.dynamicTranslationEnabled,
                 polisAllowParticipantStatements:
                     polisConversationConfigTable.allowParticipantStatements,
                 comparisonAllowParticipantStatements:
                     rankingConversationConfigTable.allowParticipantStatements,
             })
             .from(conversationTable)
+            .innerJoin(
+                projectTable,
+                and(
+                    eq(projectTable.id, conversationTable.projectId),
+                    isNull(projectTable.deletedAt),
+                ),
+            )
             .leftJoin(
                 conversationLinkTable,
                 eq(

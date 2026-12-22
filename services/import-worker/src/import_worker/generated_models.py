@@ -342,6 +342,15 @@ class PolisVotingPresentation(StrEnum):
     one_at_a_time = "one_at_a_time"
 
 
+class ProjectBannerGradient(StrEnum):
+    sky = "sky"
+    mint = "mint"
+    lilac = "lilac"
+    peach = "peach"
+    rose = "rose"
+    sunshine = "sunshine"
+
+
 class VoteEnumAll(StrEnum):
     agree = "agree"
     disagree = "disagree"
@@ -922,6 +931,52 @@ class PolisConversationConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ProjectContent(Base):
+    __tablename__ = "project_content"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
+    project_id: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(150))
+    subtitle: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_gradient: Mapped[ProjectBannerGradient | None] = mapped_column(
+        SaEnum(
+            ProjectBannerGradient,
+            name="project_banner_gradient",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    banner_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    banner_is_full_path: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
+        SaEnum(
+            SpokenLanguageCode,
+            name="spoken_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    source_raw_language_code: Mapped[str | None] = mapped_column(String(35), nullable=True)
+    source_language_provider: Mapped[LanguageDetectionProvider | None] = mapped_column(
+        SaEnum(
+            LanguageDetectionProvider,
+            name="language_detection_provider",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    source_language_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class ProjectOrganizationOwnership(Base):
     __tablename__ = "project_organization_ownership"
 
@@ -948,6 +1003,10 @@ class Project(Base):
         ),
     )
     auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    legacy_vue_default_for_organization_id: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
     current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
@@ -975,6 +1034,23 @@ class Project(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime)
     updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProjectTranslationTargetLanguage(Base):
+    __tablename__ = "project_translation_target_language"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer)
+    language_code: Mapped[DisplayLanguageCode] = mapped_column(
+        SaEnum(
+            DisplayLanguageCode,
+            name="display_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 

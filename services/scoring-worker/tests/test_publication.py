@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     create_engine,
     delete,
+    event,
     func,
     insert,
     literal_column,
@@ -294,6 +295,32 @@ def ranking_db() -> Generator[Engine]:
             engine.dispose()
     finally:
         container.stop()
+
+
+def test_scoring_locks_survive_transactions_and_release_after_failure(ranking_db: Engine) -> None:
+    def interrupt(*args: object) -> None:
+        raise InterruptedError
+
+    acquire = scoring_db.acquire_conversation_locks
+    with ranking_db.connect() as observer:
+        locked, connection, release = acquire(ranking_db, conversation_ids=[1, 1, 2])
+        event.listen(connection, "before_cursor_execute", interrupt)
+        try:
+            assert locked == {1, 2}
+            other, _, release_other = acquire(ranking_db, conversation_ids=[2, 3])
+            try:
+                assert other == {3}
+            finally:
+                release_other()
+        finally:
+            with pytest.raises(InterruptedError):
+                release()
+        for cid in (1, 2, 3):
+            assert observer.scalar(
+                select(
+                    func.pg_try_advisory_xact_lock(scoring_db.SCORING_ADVISORY_LOCK_NAMESPACE, cid)
+                )
+            )
 
 
 @dataclass(frozen=True)

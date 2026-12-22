@@ -25,6 +25,15 @@ test("counts visible description text separately from HTML bytes", () => {
 });
 
 describe("project content language policy", () => {
+  test("requires dynamic translation for additional languages on new projects", () => {
+    expect(
+      projectLanguageSettingsSchema.safeParse({
+        dynamicTranslationEnabled: false,
+        targetLanguageCodes: ["fr"],
+      }).success,
+    ).toBe(false);
+  });
+
   test("uses the existing two-additional-language limit", () => {
     expect(projectTargetLanguageLimit).toBe(2);
     expect(

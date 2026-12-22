@@ -1,40 +1,12 @@
 /** **** WARNING: GENERATED FROM SHARED-BACKEND DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
-/**
- * Shared Google Cloud Translation helpers.
- * The model routing here is intentionally content-aware so short labels/options
- * can stay on NMT while longer user-facing copy uses Translation LLM.
- */
-
-import { v3 } from "@google-cloud/translate";
-import pLimit from "p-limit";
+import type { v3 } from "@google-cloud/translate";
 
 type TranslationServiceClient = v3.TranslationServiceClient;
-
-export const SHORT_TEXT_NMT_THRESHOLD = 24;
-
-export type TranslationContentKind =
-    "ai_label" | "ai_summary" | "survey_prompt" | "survey_option";
 
 export interface DetectedLanguageResult {
     languageCode: string;
     confidence: number;
 }
-
-const DISPLAY_LANGUAGE_TO_GOOGLE_CODE: Partial<Record<string, string>> = {
-    ar: "ar",
-    de: "de",
-    en: "en",
-    es: "es",
-    fa: "fa",
-    fr: "fr",
-    he: "he",
-    hi: "hi",
-    ja: "ja",
-    ky: "ky",
-    ru: "ru",
-    "zh-Hans": "zh-CN",
-    "zh-Hant": "zh-TW",
-};
 
 const LANGUAGE_NAME_TO_COMPARISON_CODE: ReadonlyMap<string, string> = new Map([
     ["arabic", "ar"],
@@ -113,22 +85,6 @@ function normalizeSourceLanguageCodeForGoogle({
     return normalizedLanguageCode;
 }
 
-function normalizeTargetLanguageCodeForGoogle({
-    targetLanguageCode,
-}: {
-    targetLanguageCode: string;
-}): string {
-    const mappedLanguageCode =
-        DISPLAY_LANGUAGE_TO_GOOGLE_CODE[targetLanguageCode];
-    if (mappedLanguageCode !== undefined) {
-        return mappedLanguageCode;
-    }
-
-    return normalizeSourceLanguageCodeForGoogle({
-        sourceLanguageCode: targetLanguageCode,
-    });
-}
-
 export function getLanguageComparisonKey({
     languageCode,
 }: {
@@ -193,38 +149,6 @@ export function translationSourceMatchesCurrentSource({
     );
 }
 
-function getTranslationModelName({
-    contentKind,
-    text,
-}: {
-    contentKind: TranslationContentKind;
-    text: string;
-}): "general/nmt" | "general/translation-llm" {
-    switch (contentKind) {
-        case "ai_label":
-            return "general/nmt";
-        case "ai_summary":
-        case "survey_prompt":
-            return "general/translation-llm";
-        case "survey_option":
-            return text.trim().length <= SHORT_TEXT_NMT_THRESHOLD
-                ? "general/nmt"
-                : "general/translation-llm";
-    }
-}
-
-function buildModelPath({
-    modelName,
-    projectId,
-    location,
-}: {
-    modelName: "general/nmt" | "general/translation-llm";
-    projectId: string;
-    location: string;
-}): string {
-    return `projects/${projectId}/locations/${location}/models/${modelName}`;
-}
-
 export async function detectLanguage({
     client,
     text,
@@ -262,158 +186,4 @@ export async function detectLanguage({
         languageCode: canonicalLanguageCode,
         confidence: detectedLanguage.confidence ?? 0,
     };
-}
-
-export async function translateText({
-    client,
-    text,
-    sourceLanguageCode,
-    targetLanguageCode,
-    projectId,
-    location,
-    contentKind,
-}: {
-    client: TranslationServiceClient;
-    text: string;
-    sourceLanguageCode: string | undefined;
-    targetLanguageCode: string;
-    projectId: string;
-    location: string;
-    contentKind: TranslationContentKind;
-}): Promise<string> {
-    if (text.length === 0) {
-        return "";
-    }
-
-    if (
-        shouldSkipTranslation({
-            sourceLanguageCode,
-            targetLanguageCode,
-        })
-    ) {
-        return text;
-    }
-
-    const googleSourceCode =
-        sourceLanguageCode === undefined
-            ? undefined
-            : normalizeSourceLanguageCodeForGoogle({
-                  sourceLanguageCode,
-              });
-    const googleTargetCode = normalizeTargetLanguageCodeForGoogle({
-        targetLanguageCode,
-    });
-    const modelName = getTranslationModelName({ contentKind, text });
-
-    if (googleTargetCode === "zh-TW") {
-        if (googleSourceCode === "zh-CN") {
-            const [response] = await client.translateText({
-                parent: `projects/${projectId}/locations/${location}`,
-                contents: [text],
-                mimeType: "text/plain",
-                sourceLanguageCode: "zh-CN",
-                targetLanguageCode: "zh-TW",
-            });
-
-            const translatedText = response.translations?.[0]?.translatedText;
-            if (translatedText == null) {
-                throw new Error(
-                    "Translation failed for zh-CN -> zh-TW conversion",
-                );
-            }
-
-            return translatedText;
-        }
-
-        const [simplifiedResponse] = await client.translateText({
-            parent: `projects/${projectId}/locations/${location}`,
-            contents: [text],
-            mimeType: "text/plain",
-            targetLanguageCode: "zh-CN",
-            model: buildModelPath({ modelName, projectId, location }),
-            ...(googleSourceCode !== undefined && {
-                sourceLanguageCode: googleSourceCode,
-            }),
-        });
-
-        const simplifiedText =
-            simplifiedResponse.translations?.[0]?.translatedText;
-        if (simplifiedText == null) {
-            throw new Error("Translation failed at Simplified Chinese step");
-        }
-
-        const [traditionalResponse] = await client.translateText({
-            parent: `projects/${projectId}/locations/${location}`,
-            contents: [simplifiedText],
-            mimeType: "text/plain",
-            sourceLanguageCode: "zh-CN",
-            targetLanguageCode: "zh-TW",
-        });
-
-        const traditionalText =
-            traditionalResponse.translations?.[0]?.translatedText;
-        if (traditionalText == null) {
-            throw new Error(
-                "Translation failed at Traditional Chinese conversion step",
-            );
-        }
-
-        return traditionalText;
-    }
-
-    const [response] = await client.translateText({
-        parent: `projects/${projectId}/locations/${location}`,
-        contents: [text],
-        mimeType: "text/plain",
-        targetLanguageCode: googleTargetCode,
-        model: buildModelPath({ modelName, projectId, location }),
-        ...(googleSourceCode !== undefined && {
-            sourceLanguageCode: googleSourceCode,
-        }),
-    });
-
-    const translatedText = response.translations?.[0]?.translatedText;
-    if (translatedText == null) {
-        throw new Error("Translation failed: no translated text returned");
-    }
-
-    return translatedText;
-}
-
-export async function batchTranslateTexts({
-    client,
-    texts,
-    sourceLanguageCode,
-    targetLanguageCode,
-    projectId,
-    location,
-    contentKind,
-    concurrencyLimit = 10,
-}: {
-    client: TranslationServiceClient;
-    texts: string[];
-    sourceLanguageCode: string | undefined;
-    targetLanguageCode: string;
-    projectId: string;
-    location: string;
-    contentKind: TranslationContentKind;
-    concurrencyLimit?: number;
-}): Promise<string[]> {
-    const limit = pLimit(concurrencyLimit);
-
-    return Promise.all(
-        texts.map((text) =>
-            limit(() =>
-                translateText({
-                    client,
-                    text,
-                    sourceLanguageCode,
-                    targetLanguageCode,
-                    projectId,
-                    location,
-                    contentKind,
-                }),
-            ),
-        ),
-    );
 }

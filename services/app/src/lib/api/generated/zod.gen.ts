@@ -28065,24 +28065,6 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
         defaults: z.object({
             preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -28104,32 +28086,6 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
                         'email_verification',
                         'guest'
                     ])
-                })
-            ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
                 })
             ]),
             surveyConfig: z.object({
@@ -28460,24 +28416,6 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         defaults: z.object({
             preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -28499,32 +28437,6 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
                         'email_verification',
                         'guest'
                     ])
-                })
-            ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
                 })
             ]),
             surveyConfig: z.object({
@@ -28847,56 +28759,12 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                             'guest'
                         ])
                     })
-                ]),
-                languageChoice: z.union([
-                    z.object({
-                        source: z.enum(['project_inherited'])
-                    }),
-                    z.object({
-                        source: z.enum(['conversation_override']),
-                        setting: z.object({
-                            additionalLanguageCodes: z.array(z.enum([
-                                'en',
-                                'ar',
-                                'zh-Hans',
-                                'zh-Hant',
-                                'fr',
-                                'de',
-                                'he',
-                                'hi',
-                                'ja',
-                                'ky',
-                                'fa',
-                                'ru',
-                                'es'
-                            ])).max(2),
-                            dynamicTranslationEnabled: z.boolean()
-                        })
-                    })
                 ])
             })
         }),
         defaults: z.object({
             preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -28918,32 +28786,6 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
                         'email_verification',
                         'guest'
                     ])
-                })
-            ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
                 })
             ]),
             surveyConfig: z.object({
@@ -29187,32 +29029,6 @@ export const zPostApiV1ConversationDraftGatheringSaveResponse = z.object({
                     'guest'
                 ])
             })
-        ]),
-        languageChoice: z.union([
-            z.object({
-                source: z.enum(['project_inherited'])
-            }),
-            z.object({
-                source: z.enum(['conversation_override']),
-                setting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
-            })
         ])
     })
 });
@@ -29334,24 +29150,6 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         defaults: z.object({
             preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
@@ -29373,32 +29171,6 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
                         'email_verification',
                         'guest'
                     ])
-                })
-            ]),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
                 })
             ]),
             surveyConfig: z.object({
@@ -29793,7 +29565,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -29803,24 +29574,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -29913,7 +29666,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -29923,24 +29675,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30015,7 +29749,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30025,24 +29758,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30113,7 +29828,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30123,24 +29837,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30219,7 +29915,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30229,24 +29924,6 @@ export const zPostApiV1ConversationDraftCreateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30393,7 +30070,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30403,24 +30079,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30513,7 +30171,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30523,24 +30180,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30615,7 +30254,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30625,24 +30263,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -30713,7 +30333,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30723,24 +30342,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -30819,7 +30420,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -30829,24 +30429,6 @@ export const zPostApiV1ConversationDraftDuplicateResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -31204,7 +30786,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31214,24 +30795,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -31324,7 +30887,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31334,24 +30896,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -31426,7 +30970,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31436,24 +30979,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -31524,7 +31049,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31534,24 +31058,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -31630,7 +31136,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31640,24 +31145,6 @@ export const zPostApiV1ConversationDraftSetLinkedConversationResponse = z.object
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -31804,7 +31291,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31814,24 +31300,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -31924,7 +31392,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -31934,24 +31401,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -32026,7 +31475,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32036,24 +31484,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -32124,7 +31554,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32134,24 +31563,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -32230,7 +31641,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32240,24 +31650,6 @@ export const zPostApiV1ConversationDraftGetResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -32404,7 +31796,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32414,24 +31805,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -32524,7 +31897,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32534,24 +31906,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(16384)).max(50).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -32626,7 +31980,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32636,24 +31989,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -32724,7 +32059,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32734,24 +32068,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             seedOpinionList: z.array(z.string().max(60000)).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
@@ -32830,7 +32146,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
         z.object({
             conversationTitle: z.string().max(150).optional(),
             conversationBody: z.string().max(16384).optional(),
-            languageSettingsSource: z.enum(['conversation_override', 'project_inherited']).optional(),
             isIndexed: z.boolean().optional(),
             shareWhenClosed: z.boolean().optional(),
             participationMode: z.enum([
@@ -32840,24 +32155,6 @@ export const zPostApiV1ConversationDraftSaveResponse = z.object({
                 'guest'
             ]).optional(),
             participationModeSettingsSource: z.enum(['project_inherited', 'conversation_override']).optional(),
-            multilingualSetting: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }).optional(),
             conversationEmailUpdateEnabledOverride: z.boolean().optional(),
             surveyConfig: z.object({
                 questions: z.array(z.object({
@@ -33255,56 +32552,12 @@ export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
         defaults: z.object({
             preModerationEnabled: z.boolean(),
             directoryVisibility: z.enum(['listed', 'unlisted']),
-            language: z.object({
-                additionalLanguageCodes: z.array(z.enum([
-                    'en',
-                    'ar',
-                    'zh-Hans',
-                    'zh-Hant',
-                    'fr',
-                    'de',
-                    'he',
-                    'hi',
-                    'ja',
-                    'ky',
-                    'fa',
-                    'ru',
-                    'es'
-                ])).max(2),
-                dynamicTranslationEnabled: z.boolean()
-            }),
             emailUpdatesEnabled: z.boolean(),
             hasContactEmail: z.boolean(),
             canConfigureEmailUpdates: z.boolean()
         }),
         preferences: z.object({
             shareWhenClosed: z.boolean().optional(),
-            language: z.union([
-                z.object({
-                    languageSettingsSource: z.enum(['project_inherited'])
-                }),
-                z.object({
-                    languageSettingsSource: z.enum(['conversation_override']),
-                    multilingualSetting: z.object({
-                        additionalLanguageCodes: z.array(z.enum([
-                            'en',
-                            'ar',
-                            'zh-Hans',
-                            'zh-Hant',
-                            'fr',
-                            'de',
-                            'he',
-                            'hi',
-                            'ja',
-                            'ky',
-                            'fa',
-                            'ru',
-                            'es'
-                        ])).max(2),
-                        dynamicTranslationEnabled: z.boolean()
-                    })
-                })
-            ]),
             conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
             isIndexed: z.boolean()
         }),
@@ -35178,56 +34431,12 @@ export const zPostApiV1ConversationManagementParticipationModeGetResponse = z.ob
     defaults: z.object({
         preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
-        language: z.object({
-            additionalLanguageCodes: z.array(z.enum([
-                'en',
-                'ar',
-                'zh-Hans',
-                'zh-Hant',
-                'fr',
-                'de',
-                'he',
-                'hi',
-                'ja',
-                'ky',
-                'fa',
-                'ru',
-                'es'
-            ])).max(2),
-            dynamicTranslationEnabled: z.boolean()
-        }),
         emailUpdatesEnabled: z.boolean(),
         hasContactEmail: z.boolean(),
         canConfigureEmailUpdates: z.boolean()
     }),
     preferences: z.object({
         shareWhenClosed: z.boolean().optional(),
-        language: z.union([
-            z.object({
-                languageSettingsSource: z.enum(['project_inherited'])
-            }),
-            z.object({
-                languageSettingsSource: z.enum(['conversation_override']),
-                multilingualSetting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
-            })
-        ]),
         conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
         isIndexed: z.boolean()
     }),
@@ -35271,56 +34480,12 @@ export const zPostApiV1ConversationManagementParticipationModeSaveResponse = z.o
     defaults: z.object({
         preModerationEnabled: z.boolean(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
-        language: z.object({
-            additionalLanguageCodes: z.array(z.enum([
-                'en',
-                'ar',
-                'zh-Hans',
-                'zh-Hant',
-                'fr',
-                'de',
-                'he',
-                'hi',
-                'ja',
-                'ky',
-                'fa',
-                'ru',
-                'es'
-            ])).max(2),
-            dynamicTranslationEnabled: z.boolean()
-        }),
         emailUpdatesEnabled: z.boolean(),
         hasContactEmail: z.boolean(),
         canConfigureEmailUpdates: z.boolean()
     }),
     preferences: z.object({
         shareWhenClosed: z.boolean().optional(),
-        language: z.union([
-            z.object({
-                languageSettingsSource: z.enum(['project_inherited'])
-            }),
-            z.object({
-                languageSettingsSource: z.enum(['conversation_override']),
-                multilingualSetting: z.object({
-                    additionalLanguageCodes: z.array(z.enum([
-                        'en',
-                        'ar',
-                        'zh-Hans',
-                        'zh-Hant',
-                        'fr',
-                        'de',
-                        'he',
-                        'hi',
-                        'ja',
-                        'ky',
-                        'fa',
-                        'ru',
-                        'es'
-                    ])).max(2),
-                    dynamicTranslationEnabled: z.boolean()
-                })
-            })
-        ]),
         conversationEmailUpdateEnabledOverride: z.boolean().nullable(),
         isIndexed: z.boolean()
     }),

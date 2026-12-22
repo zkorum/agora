@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
-import { and, count, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import {
@@ -24,6 +24,7 @@ import type {
 } from "@/shared/types/abuse-report.js";
 import type { UserReportReason } from "@/shared/types/zod.js";
 import { resolveReportTarget, type Presentation } from "./targets.js";
+import { rateLimitError } from "../rateLimitError.js";
 
 type Submission = z.infer<typeof submitAbuseReport>;
 type Receipt = z.infer<typeof reportReceipt>;
@@ -217,19 +218,29 @@ export async function submitReport({
             fingerprint,
         });
         if (previous) return previous;
-        // Count requests, including duplicate references to a single report.
+        const hourlyRequestLimit = 60;
         const mine = eq(report.reporterUserId, userId);
-        const [budget] = await tx
-            .select({ total: count() })
-            .from(report)
-            .innerJoin(attempt, eq(attempt.reportId, report.id))
-            .where(
-                and(
-                    mine,
-                    gt(attempt.createdAt, sql`now() - interval '1 hour'`),
-                ),
-            );
-        if (budget.total >= 60) throw httpErrors.tooManyRequests();
+        const blocked = (
+            await tx
+                .select({
+                    retryAfterSeconds: sql<number>`extract(epoch from
+                    ${attempt.createdAt} + interval '1 hour' - statement_timestamp())`.mapWith(
+                        Number,
+                    ),
+                })
+                .from(report)
+                .innerJoin(attempt, eq(attempt.reportId, report.id))
+                .where(
+                    and(
+                        mine,
+                        gt(attempt.createdAt, sql`now() - interval '1 hour'`),
+                    ),
+                )
+                .orderBy(desc(attempt.createdAt))
+                .offset(hourlyRequestLimit - 1)
+                .limit(1)
+        ).at(0);
+        if (blocked) throw rateLimitError(blocked);
         const resolved = await resolveReportTarget({
             tx,
             target,

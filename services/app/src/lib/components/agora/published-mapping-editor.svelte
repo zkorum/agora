@@ -2,7 +2,10 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
-  import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
+  import {
+    refreshActivityReports,
+    refreshConversationPages,
+  } from "#lib/api/activity-report-cache.js";
   import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import { projectConversationOrderKey } from "#lib/api/project-management-cache.js";
   import {
@@ -173,13 +176,9 @@
       queryKey: [projectConversationOrderKey, userId, projectSlugId],
     });
     void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
-    void cache.invalidateQueries({
-      queryKey: ["conversation-page", conversationSlugId],
-    });
-    void cache.invalidateQueries({
-      predicate: ({ queryKey }) =>
-        queryKey[0] === "branded-conversation-page" &&
-        queryKey[2] === conversationSlugId,
+    void refreshConversationPages({
+      cache,
+      conversationSlugIds: [conversationSlugId],
     });
     void refreshActivityReports({
       cache,

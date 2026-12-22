@@ -32,25 +32,6 @@ export type GatheringEdits = DraftEdits<
 >;
 type Setup = NonNullable<GatheringChange["responseSetup"]>;
 
-export function languageKey(
-  choice: Settings["language"] | GatheringChange["languageChoice"],
-) {
-  const value =
-    choice &&
-    ("multilingualSetting" in choice
-      ? choice.multilingualSetting
-      : "setting" in choice
-        ? choice.setting
-        : undefined);
-  return (
-    value &&
-    JSON.stringify([
-      value.dynamicTranslationEnabled,
-      [...value.additionalLanguageCodes].sort(),
-    ])
-  );
-}
-
 export function participationKey(value: Settings["participation"] | undefined) {
   return value?.participationModeSettingsSource === "conversation_override"
     ? value.participationMode
@@ -247,8 +228,6 @@ export function settingsChanges({
   });
   if (keepMine(field({ field: "participation", normalize: participationKey })))
     changes.participation = mine.participation;
-  if (keepMine(field({ field: "language", normalize: languageKey })))
-    changes.language = mine.language;
   if (keepMine(field("isIndexed"))) changes.isIndexed = mine.isIndexed;
   if (keepMine(field("shareWhenClosed")))
     changes.shareWhenClosed = mine.shareWhenClosed;
@@ -392,7 +371,5 @@ export function gatheringChanges({
     block("source");
   if (keepMine(field({ field: "participation", normalize: participationKey })))
     changes.participation = mine.participation;
-  if (keepMine(field({ field: "languageChoice", normalize: languageKey })))
-    changes.languageChoice = mine.languageChoice;
   return changes;
 }

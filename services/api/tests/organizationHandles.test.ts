@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { GenericContainer } from "testcontainers";
 import { expect, it, vi } from "vitest";
 import {
+    lockAuthorizedOrganization,
     manageOrganizationHandle,
     organizationProfile,
 } from "../src/service/organizationHandles.js";
@@ -154,6 +155,23 @@ it("releases renamed handles but keeps current handles through deletion and rest
         await db
             .insert(schema.organizationMembershipTable)
             .values({ userId, organizationId: personal.id, role: "admin" });
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            .where(eq(schema.userTable.id, userId));
+        await expect(manageOrganizationHandle(access)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(rename("river-2", "river_trust")).rejects.toMatchObject({ statusCode: 404 });
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: null, authRestrictionReason: null })
+            .where(eq(schema.userTable.id, userId));
+        await db.transaction(async (tx) => {
+            await lockAuthorizedOrganization({ tx, userId, organizationSlugId: personal.slugId });
+            await expect(
+                db.select({ id: schema.userTable.id })
+                    .from(schema.userTable)
+                    .where(eq(schema.userTable.id, userId))
+                    .for("no key update", { noWait: true }),
+            ).rejects.toMatchObject({ cause: { code: "55P03" } });
+        });
         await expect(rename("river-2", "river")).rejects.toMatchObject({
             statusCode: 409,
         });

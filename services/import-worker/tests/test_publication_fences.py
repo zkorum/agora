@@ -261,7 +261,7 @@ def test_committed_import_can_complete_without_its_requester_but_not_its_parent(
                     project_id=1,
                     polis_config_id=1,
                     current_content_id=1,
-                    language_settings_source=ConversationLanguageSettingsSource.conversation_override,
+                    language_settings_source=ConversationLanguageSettingsSource.project_inherited,
                     participation_mode=ParticipationMode.guest,
                     conversation_type=ConversationType.polis,
                     is_importing=True,

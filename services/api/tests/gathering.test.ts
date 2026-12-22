@@ -30,6 +30,7 @@ import {
     savePublishedActivitySurvey,
 } from "../src/service/publishedActivitySurvey.js";
 import { fetchCurrentSurveyQuestionSources } from "../src/service/contentTranslation.js";
+import { resolveConversationCreateTarget } from "../src/service/projectAccess.js";
 import { insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     zodSSEConversationSettingsUpdatedData,
@@ -128,13 +129,21 @@ describe("Gathering backend", () => {
             conversationTitle: "Gathering test",
             participationMode: "guest",
             isIndexed: true,
-            multilingualSetting: {
-                additionalLanguageCodes: translationEnabled ? ["fr"] : [],
-                dynamicTranslationEnabled: translationEnabled,
-            },
-            languageSettingsSource: "conversation_override",
             gathering: input,
         });
+        if (translationEnabled) {
+            const { projectId } = await resolveConversationCreateTarget({
+                db: database,
+                userId: actor.userId,
+                postAsOrganizationSlug: undefined,
+                autoProvisionedDefaultLanguage: "en",
+            });
+            await database.update(schema.projectTable)
+                .set({ dynamicTranslationEnabled: true })
+                .where(eq(schema.projectTable.id, projectId));
+            await database.insert(schema.projectTranslationTargetLanguageTable)
+                .values({ projectId, languageCode: "fr" });
+        }
         const created = await createNewPost({
             db: database,
             voteBuffer: buffer,
@@ -325,9 +334,9 @@ describe("Gathering backend", () => {
                 displayContent: { mode: "translated", content: { questionText: "Où habitez-vous ?" } },
             }],
         });
-        await db.update(schema.conversationTable)
+        await db.update(schema.projectTable)
             .set({ dynamicTranslationEnabled: false })
-            .where(eq(schema.conversationTable.id, activity.id));
+            .where(eq(schema.projectTable.id, activity.projectId));
         const managedReport = await readActivitySurveyReport({
             ...scope,
             audience: facilitator,
@@ -589,10 +598,11 @@ describe("Gathering backend", () => {
             mode: "translated",
             content: { answers: [{ fieldId, value: expandedTranslation }] },
         });
+        const { projectId } = await conversationRow(f);
         await db
-            .update(schema.conversationTable)
+            .update(schema.projectTable)
             .set({ dynamicTranslationEnabled: false })
-            .where(eq(schema.conversationTable.slugId, f.conversationSlugId));
+            .where(eq(schema.projectTable.id, projectId));
         const afterDisable = await history();
         expect(
             afterDisable.every(
@@ -604,7 +614,7 @@ describe("Gathering backend", () => {
         ).toBe(true);
     });
 
-    it("prepares existing organizer content only for activities inheriting a newly enabled language", async () => {
+    it("prepares organizer content across all activities when a project enables translation", async () => {
         const f = await fixture();
         const conversation = await conversationRow(f);
         const project = first(
@@ -615,23 +625,11 @@ describe("Gathering backend", () => {
         );
         const userId = f.actor.userId;
         const projectSlugId = project.slugId;
-        const organizationId = project.autoProvisionedForOrganizationId;
-        if (organizationId === null)
-            throw new Error("Missing personal organization");
-        for (const languageSettingsSource of [
-            "project_inherited",
-            "conversation_override",
-        ]) {
+        for (const conversationTitle of ["Allocate the budget", "Plan spending"]) {
             const request = Dto.createNewConversationRequest.parse({
                 conversationType: "prioritizing",
                 prioritizationType: "qv",
-                conversationTitle: "Allocate the budget",
-                projectSlug: project.slug,
-                languageSettingsSource,
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
+                conversationTitle,
                 participationMode: "guest",
                 isIndexed: false,
                 creditPricing: "quadratic",
@@ -647,7 +645,6 @@ describe("Gathering backend", () => {
                 db,
                 voteBuffer: buffer,
                 request,
-                createTarget: { projectId: project.id, organizationId },
                 normalizedRichText: normalized.content,
                 authorId: userId,
                 autoProvisionedDefaultLanguage: "en",
@@ -656,10 +653,6 @@ describe("Gathering backend", () => {
             });
             expect(result.success).toBe(true);
         }
-        await db
-            .update(schema.conversationTable)
-            .set({ languageSettingsSource: "project_inherited" })
-            .where(eq(schema.conversationTable.id, conversation.id));
         await save({
             f,
             actor: await identity(),
@@ -733,7 +726,6 @@ describe("Gathering backend", () => {
         const rows = await db
             .select({
                 kind: work.sourceKind,
-                source: activity.languageSettingsSource,
             })
             .from(work)
             .innerJoin(activity, eq(activity.id, work.conversationId))
@@ -744,13 +736,13 @@ describe("Gathering backend", () => {
                     inArray(work.id, queued),
                 ),
             );
-        expect(rows.every(({ source }) => source === "project_inherited")).toBe(
-            true,
-        );
         expect(rows.map(({ kind }) => kind).sort()).toEqual([
             "conversation",
             "conversation",
+            "conversation",
             "gathering_field",
+            "ranking_item",
+            "ranking_item",
             "ranking_item",
             "ranking_item",
         ]);
@@ -912,30 +904,19 @@ describe("Gathering backend", () => {
             actor: f.actor,
             change: { action: "submit", answers: f.answer("Public answer") },
         });
-        const conversation = first(
-            await db
-                .update(schema.conversationTable)
-                .set({
-                    dynamicTranslationEnabled: true,
-                })
-                .where(
-                    eq(schema.conversationTable.slugId, f.conversationSlugId),
-                )
-                .returning(),
-        );
-        await db
-            .insert(schema.conversationTranslationTargetLanguageTable)
-            .values({
-                conversationId: conversation.id,
-                languageCode: "fr",
-            });
+        const conversation = await conversationRow(f);
+        await db.update(schema.projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, conversation.projectId));
+        await db.insert(schema.projectTranslationTargetLanguageTable)
+            .values({ projectId: conversation.projectId, languageCode: "fr" });
         const beforeQueueTranslationWork = vi.fn(async () => {
             await db.transaction(async (tx) => {
                 await tx.execute(sql`SET LOCAL lock_timeout = '500ms'`);
                 await tx
-                    .update(schema.conversationTable)
+                    .update(schema.projectTable)
                     .set({ dynamicTranslationEnabled: false })
-                    .where(eq(schema.conversationTable.id, conversation.id));
+                    .where(eq(schema.projectTable.id, conversation.projectId));
             });
         });
         const result = await requestGatheringContentTranslation({
@@ -1123,6 +1104,10 @@ describe("Gathering backend", () => {
 
     it("hydrates metadata and both feed orders without requiring numerical analysis snapshots", async () => {
         const f = await fixture({ visibility: "facilitators" });
+        await setProjectVisibility({
+            conversationSlugId: f.conversationSlugId,
+            directoryVisibility: "listed",
+        });
         await save({
             f,
             actor: await identity(),

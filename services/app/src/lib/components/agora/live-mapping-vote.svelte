@@ -716,10 +716,7 @@
   function edit(opinionSlugId: string) {
     changeSources([{ opinionSlugId, action: "edit" }]);
   }
-  // A new statement must not reorder a list while someone is voting. A
-  // first-page read started after the event consumes the notice. Loading
-  // more rows or replacing one edited card must not dismiss it.
-  const pageStartedAt = $derived(pages.data?.pages[0]?.startedAt ?? 0);
+  const firstPageStartedAt = $derived(pages.data?.pages[0]?.startedAt ?? 0);
   let newOpinion = $state.raw<{
     filter: ParticipantOpinionFilter;
     receivedAt: number;
@@ -727,7 +724,7 @@
   const hasNewOpinions: boolean = $derived(
     !isClosed &&
       newOpinion?.filter === filter &&
-      newOpinion.receivedAt >= pageStartedAt,
+      newOpinion.receivedAt >= firstPageStartedAt,
   );
   async function showNewOpinions() {
     const notice = newOpinion;
@@ -767,9 +764,18 @@
       receivedAt: number;
     }
   >();
+  const pageStartBySlot = $derived(
+    new Map(
+      pages.data?.pages.flatMap(({ items, startedAt }) =>
+        items.map((slot): [OpinionSlot, number] => [slot, startedAt]),
+      ),
+    ),
+  );
   function tally(item: MappingOpinion) {
     const latest = liveCounts.get(item.opinionSlugId);
-    return latest && latest.receivedAt >= pageStartedAt ? latest.counts : item;
+    return latest && latest.receivedAt >= (pageStartBySlot.get(item) ?? 0)
+      ? latest.counts
+      : item;
   }
   function observeSources() {
     if (!liveRefresh) return;
@@ -790,7 +796,11 @@
       topic: buildRealtimeConversationTopic({ conversationSlugId }),
       conversationSlugId,
       onReconnect: () => {
-        if (enabled && viewerId) void votes.refetch();
+        if (enabled && viewerId) {
+          void votes.refetch();
+          if (pages.isEnabled && !hasNewOpinions)
+            void pages.refetch({ cancelRefetch: false });
+        }
         refreshWithdrawal();
       },
       onNewOpinion({ opinionSlugId }) {
@@ -1061,12 +1071,13 @@
       : savedVote(item);
   }
   function voteLocked(slug: string) {
+    const change = changes.get(slug);
     return (
       onboarding?.request.item.opinionSlugId === slug ||
       handingOff ||
       !readable ||
       !admitted ||
-      changes.get(slug)?.phase === "unconfirmed" ||
+      (change?.phase === "unconfirmed" && change.choice !== undefined) ||
       (!viewerId && changes.size > 0)
     );
   }
@@ -1599,7 +1610,8 @@
         >{m.project_create_check_again()}</Button
       >
     </div>
-  {:else if failures.has(slug)}
+  {/if}
+  {#if failures.has(slug)}
     <p role="status">{failures.get(slug)}</p>
   {/if}
 {/snippet}

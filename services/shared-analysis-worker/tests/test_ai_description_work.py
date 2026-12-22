@@ -50,6 +50,7 @@ from agora_analysis_worker_shared.ai_description_work import (
     extend_ai_description_locale_work_leases,
     fetch_claimable_ai_description_work_conversation_ids,
     finalize_first_pass_ai_description_work_batch,
+    mark_non_retryable_ai_description_locale_work_item,
     materialize_requested_description_translation_work,
     materialize_requested_lineage_description_work,
     process_ai_description_locale_work_item,
@@ -76,6 +77,7 @@ from agora_analysis_worker_shared.db import (
     fetch_claimable_work_conversation_ids,
     mark_non_retryable_work_items_batch,
     recover_expired_running_work,
+    release_retryable_work_items_batch,
 )
 from agora_analysis_worker_shared.description_generation import (
     DescriptionGenerationResult,
@@ -117,12 +119,12 @@ from agora_analysis_worker_shared.generated_models import (
     Conversation,
     ConversationContent,
     ConversationLanguageSettingsSource,
-    ConversationTranslationTargetLanguage,
     ConversationType,
     ConversationViewSnapshot,
     ConversationViewSnapshotCheckpointReason,
     ConversationViewSnapshotCheckpointReasonEnum,
     ConversationViewSnapshotReasonEnum,
+    DirectoryVisibility,
     DisplayLanguageCode,
     ModerationReasonEnum,
     Opinion,
@@ -150,6 +152,9 @@ from agora_analysis_worker_shared.generated_models import (
     PolisAnalysisCloseGeneration,
     PolisConversationConfig,
     PolisVotingPresentation,
+    Project,
+    ProjectContent,
+    ProjectTranslationTargetLanguage,
     RealtimeEventOutbox,
     SpokenLanguageCode,
     User,
@@ -197,7 +202,6 @@ def lineage_scan_engine() -> Generator[Engine]:
     url = make_url(dsn).update_query_dict({"options": f"-c search_path={schema}"})
     engine = create_engine(url.set(drivername="postgresql+psycopg"))
     try:
-        # Generated Python models omit these production defaults and constraints.
         metadata = MetaData()
         for table in Base.metadata.tables.values():
             table.to_metadata(metadata)
@@ -209,6 +213,9 @@ def lineage_scan_engine() -> Generator[Engine]:
             for column_name in ("created_at", "updated_at"):
                 work_table.c[column_name].server_default = DefaultClause(func.now())
             work_table.append_constraint(UniqueConstraint(*unique_columns))
+        metadata.tables["opinion_group_description_translation"].append_constraint(
+            UniqueConstraint("description_id", "locale")
+        )
         metadata.create_all(engine)
         yield engine
     finally:
@@ -479,6 +486,18 @@ def _insert_non_processable_ai_work_state(
     leased_lineage_work: bool = False,
 ) -> None:
     session.add(
+        Project(
+            id=1,
+            slug="project",
+            title="Project",
+            directory_visibility=DirectoryVisibility.unlisted,
+            participation_mode=ParticipationMode.account_required,
+            dynamic_translation_enabled=True,
+            created_at=NOW,
+            updated_at=NOW,
+        )
+    )
+    session.add(
         Conversation(
             id=10,
             slug_id="abc12345",
@@ -642,7 +661,9 @@ def _insert_non_processable_ai_work_state(
             attempt_count=1,
             lease_owner="worker-1" if leased_lineage_work else None,
             lease_token="token-1" if leased_lineage_work else None,
-            lease_expires_at=NOW + timedelta(minutes=10) if leased_lineage_work else None,
+            lease_expires_at=datetime.now(UTC) + timedelta(minutes=10)
+            if leased_lineage_work
+            else None,
             non_retryable_ai_description_epoch=None,
             last_error_code=None,
             last_error_message=None,
@@ -698,7 +719,7 @@ def _seed_translation_locale_correlation_case(
     )
     if eager:
         session.execute(delete(OpinionGroupCandidateDescriptionLocaleRequest))
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
     session.commit()
 
 
@@ -878,14 +899,6 @@ def _seed_other_description_conversation(
         )
     )
     session.add(
-        ConversationTranslationTargetLanguage(
-            id=key,
-            conversation_id=key,
-            language_code=DisplayLanguageCode.fr,
-            created_at=NOW,
-        )
-    )
-    session.add(
         OpinionGroupDescriptionTranslationWork(
             id=key,
             conversation_id=key,
@@ -1002,7 +1015,7 @@ def test_translation_discovery_accepts_real_spanish_demand(
         _seed_translation_locale_correlation_case(session, eager=eager)
         session.execute(select(ConversationViewSnapshot)).scalar_one().view_reason = view_reason
         if eager:
-            target = session.execute(select(ConversationTranslationTargetLanguage)).scalar_one()
+            target = session.execute(select(ProjectTranslationTargetLanguage)).scalar_one()
             target.language_code = DisplayLanguageCode.es
         else:
             request = session.execute(
@@ -1874,20 +1887,16 @@ def _translation_claim(
     )
 
 
-def _insert_effective_conversation_target_language(
+def _insert_project_target_language(
     session: Session,
     *,
-    source_language_code: str = "en",
     target_language_code: DisplayLanguageCode = DisplayLanguageCode.fr,
     deleted_at: datetime | None = None,
 ) -> None:
-    content = session.get(ConversationContent, 40)
-    if content is not None:
-        content.source_language_code = SpokenLanguageCode(source_language_code)
     session.add(
-        ConversationTranslationTargetLanguage(
+        ProjectTranslationTargetLanguage(
             id=203,
-            conversation_id=10,
+            project_id=1,
             language_code=target_language_code,
             created_at=NOW,
             deleted_at=deleted_at,
@@ -2385,7 +2394,7 @@ def test_process_translation_work_items_batch_persists_multiple_translations() -
         ).scalar_one()
         first_work.lease_owner = "worker-1"
         first_work.lease_token = "token-translation-1"
-        first_work.lease_expires_at = NOW + timedelta(minutes=10)
+        first_work.lease_expires_at = datetime.now(UTC) + timedelta(minutes=10)
         session.add(
             OpinionGroupDescriptionTranslationWork(
                 id=203,
@@ -2395,7 +2404,7 @@ def test_process_translation_work_items_batch_persists_multiple_translations() -
                 attempt_count=1,
                 lease_owner="worker-1",
                 lease_token="token-translation-2",
-                lease_expires_at=NOW + timedelta(minutes=10),
+                lease_expires_at=datetime.now(UTC) + timedelta(minutes=10),
                 non_retryable_ai_description_epoch=None,
                 last_error_code=None,
                 last_error_message=None,
@@ -2479,7 +2488,7 @@ def test_content_update_events_coalesce_locales_per_snapshot() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         view_snapshot = session.execute(select(ConversationViewSnapshot)).scalar_one()
@@ -2512,6 +2521,7 @@ def test_content_update_events_coalesce_locales_per_snapshot() -> None:
     assert events[0].payload["conversationViewSnapshotId"] == 20
     assert events[0].payload["locales"] == ["es", "fr"]
     assert events[0].payload["candidateIds"] == [401]
+    assert events[0].payload["displayableGroupCounts"] == []
 
 
 @pytest.mark.parametrize("notification_fails", [False, True])
@@ -2662,7 +2672,7 @@ def test_process_translation_work_items_batch_rejects_output_mismatch() -> None:
         ).scalar_one()
         translation_work.lease_owner = "worker-1"
         translation_work.lease_token = "token-translation"
-        translation_work.lease_expires_at = NOW + timedelta(minutes=10)
+        translation_work.lease_expires_at = datetime.now(UTC) + timedelta(minutes=10)
         session.commit()
 
     def translate_descriptions(
@@ -2692,8 +2702,11 @@ def test_process_translation_work_items_batch_rejects_output_mismatch() -> None:
     assert translation_work.lease_token == "token-translation"
 
 
-def test_partial_chinese_translation_only_fails_the_missing_locale() -> None:
-    engine = _create_engine()
+@pytest.mark.parametrize("reclaimed", [False, True])
+def test_chinese_translation_handles_each_locale_independently(
+    *, lineage_scan_engine: Engine, reclaimed: bool
+) -> None:
+    engine = lineage_scan_engine
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
         view = session.execute(select(ConversationViewSnapshot)).scalar_one()
@@ -2731,18 +2744,30 @@ def test_partial_chinese_translation_only_fails_the_missing_locale() -> None:
     def translate(
         *, descriptions: list[DescriptionForTranslation], target_language_codes: list[str]
     ) -> TranslationResult:
+        translations = [
+            DescriptionTranslation(
+                description_id=501,
+                locale="zh-Hant",
+                label="群體",
+                summary="這個群體支持審慎監管。",
+            )
+        ]
+        if reclaimed:
+            with Session(engine) as session, session.begin():
+                session.get_one(OpinionGroupDescriptionTranslationWork, 203).lease_token = "new"
+            translations.append(
+                DescriptionTranslation(
+                    description_id=501,
+                    locale="zh-Hans",
+                    label="群体",
+                    summary="这个群体支持审慎监管。",
+                )
+            )
         return translation_result(
             description_ids=[description.description_id for description in descriptions],
             target_language_codes=target_language_codes,
             failure=TranslationFailure(reason="provider_timeout"),
-            translations=[
-                DescriptionTranslation(
-                    description_id=501,
-                    locale="zh-Hant",
-                    label="群體",
-                    summary="這個群體支持審慎監管。",
-                )
-            ],
+            translations=translations,
         )
 
     result = process_description_translation_work_items_batch(
@@ -2753,14 +2778,21 @@ def test_partial_chinese_translation_only_fails_the_missing_locale() -> None:
         ],
         translate_descriptions=translate,
     )
-    assert result.failures == {(501, "zh-Hans"): TranslationFailure(reason="provider_timeout")}
+    assert result.failures == (
+        {} if reclaimed else {(501, "zh-Hans"): TranslationFailure(reason="provider_timeout")}
+    )
     with Session(engine) as session:
+        assert session.scalars(select(OpinionGroupDescriptionTranslation.locale)).all() == [
+            DisplayLanguageCode.zh_hant
+        ]
         work_by_locale = {
             row.locale: row
             for row in session.scalars(select(OpinionGroupDescriptionTranslationWork))
         }
         assert work_by_locale[DisplayLanguageCode.zh_hant].lease_token is None
-        assert work_by_locale[DisplayLanguageCode.zh_hans].lease_token == "simplified-token"
+        assert work_by_locale[DisplayLanguageCode.zh_hans].lease_token == (
+            "new" if reclaimed else "simplified-token"
+        )
         events = session.scalars(select(RealtimeEventOutbox)).all()
         assert len(events) == 1
         assert events[0].payload["locales"] == ["zh-Hant"]
@@ -2822,7 +2854,7 @@ def test_first_pass_ignores_english_effective_target_translation() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(
+        _insert_project_target_language(
             session,
             target_language_code=DisplayLanguageCode.en,
         )
@@ -2863,7 +2895,7 @@ def test_requested_translation_materializes_without_effective_target_language() 
     )
 
     with Session(engine) as session:
-        target_rows = session.execute(select(ConversationTranslationTargetLanguage)).scalars().all()
+        target_rows = session.execute(select(ProjectTranslationTargetLanguage)).scalars().all()
         translation_work_rows = (
             session.execute(select(OpinionGroupDescriptionTranslationWork)).scalars().all()
         )
@@ -2877,7 +2909,7 @@ def test_pending_eager_translation_blocks_snapshot_activation() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         translation_work = session.execute(
@@ -2905,7 +2937,7 @@ def test_claiming_first_pass_work_does_not_activate_snapshot() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         session.commit()
@@ -2937,7 +2969,7 @@ def test_first_pass_claiming_allows_one_immediate_lineage_retry() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         lineage = session.execute(select(OpinionGroupLineage)).scalar_one()
@@ -2966,7 +2998,7 @@ def test_first_pass_claiming_uses_materialized_auto_and_facilitator_work() -> No
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         config = session.execute(select(PolisConversationConfig)).scalar_one()
@@ -3167,7 +3199,7 @@ def test_first_pass_claiming_allows_one_immediate_translation_retry() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         translation_work = session.execute(
@@ -3193,13 +3225,30 @@ def test_first_pass_claiming_allows_one_immediate_translation_retry() -> None:
     assert claims[0].attempt_count == 2
 
 
-def test_first_pass_claiming_materializes_effective_target_translation() -> None:
-    engine = _create_engine()
+@pytest.mark.parametrize(
+    ("dynamic", "project_source", "expected"),
+    [
+        (False, SpokenLanguageCode.de, ["de", "es"]),
+        (True, SpokenLanguageCode.de, ["de", "es", "fr"]),
+        (True, SpokenLanguageCode.it, ["es", "fr"]),
+    ],
+)
+def test_first_pass_claims_sources_and_enabled_project_targets(
+    lineage_scan_engine: Engine,
+    dynamic: bool,
+    project_source: SpokenLanguageCode,
+    expected: list[str],
+) -> None:
+    engine = lineage_scan_engine
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        conversation = session.execute(select(Conversation)).scalar_one()
-        conversation.current_content_id = 40
-        conversation.dynamic_translation_enabled = False
+        project = session.execute(select(Project)).scalar_one()
+        project.current_content_id = 1
+        project.dynamic_translation_enabled = dynamic
+        content = session.execute(select(ConversationContent)).scalar_one()
+        content.source_language_code = SpokenLanguageCode.es
+        _insert_project_target_language(session)
+        session.execute(delete(OpinionGroupCandidateDescriptionLocaleRequest))
         session.execute(
             delete(OpinionGroupDescriptionTranslationWork).where(
                 OpinionGroupDescriptionTranslationWork.id == 202,
@@ -3214,10 +3263,11 @@ def test_first_pass_claiming_materializes_effective_target_translation() -> None
                     summary="Summary one",
                     created_at=NOW,
                 ),
-                ConversationTranslationTargetLanguage(
-                    id=304,
-                    conversation_id=10,
-                    language_code="es",
+                ProjectContent(
+                    id=1,
+                    project_id=1,
+                    title="Projekt",
+                    source_language_code=project_source,
                     created_at=NOW,
                 ),
             ]
@@ -3236,16 +3286,14 @@ def test_first_pass_claiming_materializes_effective_target_translation() -> None
         claim_lineage_descriptions=False,
     )
 
-    assert len(claims) == 1
-    assert isinstance(claims[0], ClaimedDescriptionTranslationWorkItem)
-    assert claims[0].locale == "es"
+    assert sorted(claim.locale for claim in claims) == expected
 
 
 def test_first_pass_claiming_ignores_deleted_effective_target_translation() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session, deleted_at=NOW)
+        _insert_project_target_language(session, deleted_at=NOW)
         conversation = session.execute(select(Conversation)).scalar_one()
         conversation.current_content_id = 40
         translation_work = session.execute(
@@ -3273,7 +3321,7 @@ def test_first_pass_finalization_blocks_pending_translation() -> None:
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         translation_work = session.execute(
             select(OpinionGroupDescriptionTranslationWork)
         ).scalar_one()
@@ -3299,7 +3347,7 @@ def test_first_pass_finalization_blocks_pending_translation_after_generation_adv
     engine = _create_engine()
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
-        _insert_effective_conversation_target_language(session)
+        _insert_project_target_language(session)
         config = session.execute(select(PolisConversationConfig)).scalar_one()
         config.analysis_data_generation = 2
         translation_work = session.execute(
@@ -3616,7 +3664,8 @@ def _seed_translation_candidate_selection(
     separate_snapshot: bool = False,
 ) -> None:
     _insert_non_processable_ai_work_state(session)
-    _insert_effective_conversation_target_language(session)
+    content = session.execute(select(ConversationContent)).scalar_one()
+    content.source_language_code = SpokenLanguageCode.fr
     session.execute(delete(OpinionGroupCandidateDescriptionLocaleRequest))
     session.execute(delete(OpinionGroupDescriptionTranslationWork))
     session.execute(select(ConversationViewSnapshot)).scalar_one().activated_at = NOW
@@ -4051,7 +4100,7 @@ def test_translation_materialization_reports_only_unleased_reassignments(
         _insert_non_processable_ai_work_state(session)
         session.execute(select(ConversationViewSnapshot)).scalar_one().activated_at = NOW
         if eager:
-            _insert_effective_conversation_target_language(session)
+            _insert_project_target_language(session)
             session.execute(delete(OpinionGroupCandidateDescriptionLocaleRequest))
         work = session.execute(select(OpinionGroupDescriptionTranslationWork)).scalar_one()
         work.conversation_id = 999
@@ -4078,6 +4127,16 @@ def test_translation_materialization_reports_only_unleased_reassignments(
         assert work.lease_token == ("other-token" if leased else None)
         assert work.attempt_count == 1
         assert work.non_retryable_ai_description_epoch == 1
+        if leased:
+            work.lease_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+            session.commit()
+    if leased:
+        assert recover_expired_ai_description_work(
+            lineage_scan_engine, translation_enabled=True, include_lineage_descriptions=False
+        ) == [999]
+        assert materialize_requested_description_translation_work(
+            lineage_scan_engine, limit=1, require_activated_view_snapshot=True
+        ) == [10]
 
 
 def test_materialize_requested_translation_work_includes_checkpoints_when_enabled() -> None:
@@ -4280,6 +4339,41 @@ def test_materialize_requested_translation_work_skips_ready_translation() -> Non
     assert claimable_ids == []
 
 
+@pytest.mark.parametrize("permanent", [False, True])
+def test_expired_translation_failure_leaves_work_for_recovery(
+    lineage_scan_engine: Engine, *, permanent: bool
+) -> None:
+    engine = lineage_scan_engine
+    with Session(engine) as session:
+        _insert_non_processable_ai_work_state(session)
+        work = session.get_one(OpinionGroupDescriptionTranslationWork, 202)
+        work.lease_token = "token-translation"
+        work.lease_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        session.commit()
+
+    if permanent:
+        result = mark_non_retryable_ai_description_locale_work_item(
+            engine,
+            claim=_translation_claim(),
+            ai_description_epoch=7,
+            error_code=AI_DESCRIPTION_NON_RETRYABLE_ERROR_CODE,
+            error_message="invalid input",
+        )
+    else:
+        result = retry_ai_description_locale_work_item(
+            engine,
+            claim=_translation_claim(),
+            error_code=AI_DESCRIPTION_RETRYABLE_ERROR_CODE,
+            error_message="timeout",
+        )
+    assert result.retry_released_at is None
+    with Session(engine) as session:
+        work = session.get_one(OpinionGroupDescriptionTranslationWork, 202)
+        assert work.lease_token == "token-translation"
+        assert work.last_error_at is None
+        assert work.non_retryable_ai_description_epoch is None
+
+
 def test_translation_retry_fallback_does_not_activate_first_pass_snapshot() -> None:
     engine = _create_engine()
     with Session(engine) as session:
@@ -4291,7 +4385,7 @@ def test_translation_retry_fallback_does_not_activate_first_pass_snapshot() -> N
         ).scalar_one()
         translation_work.lease_owner = "worker-1"
         translation_work.lease_token = "token-translation"
-        translation_work.lease_expires_at = NOW + timedelta(minutes=10)
+        translation_work.lease_expires_at = datetime.now(UTC) + timedelta(minutes=10)
         session.commit()
 
     schedule = retry_ai_description_locale_work_item(
@@ -5200,6 +5294,7 @@ def test_active_analysis_lease_blocks_duplicate_claim() -> None:
 
 def test_extend_postgres_leases_only_extends_active_owned_claims() -> None:
     engine = _create_engine()
+    expiry = datetime.now(UTC) + timedelta(seconds=30)
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
         session.add_all(
@@ -5218,7 +5313,7 @@ def test_extend_postgres_leases_only_extends_active_owned_claims() -> None:
                     non_retryable_analysis_engine_epoch=None,
                     lease_owner="math-updater",
                     lease_token="analysis-token",
-                    lease_expires_at=NOW + timedelta(seconds=1),
+                    lease_expires_at=expiry,
                     last_error_kind=None,
                     last_error_code=None,
                     last_error_message=None,
@@ -5240,7 +5335,7 @@ def test_extend_postgres_leases_only_extends_active_owned_claims() -> None:
                     non_retryable_analysis_engine_epoch=None,
                     lease_owner="math-updater",
                     lease_token="other-token",
-                    lease_expires_at=NOW + timedelta(seconds=1),
+                    lease_expires_at=expiry,
                     last_error_kind=None,
                     last_error_code=None,
                     last_error_message=None,
@@ -5286,7 +5381,7 @@ def test_extend_postgres_leases_only_extends_active_owned_claims() -> None:
             .all()
         )
 
-    original_expires_at = (NOW + timedelta(seconds=1)).replace(tzinfo=None)
+    original_expires_at = expiry.replace(tzinfo=None)
     assert result.extended_work_state_ids == [901]
     assert work_states[0].lease_expires_at is not None
     assert work_states[0].lease_expires_at > original_expires_at
@@ -5450,13 +5545,14 @@ def test_ai_heartbeat_skips_locked_work_and_renews_other_claims(
 
 def test_extend_ai_description_locale_work_leases_only_extends_active_claims() -> None:
     engine = _create_engine()
+    expiry = datetime.now(UTC) + timedelta(seconds=30)
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session, leased_lineage_work=True)
         translation_work = session.get(OpinionGroupDescriptionTranslationWork, 202)
         assert translation_work is not None
         translation_work.lease_owner = "worker-1"
         translation_work.lease_token = "token-translation"
-        translation_work.lease_expires_at = NOW + timedelta(seconds=1)
+        translation_work.lease_expires_at = expiry
         session.add(
             OpinionGroupDescriptionTranslationWork(
                 id=203,
@@ -5466,7 +5562,7 @@ def test_extend_ai_description_locale_work_leases_only_extends_active_claims() -
                 attempt_count=1,
                 lease_owner="worker-1",
                 lease_token="other-token",
-                lease_expires_at=NOW + timedelta(seconds=1),
+                lease_expires_at=expiry,
                 non_retryable_ai_description_epoch=None,
                 last_error_code=None,
                 last_error_message=None,
@@ -5504,7 +5600,7 @@ def test_extend_ai_description_locale_work_leases_only_extends_active_claims() -
         active_translation_work = session.get(OpinionGroupDescriptionTranslationWork, 202)
         stale_translation_work = session.get(OpinionGroupDescriptionTranslationWork, 203)
 
-    original_expires_at = (NOW + timedelta(seconds=1)).replace(tzinfo=None)
+    original_expires_at = expiry.replace(tzinfo=None)
     assert lineage_work is not None
     assert active_translation_work is not None
     assert stale_translation_work is not None
@@ -5518,8 +5614,10 @@ def test_extend_ai_description_locale_work_leases_only_extends_active_claims() -
     assert stale_translation_work.lease_expires_at == original_expires_at
 
 
-def test_recover_expired_persisted_analysis_work_keeps_resume_state() -> None:
-    engine = _create_engine()
+def test_recover_expired_persisted_analysis_work_keeps_resume_state(
+    lineage_scan_engine: Engine,
+) -> None:
+    engine = lineage_scan_engine
     with Session(engine) as session:
         _insert_non_processable_ai_work_state(session)
         session.add(
@@ -5548,6 +5646,26 @@ def test_recover_expired_persisted_analysis_work_keeps_resume_state() -> None:
         )
         session.commit()
 
+    claim = ClaimedWorkItem(
+        id=901,
+        conversation_id=10,
+        conversation_slug_id="abc12345",
+        opinion_group_spec_id=1,
+        data_generation=1,
+        attempt_count=1,
+        lease_token="analysis-token",
+        persisted_analysis_snapshot_id=None,
+    )
+    assert (
+        release_retryable_work_items_batch(
+            engine, claims=[claim], error_code="lost_commit_response", error_message="Disconnected"
+        )
+        == []
+    )
+    assert (
+        extend_postgres_leases(engine, claims=[claim], lease_ttl_seconds=60).extended_work_state_ids
+        == []
+    )
     recovered_ids = recover_expired_running_work(engine)
 
     with Session(engine) as session:
@@ -5680,6 +5798,49 @@ def test_english_retry_commits_notification_atomically(monkeypatch: pytest.Monke
         event = session.scalars(select(RealtimeEventOutbox)).one()
         assert event.payload["locales"] == ["en"]
         assert event.payload["candidateIds"] == [401]
+        assert event.payload["displayableGroupCounts"] == [2]
+
+
+@pytest.mark.parametrize("change", ["disabled", "expired"])
+def test_translation_rechecks_permission_and_lease_after_provider(
+    lineage_scan_engine: Engine, change: str
+) -> None:
+    engine = lineage_scan_engine
+    with Session(engine) as session:
+        _seed_translation_locale_correlation_case(session, eager=False)
+        work = session.get_one(OpinionGroupDescriptionTranslationWork, 202)
+        work.locale = DisplayLanguageCode.fr
+        work.lease_token = "token-translation"
+        work.lease_expires_at = datetime.now(UTC) + timedelta(minutes=2)
+        session.commit()
+
+    def translate(
+        *, descriptions: list[DescriptionForTranslation], target_language_codes: list[str]
+    ) -> TranslationResult:
+        with Session(engine) as session, session.begin():
+            if change == "disabled":
+                session.get_one(PolisConversationConfig, 10).ai_labeling_enabled = False
+            else:
+                session.get_one(OpinionGroupDescriptionTranslationWork, 202).lease_expires_at = (
+                    datetime.now(UTC) - timedelta(minutes=1)
+                )
+        return translation_result(
+            description_ids=[description.description_id for description in descriptions],
+            target_language_codes=target_language_codes,
+            translations=[
+                DescriptionTranslation(
+                    description_id=501, locale="fr", label="Groupe", summary="Résumé"
+                )
+            ],
+        )
+
+    result = process_description_translation_work_items_batch(
+        engine, claims=[_translation_claim()], translate_descriptions=translate
+    )
+    assert result.translated_description_ids == []
+    with Session(engine) as session:
+        assert session.scalar(select(OpinionGroupDescriptionTranslation.id)) is None
+        assert session.scalar(select(RealtimeEventOutbox.id)) is None
 
 
 @pytest.mark.parametrize(

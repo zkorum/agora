@@ -10,7 +10,6 @@ import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversati
 import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
 import type { Valkey } from "@/shared-backend/valkey.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { useCommonPost } from "./common.js";
 import { toModerationProperties } from "./moderationProperties.js";
 import type {
     OpinionModerationAction,
@@ -19,7 +18,7 @@ import type {
     ConversationModerationProperties,
     ModerationReason,
 } from "@/shared/types/zod.js";
-import { and, eq, isNotNull, isNull, notExists, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, notExists, or } from "drizzle-orm";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import { httpErrors } from "@fastify/sensible";
@@ -49,45 +48,38 @@ export async function moderateByPostSlugId({
     moderationExplanation,
     moderationAction,
 }: ModerateByPostSlugIdProps) {
-    const { getPostMetadataFromSlugId } = useCommonPost();
-    const postDetails = await getPostMetadataFromSlugId({
-        db: db,
-        conversationSlugId: postSlugId,
-    });
-
-    const moderationStatus = await fetchModerationReportByPostSlugId({
-        db: db,
-        postSlugId: postSlugId,
-    });
-
-    if (moderationStatus.status == "moderated") {
-        await db
-            .update(conversationModerationTable)
-            .set({
-                authorId: userId,
-                moderationAction: moderationAction,
-                moderationReason: moderationReason,
-                moderationExplanation: moderationExplanation,
-                updatedAt: nowZeroMs(),
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        const rows = await tx
+            .select({
+                id: conversationTable.id,
+                allowed: siteModeratorViewerCondition({ db: tx, userId }),
             })
+            .from(conversationTable)
             .where(
                 and(
-                    eq(
-                        conversationModerationTable.conversationId,
-                        postDetails.id,
-                    ),
-                    isNull(conversationModerationTable.deletedAt),
+                    eq(conversationTable.slugId, postSlugId),
+                    readableAnalysisConversationCondition(tx),
                 ),
-            );
-    } else {
-        await db.insert(conversationModerationTable).values({
-            conversationId: postDetails.id,
+            )
+            .for("share");
+        const conversation = rows.at(0);
+        if (!conversation) throw httpErrors.notFound();
+        if (!conversation.allowed) throw httpErrors.forbidden();
+        const decision = {
             authorId: userId,
-            moderationAction: moderationAction,
-            moderationReason: moderationReason,
-            moderationExplanation: moderationExplanation,
-        });
-    }
+            moderationAction,
+            moderationReason,
+            moderationExplanation,
+        };
+        await tx
+            .insert(conversationModerationTable)
+            .values({ conversationId: conversation.id, ...decision })
+            .onConflictDoUpdate({
+                target: conversationModerationTable.conversationId,
+                targetWhere: isNull(conversationModerationTable.deletedAt),
+                set: { ...decision, updatedAt: nowZeroMs() },
+            });
+    });
 }
 
 interface ModerateByCommentSlugIdProps {
@@ -338,7 +330,8 @@ export async function fetchModerationReportByPostSlugId({
     db,
     postSlugId,
 }: FetchModerationReportByPostSlugIdProps): Promise<ConversationModerationProperties> {
-    const moderationPostsTableResponse = await db
+    const primary = getPrimaryDatabase(db);
+    const moderationPostsTableResponse = await primary
         .select({
             moderationAction: conversationModerationTable.moderationAction,
             moderationReason: conversationModerationTable.moderationReason,
@@ -358,8 +351,7 @@ export async function fetchModerationReportByPostSlugId({
         .where(
             and(
                 eq(conversationTable.slugId, postSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                readableAnalysisConversationCondition(primary),
                 isNull(conversationModerationTable.deletedAt),
             ),
         );
@@ -442,27 +434,30 @@ export async function withdrawModerationReportByPostSlugId({
     db,
     postSlugId,
 }: WithdrawModerationReportByPostSlugIdProps) {
-    const { getPostMetadataFromSlugId } = useCommonPost();
-    const postDetails = await getPostMetadataFromSlugId({
-        db: db,
-        conversationSlugId: postSlugId,
-    });
-
-    const moderationPostTableResponse = await db
-        .update(conversationModerationTable)
-        .set({ deletedAt: nowZeroMs(), updatedAt: nowZeroMs() })
+    const primary = getPrimaryDatabase(db);
+    const target = primary
+        .select({ id: conversationTable.id })
+        .from(conversationTable)
         .where(
             and(
-                eq(conversationModerationTable.conversationId, postDetails.id),
+                eq(conversationTable.slugId, postSlugId),
+                readableAnalysisConversationCondition(primary),
+            ),
+        );
+    const now = nowZeroMs();
+    const moderationPostTableResponse = await primary
+        .update(conversationModerationTable)
+        .set({ deletedAt: now, updatedAt: now })
+        .where(
+            and(
+                inArray(conversationModerationTable.conversationId, target),
                 isNull(conversationModerationTable.deletedAt),
             ),
         )
-        .returning();
+        .returning({ id: conversationModerationTable.id });
 
     if (moderationPostTableResponse.length != 1) {
-        throw httpErrors.notFound(
-            "Failed to delete report for post slug ID: " + postSlugId,
-        );
+        throw httpErrors.notFound("Active conversation moderation not found");
     }
 }
 

@@ -131,7 +131,7 @@ export function surveyQuestionEdit({
                     options.get(o.optionSlugId) !== o.optionText),
         );
     const askAgain =
-        meaningChanged || (next.isRequired && !previous?.isRequired);
+        meaningChanged || (next.isRequired && !previous.isRequired);
     return {
         constraintsChanged,
         meaningChanged,

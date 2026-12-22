@@ -7,6 +7,7 @@ from __future__ import annotations
 import uuid as uuid_pkg
 from datetime import datetime
 from enum import StrEnum
+from secrets import token_urlsafe
 from typing import Any
 
 from sqlalchemy import (
@@ -319,6 +320,20 @@ class PremiumFeature(StrEnum):
     analysis_variants = "analysis_variants"
     dynamic_translation = "dynamic_translation"
     conversation_email_update = "conversation_email_update"
+
+
+class ProjectBannerGradient(StrEnum):
+    sky = "sky"
+    mint = "mint"
+    lilac = "lilac"
+    peach = "peach"
+    rose = "rose"
+    sunshine = "sunshine"
+
+
+class DirectoryVisibility(StrEnum):
+    listed = "listed"
+    unlisted = "unlisted"
 
 
 class RankingItemLifecycleStatus(StrEnum):
@@ -1221,12 +1236,125 @@ class PremiumFeatureEntitlement(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class ProjectContent(Base):
+    __tablename__ = "project_content"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    public_id: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
+    project_id: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(String(150))
+    subtitle: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    body_plain_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    banner_gradient: Mapped[ProjectBannerGradient | None] = mapped_column(
+        SaEnum(
+            ProjectBannerGradient,
+            name="project_banner_gradient",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    banner_media_asset_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    banner_is_full_path: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    source_language_code: Mapped[SpokenLanguageCode | None] = mapped_column(
+        SaEnum(
+            SpokenLanguageCode,
+            name="spoken_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    source_raw_language_code: Mapped[str | None] = mapped_column(String(35), nullable=True)
+    source_language_provider: Mapped[LanguageDetectionProvider | None] = mapped_column(
+        SaEnum(
+            LanguageDetectionProvider,
+            name="language_detection_provider",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+        nullable=True,
+    )
+    source_language_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class ProjectOrganizationOwnership(Base):
     __tablename__ = "project_organization_ownership"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     project_id: Mapped[int] = mapped_column(Integer)
     organization_id: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Project(Base):
+    __tablename__ = "project"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    slug_id: Mapped[str] = mapped_column(String(7), default=lambda: token_urlsafe(5))
+    slug: Mapped[str] = mapped_column(String(65))
+    title: Mapped[str] = mapped_column(String(150))
+    directory_visibility: Mapped[DirectoryVisibility] = mapped_column(
+        SaEnum(
+            DirectoryVisibility,
+            name="directory_visibility",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    auto_provisioned_for_organization_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    legacy_vue_default_for_organization_id: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True,
+    )
+    current_content_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dynamic_translation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    pre_moderation_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    conversation_email_update_default_enabled: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("false"),
+    )
+    participation_mode: Mapped[ParticipationMode] = mapped_column(
+        SaEnum(
+            ParticipationMode,
+            name="participation_mode",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
+    conversation_email_update_default_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+    conversation_email_update_default_updated_by_user_id: Mapped[
+        uuid_pkg.UUID | None
+    ] = mapped_column(
+        Uuid,
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime)
+    updated_at: Mapped[datetime] = mapped_column(DateTime)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class ProjectTranslationTargetLanguage(Base):
+    __tablename__ = "project_translation_target_language"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    project_id: Mapped[int] = mapped_column(Integer)
+    language_code: Mapped[DisplayLanguageCode] = mapped_column(
+        SaEnum(
+            DisplayLanguageCode,
+            name="display_language_code",
+            values_callable=_enum_values,
+            native_enum=True,
+        ),
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

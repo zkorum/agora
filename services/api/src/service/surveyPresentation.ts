@@ -222,7 +222,9 @@ export function createSurveyPresentationService({
             accessLevel: canViewRestricted ? "owner" : "public",
             displayLanguage: preferences.displayLanguage,
         });
-        const captured = capturedActivityQuestions(results.suppressedRows);
+        const captured = capturedActivityQuestions(
+            results.fullRows ?? results.suppressedRows,
+        );
         const readings = await readQuestionDisplayContents({
             conversationSlugId,
             questions: Array.from(captured.keys(), (questionSlugId) => ({
@@ -232,13 +234,15 @@ export function createSurveyPresentationService({
         });
         return {
             ...results,
-            questionDisplayContents: readings.filter(
-                ({ questionSlugId, sourceContent }) =>
+            questionDisplayContents: [
+                ...(results.questionDisplayContents ?? []),
+                ...readings.filter(({ questionSlugId, sourceContent }) =>
                     matchesCapturedQuestion({
                         source: sourceContent,
                         question: captured.get(questionSlugId),
                     }),
-            ),
+                ),
+            ],
         };
     }
 

@@ -298,10 +298,9 @@ const hasOrphanLocalizedContent = computed(
 
 const canSaveDraftLocalization = computed(
   () =>
-    (editingLanguageCode.value !== undefined ||
-      availableLanguageOptions.value.some(
-        (option) => option.value === draftLanguageCode.value
-      )) &&
+    availableLanguageOptions.value.some(
+      (option) => option.value === draftLanguageCode.value
+    ) &&
     (hasLocalizedTitle.value ||
       (props.dynamicTranslationEnabled && hasLocalizedBanner.value)) &&
     !hasOrphanLocalizedContent.value &&
@@ -314,8 +313,12 @@ const canSaveDraftLocalization = computed(
 
 watch(
   availableLanguageOptions,
-  () => {
-    selectFirstAvailableLanguage();
+  (options) => {
+    if (options.some((option) => option.value === draftLanguageCode.value))
+      return;
+    resetDraft();
+    const first = options[0];
+    if (first !== undefined) draftLanguageCode.value = first.value;
   },
   { immediate: true }
 );
@@ -372,13 +375,6 @@ function isCompleteLocalization(
   );
 }
 
-function selectFirstAvailableLanguage(): void {
-  const option = availableLanguageOptions.value[0];
-  if (option !== undefined) {
-    draftLanguageCode.value = option.value;
-  }
-}
-
 function saveDraftLocalization(): void {
   if (!canSaveDraftLocalization.value) {
     return;
@@ -398,7 +394,6 @@ function saveDraftLocalization(): void {
   }
 
   resetDraft();
-  selectFirstAvailableLanguage();
 }
 
 function startMachineLocalizationDraft(
@@ -447,7 +442,6 @@ function populateDraft(localization: ProjectContentLocalization): void {
 
 function cancelEdit(): void {
   resetDraft();
-  selectFirstAvailableLanguage();
 }
 
 function removeLocalization(index: number): void {
@@ -458,7 +452,6 @@ function removeLocalization(index: number): void {
   if (removedLocalization?.languageCode === editingLanguageCode.value) {
     resetDraft();
   }
-  selectFirstAvailableLanguage();
 }
 
 function resetDraft(): void {
@@ -567,9 +560,3 @@ function resetDraft(): void {
   font-size: 0.9rem;
 }
 </style>
-const hasLocalizedTitle = computed(() => draftTitle.value.trim() !== ""); const
-hasLocalizedSubtitle = computed(() => draftSubtitle.value.trim() !== ""); const
-hasLocalizedBody = computed(() => draftBodyPlainText.value.trim() !== ""); const
-hasLocalizedBanner = computed(() => draftBannerPath.value.trim() !== ""); const
-hasOrphanLocalizedContent = computed( () => !hasLocalizedTitle.value &&
-(hasLocalizedSubtitle.value || hasLocalizedBody.value) );

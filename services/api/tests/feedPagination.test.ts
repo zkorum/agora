@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type postgres from "postgres";
 import {
@@ -213,15 +214,17 @@ describe("server-owned feed pagination", () => {
     }
 
     async function page({
+        reader = db,
         request,
         viewer,
     }: {
+        reader?: PostgresJsDatabase;
         request: FetchFeedRequest;
         viewer?: string;
     }): Promise<FetchFeedResponse> {
         return Dto.fetchFeedResponse.parse(
             await fetchFeedPage({
-                db,
+                db: reader,
                 request,
                 viewerId: viewer,
                 baseImageServiceUrl: "https://example.com/images/",
@@ -597,6 +600,34 @@ describe("server-owned feed pagination", () => {
             expect(head.topConversationSlugIdList).not.toContain("owner001");
         },
     );
+
+    it("removes unlisted activities from the head and page before replication", async () => {
+        await db.transaction(
+            async (staleReader) => {
+                const previous = await fetchFeedHead({
+                    db: staleReader,
+                    sortAlgorithm: "new",
+                });
+                expect(previous.topConversationSlugIdList[0]).toBe("feed0044");
+                await db
+                    .update(conversationTable)
+                    .set({ isIndexed: false })
+                    .where(eq(conversationTable.slugId, "feed0044"));
+                const reader = withReplicas(db, [staleReader]);
+                const current = await fetchFeedHead({
+                    db: reader,
+                    sortAlgorithm: "new",
+                });
+                const response = await page({
+                    reader,
+                    request: { sortAlgorithm: "new", cursor: null },
+                });
+                expect(current.topConversationSlugIdList).not.toContain("feed0044");
+                expect(slugs(response)).not.toContain("feed0044");
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+    });
 
     it("rechecks visibility on subsequent pages and accepts deletion of the cursor row", async () => {
         const first = await page({

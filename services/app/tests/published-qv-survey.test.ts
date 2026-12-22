@@ -71,16 +71,11 @@ function participation({
     defaults: {
       preModerationEnabled: false,
       directoryVisibility: "listed",
-      language: {
-        additionalLanguageCodes: [],
-        dynamicTranslationEnabled: false,
-      },
       emailUpdatesEnabled: false,
       hasContactEmail: false,
       canConfigureEmailUpdates: true,
     },
     preferences: {
-      language: { languageSettingsSource: "project_inherited" },
       conversationEmailUpdateEnabledOverride: null,
       isIndexed,
       shareWhenClosed,

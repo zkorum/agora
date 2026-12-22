@@ -48,7 +48,16 @@ import { conversationParticipationPolicy } from "../src/service/preModerationPol
 import { createConversationViewSnapshotsFromCurrentState } from "../src/service/conversationViewSnapshot.js";
 import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import { readParticipantFeedback } from "../src/service/participantFeedback.js";
-import { getInbox } from "../src/service/notification.js";
+import {
+    getInbox,
+    getNotifications,
+    markAllNotificationsAsRead,
+} from "../src/service/notification.js";
+import {
+    fetchModerationReportByPostSlugId,
+    moderateByPostSlugId,
+    withdrawModerationReportByPostSlugId,
+} from "../src/service/moderation.js";
 import { notifyLinkedConversationParticipants } from "../src/service/followUpNotification.js";
 import { readNotificationDecision } from "../src/service/notificationDecision.js";
 import {
@@ -244,10 +253,6 @@ describe("participant statement policy", () => {
                     conversationTitle: content.title,
                     isIndexed: true,
                     participationMode: "guest",
-                    multilingualSetting: {
-                        additionalLanguageCodes: [],
-                        dynamicTranslationEnabled: false,
-                    },
                     conversationTypeConfig:
                         family === "polis"
                             ? {
@@ -1177,6 +1182,86 @@ describe("participant statement policy", () => {
         });
         return { f, seed };
     }
+
+    it("keeps one active conversation lock across concurrent decisions and rejects a restricted moderator", async () => {
+        const { userId, conversation } = await fixture("polis");
+        const target = { db, postSlugId: conversation.slugId };
+        const lock = () => moderateByPostSlugId({
+            ...target,
+            userId,
+            moderationAction: "lock",
+            moderationReason: "spam",
+            moderationExplanation: "Repeated spam",
+        });
+        await db.update(schema.userTable)
+            .set({ isSiteModerator: true })
+            .where(eq(schema.userTable.id, userId));
+        await Promise.all([lock(), lock()]);
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("moderated");
+        await withdrawModerationReportByPostSlugId(target);
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("unmoderated");
+        await lock();
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+            .where(eq(schema.userTable.id, userId));
+        await expect(lock()).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("redacts hidden statements and leaves their alerts unread after a legacy mark-all", async () => {
+        const visible = await publishedSeed();
+        const hidden = await publishedSeed();
+        const { userId } = await fixture("polis");
+        const alerts = { db, userId, lastSlugId: undefined };
+        async function notify({ f, seed }: typeof visible) {
+            const opinion = first(
+                await db
+                    .select({ id: schema.opinionTable.id })
+                    .from(schema.opinionTable)
+                    .where(eq(schema.opinionTable.slugId, seed.opinionSlugId)),
+            );
+            const notice = first(
+                await db
+                    .insert(schema.notificationTable)
+                    .values({
+                        userId,
+                        slugId: randomUUID().slice(0, 8),
+                        notificationType: "new_opinion",
+                    })
+                    .returning({ id: schema.notificationTable.id }),
+            );
+            await db.insert(schema.notificationNewOpinionTable).values({
+                notificationId: notice.id,
+                conversationId: f.conversation.id,
+                opinionId: opinion.id,
+                authorId: f.userId,
+            });
+            return opinion.id;
+        }
+        await notify(visible);
+        const opinionId = await notify(hidden);
+        expect((await getNotifications(alerts)).notificationList).toHaveLength(2);
+        await db.insert(schema.opinionModerationTable).values({
+            opinionId,
+            moderationAction: "hide",
+            moderationReason: "off_topic",
+        });
+        expect((await getNotifications(alerts)).notificationList).toMatchObject([
+            { routeTarget: { opinionSlugId: visible.seed.opinionSlugId }, isRead: false },
+        ]);
+        await markAllNotificationsAsRead({ db, userId, scope: "legacy" });
+        expect((await getNotifications(alerts)).notificationList).toMatchObject([{ isRead: true }]);
+        const [unavailable, older] = (await getInbox(alerts)).notificationList;
+        expect(unavailable).toEqual({
+            type: "opinion_unavailable",
+            slugId: expect.any(String),
+            createdAt: expect.any(String),
+            isRead: false,
+        });
+        expect(older).toMatchObject({
+            routeTarget: { opinionSlugId: visible.seed.opinionSlugId },
+            isRead: true,
+        });
+    });
 
     it("keeps facilitator misconduct reports out of facilitator review", async () => {
         const { f, seed } = await publishedSeed();

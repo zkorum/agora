@@ -1,11 +1,9 @@
-import { replaceEqualDeep } from "@tanstack/svelte-query";
 import { createContext } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 
 import type { QvDraftResolution } from "#lib/api/qv-draft.js";
 import type { DraftReview } from "$logic/agora/draft-edit-comparison.js";
 import { reviewDraftSettings } from "$logic/agora/draft-edit-review.js";
-import { withSharingDefault } from "$logic/agora/draft-settings-review.js";
 
 type Resolution = Extract<QvDraftResolution, { kind: "draft" }>;
 export type DraftSettingsSnapshot = Pick<
@@ -24,10 +22,7 @@ export interface DraftSettingsEdit {
   preferences: Partial<
     Pick<
       Settings,
-      | "language"
-      | "isIndexed"
-      | "shareWhenClosed"
-      | "conversationEmailUpdateEnabledOverride"
+      "isIndexed" | "shareWhenClosed" | "conversationEmailUpdateEnabledOverride"
     >
   >;
   approval?: boolean | null;
@@ -85,22 +80,9 @@ export function stageReviewedSettings({
   };
 }
 
-export function draftSettingsConflict({
-  baseline,
-  current,
-}: {
-  baseline: DraftSettingsSnapshot;
-  current: DraftSettingsSnapshot;
-}) {
-  if (baseline.draft.revision === current.draft.revision) return false;
-  const expected = withSharingDefault(baseline.settings);
-  return (
-    replaceEqualDeep(expected, withSharingDefault(current.settings)) !==
-    expected
-  );
-}
-export const [getDraftSettingsEdits, setDraftSettingsEdits] =
+const [getDraftSettingsEdits, setDraftSettingsEdits] =
   createContext<SvelteMap<string, DraftSettingsEdit>>();
+export { getDraftSettingsEdits };
 export function provideDraftSettingsEdits() {
   const edits = new SvelteMap<string, DraftSettingsEdit>();
   setDraftSettingsEdits(edits);

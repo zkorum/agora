@@ -1,6 +1,4 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
-import * as uint8arrays from "uint8arrays";
-
 import { fromString } from "uint8arrays/from-string";
 
 // Copyright ts-odd team
@@ -15,15 +13,6 @@ export const equal = (aBuf: ArrayBuffer, bBuf: ArrayBuffer): boolean => {
     }
     return true;
 };
-
-export function anyToUint8Array(data: unknown): Uint8Array {
-    return uint8arrays.fromString(JSON.stringify(data));
-}
-
-export function uint8ArrayToJSON(data: Uint8Array): object {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    return JSON.parse(uint8arrays.toString(data));
-}
 
 export function stringToBytes(data: string): Uint8Array {
     return fromString(data);

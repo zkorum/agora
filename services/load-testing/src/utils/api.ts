@@ -17,7 +17,7 @@ import type { SurveyQuestionFormItem } from "../shared/types/zod.js";
 import {
     buildUcan,
     buildAuthorizationHeader,
-} from "../crypto/ucan/operation.js";
+} from "./credentials.js";
 
 // API base URL from environment or default to local dev server
 const API_BASE_URL = localOrigin
@@ -33,7 +33,7 @@ export interface CreateOpinionParams {
     conversationSlugId: string;
     opinionText: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -46,7 +46,7 @@ export interface VoteParams {
     sourceVersion: string;
     votingAction: "agree" | "disagree" | "pass" | "cancel";
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -59,7 +59,7 @@ export interface VoteResponse {
 export interface DeleteOpinionParams {
     opinionSlugId: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -71,7 +71,7 @@ export interface DeleteOpinionResponse {
 
 export interface DeleteUserParams {
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -196,7 +196,7 @@ export interface FetchMainPageResponse {
 export interface FetchSurveyFormParams {
     conversationSlugId: string;
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 }
 
@@ -227,7 +227,7 @@ export type SaveSurveyAnswerParams = Pick<
     | "answer"
 > & {
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
 };
 
@@ -247,7 +247,7 @@ export type SaveSurveyAnswerResponse = { responseTime: number } & (
 export async function fetchSurveyForm(
     params: FetchSurveyFormParams,
 ): Promise<FetchSurveyFormResponse> {
-    const { conversationSlugId, did, prefixedKey, backendDid } = params;
+    const { conversationSlugId, did, signingKey, backendDid } = params;
     const url = `${API_BASE_URL}/api/v1/survey/form/fetch`;
     const pathname = "/api/v1/survey/form/fetch";
     const requestBody = { conversationSlugId, scopedRevision: true };
@@ -255,7 +255,7 @@ export async function fetchSurveyForm(
     try {
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -322,7 +322,7 @@ export async function saveSurveyAnswer(
         reviewToken,
         answer,
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
     } = params;
     const url = `${API_BASE_URL}/api/v1/survey/answer/save`;
@@ -339,7 +339,7 @@ export async function saveSurveyAnswer(
     try {
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -521,7 +521,7 @@ export function fetchConversationMetadata({
 export async function createOpinion(
     params: CreateOpinionParams,
 ): Promise<CreateOpinionResponse> {
-    const { conversationSlugId, opinionText, did, prefixedKey, backendDid } =
+    const { conversationSlugId, opinionText, did, signingKey, backendDid } =
         params;
 
     const url = `${API_BASE_URL}/api/v1/opinion/create`;
@@ -536,7 +536,7 @@ export async function createOpinion(
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -607,7 +607,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         sourceVersion,
         votingAction,
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
     } = params;
 
@@ -623,7 +623,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -674,7 +674,7 @@ export async function castVote(params: VoteParams): Promise<VoteResponse> {
 export async function deleteOpinion(
     params: DeleteOpinionParams,
 ): Promise<DeleteOpinionResponse> {
-    const { opinionSlugId, did, prefixedKey, backendDid } = params;
+    const { opinionSlugId, did, signingKey, backendDid } = params;
 
     const url = `${API_BASE_URL}/api/v1/opinion/delete`;
     const pathname = "/api/v1/opinion/delete";
@@ -687,7 +687,7 @@ export async function deleteOpinion(
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,
@@ -728,7 +728,7 @@ export async function deleteOpinion(
 export async function deleteUser(
     params: DeleteUserParams,
 ): Promise<DeleteUserResponse> {
-    const { did, prefixedKey, backendDid } = params;
+    const { did, signingKey, backendDid } = params;
 
     const url = `${API_BASE_URL}/api/v1/user/delete`;
     const pathname = "/api/v1/user/delete";
@@ -737,7 +737,7 @@ export async function deleteUser(
         // Build UCAN token
         const encodedUcan = await buildUcan({
             did,
-            prefixedKey,
+            signingKey,
             pathname,
             method: "POST",
             backendDid,

@@ -26,7 +26,7 @@ import type {
 import { SessionChangedError } from "./session-changed-error.js";
 
 export const mappingDraftKey = "mapping-draft";
-export type MappingDraftChange =
+type MappingDraftChange =
   PostApiV1ConversationDraftMappingSaveData["body"]["change"];
 
 export function confirmsMappingDraftChange({

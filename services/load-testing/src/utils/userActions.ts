@@ -20,7 +20,7 @@ import {
 
 export interface UserActionConfig {
     did: string;
-    prefixedKey: string;
+    signingKey: CryptoKey;
     backendDid: string;
     userId: string; // Human-readable user identifier for logging
     numOpinionsToCreate: number;
@@ -83,7 +83,7 @@ export async function performUserActions({
 }: PerformUserActionsParams): Promise<UserActionResult> {
     const {
         did,
-        prefixedKey,
+        signingKey,
         backendDid,
         userId,
         numOpinionsToCreate,
@@ -186,7 +186,7 @@ export async function performUserActions({
             conversationSlugId,
             opinionText,
             did,
-            prefixedKey,
+            signingKey,
             backendDid,
         });
 
@@ -281,7 +281,7 @@ export async function performUserActions({
                 conversationSlugId,
                 opinionText,
                 did,
-                prefixedKey,
+                signingKey,
                 backendDid,
             });
 
@@ -352,7 +352,7 @@ export async function performUserActions({
             sourceVersion: targetOpinion.sourceVersion,
             votingAction,
             did,
-            prefixedKey,
+            signingKey,
             backendDid,
         });
 

@@ -59,7 +59,8 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. Use Flyway `info` with the same configuration and SQL directory as
    `pnpm db:migrate`. Expect successful history through V0136 and only
-   V0138, V0138.1, V0139, V0140 and V0140.1–V0140.4 pending. Run
+   V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
+   V0141.1, V0141.2 and V0142 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -74,11 +75,11 @@ to READ COMMITTED. Never run old and new writers together.
    present; use normal storage cleanup and verify deletion before retrying.
    Older redacted exports may reveal small counts by subtraction until expiry
    (at most 30 days after generation).
-4. Drain vote buffers and requests. Stop the API, import, Gathering → Mapping,
+4. Drain imports, email sends, vote buffers and requests. Stop the API, import, Gathering → Mapping,
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through V0140.4. Old writers are incompatible.
+   Keep them offline through V0142. Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become
@@ -171,6 +172,40 @@ unavailable and the constraint stays unvalidated for existing rows. Check
 release. Reconcile any unvalidated rows against the preflight ranking count.
 V0140.3 enforces activity question ownership and V0140.4 validates notifications.
 
+## Project languages
+
+Before upgrading, resolve any unpublished draft with
+`content->>'languageSettingsSource' = 'conversation_override'`. Rehearse
+[the language split](V0141.1__preserve_activity_translation_policies.sql) on a
+restored copy. Compare activity slugs, indexing, project visibility, owners,
+email preferences and effective translation destinations before and after.
+Review new project addresses with their owners. Replace shared Svelte links
+that include the previous project address; standalone activity links keep
+working. Each distinct conflicting policy and visibility gets its own project
+within the original ownership scope.
+Review the one-time subscription copy before rollout. V0141.1 matches the
+approved test split by the SHA-256 digest of `project.slug/conversation.slug_id`.
+Its inherited subscribers keep the original subscription and also follow the
+new project, including future activities. Existing unsubscribe links apply
+only to the original project. Confirm that this broader scope is permitted
+before enabling sends. For automatically provisioned projects with updates
+off, owner-copy recipients keep only their original project subscription.
+Other inherited subscriptions block the split for review. Existing opt-outs
+remain in place. A missing preference on the new project means unsubscribed
+and avoids revealing unlisted projects in email settings.
+Keep email sends paused for 24 hours after the last send to avoid resetting
+the delivery limit across project boundaries.
+
+V0141 separates Vue routing from project origin. V0141.2 retires draft
+language fields and marks existing activities as project-managed. V0142
+sets the same default for new activities. Verify that Vue “No project” still
+routes new activities to the original collection and preserves existing
+assignments on edit. Check the new projects in Svelte. Confirm that authored
+translations use only project languages and that Mapping descriptions still
+load on demand. Resume workers from the matching release before accepting imports.
+
+## Verify the upgrade
+
 Run Flyway `validate` without the preflight exception. Repeat migration
 (expect no work), compare activity selections, frozen reports and translation
 queues with preflight counts, and run `ANALYZE`
@@ -178,8 +213,9 @@ on `content_translation_work` and `survey_question_option`. Verify the earlier
 prioritization backfill above. Follow [geography import](../../README.md#survey-geography)
 before enabling geographic surveys.
 
-Start the API before the matching clients. Reload old editors before publishing.
-Restart the workers stopped in step 4, with math-updater last. Verify publication,
+Start the matching import workers before the API, then start the matching
+clients. Reload old editors before publishing. Restart the other workers
+stopped in step 4, with math-updater last. Verify publication,
 survey answers, notifications, Explore counts, worker claims and export access.
 Check [Mapping progress](../../../math-updater/scripts/mapping-progress.sql)
 on the writer with `psql -X -v conversation_id=123 -f scripts/mapping-progress.sql`

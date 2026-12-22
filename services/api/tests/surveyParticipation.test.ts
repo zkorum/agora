@@ -1,6 +1,10 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { withdrawProjectSurveyResponse } from "../src/service/participantProjectSurvey.js";
+import type { PostgresTransaction } from "../src/shared-backend/db.js";
+import {
+    lockActiveSurveyParticipant,
+    withdrawProjectSurveyResponse,
+} from "../src/service/participantProjectSurvey.js";
 import { publishProjectQuestions } from "../src/service/survey/definition.js";
 import { getEligibleParticipantIdsForAnalysis } from "../src/shared-backend/surveyAnalysis.js";
 import { withReplicas } from "drizzle-orm/pg-core";
@@ -55,8 +59,9 @@ process.env.PEPPERS = Buffer.from("0123456789abcdef0123456789abcdef").toString(
 process.env.VERIFICATOR_SVC_BASE_URL = "http://localhost:3000";
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
 
-const { participationCheck } = vi.hoisted(() => ({
+const { participationCheck, deviceOwner } = vi.hoisted(() => ({
     participationCheck: vi.fn(),
+    deviceOwner: vi.fn<(didWrite: string) => string>(),
 }));
 vi.mock(
     import("../src/service/participationGate.js"),
@@ -71,9 +76,18 @@ const participationModulePromise =
 const resultsModulePromise = import("../src/service/surveyResults.js");
 
 const participantId = "00000000-0000-4000-8000-000000000001";
-// This persistence fixture omits device and credential tables.
 vi.mock("../src/service/gatheringAccess.js", () => ({
-    lockGatheringIdentity: async () => ({ userId: participantId }),
+    lockGatheringIdentity: async ({
+        tx,
+        didWrite,
+    }: {
+        tx: PostgresTransaction;
+        didWrite: string;
+    }) => {
+        const userId = deviceOwner(didWrite);
+        await lockActiveSurveyParticipant({ db: tx, userId });
+        return { userId, isKnown: true, isRegistered: true, isLoggedIn: true };
+    },
 }));
 const conversationSlugId = "survey01";
 const now = new Date("2026-10-10T12:00:00Z");
@@ -219,6 +233,7 @@ describe("survey participation and persistence", () => {
     });
 
     function participateAs(userId: string) {
+        deviceOwner.mockReturnValue(userId);
         participationCheck.mockResolvedValue({
             success: true,
             participantId: userId,
@@ -380,6 +395,17 @@ describe("survey participation and persistence", () => {
         expect(queries).toHaveLength(0);
     });
 
+    it("denies the form and admission after the project is deleted", async () => {
+        await configure();
+        await db.update(projectTable).set({ deletedAt: now });
+        const { getSurveyParticipationStatus } =
+            await participationModulePromise;
+        await expect(readForm()).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            getSurveyParticipationStatus({ db, conversationId, participantId }),
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
     it("checks an unconfigured activity with one primary SELECT", async () => {
         const { getSurveyParticipationStatus } =
             await participationModulePromise;
@@ -523,6 +549,26 @@ describe("survey participation and persistence", () => {
                 translationControl: { status: "not_requested" },
             });
         }
+    });
+
+    it("rejects a save when the device changes owners after admission", async () => {
+        await configure();
+        const { question, first } = await firstQuestion();
+        const userId = randomUUID();
+        await db
+            .insert(userTable)
+            .values({ id: userId, username: "new-owner" });
+        deviceOwner.mockReturnValueOnce(userId);
+        await expect(
+            save({
+                questionSlugId: question.slugId,
+                answer: {
+                    questionType: "choice",
+                    optionSlugIds: [first.slugId],
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect(await db.select().from(surveyResponseTable)).toHaveLength(0);
     });
 
     it("rejects a pending save if its owner retires while it waits", async () => {
@@ -1598,14 +1644,14 @@ describe("survey participation and persistence", () => {
         await db
             .insert(userTable)
             .values({ id: secondParticipant, username: "second-surveyor" });
+        deviceOwner.mockImplementation((didWrite) =>
+            didWrite === "did:test:second" ? secondParticipant : participantId,
+        );
         participationCheck.mockImplementation(
             ({ didWrite }: { didWrite: string }) =>
                 Promise.resolve({
                     success: true,
-                    participantId:
-                        didWrite === "did:test:second"
-                            ? secondParticipant
-                            : participantId,
+                    participantId: deviceOwner(didWrite),
                     conversationId,
                     conversationType: "polis",
                     rankingMode: null,

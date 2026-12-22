@@ -14,6 +14,7 @@ import {
   type SSEConversationSettingsUpdatedData,
   zodSSEEventDataByType,
 } from "src/shared/types/dto";
+import { buildRealtimeConversationTopic } from "src/shared/types/sse";
 import type {
   DisplayedOpinionItem,
   ExtendedConversation,
@@ -44,7 +45,6 @@ import {
 } from "src/utils/api/comment/opinionCache";
 import { applyOpinionContentUpdate } from "src/utils/api/comment/opinionContentUpdate";
 import { createOpinionManagementRefresher } from "src/utils/api/comment/opinionManagementRefresh";
-import { applyOpinionVoteCountUpdate } from "src/utils/api/comment/opinionVoteCountUpdate";
 import { fetchAnalysisDataWithCache } from "src/utils/api/comment/useCommentQueries";
 import { useCommonApi } from "src/utils/api/common";
 import {
@@ -97,7 +97,10 @@ import {
   parseRawSSEFrame,
   splitCompleteSSEFrames,
 } from "src/utils/sse/frameParser";
-import { createOpinionVoteCountsTracker } from "src/utils/sse/opinionVoteCounts";
+import {
+  createLiveOpinionCounts,
+  createOpinionVoteCountsTracker,
+} from "src/utils/sse/opinionVoteCounts";
 import { publishContentTranslationEvent } from "src/utils/translation/contentTranslationEvents";
 import { useNotify } from "src/utils/ui/notify";
 import { isVueConversationType } from "src/utils/vueConversationType";
@@ -343,7 +346,7 @@ export function useRealtimeSSE({
         spokenLanguages: params.spokenLanguages,
         voteCount: undefined,
         refreshScope: params.refreshScope,
-        analysisQueryKey: undefined,
+        analysisQueryKey: params.analysisQueryKey,
         viewerScope: params.viewerScope,
       }),
   });
@@ -380,6 +383,11 @@ export function useRealtimeSSE({
   const processedSSEEventIds = new Set<string>();
   const processedSSEEventIdOrder: string[] = [];
   const opinionVoteCountsTracker = createOpinionVoteCountsTracker();
+  const liveOpinionCounts = createLiveOpinionCounts({
+    queryClient,
+    viewer: () => authStore.userId,
+    refreshPermissions: opinionManagementRefresher.schedule,
+  });
   const latestSettingsEventTimestampByConversationSlugId = new Map<
     string,
     number
@@ -567,9 +575,6 @@ export function useRealtimeSSE({
       }
 
       setNetworkOffline(false);
-      void refreshActiveConversationQueriesAfterReconnect({
-        conversationSlugId: getSubscribedConversationSlugId(),
-      });
 
       // Read and parse SSE stream
       const reader = response.body.getReader();
@@ -1158,6 +1163,7 @@ export function useRealtimeSSE({
           processedSSEEventIdOrder.length = 0;
           opinionVoteCountsTracker.clear();
           latestSettingsEventTimestampByConversationSlugId.clear();
+          latestStatsEventTimestampByConversationSlugId.clear();
           liveAnalysisCatchUpController.clearAll();
           opinionManagementRefresher.clear();
           clearAllRetainedConversationRankingStatsUpdates(queryClient);
@@ -1670,6 +1676,16 @@ export function useRealtimeSSE({
           break;
         }
         case "subscription_ready": {
+          const conversationSlugId = getSubscribedConversationSlugId();
+          if (
+            conversationSlugId !== undefined &&
+            sseEvent.data.topics.includes(
+              buildRealtimeConversationTopic({ conversationSlugId })
+            )
+          )
+            void refreshActiveConversationQueriesAfterReconnect(
+              conversationSlugId
+            );
           break;
         }
         case "shutdown": {
@@ -2148,72 +2164,9 @@ export function useRealtimeSSE({
     >;
     eventId: string | null;
   }): void {
-    const data = opinionVoteCountsTracker.retain({ data: incoming, eventId });
-    if (data.opinionVoteCounts.length === 0) {
-      return;
-    }
-
-    const liveCountsByOpinionSlugId = new Map(
-      data.opinionVoteCounts.map((counts) => [counts.opinionSlugId, counts])
+    liveOpinionCounts.publish(
+      opinionVoteCountsTracker.retain({ data: incoming, eventId })
     );
-    const permissionRefreshSlugIds = new Set<string>();
-    for (const counts of liveCountsByOpinionSlugId.values()) {
-      queryClient.setQueriesData<DisplayedOpinionItem>(
-        { queryKey: ["opinionTarget", counts.opinionSlugId, authStore.userId] },
-        (opinion) => {
-          if (opinion === undefined) return opinion;
-          const updated = applyOpinionVoteCountUpdate({
-            opinion,
-            counts,
-          });
-          if (updated.needsPermissionRefresh)
-            permissionRefreshSlugIds.add(opinion.opinionSlugId);
-          return updated.opinion;
-        }
-      );
-    }
-    queryClient.setQueriesData<OpinionCache>(
-      {
-        predicate: (query) =>
-          query.queryKey[3] === authStore.userId &&
-          isConversationCommentsQueryKey({
-            queryKey: query.queryKey,
-            conversationSlugId: data.conversationSlugId,
-          }),
-      },
-      (opinions) => {
-        if (opinions === undefined) {
-          return opinions;
-        }
-
-        return mapCachedOpinions({
-          cache: opinions,
-          mapOpinion: (opinion) => {
-            const liveCounts = liveCountsByOpinionSlugId.get(
-              opinion.opinionSlugId
-            );
-            if (liveCounts === undefined) {
-              return opinion;
-            }
-
-            const updated = applyOpinionVoteCountUpdate({
-              opinion,
-              counts: liveCounts,
-            });
-            if (updated.needsPermissionRefresh)
-              permissionRefreshSlugIds.add(opinion.opinionSlugId);
-            return updated.opinion;
-          },
-        });
-      }
-    );
-    if (permissionRefreshSlugIds.size > 0 && authStore.userId !== undefined) {
-      opinionManagementRefresher.schedule({
-        conversationSlugId: data.conversationSlugId,
-        userId: authStore.userId,
-        opinionSlugIds: [...permissionRefreshSlugIds],
-      });
-    }
   }
 
   async function refreshPublishedResults(
@@ -2228,23 +2181,20 @@ export function useRealtimeSSE({
     });
   }
 
-  async function refreshActiveConversationQueriesAfterReconnect({
-    conversationSlugId,
-  }: {
-    conversationSlugId: string | undefined;
-  }): Promise<void> {
-    if (conversationSlugId === undefined) {
-      return;
-    }
-    await refreshPublishedResults(conversationSlugId);
-    await queryClient.refetchQueries({
-      predicate: (query) =>
-        query.isActive() &&
-        isConversationCommentsQueryKey({
-          queryKey: query.queryKey,
-          conversationSlugId,
-        }),
-    });
+  async function refreshActiveConversationQueriesAfterReconnect(
+    conversationSlugId: string
+  ): Promise<void> {
+    await Promise.all([
+      refreshPublishedResults(conversationSlugId),
+      queryClient.invalidateQueries({
+        predicate: ({ queryKey }) =>
+          isConversationCommentsQueryKey({ queryKey, conversationSlugId }) ||
+          (queryKey[0] === "opinionTarget" &&
+            queryKey.at(-1) === conversationSlugId) ||
+          (queryKey[0] === "nextUnansweredOpinion" &&
+            queryKey[1] === conversationSlugId),
+      }),
+    ]);
   }
 
   function resetHeartbeatWatchdog(
@@ -2362,6 +2312,7 @@ export function useRealtimeSSE({
       return;
     }
     didCleanup = true;
+    liveOpinionCounts.dispose();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     liveAnalysisCatchUpController.clearAll();
     opinionManagementRefresher.clear();
@@ -2374,47 +2325,15 @@ export function useRealtimeSSE({
   }
 
   watch(
-    () => getSubscribedConversationSlugId(),
-    (conversationSlugId, previousConversationSlugId) => {
-      if (previousConversationSlugId !== undefined) {
-        liveAnalysisCatchUpController.clearConversation({
-          conversationSlugId: previousConversationSlugId,
-        });
-      }
-
-      if (conversationSlugId === previousConversationSlugId) {
-        return;
-      }
-
-      // Visibility events are scoped to the subscribed conversation. A cached
-      // page may have missed a change while the reader was elsewhere.
-      if (conversationSlugId !== undefined) {
-        resetCommunityResults({ queryClient, conversationSlugId });
-      }
-
-      if (document.hidden) {
-        disconnectAndAllowLaterReconnect();
-        return;
-      }
-
-      if (shouldMaintainConnection()) {
-        forceReconnect();
-      } else {
-        disconnectAndAllowLaterReconnect();
-      }
-    }
-  );
-
-  watch(
-    () => getSubscribedTopicSignature(),
-    (topicSignature, previousTopicSignature) => {
-      if (topicSignature === previousTopicSignature) {
-        return;
-      }
-
-      if (document.hidden) {
-        disconnectAndAllowLaterReconnect();
-        return;
+    [getSubscribedConversationSlugId, getSubscribedTopicSignature],
+    ([conversationSlugId], [previousConversationSlugId]) => {
+      if (conversationSlugId !== previousConversationSlugId) {
+        if (previousConversationSlugId !== undefined)
+          liveAnalysisCatchUpController.clearConversation({
+            conversationSlugId: previousConversationSlugId,
+          });
+        if (conversationSlugId !== undefined)
+          resetCommunityResults({ queryClient, conversationSlugId });
       }
 
       if (shouldMaintainConnection()) {

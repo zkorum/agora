@@ -62,11 +62,9 @@ const draftSettings = {
     emailUpdatesEnabled: false,
     canConfigureEmailUpdates: true,
     hasContactEmail: false,
-    language: { additionalLanguageCodes: [], dynamicTranslationEnabled: false },
   },
   settings: {
     participation: { participationModeSettingsSource: "project_inherited" },
-    language: { languageSettingsSource: "project_inherited" },
     surveyConfig: null,
     isIndexed: true,
     conversationEmailUpdateEnabledOverride: null,
@@ -118,7 +116,6 @@ const gathering = {
       allowNewResponses: true,
       responseVisibility: "everyone",
       participation: { participationModeSettingsSource: "project_inherited" },
-      languageChoice: { source: "project_inherited" },
     },
   },
 } satisfies PostApiV1ConversationDraftGatheringResolveResponse;

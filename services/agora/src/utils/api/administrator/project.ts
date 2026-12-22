@@ -13,8 +13,6 @@ import type {
   ListProjectDocumentsRequest,
   ListProjectDocumentsResponse,
   ProjectDocumentUploadMetadata,
-  UpdateProjectLanguageSettingsFailureReason,
-  UpdateProjectLanguageSettingsRequest,
   UpdateProjectRequest,
   UpdateProjectSlugRequest,
 } from "src/shared/types/dto";
@@ -43,17 +41,6 @@ const failureTranslationKeys: Record<
   project_conflict: "projectConflict",
   dynamic_translation_entitlement_required:
     "dynamicTranslationEntitlementRequired",
-};
-
-const updateProjectLanguageSettingsFailureTranslationKeys: Record<
-  UpdateProjectLanguageSettingsFailureReason,
-  keyof AdministratorProjectApiTranslations
-> = {
-  project_not_found: "projectNotFound",
-  dynamic_translation_entitlement_required:
-    "dynamicTranslationEntitlementRequired",
-  missing_manual_project_content_localization:
-    "missingManualProjectContentLocalization",
 };
 
 export function useBackendAdministratorProjectApi() {
@@ -152,39 +139,6 @@ export function useBackendAdministratorProjectApi() {
       console.error(error);
       showNotifyMessage(t("failedToFetchProjects"));
       return undefined;
-    }
-  }
-
-  async function updateProjectLanguageSettings(
-    request: UpdateProjectLanguageSettingsRequest
-  ): Promise<boolean> {
-    try {
-      const params = Dto.updateProjectLanguageSettingsRequest.parse(request);
-      const url = "/api/v1/administrator/project/language-settings/update";
-      const options = { method: "POST" };
-      const encodedUcan = await buildEncodedUcan(url, options);
-      const response = await api.post<unknown>(url, params, {
-        headers: {
-          ...buildAuthorizationHeader(encodedUcan),
-        },
-      });
-
-      const data = Dto.updateProjectLanguageSettingsResponse.parse(
-        response.data
-      );
-      if (data.success) {
-        showNotifyMessage(t("updatedProjectLanguageSettings"));
-        return true;
-      }
-
-      showNotifyMessage(
-        t(updateProjectLanguageSettingsFailureTranslationKeys[data.reason])
-      );
-      return false;
-    } catch (error) {
-      console.error(error);
-      showNotifyMessage(t("failedToUpdateProjectLanguageSettings"));
-      return false;
     }
   }
 
@@ -334,7 +288,6 @@ export function useBackendAdministratorProjectApi() {
     uploadProjectDocument,
     deleteProjectDocument,
     updateProject,
-    updateProjectLanguageSettings,
     updateProjectSlug,
   };
 }

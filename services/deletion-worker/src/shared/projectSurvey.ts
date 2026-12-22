@@ -209,7 +209,7 @@ export function finalizeSurveyEdit({
                 const previous = originalOptions.get(option.id);
                 return {
                     ...option,
-                    allowsText: option.allowsText || undefined,
+                    allowsText: option.allowsText ? true : undefined,
                     textChangeIsSemantic:
                         !saved && previous && option.label !== previous.label
                             ? option.textChangeIsSemantic

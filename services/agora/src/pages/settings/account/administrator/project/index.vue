@@ -102,46 +102,6 @@
             :clickable="true"
             @click="showCreateLanguageSettingDialog = true"
           />
-          <ProjectContentLocalizationEditor
-            v-model="createContentLocalizations"
-            class="grid-full language-expansion"
-            :title="t('contentLocalizationsTitle')"
-            :description="t('contentLocalizationsDescription')"
-            :language-label="t('localizationLanguageLabel')"
-            :project-title-label="t('projectTitleLabel')"
-            :subtitle-label="t('subtitleLabel')"
-            :body-label="t('bodyLabel')"
-            :banner-path-label="t('bannerPathLabel')"
-            :banner-is-full-path-label="t('bannerIsFullPathLabel')"
-            :add-button-label="t('addLocalizationButton')"
-            :update-button-label="t('updateLocalizationButton')"
-            :edit-button-label="t('editLocalizationButton')"
-            :cancel-button-label="t('cancelButton')"
-            :remove-button-label="t('removeButton')"
-            :no-languages-message="t('noLocalizationLanguagesMessage')"
-            :machine-translation-preview-title="
-              t('machineTranslationPreviewTitle')
-            "
-            :machine-translation-preview-description="
-              t('machineTranslationPreviewDescription')
-            "
-            :use-machine-translation-button-label="
-              t('useMachineTranslationButton')
-            "
-            :machine-translation-incomplete-label="
-              t('machineTranslationIncomplete')
-            "
-            :localized-subtitle-required="createLocalizedSubtitleRequired"
-            :localized-body-required="createLocalizedBodyRequired"
-            :target-language-codes="
-              createMultilingualSetting.additionalLanguageCodes
-            "
-            :display-language-options="displayLanguageOptions"
-            :machine-localizations="noMachineContentLocalizations"
-            :dynamic-translation-enabled="
-              createMultilingualSetting.dynamicTranslationEnabled
-            "
-          />
         </div>
       </ZKCard>
 
@@ -487,13 +447,15 @@
               class="grid-full language-settings-card"
               :title="t('projectLanguageSettingsLabel')"
               :value="manageProjectLanguageSummary"
-              :description="manageProjectLanguageDescription"
+              :description="t('projectLanguageSettingsDescription')"
               :icon="forwardIcon"
-              :disabled="false"
+              :disabled="!selectedProject.permissions.canUpdate"
               :clickable="true"
               @click="showManageLanguageSettingDialog = true"
             />
             <ProjectContentLocalizationEditor
+              v-if="manualLocalizationLanguageCodes.length > 0"
+              :key="selectedProject.projectSlug"
               v-model="manageContentLocalizations"
               class="grid-full language-expansion"
               :title="t('contentLocalizationsTitle')"
@@ -524,13 +486,10 @@
               "
               :localized-subtitle-required="manageLocalizedSubtitleRequired"
               :localized-body-required="manageLocalizedBodyRequired"
-              :target-language-codes="
-                manageMultilingualSetting.additionalLanguageCodes
-              "
+              :target-language-codes="manualLocalizationLanguageCodes"
               :display-language-options="displayLanguageOptions"
               :machine-localizations="
-                selectedProject?.machineContentLocalizations ??
-                noMachineContentLocalizations
+                selectedProject.machineContentLocalizations
               "
               :dynamic-translation-enabled="
                 manageMultilingualSetting.dynamicTranslationEnabled
@@ -853,7 +812,9 @@
     <ConversationLanguageSettingDialog
       v-model:show-dialog="showManageLanguageSettingDialog"
       v-model:multilingual-setting="manageMultilingualSetting"
-      :can-use-dynamic-translation="manageCanUseDynamicTranslation === true"
+      :can-use-dynamic-translation="
+        selectedProject?.permissions.canUpdate === true
+      "
     />
 
     <ZKConfirmDialog
@@ -971,8 +932,6 @@ type ProjectContentLocalizationRequest =
 type ProjectContentLocalization = AdminProject["contentLocalizations"][number];
 type EditableProject = NonNullable<GetProjectDetailsResponse["project"]>;
 
-const noMachineContentLocalizations: ProjectContentLocalization[] = [];
-
 const { isActive } = usePageLayout({ reducedWidth: true });
 const { t } = useComponentI18n<AdministratorProjectTranslations>(
   administratorProjectTranslations
@@ -1073,7 +1032,6 @@ const projectBodyPlainText = ref("");
 const isProjectBodyOverLimit = ref(false);
 const bannerPath = ref("");
 const bannerIsFullPath = ref(true);
-const createContentLocalizations = ref<ProjectContentLocalization[]>([]);
 const attributionRole = ref<AttributionRole>("sponsor");
 const attributionSource = ref<AttributionSource>("organization");
 const attributionOrganizationSlug = ref<string | null>(null);
@@ -1288,24 +1246,10 @@ const createCanUseDynamicTranslation = computed(() =>
   })
 );
 
-const manageCanUseDynamicTranslation = computed(() =>
-  hasProjectOwnerDynamicTranslationEntitlement({
-    ownerOrganizationSlugs: manageOwnerOrganizationSlugs.value,
-  })
-);
-
 const createProjectLanguageDescription = computed(() =>
   createCanUseDynamicTranslation.value === false
     ? t("projectLanguageEntitlementRequiredDescription")
     : createCanUseDynamicTranslation.value === undefined
-      ? t("projectLanguageEntitlementLoadingDescription")
-      : t("projectLanguageSettingsDescription")
-);
-
-const manageProjectLanguageDescription = computed(() =>
-  manageCanUseDynamicTranslation.value === false
-    ? t("projectLanguageEntitlementRequiredDescription")
-    : manageCanUseDynamicTranslation.value === undefined
       ? t("projectLanguageEntitlementLoadingDescription")
       : t("projectLanguageSettingsDescription")
 );
@@ -1316,13 +1260,23 @@ const manageAttributionActionLabel = computed(() =>
     : t("updateAttributionButton")
 );
 
-const createLocalizedBodyRequired = computed(
-  () => projectBodyPlainText.value.trim() !== ""
-);
+const legacyManualLanguageCodes = computed(() => {
+  const settings = selectedProject.value?.languageSettings;
+  return settings?.dynamicTranslationEnabled === false
+    ? settings.targetLanguageCodes
+    : [];
+});
 
-const createLocalizedSubtitleRequired = computed(
-  () => subtitle.value.trim() !== ""
-);
+const manualLocalizationLanguageCodes = computed(() => {
+  const project = selectedProject.value;
+  if (!project) return [];
+  const eligible = project.languageSettings.dynamicTranslationEnabled
+    ? project.contentLocalizations.map(({ languageCode }) => languageCode)
+    : legacyManualLanguageCodes.value;
+  return manageMultilingualSetting.value.additionalLanguageCodes.filter(
+    (code) => eligible.includes(code)
+  );
+});
 
 const manageLocalizedBodyRequired = computed(
   () => manageProjectBodyPlainText.value.trim() !== ""
@@ -1345,17 +1299,6 @@ const externalLocalizationEditorLabels = computed(() => ({
   addLanguageButton: t("addLanguageButton"),
   removeButton: t("removeButton"),
 }));
-
-const hasCompleteCreateManualLocalizations = computed(() =>
-  hasCompleteManualLocalizations({
-    languageCodes: createMultilingualSetting.value.additionalLanguageCodes,
-    localizations: createContentLocalizations.value,
-    dynamicTranslationEnabled:
-      createMultilingualSetting.value.dynamicTranslationEnabled,
-    localizedSubtitleRequired: createLocalizedSubtitleRequired.value,
-    localizedBodyRequired: createLocalizedBodyRequired.value,
-  })
-);
 
 const languageEdits = computed(() => {
   const project = selectedProject.value;
@@ -1388,6 +1331,7 @@ const hasCompleteManageManualLocalizations = computed(
     languageEdits.value === undefined ||
     hasCompleteManualLocalizations({
       languageCodes: manageMultilingualSetting.value.additionalLanguageCodes,
+      existingLanguageCodes: legacyManualLanguageCodes.value,
       localizations: manageContentLocalizations.value,
       dynamicTranslationEnabled:
         manageMultilingualSetting.value.dynamicTranslationEnabled,
@@ -1491,13 +1435,14 @@ const canCreateProject = computed(
     ) &&
     (ownerOrganizationSlugs.value.length === 1 || canShareOwnership.value) &&
     !isProjectBodyOverLimit.value &&
-    hasCompleteCreateManualLocalizations.value &&
+    (createMultilingualSetting.value.dynamicTranslationEnabled ||
+      createMultilingualSetting.value.additionalLanguageCodes.length === 0) &&
     contactForm.value.validation.success
 );
 
 const canSaveProject = computed(
   () =>
-    selectedProject.value !== undefined &&
+    selectedProject.value?.permissions.canUpdate === true &&
     !isSavingProject.value &&
     !isSavingProjectConversationUpdatesDefault.value &&
     (!hasPendingConversationUpdatesActivation.value ||
@@ -1607,20 +1552,9 @@ watch(
         additionalLanguageCodes: [],
         dynamicTranslationEnabled: false,
       };
-      createContentLocalizations.value = [];
     }
   },
   { immediate: true }
-);
-
-watch(
-  () => createMultilingualSetting.value.additionalLanguageCodes,
-  (languageCodes) => {
-    const languageCodeSet = new Set(languageCodes);
-    createContentLocalizations.value = createContentLocalizations.value.filter(
-      (localization) => languageCodeSet.has(localization.languageCode)
-    );
-  }
 );
 
 watch(
@@ -2114,12 +2048,14 @@ async function refreshSelectedProjectDetails({
 
 function hasCompleteManualLocalizations({
   languageCodes,
+  existingLanguageCodes,
   localizations,
   dynamicTranslationEnabled,
   localizedSubtitleRequired,
   localizedBodyRequired,
 }: {
   languageCodes: readonly SupportedDisplayLanguageCodes[];
+  existingLanguageCodes: readonly SupportedDisplayLanguageCodes[];
   localizations: readonly ProjectContentLocalization[];
   dynamicTranslationEnabled: boolean;
   localizedSubtitleRequired: boolean;
@@ -2136,6 +2072,7 @@ function hasCompleteManualLocalizations({
     ])
   );
   return languageCodes.every((languageCode) => {
+    if (!existingLanguageCodes.includes(languageCode)) return false;
     const localization = localizationsByLanguageCode.get(languageCode);
     return (
       localization !== undefined &&
@@ -2361,9 +2298,7 @@ function buildCreateRequest(
     }),
     bannerPath: optionalString(bannerPath.value),
     bannerIsFullPath: bannerIsFullPath.value,
-    contentLocalizations: createContentLocalizations.value.map(
-      buildProjectContentLocalizationRequest
-    ),
+    contentLocalizations: [],
     languageSettings: {
       targetLanguageCodes:
         createMultilingualSetting.value.additionalLanguageCodes,
@@ -2430,7 +2365,6 @@ function resetForm(): void {
   isProjectBodyOverLimit.value = false;
   bannerPath.value = "";
   bannerIsFullPath.value = true;
-  createContentLocalizations.value = [];
   attributions.value = [];
   dismissedOwnerAttributionSlugs.value = new Set();
   attributionRole.value = "sponsor";

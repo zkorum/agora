@@ -40,24 +40,20 @@ export async function configureStorage({
     const hasProjectDocumentRegion =
         config.PROJECT_DOCUMENTS_AWS_S3_REGION !== undefined;
     let projectDocumentCleanupInterval: NodeJS.Timeout | undefined;
-    let projectDocumentCleanupInProgress = false;
+    let projectDocumentCleanup: Promise<void> | undefined;
+
+    async function cleanupProjectDocuments(): Promise<void> {
+        try {
+            await projectDocumentService.cleanupProjectDocumentStorage({ db });
+        } catch (error: unknown) {
+            log.error(error, "[ProjectDocument] Storage cleanup failed");
+        } finally {
+            projectDocumentCleanup = undefined;
+        }
+    }
 
     function runProjectDocumentCleanup(): void {
-        if (projectDocumentCleanupInProgress) {
-            return;
-        }
-        projectDocumentCleanupInProgress = true;
-        void (async () => {
-            try {
-                await projectDocumentService.cleanupProjectDocumentStorage({
-                    db,
-                });
-            } catch (error: unknown) {
-                log.error(error, "[ProjectDocument] Storage cleanup failed");
-            } finally {
-                projectDocumentCleanupInProgress = false;
-            }
-        })();
+        projectDocumentCleanup ??= cleanupProjectDocuments();
     }
     if (hasProjectDocumentBucket !== hasProjectDocumentRegion) {
         log.error(
@@ -91,6 +87,6 @@ export async function configureStorage({
 
     server.addHook("onClose", async () => {
         clearInterval(projectDocumentCleanupInterval);
-        await stopExportCleanup?.();
+        await Promise.all([projectDocumentCleanup, stopExportCleanup?.()]);
     });
 }

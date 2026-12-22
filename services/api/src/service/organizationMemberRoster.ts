@@ -65,7 +65,7 @@ export async function listRosterOrganizationMemberships({
             and(
                 eq(membership.userId, userId),
                 isNull(membership.deletedAt),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
             ),
         )
         .orderBy(asc(profile.displayName), asc(profile.organizationSlugId));
@@ -124,15 +124,12 @@ export async function getOrganizationMembershipStatus({
                 activeManagementAccount(),
             ),
         )
-        // PostgreSQL sorts NULL first here: prefer a rejoined membership.
         .orderBy(desc(membership.deletedAt))
         .limit(1);
     const row = rows.at(0);
     if (!row) return { status: "unavailable" };
     if (row.endedAt === null && row.deletedAt === null)
         return { status: "active", role: row.role };
-    // retireOrganization stamps the organization and its remaining memberships
-    // together. An earlier departure should only report the user's own departure.
     if (row.deletedAt && row.endedAt?.getTime() === row.deletedAt.getTime())
         return { status: "organization_deleted" };
     return { status: "membership_ended" };
@@ -179,6 +176,7 @@ export async function listOrganizationMemberRoster({
             and(
                 eq(viewerAccount.id, viewerMembership.userId),
                 eq(viewerAccount.isDeleted, false),
+                isNull(viewerAccount.authRestrictedAt),
             ),
         )
         .leftJoin(
@@ -351,10 +349,11 @@ async function editMember<T extends { organizationMembershipSlugId: string }>({
                     ),
                 );
             const targetUserId = target.at(0)?.userId;
-            // Match membership and account-deletion lock order. Sorting both
-            // accounts prevents two admins editing each other from deadlocking.
             const accounts = await tx
-                .select({ id: userTable.id })
+                .select({
+                    id: userTable.id,
+                    authRestrictedAt: userTable.authRestrictedAt,
+                })
                 .from(userTable)
                 .where(
                     and(
@@ -382,7 +381,10 @@ async function editMember<T extends { organizationMembershipSlugId: string }>({
             const organization = organizations.at(0);
             if (
                 organization === undefined ||
-                !accounts.some(({ id }) => id === userId)
+                !accounts.some(
+                    ({ id, authRestrictedAt }) =>
+                        id === userId && authRestrictedAt === null,
+                )
             )
                 throw httpErrors.forbidden("Missing organization capability");
             const admins = await organizationsWithCapability({

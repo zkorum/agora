@@ -186,7 +186,6 @@ export function createReaderTranslationService({
                         {
                             database,
                             projectSlug,
-                            conversationSlugId,
                             targetLanguageCode: displayLanguage,
                         },
                     );

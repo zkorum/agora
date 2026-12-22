@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { eq, inArray, isNull, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { createTestPostgres } from "./testPostgres.js";
 import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
@@ -40,7 +40,6 @@ import {
     projectOrganizationOwnershipTable,
     projectTable,
     projectTranslationTargetLanguageTable,
-    conversationTranslationTargetLanguageTable,
     realtimeEventOutboxTable,
     userTable,
     projectContactTable,
@@ -193,7 +192,7 @@ describe("conversation project editing", () => {
             createEagerContentTranslationWorkForKnownConversation,
         ).mockClear();
         await db.execute(
-            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation_translation_target_language, conversation, polis_conversation_config, project_content, project_contact, survey_config, project_translation_target_language, project_organization_ownership, project_public_slug, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
+            sql`TRUNCATE conversation_project_assignment, conversation_email_update_conversation, conversation_email_update_delivery, conversation_email_update, conversation_content, conversation_moderation, conversation, polis_conversation_config, project_content, project_contact, survey_config, project_translation_target_language, project_organization_ownership, project_public_slug, project, organization_membership, organization_localization, organization, "user", realtime_event_outbox_topic, realtime_event_outbox RESTART IDENTITY CASCADE`,
         );
         await db
             .insert(userTable)
@@ -245,10 +244,6 @@ describe("conversation project editing", () => {
             conversationTitle: "Conversation",
             isIndexed: true,
             participationMode: "account_required",
-            multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            },
             conversationTypeConfig: {
                 conversationType: "polis",
                 votingPresentation: "list",
@@ -274,7 +269,10 @@ describe("conversation project editing", () => {
         async (isIndexed) => {
             await db
                 .update(projectTable)
-                .set({ directoryVisibility: "unlisted" })
+                .set({
+                    directoryVisibility: "unlisted",
+                    autoProvisionedForOrganizationId: 1,
+                })
                 .where(eq(projectTable.id, sourceProjectId));
             await db
                 .update(conversationTable)
@@ -288,6 +286,16 @@ describe("conversation project editing", () => {
             });
             if (!edit.success) throw new Error("Conversation is not editable");
             expect(edit.isIndexed).toBe(isIndexed);
+            expect(edit.projectTarget).toEqual({
+                kind: "project",
+                projectSlug: "source",
+            });
+            expect(edit.projectOptions).toContainEqual(
+                expect.objectContaining({
+                    target: edit.projectTarget,
+                    title: "Source",
+                }),
+            );
             const data = Dto.updateConversationRequest.parse({
                 ...request(),
                 projectChange: undefined,
@@ -449,7 +457,6 @@ describe("conversation project editing", () => {
             title: false,
             body: false,
             participationMode: false,
-            languages: false,
         };
         await db
             .update(projectTable)
@@ -463,7 +470,6 @@ describe("conversation project editing", () => {
             .values({ projectId: destinationProjectId, languageCode: "fr" });
         await db.update(conversationTable).set({
             participationModeSettingsSource: "project_inherited",
-            languageSettingsSource: "project_inherited",
         });
         await db.update(conversationContentTable).set({
             title: "Newer title",
@@ -486,37 +492,27 @@ describe("conversation project editing", () => {
             conversationBody: "<p>Newer description</p>",
             participationModeSettingsSource: "project_inherited",
             participationMode: "strong_verification",
-            languageSettingsSource: "project_inherited",
         });
-        expect(await db.select().from(conversationTable)).toMatchObject([
-            { dynamicTranslationEnabled: true },
-        ]);
-        expect(await activeTargets()).toEqual(["en", "fr"]);
         expect(
             vi.mocked(createEagerContentTranslationWorkForKnownConversation)
-                .mock.lastCall?.[0].targetLanguagePolicy
-                .manualTargetLanguageCodes,
-        ).toEqual(["fr"]);
+                .mock.lastCall?.[0].targetLanguagePolicy,
+        ).toMatchObject({
+            dynamicTranslationEnabled: true,
+            effectiveTargetLanguageCodes: ["en", "fr"],
+        });
     });
 
     it("preserves newer activity overrides on an unrelated full-form save", async () => {
         const data = request();
         data.projectChange = undefined;
-        data.languageSettingsSource = "project_inherited";
         data.isIndexed = false;
         data.editIntent = {
             title: false,
             body: false,
             participationMode: false,
-            languages: false,
         };
         await db.update(conversationTable).set({
             participationMode: "email_verification",
-            dynamicTranslationEnabled: true,
-        });
-        await db.insert(conversationTranslationTargetLanguageTable).values({
-            conversationId,
-            languageCode: "fr",
         });
         expect(await update(data)).toMatchObject({
             success: true,
@@ -532,11 +528,6 @@ describe("conversation project editing", () => {
             isIndexed: false,
             participationMode: "email_verification",
             participationModeSettingsSource: "conversation_override",
-            languageSettingsSource: "conversation_override",
-            multilingualSetting: {
-                dynamicTranslationEnabled: true,
-                additionalLanguageCodes: ["fr"],
-            },
         });
         expect(
             await db.select().from(conversationProjectAssignmentTable),
@@ -657,17 +648,13 @@ describe("conversation project editing", () => {
         expect(response).not.toHaveProperty("eagerContentTranslationWorkIds");
     });
 
-    it("uses a conversation's target language for its own project but not another project", async () => {
+    it("applies project translation targets only to activities in that project", async () => {
         await db.update(projectTable).set({ dynamicTranslationEnabled: true });
-        await db
-            .update(conversationTable)
-            .set({ dynamicTranslationEnabled: true })
-            .where(eq(conversationTable.id, conversationId));
-        await db.insert(conversationTranslationTargetLanguageTable).values({
-            conversationId,
+        await db.insert(projectTranslationTargetLanguageTable).values({
+            projectId: sourceProjectId,
             languageCode: "fr",
         });
-        const { getContentTranslationAvailabilityForProject } =
+        const { getContentTranslationAvailabilityForConversation } =
             createContentTranslationAvailabilityService(db);
         const preferences = {
             targetLanguageCode: "fr",
@@ -675,21 +662,21 @@ describe("conversation project editing", () => {
         } as const;
 
         await expect(
-            getContentTranslationAvailabilityForProject({
+            getContentTranslationAvailabilityForConversation({
                 ...preferences,
-                projectSlug: "source",
+                expectedProjectId: sourceProjectId,
             }),
         ).resolves.toEqual({
             isAllowed: true,
             multilingualSetting: {
                 dynamicTranslationEnabled: true,
-                additionalLanguageCodes: ["fr"],
+                additionalLanguageCodes: ["en", "fr"],
             },
         });
         await expect(
-            getContentTranslationAvailabilityForProject({
+            getContentTranslationAvailabilityForConversation({
                 ...preferences,
-                projectSlug: "destination",
+                expectedProjectId: destinationProjectId,
             }),
         ).rejects.toMatchObject({ statusCode: 404 });
 
@@ -698,9 +685,9 @@ describe("conversation project editing", () => {
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(conversationTable.id, conversationId));
         await expect(
-            getContentTranslationAvailabilityForProject({
+            getContentTranslationAvailabilityForConversation({
                 ...preferences,
-                projectSlug: "source",
+                expectedProjectId: sourceProjectId,
             }),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
@@ -889,7 +876,10 @@ describe("conversation project editing", () => {
         });
         await db
             .update(projectTable)
-            .set({ autoProvisionedForOrganizationId: organizationId })
+            .set({
+                autoProvisionedForOrganizationId: organizationId,
+                legacyVueDefaultForOrganizationId: organizationId,
+            })
             .where(eq(projectTable.id, sourceProjectId));
         await expect(
             getConversationForEdit({
@@ -900,6 +890,7 @@ describe("conversation project editing", () => {
         ).resolves.toMatchObject({
             success: true,
             postAsOrganizationSlug: "team",
+            currentProjectTitle: "Source",
             projectTarget: { kind: "no_project", organizationSlug: "team" },
         });
     });
@@ -1064,100 +1055,48 @@ describe("conversation project editing", () => {
         ).toBe(3);
     });
 
-    async function activeTargets() {
-        const targets = await db
-            .select()
-            .from(conversationTranslationTargetLanguageTable)
-            .where(
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            );
-        return targets.map((target) => target.languageCode).sort();
-    }
-
-    it("saves new translation targets and carries the override through a move", async () => {
+    it("stops scheduling translations when moving to a project with translation disabled", async () => {
         const data = request();
-        data.multilingualSetting = {
-            dynamicTranslationEnabled: true,
-            additionalLanguageCodes: ["fr"],
-        };
-        await expect(
-            save({ ...data, projectChange: undefined, isIndexed: false }),
-        ).resolves.toMatchObject({ success: true });
-        expect(await activeTargets()).toEqual(["fr"]);
-        await expect(save(data)).resolves.toMatchObject({ success: true });
-        expect(await db.select().from(conversationTable)).toMatchObject([
-            {
-                projectId: destinationProjectId,
-                languageSettingsSource: "conversation_override",
-                dynamicTranslationEnabled: true,
-            },
-        ]);
-        expect(await activeTargets()).toEqual(["fr"]);
-        expect(
-            vi.mocked(createEagerContentTranslationWorkForKnownConversation)
-                .mock.lastCall?.[0].targetLanguagePolicy
-                .dynamicTranslationEnabled,
-        ).toBe(true);
-    });
-
-    it("allows content edits with previously configured languages", async () => {
-        await db
-            .update(conversationContentTable)
-            .set({ sourceLanguageCode: "en" })
-            .where(eq(conversationContentTable.conversationId, conversationId));
-        await db.insert(conversationTranslationTargetLanguageTable).values([
-            { conversationId, languageCode: "en" },
-            { conversationId, languageCode: "fr" },
-        ]);
-        const data = request();
-        data.projectChange = undefined;
-        data.multilingualSetting.additionalLanguageCodes = ["fr"];
-        data.conversationTitle = "Edited title";
-        expect(await update(data)).toMatchObject({
-            success: true,
-        });
-        expect(await db.select().from(conversationContentTable)).toHaveLength(
-            2,
-        );
-    });
-
-    it("disables translation and removes only deselected targets, keeping the detected language", async () => {
-        await db
-            .update(conversationTable)
+        await db.update(projectTable)
             .set({ dynamicTranslationEnabled: true })
-            .where(eq(conversationTable.id, conversationId));
-        await db
-            .update(conversationContentTable)
-            .set({ sourceLanguageCode: "en" })
-            .where(eq(conversationContentTable.conversationId, conversationId));
-        await db.insert(conversationTranslationTargetLanguageTable).values([
-            { conversationId, languageCode: "en" },
-            { conversationId, languageCode: "fr" },
-            { conversationId, languageCode: "es" },
-        ]);
-        const data = request();
-        data.projectChange = undefined;
-        data.multilingualSetting = {
-            dynamicTranslationEnabled: false,
-            additionalLanguageCodes: ["fr"],
-        };
-        expect(await update(data)).toMatchObject({
-            success: true,
-            eagerContentTranslationWorkIds: [],
+            .where(eq(projectTable.id, sourceProjectId));
+        await db.insert(projectTranslationTargetLanguageTable).values({
+            projectId: sourceProjectId,
+            languageCode: "fr",
         });
-        expect(
-            (await db.select().from(conversationTable)).at(0)
-                ?.dynamicTranslationEnabled,
-        ).toBe(false);
-        expect(await activeTargets()).toEqual(["en", "fr"]);
-        expect(await db.select().from(conversationContentTable)).toHaveLength(
-            1,
-        );
+        await expect(save(data)).resolves.toMatchObject({ success: true });
         expect(
             vi.mocked(createEagerContentTranslationWorkForKnownConversation)
-                .mock.lastCall?.[0].targetLanguagePolicy
-                .dynamicTranslationEnabled,
-        ).toBe(false);
+                .mock.lastCall?.[0].targetLanguagePolicy,
+        ).toMatchObject({
+            dynamicTranslationEnabled: false,
+            effectiveTargetLanguageCodes: [],
+        });
+    });
+
+    it("keeps project targets independent of the detected source language on edit", async () => {
+        await db.update(projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(projectTable.id, sourceProjectId));
+        await db.insert(projectTranslationTargetLanguageTable).values({
+            projectId: sourceProjectId,
+            languageCode: "fr",
+        });
+        await db.update(conversationContentTable)
+            .set({ sourceLanguageCode: "es" })
+            .where(eq(conversationContentTable.conversationId, conversationId));
+        const data = request();
+        data.projectChange = undefined;
+        data.isIndexed = false;
+        expect(await update(data)).toMatchObject({
+            success: true,
+        });
+        expect(
+            vi.mocked(createEagerContentTranslationWorkForKnownConversation).mock.lastCall?.[0],
+        ).toMatchObject({
+            conversationSource: { sourceLanguageCode: "es" },
+            targetLanguagePolicy: { effectiveTargetLanguageCodes: ["en", "fr"] },
+        });
     });
 
     it("does not upgrade shared authorization locks during concurrent Email Update-enabled moves", async () => {
@@ -1232,7 +1171,10 @@ describe("conversation project editing", () => {
         const newOwner = await addOrganization({ slug: "new-owner" });
         await db
             .update(projectTable)
-            .set({ autoProvisionedForOrganizationId: 1 })
+            .set({
+                autoProvisionedForOrganizationId: 1,
+                legacyVueDefaultForOrganizationId: 1,
+            })
             .where(eq(projectTable.id, destinationProjectId));
         await db
             .update(projectOrganizationOwnershipTable)

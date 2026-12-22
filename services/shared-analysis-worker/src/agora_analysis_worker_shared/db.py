@@ -390,20 +390,19 @@ def _lock_owned_work_states(*, session: Session, claims: list[ClaimedWorkItem]) 
     return {row.id for row in rows}
 
 
+def lease_clock(engine: Engine) -> ColumnElement[datetime]:
+    if engine.dialect.name == "postgresql":
+        return func.clock_timestamp()
+    return func.current_timestamp()
+
+
 def _ensure_owned_work_states_locked(*, session: Session, claims: list[ClaimedWorkItem]) -> None:
     locked_ids = _lock_owned_work_states(session=session, claims=claims)
-    # Lock waits can outlive the lease. PostgreSQL now() would still report the
-    # transaction's start time, so check its wall clock in a subsequent statement.
-    clock = (
-        func.clock_timestamp()
-        if session.get_bind().dialect.name == "postgresql"
-        else func.current_timestamp()
-    )
     active_ids = set(
         session.scalars(
             select(AnalysisWorkState.id).where(
                 AnalysisWorkState.id.in_(locked_ids),
-                AnalysisWorkState.lease_expires_at > clock,
+                AnalysisWorkState.lease_expires_at > lease_clock(session.get_bind().engine),
                 AnalysisWorkState.last_completed_data_generation
                 < AnalysisWorkState.running_data_generation,
                 AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
@@ -945,6 +944,7 @@ def extend_postgres_leases(
         select(AnalysisWorkState.id)
         .where(
             and_(
+                AnalysisWorkState.lease_expires_at > lease_clock(engine),
                 AnalysisWorkState.id.in_(_work_state_ids_for_claims(claims=claims)),
                 tuple_(AnalysisWorkState.id, AnalysisWorkState.lease_token).in_(
                     _work_state_claim_pairs(claims=claims)
@@ -4699,6 +4699,7 @@ def release_retryable_work_items_batch(
                 AnalysisWorkState.id.in_([claim.id for claim in claims]),
                 tuple_(AnalysisWorkState.id, AnalysisWorkState.lease_token).in_(claim_pairs),
                 AnalysisWorkState.running_data_generation == failed_generation,
+                AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
             )
         )
         .values(
@@ -4759,6 +4760,7 @@ def mark_non_retryable_work_items_batch(
                     [(claim.id, claim.lease_token) for claim in claims]
                 ),
                 AnalysisWorkState.running_data_generation == failed_generation,
+                AnalysisWorkState.persisted_analysis_snapshot_id.is_(None),
             )
         )
         .values(

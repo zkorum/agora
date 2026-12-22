@@ -2143,6 +2143,20 @@ export type PostApiV1NotificationMarkAllReadResponses = {
     200: unknown;
 };
 
+export type PostApiV1NotificationInboxMarkAllReadData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification/inbox/mark-all-read';
+};
+
+export type PostApiV1NotificationInboxMarkAllReadResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type PostApiV1ParticipantHistoryRecordData = {
     body: {
         kind: 'project';
@@ -15164,10 +15178,6 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -15182,15 +15192,6 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -15445,15 +15446,6 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             surveyConfig?: {
                 questions: Array<{
                     questionSlugId?: string;
@@ -15528,15 +15520,6 @@ export type PostApiV1ConversationDraftQvSettingsSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             surveyConfig?: {
                 questions: Array<{
                     questionSlugId?: string;
@@ -15610,15 +15593,6 @@ export type PostApiV1ConversationDraftQvSaveData = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig?: {
                 questions: Array<{
@@ -15765,10 +15739,6 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -15783,15 +15753,6 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -16023,15 +15984,6 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             surveyConfig?: {
                 questions: Array<{
                     questionSlugId?: string;
@@ -16192,24 +16144,11 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     participationModeSettingsSource: 'conversation_override';
                     participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
                 };
-                languageChoice: {
-                    source: 'project_inherited';
-                } | {
-                    source: 'conversation_override';
-                    setting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
             };
         };
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -16224,15 +16163,6 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -16377,15 +16307,6 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             surveyConfig?: {
                 questions: Array<{
                     questionSlugId?: string;
@@ -16441,15 +16362,6 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            languageChoice?: {
-                source: 'project_inherited';
-            } | {
-                source: 'conversation_override';
-                setting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             responseSetup?: {
                 responseFormat: Array<{
                     fieldId: string;
@@ -16492,15 +16404,6 @@ export type PostApiV1ConversationDraftGatheringSaveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            languageChoice: {
-                source: 'project_inherited';
-            } | {
-                source: 'conversation_override';
-                setting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
         };
     };
@@ -16713,10 +16616,6 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
@@ -16731,15 +16630,6 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
             } | {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-            };
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
             };
             surveyConfig: {
                 questions: Array<{
@@ -17006,15 +16896,6 @@ export type PostApiV1ConversationDraftMappingSaveData = {
                 participationModeSettingsSource: 'conversation_override';
                 participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             };
-            language?: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             surveyConfig?: {
                 questions: Array<{
                     questionSlugId?: string;
@@ -17147,15 +17028,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17222,15 +17098,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17282,15 +17153,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17338,15 +17204,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17402,15 +17263,10 @@ export type PostApiV1ConversationDraftCreateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17528,15 +17384,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17603,15 +17454,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17663,15 +17509,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -17719,15 +17560,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -17783,15 +17619,10 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18068,15 +17899,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18143,15 +17969,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18203,15 +18024,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18259,15 +18075,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18323,15 +18134,10 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18445,15 +18251,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18520,15 +18321,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18580,15 +18376,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18636,15 +18427,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18700,15 +18486,10 @@ export type PostApiV1ConversationDraftGetResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18805,15 +18586,10 @@ export type PostApiV1ConversationDraftSaveData = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18880,15 +18656,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -18940,15 +18711,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -18996,15 +18762,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -19060,15 +18821,10 @@ export type PostApiV1ConversationDraftSaveData = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -19172,15 +18928,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         content: {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -19247,15 +18998,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -19307,15 +19053,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -19363,15 +19104,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             seedOpinionList?: Array<string>;
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
@@ -19427,15 +19163,10 @@ export type PostApiV1ConversationDraftSaveResponses = {
         } | {
             conversationTitle?: string;
             conversationBody?: string;
-            languageSettingsSource?: 'conversation_override' | 'project_inherited';
             isIndexed?: boolean;
             shareWhenClosed?: boolean;
             participationMode?: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
             participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-            multilingualSetting?: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             conversationEmailUpdateEnabledOverride?: boolean;
             surveyConfig?: {
                 questions: Array<{
@@ -19630,16 +19361,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList?: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -19707,16 +19433,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -19768,16 +19489,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -19833,16 +19549,11 @@ export type PostApiV1ConversationCreateData = {
         conversationTitle: string;
         conversationBody?: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         shareWhenClosed?: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         participationModeSettingsSource?: 'project_inherited' | 'conversation_override';
-        multilingualSetting: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         seedOpinionList?: Array<string>;
         conversationEmailUpdateEnabledOverride?: boolean;
         surveyConfig?: {
@@ -20097,25 +19808,12 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
             defaults: {
                 preModerationEnabled: boolean;
                 directoryVisibility: 'listed' | 'unlisted';
-                language: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
                 emailUpdatesEnabled: boolean;
                 hasContactEmail: boolean;
                 canConfigureEmailUpdates: boolean;
             };
             preferences: {
                 shareWhenClosed?: boolean;
-                language: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
                 conversationEmailUpdateEnabledOverride: boolean | null;
                 isIndexed: boolean;
             };
@@ -20146,29 +19844,11 @@ export type PostApiV1ConversationManagementActivitySaveData = {
             preferences?: {
                 expected: {
                     shareWhenClosed?: boolean;
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
                     shareWhenClosed?: boolean;
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -20289,29 +19969,11 @@ export type PostApiV1ConversationManagementActivitySaveData = {
             preferences?: {
                 expected: {
                     shareWhenClosed?: boolean;
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
                     shareWhenClosed?: boolean;
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -20413,29 +20075,11 @@ export type PostApiV1ConversationManagementActivitySaveData = {
             preferences?: {
                 expected: {
                     shareWhenClosed?: boolean;
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
                     shareWhenClosed?: boolean;
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -20523,29 +20167,11 @@ export type PostApiV1ConversationManagementActivitySaveData = {
             preferences?: {
                 expected: {
                     shareWhenClosed?: boolean;
-                    language: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride: boolean | null;
                     isIndexed: boolean;
                 };
                 changes: {
                     shareWhenClosed?: boolean;
-                    language?: {
-                        languageSettingsSource: 'project_inherited';
-                    } | {
-                        languageSettingsSource: 'conversation_override';
-                        multilingualSetting: {
-                            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                            dynamicTranslationEnabled: boolean;
-                        };
-                    };
                     conversationEmailUpdateEnabledOverride?: boolean | null;
                     isIndexed?: boolean;
                 };
@@ -20798,14 +20424,9 @@ export type PostApiV1ConversationImportData = {
     body: {
         polisUrl: string;
         projectSlug?: string;
-        languageSettingsSource?: 'conversation_override' | 'project_inherited';
         postAsOrganization: string;
         isIndexed: boolean;
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
-        multilingualSetting?: {
-            additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-            dynamicTranslationEnabled: boolean;
-        };
         aiLabelingEnabled?: boolean;
         preferredOpinionGroupCount?: number | null;
     };
@@ -22792,25 +22413,12 @@ export type PostApiV1ConversationManagementParticipationModeGetResponses = {
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
         };
         preferences: {
             shareWhenClosed?: boolean;
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             conversationEmailUpdateEnabledOverride: boolean | null;
             isIndexed: boolean;
         };
@@ -22838,29 +22446,11 @@ export type PostApiV1ConversationManagementParticipationModeSaveData = {
         preferences?: {
             expected: {
                 shareWhenClosed?: boolean;
-                language: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
                 conversationEmailUpdateEnabledOverride: boolean | null;
                 isIndexed: boolean;
             };
             changes: {
                 shareWhenClosed?: boolean;
-                language?: {
-                    languageSettingsSource: 'project_inherited';
-                } | {
-                    languageSettingsSource: 'conversation_override';
-                    multilingualSetting: {
-                        additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                        dynamicTranslationEnabled: boolean;
-                    };
-                };
                 conversationEmailUpdateEnabledOverride?: boolean | null;
                 isIndexed?: boolean;
             };
@@ -22895,25 +22485,12 @@ export type PostApiV1ConversationManagementParticipationModeSaveResponses = {
         defaults: {
             preModerationEnabled: boolean;
             directoryVisibility: 'listed' | 'unlisted';
-            language: {
-                additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                dynamicTranslationEnabled: boolean;
-            };
             emailUpdatesEnabled: boolean;
             hasContactEmail: boolean;
             canConfigureEmailUpdates: boolean;
         };
         preferences: {
             shareWhenClosed?: boolean;
-            language: {
-                languageSettingsSource: 'project_inherited';
-            } | {
-                languageSettingsSource: 'conversation_override';
-                multilingualSetting: {
-                    additionalLanguageCodes: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
-                    dynamicTranslationEnabled: boolean;
-                };
-            };
             conversationEmailUpdateEnabledOverride: boolean | null;
             isIndexed: boolean;
         };

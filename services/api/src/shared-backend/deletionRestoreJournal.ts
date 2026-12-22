@@ -43,21 +43,3 @@ export const deletionRestoreJournalEntrySchema = z
     .refine((entry) => entry.retainUntil > entry.occurredAt, {
         message: "Journal retention must cover the deletion event",
     });
-
-export type DeletionRestoreJournalEntry = z.infer<
-    typeof deletionRestoreJournalEntrySchema
->;
-
-/** The implementation must live outside the database's point-in-time restore domain. */
-export interface DeletionRestoreJournal {
-    append: (
-        entry: DeletionRestoreJournalEntry,
-    ) => Promise<{ receiptId: string }>;
-    readAfter: (params: {
-        cursor: string | undefined;
-        limit: number;
-    }) => Promise<{
-        entries: readonly DeletionRestoreJournalEntry[];
-        nextCursor: string | undefined;
-    }>;
-}

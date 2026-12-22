@@ -1370,13 +1370,13 @@ test("Back cannot restore a redacted Mapping statement after leaving the activit
   projectApi.conversationType = "polis";
   projectApi.mappingReportParticipants = 2;
   projectApi.mappingStatement = "Removed while away";
-  await page.goto(`${brandedActivity}?tab=analysis&view=statements`);
+  const activity = `${brandedActivity}?tab=analysis&view=statements`;
+  await page.goto(activity);
   const main = page.getByRole("main");
   const text = main.getByText(projectApi.mappingStatement, { exact: true });
   await expect(text).toBeVisible();
   await expect.poll(() => projectApi.streams.size).toBe(1);
-  await page.locator(`a[href="/project/${listedAddress}"]`).first().click();
-  await page.waitForURL(`**/project/${listedAddress}`);
+  await openLink({ page, href: `/project/${listedAddress}` });
   await expect.poll(() => projectApi.streams.size).toBe(0);
 
   projectApi.mappingStatement = "Current public statement";
@@ -1385,6 +1385,7 @@ test("Back cannot restore a redacted Mapping statement after leaving the activit
     route.fulfill({ status: 503 }),
   );
   await page.goBack();
+  await expect(page).toHaveURL(activity);
   await expect(
     main.getByText(en.participant_conversation_load_error).first(),
   ).toBeVisible();
@@ -1808,10 +1809,10 @@ test("Mapping keeps keyboard focus on the statement through dialogs and live rem
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
 
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
   await trigger.press("Enter");
   await expect(actions.first()).toBeFocused();
-  for (const stream of projectApi.streams.keys())
+  for (const stream of getActivityStreams(projectApi))
     stream.write(
       `event: opinion_redacted\ndata: ${JSON.stringify({
         conversationSlugId: "activity",
@@ -7723,6 +7724,39 @@ const replacementOverview = {
   },
   conversations: [],
 } satisfies PostApiV1ProjectParticipantPageFetchResponse;
+
+test("public activities stay visible and search waits for the signed overview to recover", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  projectApi.allowSignedRead = true;
+  await mockSession({
+    page,
+    session: { kind: "guest", userId: signedInSession.userId },
+  });
+  await page.route(`**${firstPath}`, (route) =>
+    route.fulfill({ status: 503, json: {} }),
+  );
+  await page.goto(`/project/${listedAddress}`);
+  const search = page.getByRole("search", {
+    name: en.participant_project_search,
+  });
+  const retry = page.getByRole("button", {
+    name: en.project_create_retry,
+    exact: true,
+  });
+  await expect(retry).toBeEnabled();
+  await expect(
+    page.getByRole("link", { name: "Neighbourhood notebook" }),
+  ).toBeVisible();
+  await expect(search.getByRole("searchbox")).toBeDisabled();
+  await expect(search.getByRole("button")).toBeDisabled();
+  await page.unroute(`**${firstPath}`);
+  await retry.click();
+  await expect(search.getByRole("searchbox")).toBeEnabled();
+  await expect(search.getByRole("button")).toBeEnabled();
+});
 
 test("a project search recovers from a reused address with the new overview and the same input", async ({
   page,

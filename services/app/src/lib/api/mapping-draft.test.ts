@@ -102,11 +102,9 @@ const editorSettings = {
     emailUpdatesEnabled: false,
     canConfigureEmailUpdates: true,
     hasContactEmail: false,
-    language: { additionalLanguageCodes: [], dynamicTranslationEnabled: false },
   },
   settings: {
     participation: { participationModeSettingsSource: "project_inherited" },
-    language: { languageSettingsSource: "project_inherited" },
     surveyConfig: null,
     isIndexed: true,
     conversationEmailUpdateEnabledOverride: null,

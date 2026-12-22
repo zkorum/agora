@@ -21,10 +21,7 @@ interface AdministratorProjectOptions extends Pick<
 > {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "requireAuthenticatedUserId">;
-    projectWrite: Pick<
-        ReturnType<typeof createProjectWriteService>,
-        "create" | "updateLanguageSettings"
-    >;
+    projectWrite: Pick<ReturnType<typeof createProjectWriteService>, "create">;
 }
 
 export const administratorProjectRoutes: FastifyPluginCallbackZod<
@@ -105,27 +102,6 @@ export const administratorProjectRoutes: FastifyPluginCallbackZod<
                 userId: await auth.requireAuthenticatedUserId(request),
                 request: request.body,
             }),
-    );
-
-    api.post(
-        "/language-settings/update",
-        {
-            schema: {
-                body: Dto.updateProjectLanguageSettingsRequest,
-                response: { 200: Dto.updateProjectLanguageSettingsResponse },
-            },
-        },
-        async (request) => {
-            const { userId } = await requireProjectAccess({
-                request,
-                projectSlug: request.body.projectSlug,
-                capability: "project_update",
-            });
-            return await projectWrite.updateLanguageSettings({
-                userId,
-                request: request.body,
-            });
-        },
     );
 
     api.post(

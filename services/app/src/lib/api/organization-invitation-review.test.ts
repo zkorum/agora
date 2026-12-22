@@ -8,11 +8,11 @@ import {
 } from "./organization-invitation-review.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
-const slugId = "invitationSlug12345678";
+const invitationSlugId = "invitationSlug12345678";
 const legacyReference = "8eec3269-53f9-476c-a764-443db9a324f3";
 const pending = {
   status: "pending",
-  invitationSlugId: slugId,
+  invitationSlugId,
   organizationName: "Neighborhood association",
   role: "manager",
   email: "invited@example.org",
@@ -22,7 +22,7 @@ const pending = {
 it("a refreshed recipient list retires closed invitations and cached review emails in other languages", async () => {
   const cache = new QueryClient();
   const invitation = {
-    invitationSlugId: slugId,
+    invitationSlugId,
     organizationName: pending.organizationName,
     role: pending.role,
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -87,7 +87,7 @@ it("discards private invitation details returned after an account switch", async
   };
   const input = {
     session,
-    invitationReference: slugId,
+    invitationReference: invitationSlugId,
     locale: "en",
   } satisfies Parameters<typeof organizationInvitationReviewOptions>[0];
   const recipient = organizationInvitationReviewOptions(input);
@@ -109,7 +109,7 @@ it("discards private invitation details returned after an account switch", async
 });
 
 it.each([
-  { deniedReference: slugId, cachedLegacy: true },
+  { deniedReference: invitationSlugId, cachedLegacy: true },
   { deniedReference: legacyReference.toUpperCase(), cachedLegacy: true },
   { deniedReference: legacyReference, cachedLegacy: false },
 ])(
@@ -136,7 +136,7 @@ it.each([
     });
     const canonical = organizationInvitationReviewOptions({
       session,
-      invitationReference: slugId,
+      invitationReference: invitationSlugId,
       locale: "fr",
     });
     try {

@@ -25,7 +25,7 @@ import {
 import { scheduleAnalysisUpdate } from "./analysisScheduler.js";
 import type { BaseLogger } from "pino";
 import { getEligibleParticipantIdsForAnalysis } from "./surveyAnalysis.js";
-import { nowZeroMs } from "./util.js";
+import { nowZeroMs } from "../shared/util.js";
 import { currentOpinionSourceCondition } from "./opinionEligibility.js";
 import type { PostgresTransaction } from "./db.js";
 

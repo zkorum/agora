@@ -22,7 +22,6 @@
     type ChoiceDisplays,
     draftSurveyField,
   } from "./activity-survey-config.js";
-  import ActivitySurveyFields from "./activity-survey-fields.svelte";
   import {
     conversationEmailIssue,
     preferenceChanges,
@@ -35,6 +34,7 @@
   import ParticipationModeField from "./participation-mode-field.svelte";
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
+  import ProjectSurveyDialog from "./project-survey-dialog.svelte";
 
   let {
     settingsKey: key,
@@ -63,7 +63,9 @@
   } = $props();
   const session = getProjectManagementSession();
   const edits = getDraftSettingsEdits();
-  const moderationHeading = $props.id();
+  const id = $props.id();
+  const moderationHeading = `${id}-moderation`;
+  const surveyHeading = `${id}-survey`;
   // Cancel discards only this visit. Save draft reviews staged fields against
   // their original baseline, not a later background read.
   const opening = untrack(() => ({
@@ -294,23 +296,31 @@
       </section>
     {/if}
     {@render additional?.(locked)}
-    <ActivitySurveyFields
-      activitySaveLabel={m.participant_statement_draft_save()}
-      survey={mappedSurvey.survey}
-      confirmedSurvey={mappedSurvey.confirmedSurvey}
-      displays={mappedSurvey.displays}
-      pending={stale || locked}
-      {dir}
-      closed={false}
-      onapply={mappedSurvey.apply}
-    >
-      {#snippet readFeedback()}
-        <ActivityReadFeedback
-          {query}
-          message={m.conversation_settings_load_error()}
-        />
-      {/snippet}
-    </ActivitySurveyFields>
+    <section class="grid min-w-0 gap-2" aria-labelledby={surveyHeading}>
+      <h3 id={surveyHeading} class="font-semibold"
+        >{m.activity_survey_title()}</h3
+      >
+      <ProjectSurveyDialog
+        activitySaveLabel={m.participant_statement_draft_save()}
+        displays={mappedSurvey.displays}
+        disabled={stale || locked}
+        {dir}
+        editor={{
+          action: "edit",
+          scope: "activity",
+          survey: mappedSurvey.survey,
+          confirmedSurvey: mappedSurvey.confirmedSurvey,
+          apply: mappedSurvey.apply,
+        }}
+      >
+        {#snippet readFeedback()}
+          <ActivityReadFeedback
+            {query}
+            message={m.conversation_settings_load_error()}
+          />
+        {/snippet}
+      </ProjectSurveyDialog>
+    </section>
     {#if isActive() && session.userId}
       <LiveDeletionSection
         userId={session.userId}

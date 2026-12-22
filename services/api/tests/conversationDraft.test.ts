@@ -462,7 +462,6 @@ describe("project conversation drafts", () => {
         const participation = { participationModeSettingsSource: "project_inherited" } as const;
         for (const edit of [
             { change: { participation }, settings: { participation } },
-            { change: { languageChoice: { source: "project_inherited" } }, settings: { language: { languageSettingsSource: "project_inherited" } } },
             { change: { preModerationEnabledOverride: null }, settings: { preModerationEnabledOverride: true } },
         ] as const) {
             expect((await save({ actor: userId, expectedRevision: 3, ...edit })).statusCode).toBe(400);
@@ -863,10 +862,6 @@ describe("project conversation drafts", () => {
     const sourceDefaults = {
         isIndexed: false,
         participationMode: "guest",
-        multilingualSetting: {
-            dynamicTranslationEnabled: false,
-            additionalLanguageCodes: [],
-        },
     };
 
     it("saves and replaces version-pinned draft sources without changing manual seeds or publishing", async () => {
@@ -1512,7 +1507,6 @@ describe("project conversation drafts", () => {
             allowParticipantStatements: false,
             aiLabelingEnabled: false,
             isIndexed: false,
-            languageSettingsSource: "conversation_override",
             participationMode: "guest",
         });
         const bookmark = { draftSlugId: randomBytes(5).toString("base64url") };
@@ -1695,6 +1689,7 @@ describe("project conversation drafts", () => {
                 providerKind: "simulated",
                 provider,
                 onEvent,
+                onApplicationError: vi.fn(),
             });
         return {
             worker,
@@ -1786,6 +1781,33 @@ describe("project conversation drafts", () => {
         });
         expect(saved.mappingGeneration).toBeUndefined();
         expect(saved.mappingSuggestions).toHaveLength(pins.length);
+    });
+
+    it("counts retired generations toward the per-user generation limit", async () => {
+        const { service, draft, userId, projectId, queued, link, pins, worker } =
+            await queuedGatheringToPolisDraft();
+        await db.insert(schema.gatheringToPolisGenerationTable).values(
+            Array.from({ length: 4 }, () => ({
+                draftId: draft.id,
+                requestedBy: userId,
+                projectId,
+                deletedAt: sql`now()`,
+            })),
+        );
+        await expect(
+            service.setLinkedConversation({
+                userId,
+                request: {
+                    draftId: draft.id,
+                    expectedRevision: queued.revision,
+                    linkedConversation: {
+                        ...link,
+                        selectedResponses: pins.slice(0, 1),
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 429 });
+        await worker(createSimulatedProvider("success")).runOne();
     });
 
     it("requires verification only when a linked save or retry actually queues work", async () => {
@@ -2566,6 +2588,7 @@ describe("project conversation drafts", () => {
             provider,
             signal: new AbortController().signal,
             onEvent,
+            onApplicationError: vi.fn(),
         }).runOne();
         expect(provider).not.toHaveBeenCalled();
         expect((await get()).mappingGeneration).toMatchObject({
@@ -2980,15 +3003,46 @@ describe("project conversation drafts", () => {
             });
         const root = schema.gatheringResponseTable;
         const hiddenSlug = reduced.selectedResponses[1].responseSlugId;
-        await db
+        const duplicateBookmark = randomBytes(5).toString("base64url");
+        const duplicateDraft = () =>
+            post({
+                action: "mapping/duplicate",
+                userId,
+                payload: {
+                    draftSlugId: duplicateBookmark,
+                    projectSlugId,
+                    source: { kind: "draft", draftSlugId },
+                },
+            });
+        const [hidden] = await db
             .update(root)
             .set({ moderation: "hide" })
-            .where(eq(root.slugId, hiddenSlug));
+            .where(eq(root.slugId, hiddenSlug))
+            .returning({ currentContentId: root.currentContentId });
         expect((await publish()).statusCode).toBe(409);
+        expect((await duplicateDraft()).statusCode).toBe(409);
         await db
             .update(root)
-            .set({ moderation: null })
+            .set({ moderation: null, currentContentId: null, deletedAt: new Date() })
             .where(eq(root.slugId, hiddenSlug));
+        expect((await duplicateDraft()).statusCode).toBe(409);
+        await db
+            .update(root)
+            .set({ currentContentId: hidden.currentContentId, deletedAt: null })
+            .where(eq(root.slugId, hiddenSlug));
+        const responseVersion = schema.gatheringResponseContentTable;
+        const pinnedVersion = reduced.selectedResponses[1].sourceVersion;
+        const newerVersion = randomUUID();
+        await db
+            .update(responseVersion)
+            .set({ publicId: newerVersion })
+            .where(eq(responseVersion.publicId, pinnedVersion));
+        expect((await duplicateDraft()).statusCode).toBe(409);
+        await db
+            .update(responseVersion)
+            .set({ publicId: pinnedVersion })
+            .where(eq(responseVersion.publicId, newerVersion));
+        expect((await duplicateDraft()).statusCode).toBe(200);
         const result = Dto.publishConversationDraftResponse.parse(
             (await publish()).json(),
         );
@@ -3646,10 +3700,8 @@ describe("project conversation drafts", () => {
                           allowParticipantStatements: false,
                       },
             );
-            expect(fresh.content.languageSettingsSource).toBe(
-                "project_inherited",
-            );
-            expect(fresh.content.multilingualSetting).toBeUndefined();
+            expect(fresh.content).not.toHaveProperty("languageSettingsSource");
+            expect(fresh.content).not.toHaveProperty("multilingualSetting");
             const independent = Dto.publishConversationDraftResponse.parse(
                 (
                     await post({
@@ -4383,11 +4435,6 @@ describe("project conversation drafts", () => {
             allowParticipantStatements: false,
             participationModeSettingsSource: "conversation_override",
             participationMode: "email_verification",
-            languageSettingsSource: "conversation_override",
-            multilingualSetting: {
-                dynamicTranslationEnabled: false,
-                additionalLanguageCodes: [],
-            },
         };
         await db
             .update(schema.conversationDraftTable)
@@ -5176,10 +5223,6 @@ describe("project conversation drafts", () => {
                 conversationTitle: "Priorities",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
                 projectSlug: "missing-project",
                 seedStatements: [
                     { content: "Valid proposal" },
@@ -5207,10 +5250,6 @@ describe("project conversation drafts", () => {
                 conversationTitle: "Legacy direct publish",
                 isIndexed: true,
                 participationMode: "guest",
-                multilingualSetting: {
-                    dynamicTranslationEnabled: false,
-                    additionalLanguageCodes: [],
-                },
                 seedOpinionList: [],
             }),
         });

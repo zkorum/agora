@@ -2,6 +2,7 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
+  import { refreshConversationPages } from "#lib/api/activity-report-cache.js";
   import {
     publicGatheringFormatKey,
     publicGatheringResponsesKey,
@@ -132,7 +133,6 @@
       [managedGatheringResponsesKey, userId, conversationSlugId],
       [publicGatheringFormatKey, conversationSlugId],
       [publicGatheringResponsesKey, conversationSlugId],
-      ["conversation-page", conversationSlugId],
       ["published-preview-content", conversationSlugId],
       [projectManagementOverviewKey, userId, project],
       [projectManagementNavigationKey, userId, project],
@@ -140,6 +140,11 @@
     ];
     await Promise.all([
       readFresh(),
+      refreshConversationPages({
+        cache,
+        conversationSlugIds: [conversationSlugId],
+        throwOnError: true,
+      }),
       ...keys.map((queryKey) =>
         cache.invalidateQueries({ queryKey }, { throwOnError: true }),
       ),

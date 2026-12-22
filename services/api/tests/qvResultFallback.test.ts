@@ -336,14 +336,18 @@ describe("QV accepted-result fallback", () => {
         });
     });
 
+    async function enableFrenchTranslation(projectId: number) {
+        await db.update(schema.projectTable)
+            .set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, projectId));
+        await db.insert(schema.projectTranslationTargetLanguageTable)
+            .values({ projectId, languageCode: "fr" });
+    }
+
     it("localizes captured choices only while the complete source still matches", async () => {
         const { conversation, snapshot } = await fixture();
         const { id: conversationId, slugId: conversationSlugId } = conversation;
-        await db.update(schema.conversationTable)
-            .set({ dynamicTranslationEnabled: true, languageSettingsSource: "conversation_override" })
-            .where(eq(schema.conversationTable.id, conversationId));
-        await db.insert(schema.conversationTranslationTargetLanguageTable)
-            .values({ conversationId, languageCode: "fr" });
+        await enableFrenchTranslation(conversation.projectId);
         const userId = randomUUID();
         await db.insert(schema.userTable).values({ id: userId, username: randomUUID().slice(0, 8) });
         await db.insert(schema.userDisplayLanguageTable).values({ userId, languageCode: "de" });
@@ -920,6 +924,20 @@ describe("QV accepted-result fallback", () => {
                 .statusCode,
         ).toBe(409);
         expect(await outcome(saveId)).toEqual({ saved: false });
+        const moderation = schema.conversationModerationTable;
+        await db.insert(moderation).values({
+            conversationId: conversation.id,
+            authorId: userId,
+            moderationAction: "lock",
+            moderationReason: "spam",
+            moderationExplanation: "Locked after the editor loaded",
+        });
+        expect((await save(initial)).statusCode).toBe(403);
+        expect(await outcome(saveId)).toEqual({ saved: false });
+        await db
+            .update(moderation)
+            .set({ deletedAt: new Date() })
+            .where(eq(moderation.conversationId, conversation.id));
         const settingsOnly = Dto.qvPluralConfiguration.parse(
             (await save(initial)).json(),
         );
@@ -1289,19 +1307,7 @@ describe("QV accepted-result fallback", () => {
 
     it("localizes the accepted item revision, never a newer working edit or redacted snapshot", async () => {
         const f = await fixture();
-        await db
-            .update(schema.conversationTable)
-            .set({
-                dynamicTranslationEnabled: true,
-                languageSettingsSource: "conversation_override",
-            })
-            .where(eq(schema.conversationTable.id, f.conversation.id));
-        await db
-            .insert(schema.conversationTranslationTargetLanguageTable)
-            .values({
-                conversationId: f.conversation.id,
-                languageCode: "fr",
-            });
+        await enableFrenchTranslation(f.conversation.projectId);
         const { item, source, frozen } = await addLiveItem(f);
         const newer = first(
             await db
@@ -1388,11 +1394,11 @@ describe("QV accepted-result fallback", () => {
             mode: "original",
             translationControl: { alternateMode: "translated" },
         });
-        await db.update(schema.conversationTable).set({ dynamicTranslationEnabled: false })
-            .where(eq(schema.conversationTable.id, f.conversation.id));
+        await db.update(schema.projectTable).set({ dynamicTranslationEnabled: false })
+            .where(eq(schema.projectTable.id, f.conversation.projectId));
         expect(await localizedItem()).toMatchObject({ mode: "original", translationControl: null });
-        await db.update(schema.conversationTable).set({ dynamicTranslationEnabled: true })
-            .where(eq(schema.conversationTable.id, f.conversation.id));
+        await db.update(schema.projectTable).set({ dynamicTranslationEnabled: true })
+            .where(eq(schema.projectTable.id, f.conversation.projectId));
         await db
             .update(schema.qvInputItemTable)
             .set({ content: "<p>Captured document</p>" })

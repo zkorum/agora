@@ -469,6 +469,17 @@ project records.
 
 - UI: project (EN).
 
+### autoProvisionedForOrganizationId
+
+The organization for which a project was automatically created. Several projects
+can share this origin. Current ownership determines access. Vue uses the origin
+and current ownership to preserve legacy participant presentation.
+
+### legacyVueDefaultForOrganizationId
+
+The organization whose new Vue “No project” activities go to this project.
+Only one active project can serve that purpose for each organization.
+
 ### projectOrganizationOwnership
 
 An administrative ownership relationship between a project and an organization.
@@ -872,22 +883,23 @@ For project content, `original` display mode can show a manual localization,
 a separately authored language variant. The authored original is the base
 text that a facilitator opens for editing.
 
+### projectLanguageSettings
+
+The project's automatic translation choice and additional target languages.
+They apply to authored content throughout the project. Each activity and
+contribution has its own detected source language.
+
 ### multilingualSetting
 
-A conversation's target-language and dynamic-translation settings. Its own
-additional languages are distinct from the effective policy after project
-inheritance or automatic target selection.
-
-### languageSettingsSource
-
-Whether a conversation uses its project's language settings or its own override.
-This selects translation policy, not the source language of every contribution.
+The effective project translation settings returned to activity readers.
+`languageSettingsSource` historically distinguished activity overrides from
+project settings.
 
 ### effectiveTargetLanguageCodes
 
-The deduplicated target set resulting from the applicable default or detected
-language and manually added targets. This is distinct from the manually added
-list and from translations already available.
+The deduplicated destinations for automatic translation of authored content:
+the project default and additional languages when enabled, otherwise none.
+AI group descriptions have a separate translation policy.
 
 ## API layers
 

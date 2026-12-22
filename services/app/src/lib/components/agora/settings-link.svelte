@@ -7,16 +7,12 @@
   let {
     label,
     href,
-    slug,
-    hint,
   }: {
     label: string;
-    href: string | undefined;
-    slug?: string;
-    hint?: string;
+    href: string;
   } = $props();
   const url = $derived(
-    browser && href ? new URL(href, location.origin).href : undefined,
+    browser ? new URL(href, location.origin).href : undefined,
   );
 </script>
 
@@ -48,7 +44,7 @@
       </Button>
     {/if}
   </div>
-  {#if url && href}
+  {#if url}
     <Button
       {href}
       rel="noopener noreferrer"
@@ -61,14 +57,4 @@
       <bdi dir="ltr" class="wrap-anywhere">{url}</bdi>
     </Button>
   {/if}
-  {#if slug}
-    <code
-      dir="ltr"
-      class="
-        w-fit max-w-full rounded-sm border border-sky-lighter bg-sky-lightest
-        px-2 py-1 wrap-anywhere select-all
-      ">{slug}</code
-    >
-  {/if}
-  {#if hint}<p class="text-ink-light">{hint}</p>{/if}
 </div>

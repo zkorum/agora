@@ -268,11 +268,6 @@ function request(
     conversationBody: "Body",
     isIndexed: true,
     participationMode: "account_required",
-    multilingualSetting: {
-      additionalLanguageCodes: [],
-      dynamicTranslationEnabled: false,
-    },
-    languageSettingsSource: "conversation_override",
     conversationTypeConfig,
   };
 }
@@ -834,7 +829,6 @@ describe("conversation presentation edits", () => {
       editIntent: {
         title: false,
         body: false,
-        languages: false,
         participationMode: false,
       },
     });

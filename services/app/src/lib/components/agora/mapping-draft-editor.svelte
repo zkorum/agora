@@ -76,6 +76,7 @@
     normalizeRichTextInput,
   } from "../../../../../shared/src/richText.js";
   import {
+    getDuplicateSeedOpinionIndexes,
     getSeedOpinionComparisonKey,
     MAX_SEED_OPINIONS_PER_SUBMISSION,
   } from "../../../../../shared/src/seedOpinions.js";
@@ -193,6 +194,20 @@
   );
   const manualSeeds = $derived(setup?.seedOpinions ?? []);
   const statements = $derived([...linkedSeeds, ...manualSeeds]);
+  const overLimit = $derived(
+    statements.length > MAX_SEED_OPINIONS_PER_SUBMISSION,
+  );
+  const duplicateIndexes = $derived(
+    new Set(
+      getDuplicateSeedOpinionIndexes({
+        opinions: statements.map(({ content }, index) => ({
+          index,
+          plainText: htmlToCountedText(content),
+        })),
+        existingOpinions: [],
+      }),
+    ),
+  );
   const removedLinked = $derived(
     local.mappingSuggestionReviews?.filter((row) => !row.accepted) ?? [],
   );
@@ -1122,6 +1137,23 @@
             {/if}
           </div>
           <p class="text-base/6 text-ink-light">{m.authoring_seed_help()}</p>
+          {#if overLimit || duplicateIndexes.size}
+            <div role="status" class="font-medium text-red-darkest">
+              {#if overLimit}
+                <p
+                  >{m.project_survey_limit_max()}
+                  {formatExactAmount(MAX_SEED_OPINIONS_PER_SUBMISSION)}</p
+                >
+              {/if}
+              {#if duplicateIndexes.size}
+                <p
+                  >{m.abuse_duplicate()} ({formatExactAmount(
+                    duplicateIndexes.size,
+                  )})</p
+                >
+              {/if}
+            </div>
+          {/if}
         </header>
         <div class="grid min-w-0 gap-3">
           <SettingRow
@@ -1163,7 +1195,7 @@
                 (linked.isError || setup.revision !== draft.revision))}
             {#snippet rowList()}
               <ul class="grid min-w-0 gap-2">
-                {#each rows as opinion (statementKey(opinion))}
+                {#each rows as opinion, index (statementKey(opinion))}
                   {@const textId = `${formId}-${statementKey(opinion)}`}
                   <li
                     class="
@@ -1178,6 +1210,11 @@
                       "
                     >
                       <div id={textId} class="[&_a]:relative [&_a]:z-1">
+                        {#if duplicateIndexes.has(isLinked ? index : linkedSeeds.length + index)}
+                          <p class="text-sm font-medium text-red-darkest"
+                            >{m.abuse_duplicate()}</p
+                          >
+                        {/if}
                         <RichTextDisplay
                           html={opinion.content}
                           presentation="statement"
@@ -1287,6 +1324,8 @@
           disabled={locked ||
             dirty ||
             !!issue ||
+            overLimit ||
+            duplicateIndexes.size > 0 ||
             !!editor ||
             linkedEditor?.blocksPublication() === true ||
             linked.isError ||

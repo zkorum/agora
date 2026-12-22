@@ -15,6 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 from test_stats import current_count, seed
 
+from credit_voting_worker.calculation_worker import run_calculations
 from credit_voting_worker.capture import capture_inputs
 from credit_voting_worker.generated_models import (
     AnalysisInputMode,
@@ -739,16 +740,25 @@ def test_expired_lease_recovery_prevents_stale_worker_writes(engine: Engine) -> 
     assert publish(engine=engine, work=current, snapshot=snapshot)
 
 
-def test_missing_live_document_does_not_create_a_legacy_snapshot(engine: Engine) -> None:
-    fixture = seed(engine)
-    close(engine=engine, conversation_id=fixture.conversation_id)
-    work = claim(engine)
+def test_missing_document_fails_only_its_calculation_without_a_snapshot(engine: Engine) -> None:
+    invalid = seed(engine)
+    close(engine=engine, conversation_id=invalid.conversation_id)
     with Session(engine) as session, session.begin():
         session.execute(update(RankingItemContent).values(content=None, content_plain_text=None))
-    with pytest.raises(ValueError, match="missing its backfilled document"):
-        capture(engine=engine, work=work)
+    healthy = seed(engine)
+    close(engine=engine, conversation_id=healthy.conversation_id)
+    stopping = Event()
+    with patch.object(stopping, "wait", side_effect=lambda _: stopping.set()):
+        run_calculations(engine=engine, stopping=stopping, lease_seconds=120)
     with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(QvInputSnapshot)) == 0
+        failed, ready = session.scalars(
+            select(QvCalculation).order_by(QvCalculation.conversation_id)
+        )
+        assert failed.status == "failed"
+        assert failed.error_code == "invalid_input"
+        assert failed.input_snapshot_id is None
+        assert ready.status == "ready"
+        assert session.scalars(select(QvInputSnapshot.id)).one() == ready.input_snapshot_id
 
 
 def test_interrupted_capture_rolls_back_partial_input_and_can_resume(engine: Engine) -> None:

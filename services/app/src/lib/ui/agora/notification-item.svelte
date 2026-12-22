@@ -17,6 +17,7 @@
 
   let {
     title,
+    linkLabel,
     conversation,
     href,
     dialog,
@@ -60,7 +61,9 @@
         <span class="sr-only">{m.notification_unread()}</span>
       {/if}
       {#if href}
-        <CollectionPrimaryLink {href}>{title}</CollectionPrimaryLink>
+        <CollectionPrimaryLink {href} label={linkLabel}
+          >{title}</CollectionPrimaryLink
+        >
       {:else if dialog}
         <Button
           variant="unstyled"

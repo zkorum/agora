@@ -45,8 +45,6 @@ async function allowedTarget({
     scope: DisplayScope;
 }) {
     const targetLanguageCode = scope.displayLanguage;
-    // The policy is that of this reader's destination, never the union of
-    // languages for which the shared project question has been translated.
     if (scope.kind === "activity") {
         const availability = createContentTranslationAvailabilityService(db);
         const { isAllowed } =

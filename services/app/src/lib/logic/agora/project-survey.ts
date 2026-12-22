@@ -1,8 +1,4 @@
 import { z } from "zod";
-import {
-  geographicOptionId,
-  outsideGeographicId,
-} from "../../../../../shared/src/surveyGeography.js";
 
 import {
   type ProjectSurvey,
@@ -14,6 +10,10 @@ import {
   isValidSurveySelection,
   surveyImpact,
 } from "../../../../../shared/src/surveyChoice.js";
+import {
+  geographicOptionId,
+  outsideGeographicId,
+} from "../../../../../shared/src/surveyGeography.js";
 
 export const surveyQuestionSlugIdSchema = z
   .string()

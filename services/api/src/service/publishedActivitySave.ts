@@ -27,7 +27,6 @@ import {
     manageGatheringResultsVisibility,
 } from "./gathering.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
-import { requireUsableActivity } from "./participationRequirements.js";
 import { applyPublishedQvItems } from "./managementLinks.js";
 import { applyPublishedActivitySurvey } from "./publishedActivitySurvey.js";
 import { applyPublishedComparisonChanges } from "./publishedComparisonSetup.js";
@@ -267,15 +266,13 @@ export async function savePublishedActivity({
                     saveId,
                     conversationId: activity.conversationId,
                 });
-                const workIds: number[] = [];
                 if (participation) {
-                    const applied = await applyPublishedParticipationSettings({
+                    await applyPublishedParticipationSettings({
                         db: tx,
                         userId,
                         lockedProjectId,
                         request: { conversationSlugId, ...participation },
                     });
-                    workIds.push(...applied.workIds);
                 }
                 const setup = await applySetup({
                     db: tx,
@@ -283,16 +280,7 @@ export async function savePublishedActivity({
                     request,
                     voteBuffer,
                 });
-                workIds.push(...setup.workIds);
-                if (
-                    request.method === "gathering" &&
-                    !activity.closed &&
-                    request.setup?.admission
-                )
-                    await requireUsableActivity({
-                        tx,
-                        conversationId: activity.conversationId,
-                    });
+                const { workIds } = setup;
                 let refresh = setup.refresh;
                 if (survey) {
                     const applied = await applyPublishedActivitySurvey({

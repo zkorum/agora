@@ -9,9 +9,8 @@ import { z } from "zod";
 import {
     buildAuthorizationHeader,
     buildUcan,
-    createDidIfDoesNotExist,
-    deleteDid,
-} from "./crypto/ucan/operation.js";
+    createCredentials,
+} from "./utils/credentials.js";
 import {
     Dto,
     type ComparisonSaveRequest,
@@ -82,7 +81,7 @@ export const options: Options = {
     teardownTimeout: `${String(config.cooldownSeconds + config.conversations.length * 35 + 30)}s`,
 };
 
-type Credentials = Awaited<ReturnType<typeof createDidIfDoesNotExist>>;
+type Credentials = Awaited<ReturnType<typeof createCredentials>>;
 type RequestContext = { conversationSlugId: string } & (
     | { phase: "participation"; credentials: Credentials; userId: string }
     | { phase: "setup" | "teardown"; credentials: undefined; userId: undefined }
@@ -372,7 +371,7 @@ export default async function rankingParticipant(
             iterationIndex,
         });
         const credentialsStarted = Date.now();
-        const credentials = await createDidIfDoesNotExist(userId);
+        const credentials = await createCredentials();
         clientComputeDuration.add(Date.now() - credentialsStarted, {
             ...tags,
             operation: "credentials",
@@ -563,9 +562,6 @@ export default async function rankingParticipant(
             count: savedCount,
             error: failureMessage,
         });
-    } finally {
-        // k6 isolates each VU's store; an iteration owns all keys in this store.
-        await deleteDid();
     }
 }
 

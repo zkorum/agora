@@ -63,13 +63,17 @@ export function presentNotification(
   item: InboxNotification,
 ): Pick<
   NotificationItemProps,
-  "title" | "leading" | "detail" | "href" | "conversation"
+  "title" | "linkLabel" | "leading" | "detail" | "href" | "conversation"
 > {
   switch (item.type) {
-    case "follow_up_published":
+    case "follow_up_published": {
+      const title = m.notification_follow_up_published();
       return {
         leading: "bell",
-        title: m.notification_follow_up_published(),
+        title,
+        linkLabel: item.target
+          ? `${title} ${item.target.conversationTitle}`
+          : undefined,
         detail:
           item.target?.conversationTitle ??
           m.participant_conversation_not_found(),
@@ -77,6 +81,7 @@ export function presentNotification(
           ? participantConversationHref(item.target)
           : undefined,
       };
+    }
     case "participant_moderation":
       return {
         leading: item.restriction === "lifted" ? "circle-check" : "bell",
@@ -108,7 +113,10 @@ export function presentNotification(
         leading: { username: item.username },
         title: m.notification_new_opinion({ username: item.username }),
         conversation: mappingConversation(item.conversationTitle),
-        href: participantOpinionHref({ ...item.routeTarget, publicSlug: item.publicSlug }),
+        href: participantOpinionHref({
+          ...item.routeTarget,
+          publicSlug: item.publicSlug,
+        }),
       };
     case "opinion_vote": {
       const { numVotes, isSeed } = item;
@@ -125,7 +133,10 @@ export function presentNotification(
           numVotes === 1
             ? singular()
             : plural({ count: formatExactAmount(numVotes) }),
-        href: participantOpinionHref({ ...item.routeTarget, publicSlug: item.publicSlug }),
+        href: participantOpinionHref({
+          ...item.routeTarget,
+          publicSlug: item.publicSlug,
+        }),
       };
     }
     case "opinion_unavailable":

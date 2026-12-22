@@ -15,7 +15,7 @@ export type ParticipantOwner =
       accountStatus: "guest" | "signed-in";
     };
 
-export function createParticipantSession(
+function createParticipantSession(
   owner: ParticipantOwner = { userId: undefined, accountStatus: "visitor" },
 ) {
   return {
@@ -24,12 +24,14 @@ export function createParticipantSession(
   };
 }
 
-export const [getWorkspaceProjects, setWorkspaceProjects] = createContext<{
+const [getWorkspaceProjects, setWorkspaceProjects] = createContext<{
   readonly participantSession: ReturnType<typeof createParticipantSession>;
   readonly participationHistory: ReturnType<
     typeof createParticipationHistory
   >["current"];
 }>();
+
+export { getWorkspaceProjects };
 
 export function provideParticipantState({
   owner,

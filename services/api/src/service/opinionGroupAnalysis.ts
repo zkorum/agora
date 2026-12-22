@@ -266,12 +266,6 @@ export interface GroupDescriptionRefs {
     adminDescriptionId: number | null;
 }
 
-export interface SelectedOpinionGroupMembership {
-    groupId: number;
-    groupKey: string;
-    groupLabel: string;
-}
-
 type ConversationSelector =
     | { conversationId: number; conversationSlugId?: never }
     | { conversationId?: never; conversationSlugId: string };
@@ -1434,82 +1428,6 @@ function buildAnalysisViewOptions({
     return [facilitatorOption, recommendedDefaultOption, ...fixedOptions];
 }
 
-export async function getSelectedOpinionGroupMembershipsByParticipantId({
-    db,
-    conversationId,
-    participantIds,
-    displayLanguage = "en",
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    participantIds: string[];
-    displayLanguage?: string;
-}): Promise<Map<string, SelectedOpinionGroupMembership>> {
-    if (participantIds.length === 0) {
-        return new Map();
-    }
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
-
-    const selectedCandidate = await getSelectedOpinionGroupCandidate({
-        db,
-        conversationId,
-        displayLanguage,
-    });
-    if (selectedCandidate === undefined) {
-        return new Map();
-    }
-
-    const membershipRows = await db
-        .select({
-            participantId: opinionGroupUserTable.userId,
-            groupId: opinionGroupTable.id,
-            groupKey: opinionGroupTable.key,
-            systemDescriptionId: opinionGroupLineageTable.systemDescriptionId,
-            adminDescriptionId: opinionGroupLineageTable.adminDescriptionId,
-        })
-        .from(opinionGroupUserTable)
-        .innerJoin(
-            opinionGroupTable,
-            eq(opinionGroupTable.id, opinionGroupUserTable.groupId),
-        )
-        .leftJoin(
-            opinionGroupLineageTable,
-            eq(opinionGroupLineageTable.id, opinionGroupTable.lineageId),
-        )
-        .where(
-            and(
-                eq(
-                    opinionGroupUserTable.candidateId,
-                    selectedCandidate.candidateId,
-                ),
-                inArray(opinionGroupUserTable.userId, participantIds),
-            ),
-        );
-
-    const descriptionsByGroupId = await getDescriptionTextsByGroupId({
-        db,
-        groups: membershipRows.map((row) => ({
-            groupId: row.groupId,
-            systemDescriptionId: row.systemDescriptionId,
-            adminDescriptionId: row.adminDescriptionId,
-        })),
-        displayLanguage: requestedLocale,
-        includeSystemDescriptions: selectedCandidate.useSystemDescriptions,
-    });
-
-    const memberships = new Map<string, SelectedOpinionGroupMembership>();
-    for (const row of membershipRows) {
-        if (row.participantId === null) continue;
-        const description = descriptionsByGroupId.get(row.groupId);
-        memberships.set(row.participantId, {
-            groupId: row.groupId,
-            groupKey: row.groupKey,
-            groupLabel: description?.label ?? `Group ${row.groupKey}`,
-        });
-    }
-    return memberships;
-}
-
 export async function isUserInSelectedOpinionGroup({
     db,
     userId,
@@ -1519,12 +1437,21 @@ export async function isUserInSelectedOpinionGroup({
     userId: string;
     conversationId: number;
 }): Promise<boolean> {
-    const memberships = await getSelectedOpinionGroupMembershipsByParticipantId(
-        {
-            db,
-            conversationId,
-            participantIds: [userId],
-        },
-    );
-    return memberships.has(userId);
+    const inputs = await getPolisRankingInputs({
+        db,
+        conversationIds: [conversationId],
+    });
+    const candidateId = inputs.get(conversationId)?.candidateId;
+    if (candidateId === undefined) return false;
+    const memberships = await db
+        .select({ id: opinionGroupUserTable.id })
+        .from(opinionGroupUserTable)
+        .where(
+            and(
+                eq(opinionGroupUserTable.candidateId, candidateId),
+                eq(opinionGroupUserTable.userId, userId),
+            ),
+        )
+        .limit(1);
+    return memberships.length > 0;
 }

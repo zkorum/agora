@@ -43,6 +43,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
 )
 from agora_analysis_worker_shared.db import (
     CheckpointActivationContext,
+    lease_clock,
     materialize_checkpoint_reasons_for_activated_view_snapshots,
     max_rows_per_insert,
 )
@@ -76,7 +77,6 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisSnapshotResult,
     Conversation,
     ConversationContent,
-    ConversationTranslationTargetLanguage,
     ConversationType,
     ConversationViewSnapshot,
     ConversationViewSnapshotCheckpointReason,
@@ -98,6 +98,9 @@ from agora_analysis_worker_shared.generated_models import (
     OpinionModeration,
     OpinionModerationAction,
     PolisConversationConfig,
+    Project,
+    ProjectContent,
+    ProjectTranslationTargetLanguage,
     User,
 )
 from agora_analysis_worker_shared.generated_shared_types import (
@@ -237,10 +240,6 @@ class FirstPassPendingStatusCounts:
         return self.english + self.translation
 
 
-class FirstPassPendingStatusError(RuntimeError):
-    pass
-
-
 @dataclass(frozen=True)
 class DescriptionTranslationBatchProcessResult:
     translated_description_ids: list[int]
@@ -249,7 +248,6 @@ class DescriptionTranslationBatchProcessResult:
 
 @dataclass(frozen=True)
 class LineageDescriptionBatchProcessResult:
-    schedules: list[AiDescriptionWorkResult]
     generated_lineage_ids: list[int]
     failures: dict[int, DescriptionFailure] = field(default_factory=dict)
 
@@ -476,6 +474,8 @@ def _latest_or_checkpoint_view_snapshot_filter(
 def _processable_conversation_condition() -> ColumnElement[bool]:
     return and_(
         Conversation.current_content_id.is_not(None),
+        Conversation.deleted_at.is_(None),
+        Conversation.is_importing.is_(False),
         Conversation.conversation_type == ConversationType.polis,
     )
 
@@ -493,33 +493,12 @@ def _fetch_non_processable_conversation_ids(
         .where(
             and_(
                 Conversation.id.in_(sorted(set(conversation_ids))),
-                or_(
-                    Conversation.current_content_id.is_(None),
-                    Conversation.conversation_type != ConversationType.polis,
-                ),
+                ~_processable_conversation_condition(),
             )
         )
         .order_by(Conversation.id)
     ).all()
     return [row.id for row in rows]
-
-
-def _conversation_is_processable(
-    session: Session,
-    *,
-    conversation_id: int,
-) -> bool:
-    row = session.execute(
-        select(Conversation.id)
-        .where(
-            and_(
-                Conversation.id == conversation_id,
-                _processable_conversation_condition(),
-            )
-        )
-        .limit(1)
-    ).first()
-    return row is not None
 
 
 def complete_non_processable_ai_description_work_batch(
@@ -614,7 +593,6 @@ def finalize_first_pass_ai_description_work_batch(
     conversation_ids: list[int],
     conversation_view_snapshot_ids: list[int],
     translation_enabled: bool,
-    fallback_pending_statuses: bool = False,
     require_ai_descriptions: bool = True,
     checkpoint_activation_context: CheckpointActivationContext | None = None,
 ) -> FirstPassFinalizeResult:
@@ -653,12 +631,11 @@ def finalize_first_pass_ai_description_work_batch(
                 log.warning(
                     "[MathUpdaterDB] First-pass snapshot activation found pending expected "
                     "AI description work english=%d translation=%d conversation_ids=%s "
-                    "view_snapshot_ids=%s fallbackPendingStatuses=%s",
+                    "view_snapshot_ids=%s",
                     pending_counts.english,
                     pending_counts.translation,
                     _format_ids_for_log(unique_conversation_ids),
                     _format_ids_for_log(unique_view_snapshot_ids),
-                    fallback_pending_statuses,
                 )
                 session.commit()
                 return FirstPassFinalizeResult(
@@ -893,26 +870,50 @@ def _has_latest_view(is_latest: ColumnElement[bool]) -> ColumnElement[bool]:
     return (func.max(case((is_latest, 1), else_=0)) > 0).label("has_latest_candidate")
 
 
+def _eager_translation_targets() -> Subquery:
+    supported = sorted(SUPPORTED_EAGER_AI_DESCRIPTION_TARGET_LANGUAGE_CODES)
+    target = ProjectTranslationTargetLanguage
+    conversations = (
+        select(Conversation.id.label("conversation_id"))
+        .join(Project, Project.id == Conversation.project_id)
+        .where(Project.deleted_at.is_(None))
+    )
+    project_languages = (
+        conversations.add_columns(
+            ProjectContent.source_language_code.cast(String).label("language_code")
+        )
+        .join(ProjectContent, ProjectContent.id == Project.current_content_id)
+        .where(ProjectContent.deleted_at.is_(None))
+    )
+    mapping_languages = conversations.add_columns(
+        ConversationContent.source_language_code.cast(String)
+    ).join(ConversationContent, ConversationContent.id == Conversation.current_content_id)
+    additional_languages = (
+        conversations.add_columns(target.language_code.cast(String))
+        .join(target, target.project_id == Project.id)
+        .where(Project.dynamic_translation_enabled.is_(True), target.deleted_at.is_(None))
+    )
+    languages = project_languages.union_all(mapping_languages, additional_languages).subquery()
+    language = languages.c.language_code
+    display_language = case((language.in_(supported), language)).cast(target.language_code.type)
+    return (
+        select(languages.c.conversation_id, display_language.label("language_code"))
+        .where(display_language.is_not(None))
+        .subquery()
+    )
+
+
 def _translation_discovery_demands(candidates: CTE) -> CTE:
+    targets = _eager_translation_targets()
     eager_demands = (
         select(
             candidates.c.conversation_id,
             candidates.c.description_id,
-            ConversationTranslationTargetLanguage.language_code.label("locale"),
+            targets.c.language_code.label("locale"),
             candidates.c.is_latest,
         )
-        .join(
-            ConversationTranslationTargetLanguage,
-            ConversationTranslationTargetLanguage.conversation_id == candidates.c.conversation_id,
-        )
-        .where(
-            candidates.c.is_latest,
-            candidates.c.is_preferred,
-            ConversationTranslationTargetLanguage.deleted_at.is_(None),
-            ConversationTranslationTargetLanguage.language_code.in_(
-                sorted(SUPPORTED_EAGER_AI_DESCRIPTION_TARGET_LANGUAGE_CODES)
-            ),
-        )
+        .join(targets, targets.c.conversation_id == candidates.c.conversation_id)
+        .where(candidates.c.is_latest, candidates.c.is_preferred)
     )
     explicit_demands = select(
         candidates.c.conversation_id,
@@ -944,8 +945,6 @@ def _translation_work_discovery_statement(
         pending_work=pending_work,
     )
     unique_demands = _translation_discovery_demands(candidates)
-    # Resolve live locale demands once, then match pending work by its natural
-    # key. Historical work no longer repeats the candidate graph traversal.
     return (
         select(
             type_coerce(pending_work.c.conversation_id, Integer),
@@ -962,6 +961,7 @@ def _translation_work_discovery_statement(
             ),
         )
         .order_by(
+            unique_demands.c.has_latest_candidate.desc(),
             pending_work.c.updated_at.asc(),
             pending_work.c.id,
         )
@@ -1047,7 +1047,7 @@ def _lineage_work_discovery_statement(
         type_coerce(eligible.c.conversation_id, Integer),
         type_coerce(eligible.c.updated_at, DateTime),
         type_coerce(eligible.c.has_latest_candidate, Boolean),
-    ).order_by(eligible.c.updated_at, eligible.c.id)
+    ).order_by(eligible.c.has_latest_candidate.desc(), eligible.c.updated_at, eligible.c.id)
 
 
 def _discover_description_work(
@@ -1159,6 +1159,11 @@ def recover_expired_ai_description_work(
     if conversation_view_snapshot_ids is not None and not conversation_view_snapshot_ids:
         return []
 
+    scoped_to_views = (
+        conversation_view_snapshot_ids is not None
+        or require_activated_view_snapshot
+        or require_unactivated_view_snapshot
+    )
     unique_conversation_ids = (
         sorted(set(conversation_ids)) if conversation_ids is not None else None
     )
@@ -1192,8 +1197,6 @@ def recover_expired_ai_description_work(
             if include_lineage_descriptions
             else None
         )
-        # Idle recovery should only probe the partial lease-expiry index, not
-        # repeatedly plan the latest-view/candidate relevance graph.
         if expired_lineage is not None:
             recovered_conversation_ids.extend(
                 row.conversation_id
@@ -1206,7 +1209,9 @@ def recover_expired_ai_description_work(
                                 conversation_view_snapshot_ids=conversation_view_snapshot_ids,
                                 require_activated_view_snapshot=require_activated_view_snapshot,
                                 require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-                            ),
+                            )
+                            if scoped_to_views
+                            else true(),
                         )
                     )
                     .values(
@@ -1239,7 +1244,9 @@ def recover_expired_ai_description_work(
                                 conversation_view_snapshot_ids=conversation_view_snapshot_ids,
                                 require_activated_view_snapshot=require_activated_view_snapshot,
                                 require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-                            ),
+                            )
+                            if scoped_to_views
+                            else true(),
                         )
                     )
                     .values(
@@ -1545,22 +1552,6 @@ def _first_pass_pending_work_counts(
         english=english_count,
         translation=translation_count,
     )
-
-
-def fetch_first_pass_pending_work_counts(
-    engine: Engine,
-    *,
-    conversation_ids: list[int],
-    conversation_view_snapshot_ids: list[int],
-    include_translations: bool = True,
-) -> FirstPassPendingStatusCounts:
-    with Session(engine) as session:
-        return _first_pass_pending_work_counts(
-            session,
-            conversation_ids=conversation_ids,
-            conversation_view_snapshot_ids=conversation_view_snapshot_ids,
-            include_translations=include_translations,
-        )
 
 
 def _activate_first_pass_display_safe_view_snapshots(
@@ -2272,6 +2263,7 @@ def _eager_candidate_missing_lineage_work_filter() -> ColumnElement[bool]:
 
 
 def _eager_candidate_missing_translation_work_filter() -> ColumnElement[bool]:
+    targets = _eager_translation_targets()
     undescribed_group = aliased(OpinionGroup)
     undescribed_lineage = aliased(OpinionGroupLineage)
     missing_description_exists = (
@@ -2289,25 +2281,17 @@ def _eager_candidate_missing_translation_work_filter() -> ColumnElement[bool]:
         ~missing_description_exists,
         select(OpinionGroup.id)
         .join(OpinionGroupLineage, OpinionGroupLineage.id == OpinionGroup.lineage_id)
-        .join(
-            ConversationTranslationTargetLanguage,
-            ConversationTranslationTargetLanguage.conversation_id == Conversation.id,
-        )
+        .join(targets, targets.c.conversation_id == Conversation.id)
         .where(
             and_(
                 OpinionGroup.candidate_id == OpinionGroupCandidate.id,
                 OpinionGroupLineage.system_description_id.is_not(None),
-                ConversationTranslationTargetLanguage.deleted_at.is_(None),
-                ConversationTranslationTargetLanguage.language_code.in_(
-                    sorted(SUPPORTED_EAGER_AI_DESCRIPTION_TARGET_LANGUAGE_CODES)
-                ),
                 ~select(OpinionGroupDescriptionTranslation.id)
                 .where(
                     and_(
                         OpinionGroupDescriptionTranslation.description_id
                         == OpinionGroupLineage.system_description_id,
-                        OpinionGroupDescriptionTranslation.locale
-                        == ConversationTranslationTargetLanguage.language_code,
+                        OpinionGroupDescriptionTranslation.locale == targets.c.language_code,
                     )
                 )
                 .exists(),
@@ -2316,8 +2300,7 @@ def _eager_candidate_missing_translation_work_filter() -> ColumnElement[bool]:
                     and_(
                         OpinionGroupDescriptionTranslationWork.description_id
                         == OpinionGroupLineage.system_description_id,
-                        OpinionGroupDescriptionTranslationWork.locale
-                        == ConversationTranslationTargetLanguage.language_code,
+                        OpinionGroupDescriptionTranslationWork.locale == targets.c.language_code,
                         or_(
                             OpinionGroupDescriptionTranslationWork.conversation_id
                             == Conversation.id,
@@ -2325,7 +2308,7 @@ def _eager_candidate_missing_translation_work_filter() -> ColumnElement[bool]:
                         ),
                     )
                 )
-                .correlate(OpinionGroupLineage, ConversationTranslationTargetLanguage, Conversation)
+                .correlate(OpinionGroupLineage, targets, Conversation)
                 .exists(),
             )
         )
@@ -2460,23 +2443,9 @@ def _fetch_eager_ai_description_target_locale_rows(
     if not conversation_ids:
         return []
 
+    targets = _eager_translation_targets()
     rows = session.execute(
-        select(
-            ConversationTranslationTargetLanguage.conversation_id,
-            ConversationTranslationTargetLanguage.language_code,
-        )
-        .select_from(ConversationTranslationTargetLanguage)
-        .where(
-            and_(
-                ConversationTranslationTargetLanguage.conversation_id.in_(
-                    sorted(set(conversation_ids))
-                ),
-                ConversationTranslationTargetLanguage.language_code.in_(
-                    sorted(SUPPORTED_EAGER_AI_DESCRIPTION_TARGET_LANGUAGE_CODES)
-                ),
-                ConversationTranslationTargetLanguage.deleted_at.is_(None),
-            )
-        )
+        select(targets).where(targets.c.conversation_id.in_(sorted(set(conversation_ids))))
     ).all()
 
     return [
@@ -2781,19 +2750,13 @@ def _translation_work_candidate_relevance_conditions(
         .correlate(OpinionGroupCandidate, OpinionGroupDescriptionTranslationWork)
         .exists()
     )
+    targets = _eager_translation_targets()
     eager_target_language_candidate = and_(
         _effective_preferred_candidate_filter(),
-        OpinionGroupDescriptionTranslationWork.locale.in_(
-            sorted(SUPPORTED_EAGER_AI_DESCRIPTION_TARGET_LANGUAGE_CODES)
-        ),
-        select(ConversationTranslationTargetLanguage.id)
+        select(targets.c.conversation_id)
         .where(
-            and_(
-                ConversationTranslationTargetLanguage.conversation_id == Conversation.id,
-                ConversationTranslationTargetLanguage.language_code
-                == OpinionGroupDescriptionTranslationWork.locale,
-                ConversationTranslationTargetLanguage.deleted_at.is_(None),
-            )
+            targets.c.conversation_id == Conversation.id,
+            targets.c.language_code == OpinionGroupDescriptionTranslationWork.locale,
         )
         .correlate(Conversation, OpinionGroupDescriptionTranslationWork)
         .exists(),
@@ -3023,9 +2986,10 @@ def _claim_ai_description_locale_work_items_batch(
         )
         translation_order_by.insert(
             0,
-            translation_work_view_snapshot_filter(
+            _translation_work_relevant_candidate_filter(
                 conversation_view_snapshot_ids=None,
                 require_activated_view_snapshot=True,
+                snapshot_scope="latest",
             ).desc(),
         )
 
@@ -3479,15 +3443,14 @@ def extend_ai_description_locale_work_leases(
 
     with Session(engine) as session:
         for chunk in batched(lineage_keys, max_rows_per_insert(column_count=2), strict=False):
-            # Completion can hold one claim's row lock while materializing
-            # follow-up work. Do not let that row stall every other heartbeat.
             renewable_ids = (
                 select(OpinionGroupLineageDescriptionWork.id)
                 .where(
+                    OpinionGroupLineageDescriptionWork.lease_expires_at > lease_clock(engine),
                     tuple_(
                         OpinionGroupLineageDescriptionWork.id,
                         OpinionGroupLineageDescriptionWork.lease_token,
-                    ).in_(chunk)
+                    ).in_(chunk),
                 )
                 .order_by(OpinionGroupLineageDescriptionWork.id)
                 .with_for_update(skip_locked=True, of=OpinionGroupLineageDescriptionWork)
@@ -3507,10 +3470,11 @@ def extend_ai_description_locale_work_leases(
             renewable_ids = (
                 select(OpinionGroupDescriptionTranslationWork.id)
                 .where(
+                    OpinionGroupDescriptionTranslationWork.lease_expires_at > lease_clock(engine),
                     tuple_(
                         OpinionGroupDescriptionTranslationWork.id,
                         OpinionGroupDescriptionTranslationWork.lease_token,
-                    ).in_(chunk)
+                    ).in_(chunk),
                 )
                 .order_by(OpinionGroupDescriptionTranslationWork.id)
                 .with_for_update(skip_locked=True, of=OpinionGroupDescriptionTranslationWork)
@@ -3544,7 +3508,7 @@ def process_ai_description_locale_work_item(
     if isinstance(claim, ClaimedLineageDescriptionWorkItem):
         started_at = time.perf_counter()
         with Session(engine) as session:
-            if not _ai_description_claim_is_active(session, claim=claim):
+            if not _processable_claims(session, claims=[claim]):
                 log.info(
                     "[AiDescriptionWorkDB] Skipping inactive lineage claim "
                     "conversationSlugId=%s lineageId=%d attemptCount=%d",
@@ -3555,14 +3519,6 @@ def process_ai_description_locale_work_item(
                 schedule = _get_conversation_work_result(
                     session,
                     conversation_id=claim.conversation_id,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
-                )
-                session.commit()
-                return schedule
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                schedule = _complete_claimed_non_processable_ai_description_work(
-                    session,
-                    claim=claim,
                     require_activated_view_snapshot=require_activated_view_snapshot,
                 )
                 session.commit()
@@ -3583,7 +3539,7 @@ def process_ai_description_locale_work_item(
         provider_ms = (time.perf_counter() - provider_started_at) * 1000
 
         with Session(engine) as session:
-            if not _ai_description_claim_is_active(session, claim=claim):
+            if not _processable_claims(session, claims=[claim]):
                 log.info(
                     "[AiDescriptionWorkDB] Skipping inactive lineage claim after provider "
                     "conversationSlugId=%s lineageId=%d attemptCount=%d",
@@ -3594,14 +3550,6 @@ def process_ai_description_locale_work_item(
                 schedule = _get_conversation_work_result(
                     session,
                     conversation_id=claim.conversation_id,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
-                )
-                session.commit()
-                return schedule
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                schedule = _complete_claimed_non_processable_ai_description_work(
-                    session,
-                    claim=claim,
                     require_activated_view_snapshot=require_activated_view_snapshot,
                 )
                 session.commit()
@@ -3668,7 +3616,7 @@ def process_ai_description_locale_work_item(
 
     started_at = time.perf_counter()
     with Session(engine) as session:
-        if not _ai_description_claim_is_active(session, claim=claim):
+        if not _processable_claims(session, claims=[claim]):
             log.info(
                 "[AiDescriptionWorkDB] Skipping inactive translation claim "
                 "conversationSlugId=%s descriptionId=%d locale=%s attemptCount=%d",
@@ -3680,14 +3628,6 @@ def process_ai_description_locale_work_item(
             schedule = _get_conversation_work_result(
                 session,
                 conversation_id=claim.conversation_id,
-                require_activated_view_snapshot=require_activated_view_snapshot,
-            )
-            session.commit()
-            return schedule
-        if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-            schedule = _complete_claimed_non_processable_ai_description_work(
-                session,
-                claim=claim,
                 require_activated_view_snapshot=require_activated_view_snapshot,
             )
             session.commit()
@@ -3717,7 +3657,7 @@ def process_ai_description_locale_work_item(
     provider_ms = (time.perf_counter() - provider_started_at) * 1000
 
     with Session(engine) as session:
-        if not _ai_description_claim_is_active(session, claim=claim):
+        if not _processable_claims(session, claims=[claim]):
             log.info(
                 "[AiDescriptionWorkDB] Skipping inactive translation claim after provider "
                 "conversationSlugId=%s descriptionId=%d locale=%s attemptCount=%d",
@@ -3733,21 +3673,13 @@ def process_ai_description_locale_work_item(
             )
             session.commit()
             return schedule
-        if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-            schedule = _complete_claimed_non_processable_ai_description_work(
-                session,
-                claim=claim,
-                require_activated_view_snapshot=require_activated_view_snapshot,
-            )
-            session.commit()
-            return schedule
         if description_request is not None:
             _persist_locale_translation_for_description_work(
                 session,
                 claim=claim,
                 translations=translations,
             )
-        _mark_translation_work_complete(session, claim=claim)
+        _mark_translation_work_complete(session, claims=[claim])
         schedule = _get_conversation_work_result(
             session,
             conversation_id=claim.conversation_id,
@@ -3780,53 +3712,19 @@ def _process_lineage_description_work_items_batch(
 ) -> LineageDescriptionBatchProcessResult:
     if not claims:
         return LineageDescriptionBatchProcessResult(
-            schedules=[],
             generated_lineage_ids=[],
         )
 
     started_at = time.perf_counter()
-    schedules: list[AiDescriptionWorkResult] = []
-    processable_claims: list[ClaimedLineageDescriptionWorkItem] = []
-    request_by_claim_id: dict[int, _LineageDescriptionRequest] = {}
-
     with Session(engine) as session:
-        active_claims: list[ClaimedLineageDescriptionWorkItem] = []
-        for claim in claims:
-            if not _ai_description_claim_is_active(session, claim=claim):
-                log.info(
-                    "[AiDescriptionWorkDB] Skipping inactive lineage claim "
-                    "conversationSlugId=%s lineageId=%d attemptCount=%d",
-                    claim.conversation_slug_id,
-                    claim.lineage_id,
-                    claim.attempt_count,
-                )
-                schedules.append(
-                    _get_conversation_work_result(
-                        session,
-                        conversation_id=claim.conversation_id,
-                        require_activated_view_snapshot=require_activated_view_snapshot,
-                    )
-                )
-                continue
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                schedules.append(
-                    _complete_claimed_non_processable_ai_description_work(
-                        session,
-                        claim=claim,
-                        require_activated_view_snapshot=require_activated_view_snapshot,
-                    )
-                )
-                continue
-            active_claims.append(claim)
-
         _lock_description_sources(
-            session, candidate_ids=sorted({claim.source_candidate_id for claim in active_claims})
+            session, candidate_ids=sorted({claim.source_candidate_id for claim in claims})
         )
+        processable_claims = _processable_claims(session, claims=claims)
         request_by_claim_id = _fetch_base_description_requests_for_lineage_work_batch(
             session,
-            claims=active_claims,
+            claims=processable_claims,
         )
-        processable_claims.extend(active_claims)
         session.commit()
 
     provider_started_at = time.perf_counter()
@@ -3853,10 +3751,6 @@ def _process_lineage_description_work_items_batch(
     provider_ms = (time.perf_counter() - provider_started_at) * 1000
 
     failures: dict[int, DescriptionFailure] = {}
-    for claim in processable_claims:
-        outcome = outcomes_by_claim_id.get(claim.id, MissingDescription())
-        if claim.id in request_by_claim_id and not isinstance(outcome, EnglishDescription):
-            failures[claim.lineage_id] = outcome
     with Session(engine) as session:
         completed_claims: list[ClaimedLineageDescriptionWorkItem] = []
         generated_lineage_ids: set[int] = set()
@@ -3864,37 +3758,13 @@ def _process_lineage_description_work_items_batch(
             session,
             candidate_ids=sorted({claim.source_candidate_id for claim in processable_claims}),
         )
+        active_claims = _processable_claims(session, claims=processable_claims)
         current_requests = _fetch_base_description_requests_for_lineage_work_batch(
-            session, claims=processable_claims
+            session, claims=active_claims
         )
-        for claim in processable_claims:
-            if not _ai_description_claim_is_active(session, claim=claim):
-                log.info(
-                    "[AiDescriptionWorkDB] Skipping inactive lineage claim after provider "
-                    "conversationSlugId=%s lineageId=%d attemptCount=%d",
-                    claim.conversation_slug_id,
-                    claim.lineage_id,
-                    claim.attempt_count,
-                )
-                schedules.append(
-                    _get_conversation_work_result(
-                        session,
-                        conversation_id=claim.conversation_id,
-                        require_activated_view_snapshot=require_activated_view_snapshot,
-                    )
-                )
-                continue
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                schedules.append(
-                    _complete_claimed_non_processable_ai_description_work(
-                        session,
-                        claim=claim,
-                        require_activated_view_snapshot=require_activated_view_snapshot,
-                    )
-                )
-                continue
+        for claim in active_claims:
             request = request_by_claim_id.get(claim.id)
-            outcome = outcomes_by_claim_id.get(claim.id)
+            outcome = outcomes_by_claim_id.get(claim.id, MissingDescription())
             if request is not None and current_requests.get(claim.id) != request:
                 _mark_lineage_description_work_complete(session, claim=claim)
                 completed_claims.append(claim)
@@ -3912,6 +3782,8 @@ def _process_lineage_description_work_items_batch(
             if request is None or isinstance(outcome, EnglishDescription):
                 _mark_lineage_description_work_complete(session, claim=claim)
                 completed_claims.append(claim)
+            else:
+                failures[claim.lineage_id] = outcome
 
         affected_conversation_ids = sorted({claim.conversation_id for claim in completed_claims})
         if affected_conversation_ids:
@@ -3937,17 +3809,6 @@ def _process_lineage_description_work_items_batch(
                     lineage_ids_by_conversation_id=generated_by_conversation,
                     translation_description_ids_by_conversation_locale={},
                 )
-            schedule_by_conversation_id = {
-                conversation_id: _get_conversation_work_result(
-                    session,
-                    conversation_id=conversation_id,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
-                )
-                for conversation_id in affected_conversation_ids
-            }
-            schedules.extend(
-                schedule_by_conversation_id[claim.conversation_id] for claim in completed_claims
-            )
         session.commit()
 
     log.info(
@@ -3960,7 +3821,6 @@ def _process_lineage_description_work_items_batch(
         ",".join(sorted({claim.conversation_slug_id for claim in claims})),
     )
     return LineageDescriptionBatchProcessResult(
-        schedules=schedules,
         generated_lineage_ids=sorted(generated_lineage_ids),
         failures=failures,
     )
@@ -4014,40 +3874,13 @@ def process_description_translation_work_items_batch(
     provider_target_locale = provider_targets[0]
 
     started_at = time.perf_counter()
-    descriptions: list[DescriptionForTranslation] = []
-    processable_claims: list[ClaimedDescriptionTranslationWorkItem] = []
-
     with Session(engine) as session:
-        active_claims: list[ClaimedDescriptionTranslationWorkItem] = []
-        for claim in claims:
-            if not _ai_description_claim_is_active(session, claim=claim):
-                log.info(
-                    "[AiDescriptionWorkDB] Skipping inactive translation claim "
-                    "conversationSlugId=%s descriptionId=%d locale=%s attemptCount=%d",
-                    claim.conversation_slug_id,
-                    claim.description_id,
-                    claim.locale,
-                    claim.attempt_count,
-                )
-                continue
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                _complete_claimed_non_processable_ai_description_work(session, claim=claim)
-                continue
-
-            active_claims.append(claim)
+        processable_claims = _processable_claims(session, claims=claims)
         descriptions_by_id = _fetch_descriptions_for_translation_work_batch(
             session,
-            claims=active_claims,
+            claims=processable_claims,
         )
-        for claim in active_claims:
-            processable_claims.append(claim)
-            description_request = descriptions_by_id.get(claim.description_id)
-            if description_request is None:
-                continue
-            descriptions.append(description_request)
-        descriptions = list(
-            {description.description_id: description for description in descriptions}.values()
-        )
+        descriptions = list(descriptions_by_id.values())
         session.commit()
 
     provider_started_at = time.perf_counter()
@@ -4069,23 +3902,9 @@ def process_description_translation_work_items_batch(
 
     with Session(engine) as session:
         completed_claims: list[ClaimedDescriptionTranslationWorkItem] = []
-        provider_requested_description_ids = expected_description_ids
-        for claim in processable_claims:
-            if not _ai_description_claim_is_active(session, claim=claim):
-                log.info(
-                    "[AiDescriptionWorkDB] Skipping inactive translation claim after provider "
-                    "conversationSlugId=%s descriptionId=%d locale=%s attemptCount=%d",
-                    claim.conversation_slug_id,
-                    claim.description_id,
-                    claim.locale,
-                    claim.attempt_count,
-                )
-                continue
-            if not _conversation_is_processable(session, conversation_id=claim.conversation_id):
-                _complete_claimed_non_processable_ai_description_work(session, claim=claim)
-                continue
+        for claim in _processable_claims(session, claims=processable_claims):
             if (
-                claim.description_id not in provider_requested_description_ids
+                claim.description_id not in expected_description_ids
                 or (claim.description_id, claim.locale) in translation_by_description_locale
             ):
                 completed_claims.append(claim)
@@ -4098,11 +3917,9 @@ def process_description_translation_work_items_batch(
                     else TranslationFailure(reason="invalid_output")
                 )
 
-        active_description_ids = {
-            claim.description_id
-            for claim in completed_claims
-            if (claim.description_id, claim.locale) in translation_by_description_locale
-        }
+        completed_keys = {(claim.description_id, claim.locale) for claim in completed_claims}
+        active_keys = completed_keys.intersection(translation_by_description_locale)
+        active_description_ids = {description_id for description_id, _ in active_keys}
         translation_values = [
             {
                 "description_id": translation.description_id,
@@ -4110,8 +3927,8 @@ def process_description_translation_work_items_batch(
                 "label": translation.label,
                 "summary": translation.summary,
             }
-            for (description_id, _locale), translation in translation_by_description_locale.items()
-            if description_id in active_description_ids
+            for key, translation in translation_by_description_locale.items()
+            if key in active_keys
         ]
         if translation_values:
             _insert_description_translations(
@@ -4119,18 +3936,15 @@ def process_description_translation_work_items_batch(
                 translation_values=translation_values,
             )
 
-        for claim in completed_claims:
-            _mark_translation_work_complete(session, claim=claim)
+        if completed_claims:
+            _mark_translation_work_complete(session, claims=completed_claims)
 
         translation_updates: dict[tuple[int, str], set[int]] = {}
         for claim in completed_claims:
-            for locale in description_translation_output_locales(provider_target_locale):
-                if (claim.description_id, locale) in translation_by_description_locale:
-                    translation_updates.setdefault((claim.conversation_id, locale), set()).add(
-                        claim.description_id
-                    )
-        # Publish each batch atomically rather than waiting for unrelated providers
-        # or risking a crash between persistence and notification.
+            if (claim.description_id, claim.locale) in active_keys:
+                translation_updates.setdefault((claim.conversation_id, claim.locale), set()).add(
+                    claim.description_id
+                )
         if translation_updates:
             _queue_description_content_updates(
                 session,
@@ -4158,87 +3972,95 @@ def process_description_translation_work_items_batch(
     )
 
 
-def _ai_description_claim_is_active(
+def _processable_claims[
+    T: (ClaimedLineageDescriptionWorkItem, ClaimedDescriptionTranslationWorkItem)
+](session: Session, *, claims: list[T]) -> list[T]:
+    if not claims:
+        return []
+    work = (
+        OpinionGroupLineageDescriptionWork
+        if isinstance(claims[0], ClaimedLineageDescriptionWorkItem)
+        else OpinionGroupDescriptionTranslationWork
+    )
+    locked = (
+        select(work.id)
+        .where(tuple_(work.id, work.lease_token).in_([(c.id, c.lease_token) for c in claims]))
+        .order_by(work.id)
+        .with_for_update(of=work)
+    )
+    locked_ids = session.scalars(locked).all()
+    if not locked_ids:
+        return []
+    eligible = and_(
+        _processable_conversation_condition(),
+        PolisConversationConfig.ai_labeling_enabled.is_(True),
+    )
+    active = session.execute(
+        select(work.id, eligible)
+        .select_from(work)
+        .join(Conversation, Conversation.id == work.conversation_id)
+        .outerjoin(
+            PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id
+        )
+        .where(
+            work.id.in_(locked_ids),
+            work.lease_expires_at > lease_clock(session.get_bind().engine),
+        )
+    )
+    eligible_by_id = {work_id: allowed for work_id, allowed in active}
+    ineligible_ids = [work_id for work_id, allowed in eligible_by_id.items() if not allowed]
+    if ineligible_ids:
+        session.execute(
+            update(work)
+            .where(work.id.in_(ineligible_ids))
+            .values(
+                lease_owner=None,
+                lease_token=None,
+                lease_expires_at=None,
+                last_error_at=None,
+                last_error_code=None,
+                last_error_message=None,
+                updated_at=func.now(),
+            )
+        )
+
+    return [claim for claim in claims if eligible_by_id.get(claim.id)]
+
+
+def _record_description_failure(
     session: Session,
     *,
     claim: ClaimedAiDescriptionLocaleWorkItem,
+    error_code: str,
+    error_message: str,
+    failed_at: datetime,
+    non_retryable_epoch: int | None = None,
 ) -> bool:
     if isinstance(claim, ClaimedLineageDescriptionWorkItem):
-        row = session.execute(
-            select(OpinionGroupLineageDescriptionWork.id)
-            .where(
-                and_(
-                    OpinionGroupLineageDescriptionWork.id == claim.id,
-                    OpinionGroupLineageDescriptionWork.lease_token == claim.lease_token,
-                )
-            )
-            .with_for_update()
-        ).first()
-        return row is not None
-
-    row = session.execute(
-        select(OpinionGroupDescriptionTranslationWork.id)
-        .where(
-            and_(
-                OpinionGroupDescriptionTranslationWork.id == claim.id,
-                OpinionGroupDescriptionTranslationWork.lease_token == claim.lease_token,
-            )
-        )
-        .with_for_update()
-    ).first()
-    return row is not None
-
-
-def _complete_claimed_non_processable_ai_description_work(
-    session: Session,
-    *,
-    claim: ClaimedAiDescriptionLocaleWorkItem,
-    require_activated_view_snapshot: bool = False,
-) -> AiDescriptionWorkResult:
-    if isinstance(claim, ClaimedLineageDescriptionWorkItem):
-        session.execute(
-            update(OpinionGroupLineageDescriptionWork)
-            .where(
-                and_(
-                    OpinionGroupLineageDescriptionWork.id == claim.id,
-                    OpinionGroupLineageDescriptionWork.lease_token == claim.lease_token,
-                )
-            )
-            .values(
-                lease_owner=None,
-                lease_token=None,
-                lease_expires_at=None,
-                last_error_at=None,
-                last_error_code=None,
-                last_error_message=None,
-                updated_at=func.now(),
-            )
-        )
+        work = OpinionGroupLineageDescriptionWork
+        active = _processable_claims(session, claims=[claim])
     else:
-        session.execute(
-            update(OpinionGroupDescriptionTranslationWork)
-            .where(
-                and_(
-                    OpinionGroupDescriptionTranslationWork.id == claim.id,
-                    OpinionGroupDescriptionTranslationWork.lease_token == claim.lease_token,
-                )
-            )
-            .values(
-                lease_owner=None,
-                lease_token=None,
-                lease_expires_at=None,
-                last_error_at=None,
-                last_error_code=None,
-                last_error_message=None,
-                updated_at=func.now(),
-            )
+        work = OpinionGroupDescriptionTranslationWork
+        active = _processable_claims(session, claims=[claim])
+    if not active:
+        return False
+    failure = (
+        update(work)
+        .where(work.id == claim.id, work.lease_token == claim.lease_token)
+        .values(
+            lease_owner=None,
+            lease_token=None,
+            lease_expires_at=None,
+            last_error_at=failed_at,
+            last_error_code=error_code,
+            last_error_message=error_message,
+            updated_at=func.now(),
         )
-
-    return _get_conversation_work_result(
-        session,
-        conversation_id=claim.conversation_id,
-        require_activated_view_snapshot=require_activated_view_snapshot,
     )
+    if non_retryable_epoch is not None:
+        failure = failure.values(non_retryable_ai_description_epoch=non_retryable_epoch)
+    session.execute(failure)
+    return True
 
 
 def retry_ai_description_locale_work_item(
@@ -4251,50 +4073,17 @@ def retry_ai_description_locale_work_item(
 ) -> AiDescriptionWorkResult:
     now = datetime.now(UTC)
     with Session(engine) as session:
-        if isinstance(claim, ClaimedLineageDescriptionWorkItem):
-            session.execute(
-                update(OpinionGroupLineageDescriptionWork)
-                .where(
-                    and_(
-                        OpinionGroupLineageDescriptionWork.id == claim.id,
-                        OpinionGroupLineageDescriptionWork.lease_token == claim.lease_token,
-                    )
-                )
-                .values(
-                    lease_owner=None,
-                    lease_token=None,
-                    lease_expires_at=None,
-                    last_error_at=now,
-                    last_error_code=error_code,
-                    last_error_message=error_message,
-                    updated_at=func.now(),
-                )
-            )
-        else:
-            session.execute(
-                update(OpinionGroupDescriptionTranslationWork)
-                .where(
-                    and_(
-                        OpinionGroupDescriptionTranslationWork.id == claim.id,
-                        OpinionGroupDescriptionTranslationWork.lease_token == claim.lease_token,
-                    )
-                )
-                .values(
-                    lease_owner=None,
-                    lease_token=None,
-                    lease_expires_at=None,
-                    last_error_at=now,
-                    last_error_code=error_code,
-                    last_error_message=error_message,
-                    updated_at=func.now(),
-                )
-            )
+        released = _record_description_failure(
+            session, claim=claim, error_code=error_code, error_message=error_message, failed_at=now
+        )
         schedule = _get_conversation_work_result(
             session,
             conversation_id=claim.conversation_id,
             require_activated_view_snapshot=require_activated_view_snapshot,
         )
         session.commit()
+        if not released:
+            return schedule
         if isinstance(claim, ClaimedLineageDescriptionWorkItem):
             retry_kind = "lineage"
             retry_target_name = "lineageId"
@@ -4334,46 +4123,14 @@ def mark_non_retryable_ai_description_locale_work_item(
     require_activated_view_snapshot: bool = False,
 ) -> AiDescriptionWorkResult:
     with Session(engine) as session:
-        if isinstance(claim, ClaimedLineageDescriptionWorkItem):
-            session.execute(
-                update(OpinionGroupLineageDescriptionWork)
-                .where(
-                    and_(
-                        OpinionGroupLineageDescriptionWork.id == claim.id,
-                        OpinionGroupLineageDescriptionWork.lease_token == claim.lease_token,
-                    )
-                )
-                .values(
-                    lease_owner=None,
-                    lease_token=None,
-                    lease_expires_at=None,
-                    non_retryable_ai_description_epoch=ai_description_epoch,
-                    last_error_at=func.now(),
-                    last_error_code=error_code,
-                    last_error_message=error_message,
-                    updated_at=func.now(),
-                )
-            )
-        else:
-            session.execute(
-                update(OpinionGroupDescriptionTranslationWork)
-                .where(
-                    and_(
-                        OpinionGroupDescriptionTranslationWork.id == claim.id,
-                        OpinionGroupDescriptionTranslationWork.lease_token == claim.lease_token,
-                    )
-                )
-                .values(
-                    lease_owner=None,
-                    lease_token=None,
-                    lease_expires_at=None,
-                    non_retryable_ai_description_epoch=ai_description_epoch,
-                    last_error_at=func.now(),
-                    last_error_code=error_code,
-                    last_error_message=error_message,
-                    updated_at=func.now(),
-                )
-            )
+        _record_description_failure(
+            session,
+            claim=claim,
+            error_code=error_code,
+            error_message=error_message,
+            failed_at=datetime.now(UTC),
+            non_retryable_epoch=ai_description_epoch,
+        )
         schedule = _get_conversation_work_result(
             session,
             conversation_id=claim.conversation_id,
@@ -4428,15 +4185,15 @@ def _mark_lineage_description_work_complete(
 def _mark_translation_work_complete(
     session: Session,
     *,
-    claim: ClaimedDescriptionTranslationWorkItem,
+    claims: Sequence[ClaimedDescriptionTranslationWorkItem],
 ) -> None:
     session.execute(
         update(OpinionGroupDescriptionTranslationWork)
         .where(
-            and_(
-                OpinionGroupDescriptionTranslationWork.id == claim.id,
-                OpinionGroupDescriptionTranslationWork.lease_token == claim.lease_token,
-            )
+            tuple_(
+                OpinionGroupDescriptionTranslationWork.id,
+                OpinionGroupDescriptionTranslationWork.lease_token,
+            ).in_([(claim.id, claim.lease_token) for claim in claims])
         )
         .values(
             lease_owner=None,

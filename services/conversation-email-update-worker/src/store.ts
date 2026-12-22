@@ -27,7 +27,11 @@ import {
     type SQLWrapper,
 } from "drizzle-orm";
 import type { PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { alias, type PgUpdateSetSource } from "drizzle-orm/pg-core";
+import {
+    alias,
+    QueryBuilder,
+    type PgUpdateSetSource,
+} from "drizzle-orm/pg-core";
 import { buildConversationEmailParticipationQuery } from "@/shared-backend/conversationEmailUpdateParticipation.js";
 import { emailSubscribers } from "@/shared-backend/emailSubscribers.js";
 import { recentActivityVisits } from "@/shared-backend/participantVisits.js";
@@ -117,8 +121,32 @@ const conversationLinkFields = {
     publicSlug: projectPublicSlugTable.slug,
     projectSlugId: projectTable.slugId,
     listed: projectTable.directoryVisibility,
-    autoProvisionedForOrganizationId:
-        projectTable.autoProvisionedForOrganizationId,
+    isLegacyVueNoProject: exists(
+        new QueryBuilder()
+            .select({ id: projectOrganizationOwnershipTable.id })
+            .from(projectOrganizationOwnershipTable)
+            .innerJoin(
+                organizationTable,
+                eq(
+                    organizationTable.id,
+                    projectOrganizationOwnershipTable.organizationId,
+                ),
+            )
+            .where(
+                and(
+                    eq(
+                        projectOrganizationOwnershipTable.projectId,
+                        projectTable.id,
+                    ),
+                    eq(
+                        organizationTable.id,
+                        projectTable.autoProvisionedForOrganizationId,
+                    ),
+                    isNull(projectOrganizationOwnershipTable.deletedAt),
+                    isNull(organizationTable.deletedAt),
+                ),
+            ),
+    ).mapWith(Boolean),
 };
 
 const currentProjectAddress = and(
@@ -2189,59 +2217,46 @@ export async function recoverExpiredRecipientLeases({
                     }),
                 ),
             );
-        const expiredClaimed = await tx
-            .select({
-                id: conversationEmailUpdateRecipientTable.id,
-                attemptCount:
-                    conversationEmailUpdateRecipientTable.attemptCount,
+        const recipient = conversationEmailUpdateRecipientTable;
+        const expiredClaim = and(
+            eq(recipient.status, "claimed"),
+            lte(recipient.leaseExpiresAt, currentTimestamp()),
+            deliveryUpdateIsExclusiveToConversation({
+                db: tx,
+                deliveryId: recipient.deliveryId,
+                conversationId,
+            }),
+        );
+        const release = {
+            leaseOwner: null,
+            leaseToken: null,
+            leaseExpiresAt: null,
+            updatedAt: currentTimestamp(),
+        };
+        const pending = await tx
+            .update(recipient)
+            .set({
+                ...release,
+                status: "pending",
+                nextAttemptAt: null,
+                failureCode: null,
+                failureDetails: null,
             })
-            .from(conversationEmailUpdateRecipientTable)
-            .where(
-                and(
-                    eq(conversationEmailUpdateRecipientTable.status, "claimed"),
-                    lte(
-                        conversationEmailUpdateRecipientTable.leaseExpiresAt,
-                        currentTimestamp(),
-                    ),
-                    deliveryUpdateIsExclusiveToConversation({
-                        db: tx,
-                        deliveryId:
-                            conversationEmailUpdateRecipientTable.deliveryId,
-                        conversationId,
-                    }),
-                ),
-            )
-            .for("update");
-        for (const recipient of expiredClaimed) {
-            await tx
-                .update(conversationEmailUpdateRecipientTable)
-                .set({
-                    status:
-                        recipient.attemptCount === 0 ? "pending" : "retry_wait",
-                    nextAttemptAt:
-                        recipient.attemptCount === 0
-                            ? null
-                            : currentTimestamp(),
-                    failureCode:
-                        recipient.attemptCount === 0
-                            ? null
-                            : "ClaimLeaseExpired",
-                    failureDetails:
-                        recipient.attemptCount === 0
-                            ? null
-                            : "Worker lease expired before send authorization",
-                    leaseOwner: null,
-                    leaseToken: null,
-                    leaseExpiresAt: null,
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    eq(conversationEmailUpdateRecipientTable.id, recipient.id),
-                );
-        }
+            .where(and(expiredClaim, eq(recipient.attemptCount, 0)));
+        const retries = await tx
+            .update(recipient)
+            .set({
+                ...release,
+                status: "retry_wait",
+                nextAttemptAt: currentTimestamp(),
+                failureCode: "ClaimLeaseExpired",
+                failureDetails:
+                    "Worker lease expired before send authorization",
+            })
+            .where(and(expiredClaim, gt(recipient.attemptCount, 0)));
         return {
             sendLeaseCount: expiredSends.count,
-            claimLeaseCount: expiredClaimed.length,
+            claimLeaseCount: pending.count + retries.count,
         };
     });
 }
@@ -2359,65 +2374,54 @@ export async function claimRecipients({
             conversationId,
         });
         const claimable = [...owners, ...participants];
-        const claimed: ClaimedRecipient[] = [];
-        for (const recipient of claimable) {
-            const leaseToken = randomUUID();
-            const rows = await tx
-                .update(conversationEmailUpdateRecipientTable)
-                .set({
-                    status: "claimed",
-                    claimedAt: currentTimestamp(),
-                    nextAttemptAt: null,
-                    failureCode: null,
-                    failureDetails: null,
-                    leaseOwner: workerId,
-                    leaseToken,
-                    leaseExpiresAt: leaseExpiryExpression(leaseSeconds),
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    eq(conversationEmailUpdateRecipientTable.id, recipient.id),
-                )
-                .returning({
-                    id: conversationEmailUpdateRecipientTable.id,
-                    deliveryId:
-                        conversationEmailUpdateRecipientTable.deliveryId,
-                    leaseToken:
-                        conversationEmailUpdateRecipientTable.leaseToken,
-                });
-            const row = rows.at(0);
-            if (!row?.leaseToken) continue;
-            claimed.push({
-                id: row.id,
-                deliveryId: row.deliveryId,
-                leaseToken: row.leaseToken,
-            });
-        }
+        if (claimable.length === 0) return [];
+        const recipient = conversationEmailUpdateRecipientTable;
+        const rows = await tx
+            .update(recipient)
+            .set({
+                status: "claimed",
+                claimedAt: currentTimestamp(),
+                nextAttemptAt: null,
+                failureCode: null,
+                failureDetails: null,
+                leaseOwner: workerId,
+                leaseToken: sql<string>`gen_random_uuid()`,
+                leaseExpiresAt: leaseExpiryExpression(leaseSeconds),
+                updatedAt: currentTimestamp(),
+            })
+            .where(
+                inArray(
+                    recipient.id,
+                    claimable.map(({ id }) => id),
+                ),
+            )
+            .returning({ id: recipient.id, leaseToken: recipient.leaseToken });
+        const tokens = new Map(
+            rows.map(({ id, leaseToken }) => [id, leaseToken]),
+        );
+        const claimed = claimable.map((row) => {
+            const leaseToken = tokens.get(row.id);
+            if (!leaseToken) throw new Error("Missing recipient lease");
+            return { ...row, leaseToken };
+        });
         const deliveryIds = [
             ...new Set(claimed.map((recipient) => recipient.deliveryId)),
         ];
-        if (deliveryIds.length > 0) {
-            await tx
-                .update(conversationEmailUpdateDeliveryTable)
-                .set({
-                    status: "sending",
-                    sendingStartedAt: sql<Date>`coalesce(${conversationEmailUpdateDeliveryTable.sendingStartedAt}, now())`,
-                    dispatchTurnAt: currentTimestamp(),
-                    updatedAt: currentTimestamp(),
-                })
-                .where(
-                    and(
-                        inArray(
-                            conversationEmailUpdateDeliveryTable.id,
-                            deliveryIds,
-                        ),
-                        eq(
-                            conversationEmailUpdateDeliveryTable.status,
-                            "queued",
-                        ),
-                    ),
-                );
-        }
+        const delivery = conversationEmailUpdateDeliveryTable;
+        await tx
+            .update(delivery)
+            .set({
+                status: "sending",
+                sendingStartedAt: sql<Date>`coalesce(${delivery.sendingStartedAt}, now())`,
+                dispatchTurnAt: currentTimestamp(),
+                updatedAt: currentTimestamp(),
+            })
+            .where(
+                and(
+                    inArray(delivery.id, deliveryIds),
+                    eq(delivery.status, "queued"),
+                ),
+            );
         return claimed;
     });
 }

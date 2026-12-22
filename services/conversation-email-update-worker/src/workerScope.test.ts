@@ -41,7 +41,7 @@ const storeMocks = vi.hoisted(() => ({
                 slugId: "test",
                 listed: "listed",
                 publicSlug: "project",
-                autoProvisionedForOrganizationId: null,
+                isLegacyVueNoProject: false,
                 conversationUrlSnapshot:
                     "https://reviewed.example/conversation/test/",
             },
@@ -330,7 +330,7 @@ describe("conversation-scoped worker", () => {
                 slugId: "Ab-_12",
                 listed: "listed",
                 publicSlug: "project",
-                autoProvisionedForOrganizationId: null,
+                isLegacyVueNoProject: false,
                 conversationUrlSnapshot: url,
             })),
         );

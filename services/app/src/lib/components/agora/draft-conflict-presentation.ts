@@ -5,7 +5,6 @@ import type {
   Settings,
 } from "$logic/agora/draft-edit-comparison.js";
 import type { EditValues } from "$logic/shared/compare-edit.js";
-import { displayLanguages } from "$logic/shared/display-language.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
 import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
 
@@ -46,22 +45,6 @@ function describeQuestion(q: Question) {
         invalidatesAnswers: option.textChangeIsSemantic ?? false,
       }),
     ),
-  ]
-    .filter(Boolean)
-    .join("\n");
-}
-
-function describeLanguage(
-  value: Extract<
-    Settings["language"],
-    { languageSettingsSource: "conversation_override" }
-  >["multilingualSetting"],
-) {
-  return [
-    `${m.project_create_dynamic_translation()}: ${toggle(value.dynamicTranslationEnabled)}`,
-    value.additionalLanguageCodes
-      .map((code) => displayLanguages[code].label)
-      .join(", "),
   ]
     .filter(Boolean)
     .join("\n");
@@ -166,24 +149,6 @@ export function presentDraftConflict({
         format: (value) =>
           value.participationModeSettingsSource === "conversation_override"
             ? projectParticipationModeLabel(value.participationMode)
-            : m.pre_moderation_default(),
-      });
-    case "language":
-      return present({
-        label: m.project_create_languages(),
-        values: conflict,
-        format: (value) =>
-          value.languageSettingsSource === "conversation_override"
-            ? describeLanguage(value.multilingualSetting)
-            : m.pre_moderation_default(),
-      });
-    case "languageChoice":
-      return present({
-        label: m.project_create_languages(),
-        values: conflict,
-        format: (value) =>
-          value.source === "conversation_override"
-            ? describeLanguage(value.setting)
             : m.pre_moderation_default(),
       });
     case "preModerationEnabledOverride":

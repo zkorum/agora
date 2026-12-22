@@ -140,16 +140,18 @@ export async function startBackgroundServices({
     });
     log.info("[API] Import worker event bridge initialized");
 
-    // Close streams before Fastify waits for long-lived requests to finish.
     server.addHook("preClose", async () => {
         clearInterval(popularConversationCheckInterval);
-        await realtimeEventOutboxBridge.shutdown();
-        await realtimeSSEManager.shutdown();
+        try {
+            await importWorkerEventBridge.shutdown();
+            await realtimeEventOutboxBridge.shutdown();
+        } finally {
+            await realtimeSSEManager.shutdown();
+        }
     });
     server.addHook("onClose", async () => {
         await voteBuffer.shutdown();
         await importBuffer.shutdown();
-        importWorkerEventBridge.shutdown();
     });
     return { voteBuffer, importBuffer, realtimeSSEManager };
 }

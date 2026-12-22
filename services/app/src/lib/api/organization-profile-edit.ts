@@ -152,7 +152,7 @@ export function sameOrganizationProfileText({
 
 // Compare the submitted patch, not just the revision: another writer could
 // have advanced it, and two files with the same name are not the same asset.
-export function matchesOrganizationProfileSave({
+function matchesOrganizationProfileSave({
   profile,
   submitted,
 }: {

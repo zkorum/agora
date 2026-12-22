@@ -1,7 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
 import { isDeepStrictEqual } from "node:util";
-import { log } from "@/app.js";
-import type { GoogleCloudCredentials } from "@/shared-backend/googleCloudAuth.js";
 import { and, eq, isNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
@@ -25,26 +23,6 @@ import {
     prepareConversationEmailUpdateOverride,
 } from "./conversationEmailUpdate.js";
 import { recordEmailDependencyChange, requireEmailParticipation } from "./projectEmailContact.js";
-import { getProjectLanguageSettings } from "./projectAccess.js";
-import {
-    getConversationMultilingualSetting,
-    upsertConversationMultilingualSetting,
-} from "./conversationMultilingual.js";
-import {
-    createEagerContentTranslationWorkForConversation,
-    fetchConversationSource,
-} from "./contentTranslation.js";
-import {
-    refreshCurrentConversationOwnedContentLanguageMetadata,
-    resolveContentLanguageMetadata,
-} from "./contentLanguageMetadata.js";
-import { createEagerGatheringTranslationWork } from "./gatheringTranslationScheduling.js";
-import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getManualMultilingualSettingsFromEffectiveTargets,
-    getProjectTranslationTargetLanguagePolicy,
-    sourceLanguageToDisplayLanguage,
-} from "./translationLanguageSetting.js";
 import { fetchCurrentConversationTypeSettings } from "./conversationTypeConfig.js";
 import { managedPublishedActivity } from "./activitySurveyAccess.js";
 import { queueConversationSettingsUpdatedEvent } from "./realtimeEventOutbox.js";
@@ -84,8 +62,6 @@ async function loadParticipationSettings(scope: Scope) {
             isClosed: conversationTable.isClosed,
             isIndexed: conversationTable.isIndexed,
             shareWhenClosed: conversationTable.shareWhenClosed,
-            conversationType: conversationTable.conversationType,
-            languageSettingsSource: conversationTable.languageSettingsSource,
         })
         .from(conversationTable)
         .innerJoin(
@@ -131,34 +107,6 @@ async function loadParticipationSettings(scope: Scope) {
             shareWhenClosed: row.shareWhenClosed,
             conversationEmailUpdateEnabledOverride:
                 row.conversationOverrideEnabled,
-            language:
-                row.languageSettingsSource === "project_inherited"
-                    ? { languageSettingsSource: "project_inherited" }
-                    : {
-                          languageSettingsSource: "conversation_override",
-                          multilingualSetting:
-                              getManualMultilingualSettingsFromEffectiveTargets(
-                                  {
-                                      effectiveMultilingualSettings:
-                                          await getConversationMultilingualSetting(
-                                              {
-                                                  db: scope.db,
-                                                  conversationId:
-                                                      row.conversationId,
-                                              },
-                                          ),
-                                      detectedTargetLanguageCode:
-                                          sourceLanguageToDisplayLanguage({
-                                              sourceLanguageCode:
-                                                  (
-                                                      await fetchConversationSource(
-                                                          scope,
-                                                      )
-                                                  )?.sourceLanguageCode ?? null,
-                                          }),
-                                  },
-                              ),
-                      },
         },
         preModeration:
             row.prioritizationType === "qv"
@@ -276,17 +224,14 @@ export async function applyPublishedParticipationSettings({
     db: tx,
     userId,
     request,
-    googleCloudCredentials,
     lockedProjectId,
 }: {
     db: PostgresTransaction;
     userId: string;
     request: ParticipationRequest;
-    googleCloudCredentials?: GoogleCloudCredentials;
     lockedProjectId: number;
 }) {
     const { conversationSlugId, expected, choice } = request;
-    const workIds: number[] = [];
     const scope = { db: tx, userId, conversationSlugId };
     // A lock wait does not refresh the joined project, membership or
     // moderation rows. Make the decision with a post-lock snapshot.
@@ -322,7 +267,7 @@ export async function applyPublishedParticipationSettings({
             settings.choice.participationModeSettingsSource &&
         effectiveParticipationMode === settings.effectiveParticipationMode
     )
-        return { settings, workIds };
+        return settings;
     const now = new Date();
     const email = preferences?.changes.conversationEmailUpdateEnabledOverride;
     const emailChanged = email !== undefined && email !== row.conversationOverrideEnabled;
@@ -352,7 +297,6 @@ export async function applyPublishedParticipationSettings({
             throw httpErrors.badRequest(updated.reason);
         }
     }
-    const language = preferences?.changes.language;
     const [updated] = await tx
         .update(conversationTable)
         .set({
@@ -361,7 +305,6 @@ export async function applyPublishedParticipationSettings({
             })),
             isIndexed: preferences?.changes.isIndexed,
             shareWhenClosed: preferences?.changes.shareWhenClosed,
-            languageSettingsSource: language?.languageSettingsSource,
             preModerationEnabledOverride: approval?.override,
             participationMode: override,
             participationModeSettingsSource:
@@ -372,68 +315,6 @@ export async function applyPublishedParticipationSettings({
         .returning({
             isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
         });
-    if (language) {
-        const projectLanguages = await getProjectLanguageSettings({
-            db: tx,
-            projectId: row.projectId,
-        });
-        const source = await fetchConversationSource(scope);
-        if (!source) throw httpErrors.notFound();
-        const dynamic =
-            language.languageSettingsSource === "project_inherited"
-                ? projectLanguages.dynamicTranslationEnabled
-                : language.multilingualSetting.dynamicTranslationEnabled;
-        const refreshed =
-            dynamic && !source.dynamicTranslationEnabled
-                ? await refreshCurrentConversationOwnedContentLanguageMetadata({
-                      db: tx,
-                      conversationId: row.conversationId,
-                      resolveLanguageMetadata: async (input) =>
-                          await resolveContentLanguageMetadata({
-                              ...input,
-                              googleCloudCredentials,
-                          }),
-                      useGoogleLanguageDetection: true,
-                  })
-                : undefined;
-        const policy =
-            language.languageSettingsSource === "project_inherited"
-                ? getProjectTranslationTargetLanguagePolicy({
-                      languageSettings: projectLanguages,
-                  })
-                : getConversationOverrideTranslationTargetLanguagePolicy({
-                      multilingualSettings: language.multilingualSetting,
-                      detectedTargetLanguageCode:
-                          sourceLanguageToDisplayLanguage(refreshed ?? source),
-                  });
-        await upsertConversationMultilingualSetting({
-            db: tx,
-            conversationId: row.conversationId,
-            now,
-            setting: {
-                dynamicTranslationEnabled: dynamic,
-                additionalLanguageCodes: policy.effectiveTargetLanguageCodes,
-            },
-        });
-        if (dynamic) {
-            workIds.push(
-                ...(await createEagerContentTranslationWorkForConversation({
-                    db: tx,
-                    conversationSlugId,
-                    now,
-                    log,
-                })),
-            );
-            if (row.conversationType === "gathering")
-                workIds.push(
-                    ...(await createEagerGatheringTranslationWork({
-                        tx,
-                        conversationSlugId,
-                        now,
-                    })),
-                );
-        }
-    }
     const typeSettings = await fetchCurrentConversationTypeSettings({
         db: tx,
         conversationId: row.conversationId,
@@ -448,26 +329,19 @@ export async function applyPublishedParticipationSettings({
             participationMode: effectiveParticipationMode,
         },
     });
-    return {
-        settings: (await loadParticipationSettings(scope)).settings,
-        workIds,
-    };
+    return (await loadParticipationSettings(scope)).settings;
 }
 
 export async function savePublishedParticipationSettings({
     db,
     userId,
     request,
-    googleCloudCredentials,
-    scheduleTranslations,
 }: {
     db: PostgresJsDatabase;
     userId: string;
     request: ParticipationRequest;
-    googleCloudCredentials?: GoogleCloudCredentials;
-    scheduleTranslations?: (workIds: number[]) => Promise<void>;
 }) {
-    const { settings, workIds } = await getPrimaryDatabase(db).transaction(
+    return await getPrimaryDatabase(db).transaction(
         async (tx) => {
             const lockedProjectId = await lockPublishedActivity({
                 db: tx,
@@ -479,11 +353,8 @@ export async function savePublishedParticipationSettings({
                 db: tx,
                 userId,
                 request,
-                googleCloudCredentials,
                 lockedProjectId,
             });
         },
     );
-    if (workIds.length) await scheduleTranslations?.(workIds);
-    return settings;
 }

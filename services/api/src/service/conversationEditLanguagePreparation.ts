@@ -30,17 +30,12 @@ import {
     prepareSeedOpinionChanges,
 } from "./conversationSeedOpinionChanges.js";
 import { createPreparedContentLanguageMetadata } from "./preparedContentLanguageMetadata.js";
-import {
-    getProjectCapabilitiesById,
-    getProjectLanguageSettings,
-} from "./projectAccess.js";
+import { getProjectCapabilitiesById } from "./projectAccess.js";
 import type { NormalizedUserRichText } from "./richText.js";
 import { getSurveyConfigForConversation } from "./survey.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import { prepareQvItemUpdate, type NormalizedQvItemUpdate } from "./qvItems.js";
 
-// Use the same selection for unlocked language detection and the authoritative
-// post-lock read. An absent intent is the legacy full-form contract.
 export function resolveConversationEditContent({
     data,
     submittedBody,
@@ -52,12 +47,9 @@ export function resolveConversationEditContent({
         title: string;
         body: string | null;
         bodyPlainText: string | null;
-        languageSettingsSource: UpdateConversationRequest["languageSettingsSource"];
-        dynamicTranslationEnabled: boolean;
     };
 }) {
     const preserveBody = data.editIntent?.body === false;
-    const preserveLanguages = data.editIntent?.languages === false;
     const title =
         data.editIntent?.title === false
             ? current.title
@@ -73,12 +65,6 @@ export function resolveConversationEditContent({
             : (submittedBody?.plainText ?? ""),
         contentChanged:
             title !== current.title || body !== toUnionUndefined(current.body),
-        languageSettingsSource: preserveLanguages
-            ? current.languageSettingsSource
-            : data.languageSettingsSource,
-        overrideDynamicTranslationEnabled: preserveLanguages
-            ? current.dynamicTranslationEnabled
-            : data.multilingualSetting.dynamicTranslationEnabled,
     };
 }
 
@@ -145,8 +131,6 @@ export async function prepareConversationEditLanguages({
     } as const;
     if (googleCloudCredentials === undefined) return ready;
 
-    // This is an unlocked writer-side preflight. The write transaction repeats
-    // authorization, revision, moderation, and vote checks.
     const source = (
         await db
             .select({
@@ -157,10 +141,8 @@ export async function prepareConversationEditLanguages({
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 bodyPlainText: conversationContentTable.bodyPlainText,
-                languageSettingsSource:
-                    conversationTable.languageSettingsSource,
                 dynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
+                    projectTable.dynamicTranslationEnabled,
                 isImporting: conversationTable.isImporting,
                 isClosed: conversationTable.isClosed,
                 creditVotingConfigId: conversationTable.creditVotingConfigId,
@@ -234,15 +216,19 @@ export async function prepareConversationEditLanguages({
         submittedBody,
         current: source,
     });
-    const dynamicTranslationRequested =
-        content.languageSettingsSource === "project_inherited"
-            ? (
-                  await getProjectLanguageSettings({
-                      db,
-                      projectId: targetProjectId,
-                  })
-              ).dynamicTranslationEnabled
-            : content.overrideDynamicTranslationEnabled;
+    const dynamicTranslationRequested = projectChanged
+        ? (
+              await db
+                  .select({ enabled: projectTable.dynamicTranslationEnabled })
+                  .from(projectTable)
+                  .where(
+                      and(
+                          eq(projectTable.id, targetProjectId),
+                          isNull(projectTable.deletedAt),
+                      ),
+                  )
+          ).at(0)?.enabled
+        : source.dynamicTranslationEnabled;
     if (!dynamicTranslationRequested) return ready;
 
     const changes = data.seedOpinionChanges ?? [];

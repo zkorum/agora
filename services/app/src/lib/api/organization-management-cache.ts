@@ -1,10 +1,17 @@
-import type { QueryClient, QueryFilters } from "@tanstack/svelte-query";
+import type {
+  InfiniteData,
+  QueryClient,
+  QueryFilters,
+} from "@tanstack/svelte-query";
 
 import type {
+  PostApiV1ExploreProjectsPageResponse,
+  PostApiV1ExploreProjectsShelvesResponse,
   PostApiV1OrganizationMembersGetResponse,
   PostApiV1OrganizationMembershipsListResponse,
   PostApiV1OrganizationProfileEditGetResponse,
 } from "./generated/types.gen.js";
+import type { ProjectRead } from "./participant-project-page.js";
 import { clearUnavailableOwnershipGrants } from "./project-ownership.js";
 
 export const organizationHandleKey = "organization-handle";
@@ -34,8 +41,6 @@ export function cancelMembershipStatus({
   });
 }
 
-// A released handle can already belong to another organization. Don't leave
-// links pointing there while refreshing, including on Back in another language.
 export async function refreshOrganizationHandle({
   cache,
   userId,
@@ -51,6 +56,70 @@ export async function refreshOrganizationHandle({
     queryKey: [organizationProfileEditKey, userId, organizationSlugId],
   };
   const lists = { queryKey: organizationMembershipsKey(userId) };
+  const publicPages = {
+    predicate: ({ queryKey }) =>
+      queryKey[0] === "organization-pages" ||
+      queryKey[0] === "participant-project-page" ||
+      queryKey[0] === "explore-projects",
+  } satisfies QueryFilters;
+  void cache.cancelQueries(publicPages);
+  cache.removeQueries({ queryKey: ["organization-pages"], type: "inactive" });
+  function rename<
+    T extends { organizationSlugId?: string; organizationHandle?: string },
+  >(credit: T) {
+    return credit.organizationSlugId === organizationSlugId &&
+      credit.organizationHandle
+      ? { ...credit, organizationHandle }
+      : credit;
+  }
+  function updatePage(page: PostApiV1ExploreProjectsPageResponse) {
+    return {
+      ...page,
+      projects: page.projects.map((project) => ({
+        ...project,
+        credits: project.credits.map(rename),
+      })),
+    };
+  }
+  cache.setQueriesData<PostApiV1ExploreProjectsShelvesResponse | null>(
+    { queryKey: ["explore-projects", "shelves"] },
+    (data) =>
+      data && {
+        active: updatePage(data.active),
+        newest: updatePage(data.newest),
+      },
+  );
+  cache.setQueriesData<
+    InfiniteData<PostApiV1ExploreProjectsPageResponse | null>
+  >(
+    { queryKey: ["explore-projects", "pages"] },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => page && updatePage(page)),
+      },
+  );
+  cache.setQueriesData<InfiniteData<ProjectRead>>(
+    { queryKey: ["participant-project-page"] },
+    (data) =>
+      data && {
+        ...data,
+        pages: data.pages.map((page) => {
+          if (page.kind !== "overview") return page;
+          const { project } = page.data;
+          return {
+            ...page,
+            data: {
+              ...page.data,
+              project: {
+                ...project,
+                attributions: project.attributions.map(rename),
+              },
+            },
+          };
+        }),
+      },
+  );
   void cache.cancelQueries(profile);
   void cache.cancelQueries(lists);
   cache.setQueriesData<PostApiV1OrganizationProfileEditGetResponse | null>(
@@ -76,7 +145,7 @@ export async function refreshOrganizationHandle({
   await Promise.all([
     cache.invalidateQueries(profile),
     cache.invalidateQueries(lists),
-    cache.invalidateQueries({ queryKey: ["organization-pages"] }),
+    cache.invalidateQueries(publicPages),
   ]);
 }
 

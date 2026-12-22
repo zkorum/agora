@@ -283,6 +283,7 @@ export interface ChoiceGroupProps {
 
 export interface NotificationItemProps {
   title: string;
+  linkLabel?: string;
   conversation?: Pick<ConversationView, "kind" | "title">;
   href?: string;
   dialog?: { row: string; open: (trigger: HTMLElement) => void };

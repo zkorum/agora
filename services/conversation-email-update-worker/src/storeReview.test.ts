@@ -285,7 +285,7 @@ describe("immutable review store", () => {
                     listed: "listed",
                     indexed: true,
                     publicSlug: "changed-project",
-                    autoProvisionedForOrganizationId: null,
+                    isLegacyVueNoProject: false,
                     templateVersion,
                     conversationUrlSnapshot:
                         templateVersion === null

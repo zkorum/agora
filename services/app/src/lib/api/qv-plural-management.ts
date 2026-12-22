@@ -8,7 +8,10 @@ import {
 import type { Locale } from "#lib/paraglide/runtime.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
-import { refreshActivityReports } from "./activity-report-cache.js";
+import {
+  refreshActivityReports,
+  refreshConversationPages,
+} from "./activity-report-cache.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import { refreshDraftOverview } from "./draft-cache.js";
@@ -116,10 +119,8 @@ export function refreshPluralMappings({
       userId,
       projectSlugId: setup.projectSlugId,
     });
+  void refreshConversationPages({ cache, conversationSlugIds: slugs });
   for (const conversationSlugId of slugs) {
-    void cache.invalidateQueries({
-      queryKey: ["conversation-page", conversationSlugId],
-    });
     void cache.invalidateQueries({
       predicate: ({ meta }) =>
         meta?.managedConversationSlugId === conversationSlugId &&

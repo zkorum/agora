@@ -303,10 +303,6 @@ describe("QV explicit saved responses", () => {
                 conversationTitle: f.content.title,
                 isIndexed: f.conversation.isIndexed,
                 participationMode: f.conversation.participationMode,
-                multilingualSetting: {
-                    additionalLanguageCodes: [],
-                    dynamicTranslationEnabled: false,
-                },
                 conversationTypeConfig: {
                     conversationType: "prioritizing",
                     prioritizationType: "qv",

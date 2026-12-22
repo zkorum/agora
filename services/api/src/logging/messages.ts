@@ -44,7 +44,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[ImportWorkerEventBridge] Failed to process event"] },
     { parts: ["[ContentLanguageMetadata] Failed to detect content language"] },
     { parts: ["Gathering-to-Polis worker started"] },
-    { parts: ["Gathering-to-Polis worker stopped unexpectedly"] },
     { parts: ["Gathering-to-Polis generation"] },
     { parts: ["Organization invitation email worker started"] },
     { parts: ["Organization invitation email dispatch paused"] },
@@ -91,7 +90,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[API] Error during shutdown"] },
     { parts: ["[RealtimeOutbox] Failed to catch up events"] },
     { parts: ["[RealtimeOutbox] Failed to start realtime DB listener"] },
-    { parts: ["[ImportWorkerEventBridge] Poll failed"] },
     { parts: ["[VoteBuffer] Fetched votes from Valkey"] },
     { parts: ["[VoteBuffer] Flushing votes"] },
     { parts: ["[VoteBuffer] Processing vote transactions"] },
@@ -160,7 +158,6 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["[DB] PostgreSQL primary unavailable; retrying in ", "ms"] },
     { parts: ["[DB] PostgreSQL read replica unavailable; retrying in ", "ms"] },
     { parts: ["Unable to connect to the database (", ")"] },
-    { parts: ["Random username generation failed with numeric padding: ", ""] },
     {
         parts: [
             "[Account] Finding affected conversations for deleted user: ",

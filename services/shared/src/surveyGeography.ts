@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPostgresText } from "./shared.js";
 
 export const geographicLevel = z.enum([
     "region",
@@ -30,7 +31,13 @@ export const surveyGeography = z.strictObject({
     resolved: assignments.optional(),
     overrides: assignments.optional(),
     outside: z.boolean(),
-    outsideLabel: z.string().trim().min(1).max(200).optional(),
+    outsideLabel: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .refine(isPostgresText)
+        .optional(),
 });
 export type SurveyGeography = z.infer<typeof surveyGeography>;
 
@@ -49,7 +56,7 @@ export const geographyRequest = z.strictObject({
     answers: surveyGeography.optional(),
     selected: areaCode.optional(),
     offset: z.int().nonnegative().optional(),
-    search: z.string().trim().max(80).optional(),
+    search: z.string().trim().max(80).refine(isPostgresText).optional(),
 });
 export type GeographyRequest = z.infer<typeof geographyRequest>;
 export const geographyResponse = z.strictObject({

@@ -106,10 +106,6 @@ export async function applyPublishedQvItems({
                 projectId: projectTable.id,
                 configId: conversationTable.creditVotingConfigId,
                 isClosed: conversationTable.isClosed,
-                languageSettingsSource:
-                    conversationTable.languageSettingsSource,
-                dynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
                 contentId: conversationContentTable.id,
                 publicId: conversationContentTable.publicId,
                 title: conversationContentTable.title,

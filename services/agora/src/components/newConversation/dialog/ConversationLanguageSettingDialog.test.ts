@@ -52,8 +52,9 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-describe("language settings after premium expiry", () => {
-  it("shows existing translation as enabled and allows disabling it without clearing languages", async () => {
+describe("project language settings", () => {
+  it("preserves existing languages after premium expiry and requires translation to add more", async () => {
+    const entitled = ref(false);
     const setting = ref<ConversationMultilingualSetting>({
       dynamicTranslationEnabled: true,
       additionalLanguageCodes: ["fr"],
@@ -65,7 +66,7 @@ describe("language settings after premium expiry", () => {
         () => () =>
           h(ConversationLanguageSettingDialog, {
             showDialog: true,
-            canUseDynamicTranslation: false,
+            canUseDynamicTranslation: entitled.value,
             multilingualSetting: setting.value,
             "onUpdate:multilingualSetting": (value) => {
               setting.value = value;
@@ -108,5 +109,18 @@ describe("language settings after premium expiry", () => {
       additionalLanguageCodes: ["fr"],
     });
     expect(host.querySelector("[data-translation]")).toBeNull();
+    entitled.value = true;
+    setting.value = { ...setting.value, additionalLanguageCodes: [] };
+    await nextTick();
+    expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
+      true
+    );
+    host
+      .querySelector<HTMLButtonElement>('[data-translation="false"]')
+      ?.click();
+    await nextTick();
+    expect(host.querySelector<HTMLButtonElement>("button")?.disabled).toBe(
+      false
+    );
   });
 });

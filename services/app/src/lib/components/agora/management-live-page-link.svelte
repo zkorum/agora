@@ -7,12 +7,10 @@
     href,
     class: className,
     iconClass,
-    variant = "quiet",
   }: {
     href: string;
     class?: string;
-    iconClass?: string;
-    variant?: "neutral" | "quiet";
+    iconClass: string;
   } = $props();
 
   const target = $derived(newTabTarget());
@@ -22,18 +20,16 @@
   {href}
   {target}
   rel="noopener noreferrer"
-  {variant}
+  variant="quiet"
   size="control"
   class={className}
 >
-  {#if iconClass}
-    <span
-      class={[
-        target ? "icon-[lucide--external-link]" : "icon-[lucide--eye]",
-        iconClass,
-      ]}
-      aria-hidden="true"
-    ></span>
-  {/if}
+  <span
+    class={[
+      target ? "icon-[lucide--external-link]" : "icon-[lucide--eye]",
+      iconClass,
+    ]}
+    aria-hidden="true"
+  ></span>
   {m.project_workspace_view_live_page()}
 </Button>

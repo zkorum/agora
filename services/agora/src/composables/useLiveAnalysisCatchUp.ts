@@ -54,6 +54,7 @@ interface LiveAnalysisCatchUpState {
 
 interface FetchLiveAnalysisParams extends LiveAnalysisQueryParams {
   refreshScope: AnalysisRefreshScope;
+  analysisQueryKey: QueryKey;
 }
 
 interface LiveAnalysisCatchUpController {
@@ -194,26 +195,17 @@ export function createLiveAnalysisCatchUpController({
 }): LiveAnalysisCatchUpController {
   const catchUpStateByQueryHash = new Map<string, LiveAnalysisCatchUpState>();
 
-  function getActiveLiveAnalysisQueries({
-    conversationSlugId,
-    includeCheckpoints = false,
-  }: {
-    conversationSlugId: string;
-    includeCheckpoints?: boolean;
-  }): LiveAnalysisQueryInfo[] {
+  function getActiveAnalysisQueries(
+    conversationSlugId: string
+  ): LiveAnalysisQueryInfo[] {
     const queries: LiveAnalysisQueryInfo[] = [];
     for (const query of queryClient.getQueryCache().findAll({
       predicate: (candidate) =>
         candidate.isActive() &&
-        (includeCheckpoints
-          ? isAnalysisQueryKeyForConversation({
-              queryKey: candidate.queryKey,
-              conversationSlugId,
-            })
-          : isLiveAnalysisQueryKey({
-              queryKey: candidate.queryKey,
-              conversationSlugId,
-            })),
+        isAnalysisQueryKeyForConversation({
+          queryKey: candidate.queryKey,
+          conversationSlugId,
+        }),
     })) {
       const params = parseLiveAnalysisQueryParams({
         queryKey: query.queryKey,
@@ -241,10 +233,9 @@ export function createLiveAnalysisCatchUpController({
     conversationSlugId: string;
     queryHash: string;
   }): LiveAnalysisQueryInfo | undefined {
-    return getActiveLiveAnalysisQueries({
-      conversationSlugId,
-      includeCheckpoints: true,
-    }).find((query) => query.queryHash === queryHash);
+    return getActiveAnalysisQueries(conversationSlugId).find(
+      (query) => query.queryHash === queryHash
+    );
   }
 
   function clearQueryState({ queryHash }: { queryHash: string }): void {
@@ -335,47 +326,6 @@ export function createLiveAnalysisCatchUpController({
     return didAddDescriptionLocale;
   }
 
-  function scheduleOrRunQueryCatchUp({
-    query,
-    force = false,
-  }: {
-    query: LiveAnalysisQueryInfo;
-    force?: boolean;
-  }): void {
-    const state = catchUpStateByQueryHash.get(query.queryHash);
-    if (state === undefined) {
-      return;
-    }
-
-    if (isQueryFreshEnough({ query, state })) {
-      clearQueryState({ queryHash: query.queryHash });
-      return;
-    }
-
-    if (query.isFetching || state.inFlight) {
-      scheduleQueryCheck({
-        queryHash: query.queryHash,
-        delayMs: force
-          ? DESCRIPTION_CATCH_UP_BUSY_RETRY_MS
-          : LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS,
-        force,
-      });
-      return;
-    }
-
-    if (!force) {
-      const nextAllowedAt =
-        state.lastStartedAt + LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS;
-      const delayMs = Math.max(0, nextAllowedAt - Date.now());
-      if (delayMs > 0) {
-        scheduleQueryCheck({ queryHash: query.queryHash, delayMs });
-        return;
-      }
-    }
-
-    void catchUpQuery({ queryHash: query.queryHash, force });
-  }
-
   async function catchUpQuery({
     queryHash,
     force = false,
@@ -435,11 +385,22 @@ export function createLiveAnalysisCatchUpController({
         displayLanguage: query.displayLanguage,
         spokenLanguages: query.spokenLanguages,
         viewerScope: query.viewerScope,
+        analysisQueryKey: query.queryKey,
         refreshScope: state.expectedSnapshotId === null ? "labels" : "frame",
       });
-      // A selection change cancels this catch-up even if its fetch already ran.
       if (catchUpStateByQueryHash.get(queryHash) !== state) return;
-      queryClient.setQueryData(query.queryKey, analysis);
+      const current = getActiveLiveAnalysisQueryByHash({
+        conversationSlugId: state.conversationSlugId,
+        queryHash,
+      });
+      if (
+        current &&
+        !current.isFetching &&
+        !isQueryFreshEnough({ query: current, state }) &&
+        (analysis.conversationViewSnapshotId ?? 0) >=
+          (current.analysis?.conversationViewSnapshotId ?? 0)
+      )
+        queryClient.setQueryData(query.queryKey, analysis);
     } catch (error) {
       console.warn("[LiveAnalysisCatchUp] Refetch failed", {
         conversationSlugId: state.conversationSlugId,
@@ -474,10 +435,7 @@ export function createLiveAnalysisCatchUpController({
   }
 
   function requestCatchUp(data: SSEConversationAnalysisUpdatedData): void {
-    const activeQueries = getActiveLiveAnalysisQueries({
-      conversationSlugId: data.conversationSlugId,
-      includeCheckpoints: data.changeKind === "descriptions",
-    }).filter((query) => isQueryRelevantToAnalysisEvent({ query, data }));
+    const activeQueries = getActiveAnalysisQueries(data.conversationSlugId);
     const activeQueryHashes = new Set(
       activeQueries.map((query) => query.queryHash)
     );
@@ -492,6 +450,7 @@ export function createLiveAnalysisCatchUpController({
     }
 
     for (const query of activeQueries) {
+      if (!isQueryRelevantToAnalysisEvent({ query, data })) continue;
       const expectedDescriptionLocales = getExpectedDescriptionLocalesFromEvent(
         {
           event: data,
@@ -507,8 +466,8 @@ export function createLiveAnalysisCatchUpController({
             : data.conversationViewSnapshotId,
         expectedDescriptionLocales,
       });
-      scheduleOrRunQueryCatchUp({
-        query,
+      void catchUpQuery({
+        queryHash: query.queryHash,
         force: data.changeKind === "descriptions" && didAddDescriptionLocale,
       });
     }

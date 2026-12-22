@@ -595,6 +595,25 @@
       replace: (url) => goto(url, { replace: true }),
     });
   }
+  function followGuardedBack({
+    follow,
+    leavingPreviewVisit,
+  }: {
+    follow: () => void | Promise<void>;
+    leavingPreviewVisit: boolean;
+  }) {
+    const entry = page.url.href;
+    const session = participantSession;
+    void continueAfterEditor(
+      {
+        kind: "back",
+        follow,
+        isCurrent: () =>
+          entry === page.url.href && session === participantSession,
+      },
+      leavingPreviewVisit,
+    );
+  }
   function workspaceBack({
     href,
     label,
@@ -629,20 +648,26 @@
       onclick(event: MouseEvent) {
         if (!isSameTabClick(event)) return;
         event.preventDefault();
-        void link.follow();
+        if (!previous && (isManagedDraft || isManagedConversation))
+          followGuardedBack({
+            follow: link.follow,
+            leavingPreviewVisit: page.params.section !== "settings",
+          });
+        else void link.follow();
       },
     };
   }
   const backTarget = $derived.by(() => {
     const previous = page.state.activityAnalysisPrevious;
+    const previousPath = previous?.split(/[?#]/, 1)[0];
     if (
       previous?.startsWith("/") &&
       !previous.startsWith("//") &&
       (isProjectDetail || participantConversation) &&
       !(
         isManagedConversation &&
-        (previous === settingsParentHref ||
-          previous.startsWith(`${settingsParentHref}/`))
+        (previousPath === settingsParentHref ||
+          previousPath?.startsWith(`${settingsParentHref}/`))
       )
     ) {
       const href = page.url.origin + previous;
@@ -702,13 +727,9 @@
         onclick(event: MouseEvent) {
           if (!isSameTabClick(event)) return;
           event.preventDefault();
-          const entry = page.url.href;
-          const session = participantSession;
-          void continueAfterEditor({
-            kind: "organization-back",
+          followGuardedBack({
             follow: parent.follow,
-            isCurrent: () =>
-              entry === page.url.href && session === participantSession,
+            leavingPreviewVisit: true,
           });
         },
       };
@@ -835,7 +856,7 @@
   type NavigationDestination =
     | { kind: "email-update-back"; href: string; isCurrent: () => boolean }
     | {
-        kind: "organization-back";
+        kind: "back";
         follow: () => void | Promise<void>;
         isCurrent: () => boolean;
       }
@@ -847,7 +868,7 @@
     | { kind: "document"; url: URL; rel: string; referrerPolicy: string }
     | { kind: "history"; delta: number };
   async function followDestination(target: NavigationDestination) {
-    if (target.kind === "organization-back") {
+    if (target.kind === "back") {
       if (target.isCurrent()) await target.follow();
     } else if (target.kind === "history") history.go(target.delta);
     else if (target.kind === "email-update-back") {

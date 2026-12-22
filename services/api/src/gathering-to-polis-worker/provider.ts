@@ -114,6 +114,18 @@ export function createBedrockProvider({
                 command,
                 settle,
                 signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+                mapSendError(error) {
+                    signal.throwIfAborted();
+                    onFailure?.(error);
+                    return new GenerationError(
+                        error instanceof BedrockRuntimeServiceException &&
+                            [400, 403, 404].includes(
+                                error.$metadata.httpStatusCode ?? 0,
+                            )
+                            ? "configuration"
+                            : "transient",
+                    );
+                },
             });
             onUsage?.({
                 model: input.modelId,
@@ -159,22 +171,8 @@ export function createBedrockProvider({
             return result;
         }
     };
-    const handleProviderErrors: GenerationProvider = async (turn) => {
-        try {
-            return await generate(turn);
-        } catch (error) {
-            if (!(error instanceof GenerationError) && !turn.signal.aborted)
-                onFailure?.(error);
-            if (
-                error instanceof BedrockRuntimeServiceException &&
-                [400, 403, 404].includes(error.$metadata.httpStatusCode ?? 0)
-            )
-                throw new GenerationError("configuration");
-            throw error;
-        }
-    };
     return {
-        generate: handleProviderErrors,
+        generate,
         regions,
         async checkCredentials() {
             await Promise.all([

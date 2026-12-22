@@ -75,10 +75,6 @@ vi.mock(
   })
 );
 vi.mock(
-  "src/components/newConversation/dialog/ConversationLanguageSettingDialog.vue",
-  () => ({ default: () => null })
-);
-vi.mock(
   "src/components/newConversation/dialog/LoginRequirementDialog.vue",
   () => ({
     default: () => null,
@@ -191,10 +187,6 @@ describe("NewConversationControlBar", () => {
               externalSourceConfig: null,
               aiLabelingEnabled: true,
               preferredOpinionGroupCount: null,
-              multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-              },
               title: "Keep the BWS draft",
               content: "Keep its description",
             })
@@ -227,7 +219,6 @@ describe("NewConversationControlBar", () => {
   );
   it("does not clear existing premium settings when mounting an edit without creation access", async () => {
     const updateAnalysis = vi.fn();
-    const updateLanguages = vi.fn();
     const container = document.createElement("div");
     document.body.append(container);
     const app = createApp(
@@ -237,7 +228,6 @@ describe("NewConversationControlBar", () => {
             isEditMode: true,
             allowedPostAs: undefined,
             canUseAnalysisVariantsPreference: false,
-            canUseDynamicTranslation: false,
             isPrivate: false,
             participationMode: "account_required",
             postAs: { postAsOrganization: false, organizationName: "" },
@@ -253,14 +243,9 @@ describe("NewConversationControlBar", () => {
             externalSourceConfig: null,
             aiLabelingEnabled: true,
             preferredOpinionGroupCount: 3,
-            multilingualSetting: {
-              additionalLanguageCodes: ["fr"],
-              dynamicTranslationEnabled: true,
-            },
             title: "Original title",
             content: "Original body",
             "onUpdate:preferredOpinionGroupCount": updateAnalysis,
-            "onUpdate:multilingualSetting": updateLanguages,
           })
       )
     );
@@ -268,7 +253,6 @@ describe("NewConversationControlBar", () => {
     app.mount(container);
     await nextTick();
     expect(updateAnalysis).not.toHaveBeenCalled();
-    expect(updateLanguages).not.toHaveBeenCalled();
     expect(container.textContent).toContain("groupsLabel");
     expect(container.textContent).not.toContain("Request import");
     const buttons = [...container.querySelectorAll("button")];
@@ -310,10 +294,6 @@ describe("NewConversationControlBar", () => {
             externalSourceConfig: null,
             aiLabelingEnabled: true,
             preferredOpinionGroupCount: null,
-            multilingualSetting: {
-              additionalLanguageCodes: [],
-              dynamicTranslationEnabled: false,
-            },
             title: "",
             content: "",
           });

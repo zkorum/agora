@@ -1,4 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
+import { and, eq } from "drizzle-orm";
+import { conversationTable } from "@/shared-backend/schema.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { wakeTranslationWorker } from "./translationWakeup.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
@@ -75,26 +77,14 @@ export function createConversationWriteService({
         draft?: {
             target: { projectId: number; organizationId: number };
             claim: ClaimDraftPublication;
-            linkedSourceType: "polis" | "gathering" | undefined;
+            polisSourceSlugId: string | undefined;
             linkedItemCount: number;
-            projectLanguageSettings:
-                | InheritableProjectLanguageSettingsInput
-                | undefined;
+            projectLanguageSettings: InheritableProjectLanguageSettingsInput;
         };
     }): Promise<CreateNewConversationResponse> {
         const normalized = normalizeCreateConversationRichText(request);
         if (!normalized.success) return normalized;
 
-        // Reject invalid requests before resolving a target, which may provision
-        // a personal organization and project.
-        if (
-            request.languageSettingsSource === "project_inherited" &&
-            request.projectSlug === undefined
-        ) {
-            throw httpErrors.badRequest(
-                "Project language inheritance requires a selected project",
-            );
-        }
         if (
             request.conversationType === "prioritizing" &&
             request.prioritizationType === "comparisons" &&
@@ -126,13 +116,11 @@ export function createConversationWriteService({
         }
         const { target } = createTargetResult;
         const projectLanguageSettings =
-            request.languageSettingsSource === "project_inherited"
-                ? (draft?.projectLanguageSettings ??
-                  (await getProjectLanguageSettings({
-                      db,
-                      projectId: target.projectId,
-                  })))
-                : undefined;
+            draft?.projectLanguageSettings ??
+            (await getProjectLanguageSettings({
+                db: getPrimaryDatabase(db),
+                projectId: target.projectId,
+            }));
         async function requireConfigurationAccess(
             reader: PostgresJsDatabase,
         ): Promise<void> {
@@ -150,7 +138,24 @@ export function createConversationWriteService({
             }
         }
         await requireConfigurationAccess(getPrimaryDatabase(db));
-        if (draft?.linkedSourceType === "polis") await tryFlushVotes(voteBuffer);
+        if (draft?.polisSourceSlugId !== undefined) {
+            const sources = await getPrimaryDatabase(db)
+                .select({ id: conversationTable.id })
+                .from(conversationTable)
+                .where(
+                    and(
+                        eq(conversationTable.slugId, draft.polisSourceSlugId),
+                        eq(conversationTable.projectId, target.projectId),
+                        eq(conversationTable.conversationType, "polis"),
+                    ),
+                );
+            const source = sources.at(0);
+            if (source)
+                await tryFlushVotes({
+                    voteBuffer,
+                    sourceConversationId: source.id,
+                });
+        }
 
         const result = await createNewPost({
             db,
@@ -339,8 +344,6 @@ export function createConversationWriteService({
                 db,
                 userId,
                 request,
-                googleCloudCredentials,
-                scheduleTranslations,
             }),
         saveMappingSetup: ({
             userId,

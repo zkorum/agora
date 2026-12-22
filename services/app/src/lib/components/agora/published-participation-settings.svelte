@@ -173,8 +173,6 @@
     if (!saved) return;
     const previous = edit?.preferences;
     const expected = { ...saved.preferences };
-    if (previous?.changes.language)
-      expected.language = previous.expected.language;
     if (previous?.changes.isIndexed !== undefined)
       expected.isIndexed = previous.expected.isIndexed;
     if (previous?.changes.shareWhenClosed !== undefined)

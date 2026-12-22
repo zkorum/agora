@@ -78,10 +78,10 @@
   const context = getWorkspaceProjects();
   const userId = $derived(context.participantSession.owner.userId);
   let input = $state("");
-  let search = $state("");
+  let submittedSearch = $state("");
   function resetSearch() {
     input = "";
-    search = "";
+    submittedSearch = "";
   }
   function trackSearchReader() {
     if (userId) return resetSearch;
@@ -93,9 +93,9 @@
   snapshot({
     id: "participant-project-search",
     capture: () => {
-      if (!input && !search) return;
+      if (!input && !submittedSearch) return;
       const id = crypto.randomUUID();
-      cache.setQueryData(searchKey(id), { input, search });
+      cache.setQueryData(searchKey(id), { input, search: submittedSearch });
       return id;
     },
     restore: (id) => {
@@ -103,7 +103,7 @@
         ? cache.getQueryData<{ input: string; search: string }>(searchKey(id))
         : undefined;
       input = saved?.input ?? "";
-      search = saved?.search ?? "";
+      submittedSearch = saved?.search ?? "";
     },
     reset: resetSearch,
   });
@@ -138,22 +138,22 @@
             ],
             pageParams: [undefined],
           },
-    placeholderData: userId
-      ? () => {
-          // Keep the public first screen while resolving this reader's
-          // preferences. Never borrow another account's pages or cursors.
-          const first = cache.getQueryData(publicOverview.queryKey)?.pages[0];
-          return first?.kind === "overview"
-            ? { pages: [first], pageParams: [undefined] }
-            : undefined;
-        }
-      : undefined,
     initialDataUpdatedAt: initial.kind === "loaded" ? initial.updatedAt : 0,
     // A failed SSR read is stale on reconnect/focus, but hydration must not repeat it.
     refetchOnMount: (query) =>
       query.state.data?.pages[0]?.kind !== "initial-failure",
   }));
-  const page = $derived(overview.data?.pages[0]);
+  const publicFallback = $derived.by(() => {
+    if (
+      !userId ||
+      overview.data ||
+      !(overview.isPending || isTransientReadFailure(overview.error))
+    )
+      return;
+    const first = cache.getQueryData(publicOverview.queryKey)?.pages[0];
+    if (first?.kind === "overview") return first;
+  });
+  const page = $derived(overview.data?.pages[0] ?? publicFallback);
   const unavailable = $derived(page?.kind === "unavailable");
   const project = $derived(
     page?.kind === "overview" ? page.data.project : undefined,
@@ -196,7 +196,7 @@
     if (
       session.identityStatus !== "ready" ||
       !session.userId ||
-      overview.isPlaceholderData ||
+      publicFallback ||
       sourceVersion === undefined
     )
       return undefined;
@@ -204,6 +204,7 @@
       (row) => row.sourceVersion === sourceVersion,
     );
   });
+  const search = $derived(publicFallback ? "" : submittedSearch);
   const searchResults = createInfiniteQuery(() => ({
     ...participantProjectPageOptions({
       client: userId ? session.client : client,
@@ -213,7 +214,7 @@
       locale,
       search,
     }),
-    enabled: browser && !!search && !!project && !overview.isPlaceholderData,
+    enabled: browser && !!search && !!project,
   }));
   const selected = $derived(search ? searchResults : overview);
   const showSelectedRetry = $derived(showReadRetry(selected));
@@ -251,7 +252,7 @@
   ) {
     return () => {
       const address = projectAddress;
-      if (overview.isPlaceholderData) return;
+      if (publicFallback) return;
       recordGuestVisit((history) => {
         if (overviewProject) {
           history.recordProjectInvitation({
@@ -266,9 +267,12 @@
       });
     };
   }
+  const selectedPages = $derived(
+    selected.data?.pages ?? (publicFallback ? [publicFallback] : undefined),
+  );
   const cards = $derived.by(() => {
     const rows =
-      selected.data?.pages.flatMap((result) =>
+      selectedPages?.flatMap((result) =>
         "data" in result ? result.data.conversations : [],
       ) ?? [];
     return [...new Map(rows.map((row) => [row.contentVersion, row])).values()];
@@ -290,8 +294,7 @@
       guestScope: history.matchScope,
       projectAddress,
       expectedIdentity:
-        !overview.isPlaceholderData &&
-        cards.some((card) => !card.conversationSlugId)
+        !publicFallback && cards.some((card) => !card.conversationSlugId)
           ? project?.sourceVersion
           : undefined,
       conversationSlugIds: knownActivities,
@@ -330,15 +333,13 @@
       {@attach trackInvitation(project)}
     >
       {#key projectIdentity ?? projectAddress}
-        {#if !overview.isPlaceholderData}<AccountVisit
+        {#if !publicFallback}<AccountVisit
             target={{ kind: "project", projectAddress, projectIdentity }}
           />{/if}
       {/key}
       <ParticipantTranslation
         text={project}
-        translation={overview.isPlaceholderData
-          ? undefined
-          : project.translation}
+        translation={publicFallback ? undefined : project.translation}
         subject={{ kind: "project", projectAddress }}
         {locale}
         readScope={JSON.stringify([
@@ -388,7 +389,7 @@
                       target={{ kind: "project", projectAddress }}
                       title={text.title}
                     />
-                    {#if project && !overview.isPlaceholderData}
+                    {#if project && !publicFallback}
                       <AbuseMenu
                         target={{
                           kind: "project",
@@ -440,7 +441,7 @@
               attributions={project.attributions}
               contact={project.contact}
               source="public-header"
-              reportProject={overview.isPlaceholderData
+              reportProject={publicFallback
                 ? undefined
                 : { projectAddress, sourceVersion: project.sourceVersion }}
             />
@@ -485,7 +486,7 @@
               },
             ]}
           />
-          {#if !overview.isPlaceholderData}
+          {#if !publicFallback}
             {#key shareKey}
               <div class="ms-auto flex max-w-full">
                 <ParticipantShareControl
@@ -526,12 +527,13 @@
             />
           </span>
         </h2>
-        {#if project.conversationCount > 0 || search}
+        {#if project.conversationCount > 0 || submittedSearch}
           <SearchForm
             label={m.participant_project_search()}
+            disabled={!!publicFallback}
             bind:value={input}
             onsubmit={() => {
-              search = input.trim();
+              submittedSearch = input.trim();
             }}
             maxlength={200}
           />
@@ -551,9 +553,7 @@
         {@const directMethod = method === "polis" || method === "gathering"}
         <ParticipantTranslation
           text={card}
-          translation={selected.isPlaceholderData
-            ? undefined
-            : card.translation}
+          translation={publicFallback ? undefined : card.translation}
           subject={conversationSlugId
             ? {
                 kind: "conversation",
@@ -588,10 +588,9 @@
                 : undefined}
               stats={card.isIndexed ? card.stats : undefined}
               {publicSlug}
-              shareConversationSlugId={!overview.isPlaceholderData &&
-              !selected.isPlaceholderData
-                ? conversationSlugId
-                : undefined}
+              shareConversationSlugId={publicFallback
+                ? undefined
+                : conversationSlugId}
             >
               {#snippet actions()}
                 <AbuseMenu
@@ -607,9 +606,9 @@
           {/snippet}
         </ParticipantTranslation>
       {/each}
-      {#if !selected.data && selected.isPending && !showSelectedRetry}
+      {#if !selectedPages && selected.isPending && !showSelectedRetry && !showOverviewRetry}
         <ProjectPageSkeleton view="activities" />
-      {:else if selected.data && !cards.length && !selected.isError}
+      {:else if selectedPages && !cards.length && !selected.isError}
         <p class="text-ink-light" role="status">
           {search
             ? m.participant_project_search_empty()
@@ -624,10 +623,10 @@
         busy={!browser || selected.isFetching}
         loadingMore={selected.isFetchingNextPage}
         failed={showSelectedRetry}
-        auto={!navigating.to && !selected.isPlaceholderData}
+        auto={!navigating.to && !publicFallback}
         loadMore={() => {
           if (
-            selected.isError &&
+            showSelectedRetry &&
             !(
               selected.isFetchNextPageError &&
               isTransientReadFailure(selected.error)

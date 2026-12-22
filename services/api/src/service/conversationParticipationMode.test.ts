@@ -94,10 +94,6 @@ describe("project participation defaults", () => {
             projectSlug: "example",
             isIndexed: false,
             participationMode: "guest",
-            multilingualSetting: {
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            },
             seedOpinionList: [],
         };
         expect(

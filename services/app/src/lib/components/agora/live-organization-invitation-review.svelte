@@ -23,7 +23,11 @@
   import Panel from "$ui/shared/panel.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
-  import { membershipHref, roleLabel } from "./organization-links.js";
+  import {
+    membershipHref,
+    organizationsHref,
+    roleLabel,
+  } from "./organization-links.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -46,6 +50,7 @@
   type Decision = "accept" | "decline";
   let working = $state<Decision>();
   let declined = $state(false);
+  let acceptanceConflict = $state(false);
   let checking = $state(false);
   let failed = $state(false);
   const statusId = $props.id();
@@ -93,6 +98,7 @@
       !client ||
       !userId ||
       working ||
+      (decision === "accept" && acceptanceConflict) ||
       unconfirmed ||
       offer?.status !== "pending"
     )
@@ -142,6 +148,12 @@
         checking = true;
         await cache.cancelQueries(reviews);
         if (active(userId)) await checkOutcome();
+      } else if (decision === "accept" && hasHttpStatus(error, 409)) {
+        acceptanceConflict = true;
+        void cache.invalidateQueries({
+          queryKey: organizationMembershipsKey(userId),
+        });
+        await cache.invalidateQueries(reviews);
       } else if (hasHttpStatus(error, [401, 403, 404])) {
         await cache.cancelQueries(reviews);
         if (!active(userId)) return;
@@ -191,16 +203,26 @@
               </time>
             </dd>
           </dl>
-          <p>{m.org_accept_notice()}</p>
+          {#if acceptanceConflict}
+            <p role="alert">{m.org_invitation_unavailable()}</p>
+          {:else}
+            <p>{m.org_accept_notice()}</p>
+          {/if}
           <div class="flex flex-wrap gap-3">
-            <Button
-              variant="solid"
-              disabled={!!working || unconfirmed}
-              loading={working === "accept"}
-              onclick={() => void decide("accept")}
-            >
-              {m.org_accept()}
-            </Button>
+            {#if acceptanceConflict}
+              <Button variant="neutral" href={organizationsHref()}>
+                {m.org_memberships()}
+              </Button>
+            {:else}
+              <Button
+                variant="solid"
+                disabled={!!working || unconfirmed}
+                loading={working === "accept"}
+                onclick={() => void decide("accept")}
+              >
+                {m.org_accept()}
+              </Button>
+            {/if}
             <Button
               variant="neutral"
               disabled={!!working || unconfirmed}

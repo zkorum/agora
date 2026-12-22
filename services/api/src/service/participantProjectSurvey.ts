@@ -25,7 +25,6 @@ import {
     desc,
     eq,
     getColumns,
-    isNotNull,
     isNull,
     or,
     sql,
@@ -52,6 +51,7 @@ import type {
     SurveyFormSnapshot,
 } from "@/shared/types/dto.js";
 import { readProjectSurveyTranslations } from "./projectSurveyTranslation.js";
+import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 
 interface ProjectQuestion {
     question: ActiveSurveyQuestionRecord;
@@ -105,8 +105,7 @@ export async function loadSurveyDefinitions({
                 ? eq(conversationTable.id, lookup.conversationId)
                 : and(
                       eq(conversationTable.slugId, lookup.conversationSlugId),
-                      eq(conversationTable.isImporting, false),
-                      isNotNull(conversationTable.currentContentId),
+                      readableAnalysisConversationCondition(db),
                   ),
         )
         .limit(1);

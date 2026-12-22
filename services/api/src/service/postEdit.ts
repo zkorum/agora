@@ -23,7 +23,6 @@ import {
     polisConversationConfigTable,
     rankingConversationConfigTable,
     qvConfigTable,
-    projectContentTable,
     projectOrganizationOwnershipTable,
     projectTable,
 } from "@/shared-backend/schema.js";
@@ -68,22 +67,11 @@ import {
     conversationContentSourceMetadataToLanguageSettingOutput,
 } from "@/service/conversationLanguage.js";
 import {
-    getConversationMultilingualSetting,
-    upsertConversationMultilingualSetting,
-} from "@/service/conversationMultilingual.js";
-import {
     contentLanguageMetadataUpdateValues,
     refreshCurrentConversationOwnedContentLanguageMetadata,
     type ContentLanguageMetadata,
 } from "./contentLanguageMetadata.js";
-import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
-import {
-    getManualMultilingualSettingsFromEffectiveTargets,
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
-    sourceLanguageToDisplayLanguage,
-} from "./translationLanguageSetting.js";
-import type { ConversationTranslationSelection } from "./conversationTranslationEdit.js";
+import { getProjectTranslationTargetLanguagePolicy } from "./translationLanguageSetting.js";
 import { legacyConversationEditPermissions } from "./legacyFeatureAccess.js";
 import { requireLockedSurveyEdit } from "./activitySurveyAccess.js";
 import {
@@ -171,9 +159,8 @@ export async function getConversationForEdit({
             projectId: conversationTable.projectId,
             projectSlug: projectTable.slug,
             projectTitle: projectTable.title,
-            defaultProjectOrganizationId:
-                projectTable.autoProvisionedForOrganizationId,
-            projectSourceLanguageCode: projectContentTable.sourceLanguageCode,
+            legacyVueDefaultForOrganizationId:
+                projectTable.legacyVueDefaultForOrganizationId,
             conversationTitle: conversationContentTable.title,
             conversationBody: conversationContentTable.body,
             sourceLanguageCode: conversationContentTable.sourceLanguageCode,
@@ -212,7 +199,6 @@ export async function getConversationForEdit({
             createdAt: conversationTable.createdAt,
             updatedAt: conversationTable.updatedAt,
             moderationAction: conversationModerationTable.moderationAction,
-            languageSettingsSource: conversationTable.languageSettingsSource,
         })
         .from(conversationTable)
         .innerJoin(
@@ -229,10 +215,6 @@ export async function getConversationForEdit({
         .innerJoin(
             projectTable,
             eq(projectTable.id, conversationTable.projectId),
-        )
-        .leftJoin(
-            projectContentTable,
-            eq(projectContentTable.id, projectTable.currentContentId),
         )
         .innerJoin(
             projectOrganizationOwnershipTable,
@@ -321,34 +303,6 @@ export async function getConversationForEdit({
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
-    const multilingualSetting = await getConversationMultilingualSetting({
-        db: primaryDb,
-        conversationId: conversation.conversationId,
-    });
-    const projectLanguageSettings = await getProjectLanguageSettings({
-        db: primaryDb,
-        projectId: conversation.projectId,
-    });
-    const projectLanguageProject =
-        conversation.defaultProjectOrganizationId === null
-            ? {
-                  projectSlug: conversation.projectSlug,
-                  projectTitle: conversation.projectTitle,
-                  participationMode: conversation.projectParticipationMode,
-                  defaultLanguageCode:
-                      sourceLanguageToDisplayLanguage({
-                          sourceLanguageCode:
-                              conversation.projectSourceLanguageCode,
-                      }) ?? getImplicitDefaultDisplayLanguage(),
-                  languageSettings: {
-                      dynamicTranslationEnabled:
-                          projectLanguageSettings.dynamicTranslationEnabled,
-                      targetLanguageCodes: [
-                          ...projectLanguageSettings.targetLanguageCodes,
-                      ],
-                  },
-              }
-            : undefined;
     const postAsOrganizationSlug = toUnionUndefined(
         conversation.postAsOrganizationSlug,
     );
@@ -356,26 +310,13 @@ export async function getConversationForEdit({
         GetConversationForEditResponse,
         { success: true }
     >["projectTarget"] =
-        conversation.defaultProjectOrganizationId === null
-            ? { kind: "project", projectSlug: conversation.projectSlug }
-            : { kind: "no_project", organizationSlug: postAsOrganizationSlug };
+        conversation.legacyVueDefaultForOrganizationId !== null
+            ? { kind: "no_project", organizationSlug: postAsOrganizationSlug }
+            : { kind: "project", projectSlug: conversation.projectSlug };
     const projectOptions = await getConversationProjectOptions({
         db: primaryDb,
         userId,
     });
-    const editMultilingualSetting =
-        conversation.languageSettingsSource === "conversation_override"
-            ? getManualMultilingualSettingsFromEffectiveTargets({
-                  effectiveMultilingualSettings: multilingualSetting,
-                  detectedTargetLanguageCode: sourceLanguageToDisplayLanguage({
-                      sourceLanguageCode: conversation.sourceLanguageCode,
-                  }),
-              })
-            : {
-                  dynamicTranslationEnabled:
-                      projectLanguageSettings.dynamicTranslationEnabled,
-                  additionalLanguageCodes: [],
-              };
 
     const editPermissions = legacyConversationEditPermissions({
         canEditSurvey:
@@ -419,9 +360,7 @@ export async function getConversationForEdit({
                 sourceRawLanguageCode: conversation.sourceRawLanguageCode,
                 sourceLanguageConfidence: conversation.sourceLanguageConfidence,
             }),
-        multilingualSetting: editMultilingualSetting,
-        languageSettingsSource: conversation.languageSettingsSource,
-        projectLanguageProject,
+        currentProjectTitle: conversation.projectTitle,
         currentProjectSlug: conversation.projectSlug,
         projectTarget,
         projectOptions,
@@ -713,10 +652,8 @@ export async function updateConversation({
                 isClosed: conversationTable.isClosed,
                 currentPreferredOpinionGroupCount:
                     polisConversationConfigTable.preferredOpinionGroupCount,
-                currentLanguageSettingsSource:
-                    conversationTable.languageSettingsSource,
                 currentDynamicTranslationEnabled:
-                    conversationTable.dynamicTranslationEnabled,
+                    projectTable.dynamicTranslationEnabled,
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 bodyPlainText: conversationContentTable.bodyPlainText,
@@ -1032,7 +969,6 @@ export async function updateConversation({
             body: sanitizedBody,
             bodyPlainText,
             contentChanged,
-            languageSettingsSource,
         } = resolveConversationEditContent({
             data,
             submittedBody,
@@ -1040,56 +976,16 @@ export async function updateConversation({
                 title: conversation.title,
                 body: conversation.body,
                 bodyPlainText: conversation.bodyPlainText,
-                languageSettingsSource:
-                    conversation.currentLanguageSettingsSource,
-                dynamicTranslationEnabled:
-                    conversation.currentDynamicTranslationEnabled,
             },
         });
-        const preserveLanguages = data.editIntent?.languages === false;
-        const previousDetectedLanguage = sourceLanguageToDisplayLanguage({
-            sourceLanguageCode: conversation.currentSourceLanguageCode,
+        const targetLanguagePolicy = getProjectTranslationTargetLanguagePolicy({
+            languageSettings: await getProjectLanguageSettings({
+                db: tx,
+                projectId: destinationProjectId,
+            }),
         });
-        const requestedTranslation: ConversationTranslationSelection =
-            languageSettingsSource === "project_inherited"
-                ? {
-                      source: "project_inherited",
-                      projectLanguageSettings: await getProjectLanguageSettings(
-                          {
-                              db: tx,
-                              projectId: destinationProjectId,
-                          },
-                      ),
-                  }
-                : {
-                      source: "conversation_override",
-                      multilingualSetting: preserveLanguages
-                          ? getManualMultilingualSettingsFromEffectiveTargets({
-                                effectiveMultilingualSettings:
-                                    await getConversationMultilingualSetting({
-                                        db: tx,
-                                        conversationId,
-                                    }),
-                                detectedTargetLanguageCode:
-                                    previousDetectedLanguage,
-                            })
-                          : data.multilingualSetting,
-                  };
-        if (
-            projectChanged &&
-            projectChange?.target.kind === "no_project" &&
-            languageSettingsSource === "project_inherited"
-        )
-            return {
-                success: false,
-                reason: "invalid_access_settings",
-            } satisfies UpdateConversationServiceResponse;
         const translationWorkEnabled =
-            requestedTranslation.source === "project_inherited"
-                ? requestedTranslation.projectLanguageSettings
-                      .dynamicTranslationEnabled
-                : requestedTranslation.multilingualSetting
-                      .dynamicTranslationEnabled;
+            targetLanguagePolicy.dynamicTranslationEnabled;
         let blockSourceLanguageMetadataPromise:
             | Promise<ContentLanguageMetadata>
             | undefined;
@@ -1166,9 +1062,7 @@ export async function updateConversation({
             updatedAiLabelingEnabled !==
                 (conversation.aiLabelingEnabled ?? true) ||
             updatedVotingPresentation !== currentVotingPresentation ||
-            preferredOpinionGroupCountChanged ||
-            languageSettingsSource !==
-                conversation.currentLanguageSettingsSource;
+            preferredOpinionGroupCountChanged;
 
         if (projectChanged) {
             const emailUpdateResult =
@@ -1261,7 +1155,6 @@ export async function updateConversation({
                     ? conversation.storedParticipationMode
                     : participationMode,
             participationModeSettingsSource,
-            languageSettingsSource,
             updatedAt: now,
             ...emailOverrideUpdate,
         } satisfies Partial<typeof conversationTable.$inferInsert>;
@@ -1479,40 +1372,6 @@ export async function updateConversation({
                           conversation.currentSourceLanguageConfidence,
                   });
 
-        const detectedTargetLanguageCode = sourceLanguageToDisplayLanguage({
-            sourceLanguageCode:
-                updatedSourceLanguageMetadata.sourceLanguageCode,
-        });
-        const targetLanguagePolicy =
-            requestedTranslation.source === "conversation_override"
-                ? getConversationOverrideTranslationTargetLanguagePolicy({
-                      multilingualSettings:
-                          requestedTranslation.multilingualSetting,
-                      detectedTargetLanguageCode,
-                  })
-                : getProjectTranslationTargetLanguagePolicy({
-                      languageSettings:
-                          requestedTranslation.projectLanguageSettings,
-                  });
-        const refreshLanguages =
-            !preserveLanguages ||
-            (languageSettingsSource === "project_inherited"
-                ? projectChanged
-                : previousDetectedLanguage !== detectedTargetLanguageCode);
-        if (refreshLanguages) {
-            await upsertConversationMultilingualSetting({
-                db: tx,
-                conversationId,
-                setting: {
-                    dynamicTranslationEnabled:
-                        targetLanguagePolicy.dynamicTranslationEnabled,
-                    additionalLanguageCodes:
-                        targetLanguagePolicy.effectiveTargetLanguageCodes,
-                },
-                now,
-            });
-        }
-
         if (
             conversation.conversationType !== "gathering" &&
             (contentChanged ||
@@ -1558,9 +1417,6 @@ export async function updateConversation({
             conversationId,
             conversationSlugId: data.conversationSlugId,
             projectId: destinationProjectId,
-            languageSettingsSource,
-            dynamicTranslationEnabled:
-                targetLanguagePolicy.dynamicTranslationEnabled,
             contentId: newContentId ?? conversation.currentContentId,
             publicId: newContentPublicId ?? conversation.currentContentPublicId,
             title: conversationTitle,
@@ -1591,7 +1447,7 @@ export async function updateConversation({
                 surveySources,
                 seedOpinionSources,
                 rankingItemSources:
-                    refreshLanguages &&
+                    projectChanged &&
                     conversation.conversationType === "prioritizing"
                         ? "current_seeds"
                         : addedRankingSources.concat(

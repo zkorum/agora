@@ -1,15 +1,13 @@
 import { z } from "zod";
 
 import { ZodSupportedDisplayLanguageCodes } from "../../../../../shared/src/languages.js";
-import { participationModeValues } from "../../../../../shared/src/participationMode.js";
+import type { ParticipationMode } from "../../../../../shared/src/participationMode.js";
 import { MAX_LENGTH_TITLE } from "../../../../../shared/src/shared.js";
 
-export const projectAuthenticationSchema = z.enum(participationModeValues);
 export const projectEmailUpdatesSchema = z.enum(["off", "ask"]);
 export const projectLanguageSchema = z.enum(
   ZodSupportedDisplayLanguageCodes.options,
 );
-// The backend combines the detected original with at most two selected targets.
 export const projectTargetLanguageLimit = 2;
 export const projectLanguageSettingsSchema = z
   .object({
@@ -19,7 +17,11 @@ export const projectLanguageSettingsSchema = z
       .max(projectTargetLanguageLimit)
       .refine((codes) => new Set(codes).size === codes.length),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ dynamicTranslationEnabled, targetLanguageCodes }) =>
+      dynamicTranslationEnabled || targetLanguageCodes.length === 0,
+  );
 export const projectTitleSchema = z
   .string()
   .trim()
@@ -31,7 +33,7 @@ export interface CreateProjectInput {
   owners: readonly string[];
   projectTitle: string;
   body: string;
-  authentication: z.infer<typeof projectAuthenticationSchema>;
+  authentication: ParticipationMode;
   emailUpdates: z.infer<typeof projectEmailUpdatesSchema>;
   contact?: { email: string };
   languageSettings: z.infer<typeof projectLanguageSettingsSchema>;

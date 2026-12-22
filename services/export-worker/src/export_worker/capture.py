@@ -124,12 +124,16 @@ class Roster:
             )
             .distinct()
         ).tuples()
-        linked: dict[int, str | None] = {}
-        for index, user, username in people:
-            self.ids[user] = index
-            linked[index] = username
-        for index in range(frame.participant_count):
-            self.out.add("participants", index, linked.get(index))
+        usernames_by_participant_index: dict[int, str | None] = {}
+        for participant_index, user_id, username in people:
+            self.ids[user_id] = participant_index
+            usernames_by_participant_index[participant_index] = username
+        for participant_index in range(frame.participant_count):
+            self.out.add(
+                "participants",
+                participant_index,
+                usernames_by_participant_index.get(participant_index),
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -327,15 +331,17 @@ def statements(
     )
     lookup: dict[int, int] = {}
     for row in session.execute(query.execution_options(yield_per=1024)):
-        number = row.local_opinion_index
-        writer = roster.ids.get(row.author_id) if row.public_id and not row.is_deleted else None
+        opinion_index = row.local_opinion_index
+        author_participant_index = (
+            roster.ids.get(row.author_id) if row.public_id and not row.is_deleted else None
+        )
         statement = row.content_plain_text
         if statement is None:
             statement = PlainText.from_html(row.content) if row.content is not None else "<deleted>"
         out.add(
             "statements",
-            number,
-            writer,
+            opinion_index,
+            author_participant_index,
             str(row.public_id) if row.public_id else None,
             statement,
             utc(row.created_at) if row.public_id else None,
@@ -343,7 +349,7 @@ def statements(
             row.num_disagrees,
             row.num_passes,
         )
-        lookup[row.frame_row] = number
+        lookup[row.frame_row] = opinion_index
     return lookup
 
 
@@ -554,10 +560,10 @@ def group_results(
             .join(m.User, m.User.id == member.user_id)
             .where(member.candidate_id.in_(variant_ids), ~m.User.is_deleted)
         )
-        for group_id, user in session.execute(query.execution_options(yield_per=1024)).tuples():
+        for group_id, user_id in session.execute(query.execution_options(yield_per=1024)).tuples():
             variant_id, number = groups[group_id]
-            if user is not None and user in roster.ids:
-                out.add("group-memberships", variant_id, roster.ids[user], number)
+            if user_id is not None and user_id in roster.ids:
+                out.add("group-memberships", variant_id, roster.ids[user_id], number)
     stat = m.OpinionGroupOpinionStats
     query = select(
         stat.group_id,
@@ -988,18 +994,18 @@ def write_survey_answers(
     roster: Roster,
     scope: Literal["activity", "project"],
 ) -> None:
-    previous_user = None
-    for user, qid, oid, label, value, write_in, completed, location in rows:
-        if user not in roster.ids:
+    previous_user_id = None
+    for user_id, qid, oid, label, value, write_in, completed, location in rows:
+        if user_id not in roster.ids:
             continue
-        if qid is None and previous_user == user:
+        if qid is None and previous_user_id == user_id:
             continue
-        previous_user = user
+        previous_user_id = user_id
         place = out.record_place(scope, str(qid), location) if qid is not None else None
         out.add(
             "survey-answers",
             out.count("survey-answers"),
-            roster.ids[user],
+            roster.ids[user_id],
             str(qid) if qid is not None else None,
             str(oid) if oid is not None else None,
             label,
@@ -1080,21 +1086,21 @@ def capture_project_answers(
 ) -> ProjectAnswerCoverage:
     if snapshot.survey_choice_capture_id is None:
         return "unavailable"
-    source, config, activity = m.SurveyChoiceCaptureSource, m.SurveyConfig, m.Conversation
+    source, config, conversation = m.SurveyChoiceCaptureSource, m.SurveyConfig, m.Conversation
     captured = (
         session.execute(
             select(source.id, source.project_id, Nullable(config.id))
             .select_from(source)
             .outerjoin(
-                activity,
+                conversation,
                 and_(
-                    activity.id == snapshot.conversation_id,
-                    activity.project_id == source.project_id,
+                    conversation.id == snapshot.conversation_id,
+                    conversation.project_id == source.project_id,
                 ),
             )
             .outerjoin(
                 config,
-                and_(config.project_id == activity.project_id, config.deleted_at.is_(None)),
+                and_(config.project_id == conversation.project_id, config.deleted_at.is_(None)),
             )
             .where(
                 source.capture_id == snapshot.survey_choice_capture_id,
@@ -1235,24 +1241,24 @@ def checkpoint_votes(
     for cell in cells:
         match cell:
             case {
-                "participant_index": int(participant),
-                "opinion_index": int(opinion),
+                "participant_index": int(participant_index),
+                "opinion_index": int(opinion_index),
                 "vote": int(choice),
             } if (
-                not any(isinstance(v, bool) for v in (participant, opinion, choice))
-                and 0 <= participant < frame.participant_count
-                and opinion in columns
+                not any(isinstance(v, bool) for v in (participant_index, opinion_index, choice))
+                and 0 <= participant_index < frame.participant_count
+                and opinion_index in columns
                 and choice in choices
-                and (participant, opinion) > previous
+                and (participant_index, opinion_index) > previous
             ):
-                previous = participant, opinion
+                previous = participant_index, opinion_index
             case _:
                 raise SnapshotIncomplete
         recorded = None
-        if date is not None and (date[0], date[1]) == (participant, opinion):
+        if date is not None and (date[0], date[1]) == (participant_index, opinion_index):
             recorded = utc(date[2])
             date = next(dates, None)
-        out.add("effective-votes", participant, opinion, choices[choice], recorded)
+        out.add("effective-votes", participant_index, opinion_index, choices[choice], recorded)
 
 
 def begin_capture_snapshot(session: Session) -> None:

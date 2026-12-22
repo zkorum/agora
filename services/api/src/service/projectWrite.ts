@@ -7,14 +7,11 @@ import type {
     CreateProjectRequest,
     CreateProjectResponse,
     Dto,
-    UpdateProjectLanguageSettingsRequest,
-    UpdateProjectLanguageSettingsResponse,
 } from "@/shared/types/dto.js";
 import {
     createProject,
     saveManagedProjectDefaults,
     saveProjectManagementSettings,
-    updateProjectLanguageSettings,
 } from "./administrator/project.js";
 import { isSiteOrgAdminAccount } from "./authUtil.js";
 import { createManagedProject } from "./managedProjectCreation.js";
@@ -82,26 +79,10 @@ export function createProjectWriteService({
         };
     }
 
-    async function updateLanguageSettings({
-        userId,
-        request,
-    }: ProjectWrite<UpdateProjectLanguageSettingsRequest>): Promise<UpdateProjectLanguageSettingsResponse> {
-        const result = await updateProjectLanguageSettings({
-            db,
-            userId,
-            data: request,
-            googleCloudCredentials,
-        });
-        if (!result.success) return result;
-        await scheduleTranslations(result.eagerContentTranslationWorkIds);
-        return { success: true };
-    }
-
     const settings = { db, googleCloudCredentials, enqueueTranslationWork };
     return {
         create,
         createManaged,
-        updateLanguageSettings,
         saveSettings: (
             input: ProjectWrite<
                 z.infer<typeof Dto.saveProjectManagementSettingsRequest>

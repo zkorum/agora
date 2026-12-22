@@ -28,6 +28,7 @@ import {
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
+import { useCommonPost } from "./common.js";
 import { getPolisRankingInputs } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
@@ -528,9 +529,9 @@ export async function manageQvPlural({
             });
         };
         await authorize();
+        let lockedProjectId;
         if (action.kind === "save") {
-            // Project survey writers lock the project before touching activities.
-            await tx
+            const projects = await tx
                 .select({ id: projectTable.id })
                 .from(projectTable)
                 .innerJoin(
@@ -539,6 +540,7 @@ export async function manageQvPlural({
                 )
                 .where(eq(conversationTable.slugId, conversationSlugId))
                 .for("share", { of: projectTable });
+            lockedProjectId = projects.at(0)?.id;
         }
         const query = tx
             .select({
@@ -568,7 +570,14 @@ export async function manageQvPlural({
                 : query.for("no key update", { of: conversationTable }))
         ).at(0);
         if (target === undefined) throw httpErrors.notFound();
+        if (action.kind === "save" && lockedProjectId !== target.projectId)
+            throw httpErrors.conflict("Activity project changed");
         if (action.kind === "submit") await authorize();
+        const locked = await useCommonPost().isConversationIdLocked({
+            db: tx,
+            conversationId: target.conversationId,
+        });
+        if (action.kind !== "read" && locked) throw httpErrors.forbidden();
         const scope = { db: tx, ...target };
         let current = await loadConfiguration(scope);
         if (action.kind === "save") {
@@ -724,6 +733,7 @@ export async function manageQvPlural({
 
         const capture = await loadPluralCapture(scope);
         const canSubmit = Boolean(
+            !locked &&
             current.config?.enabled &&
             current.choices.length &&
             capture?.isRequested,
@@ -803,6 +813,6 @@ export async function manageQvPlural({
         } satisfies Configuration;
     });
     if (action.kind === "save" && action.request.closeMappingSlugIds.length)
-        await tryFlushVotes(action.voteBuffer);
+        await tryFlushVotes({ voteBuffer: action.voteBuffer });
     return result;
 }

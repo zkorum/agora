@@ -698,7 +698,7 @@ def _process_ai_description_conversation_ids(
             error_code=error_code,
             error_message=worker_error_summary(error),
         )
-        if is_first_pass_timeout:
+        if is_first_pass_timeout and schedule.retry_released_at is not None:
             log.warning(
                 "[MathUpdater] First-pass timeout released for retry worker "
                 "kind=%s conversationSlugId=%s conversationId=%d locale=%s %s "
@@ -709,9 +709,7 @@ def _process_ai_description_conversation_ids(
                 claim.locale,
                 _ai_description_claim_target_log(claim),
                 claim.attempt_count,
-                schedule.retry_released_at.isoformat()
-                if schedule.retry_released_at is not None
-                else "none",
+                schedule.retry_released_at.isoformat(),
             )
         return schedule
 
@@ -1063,13 +1061,11 @@ def _process_ai_description_first_pass(
         conversation_ids=unique_conversation_ids,
         conversation_view_snapshot_ids=conversation_view_snapshot_ids,
         translation_enabled=description_translator is not None,
-        fallback_pending_statuses=True,
         checkpoint_activation_context=checkpoint_activation_context,
     )
     if finalize_result.fallback_status_count or finalize_result.activated_view_snapshot_ids:
         log.info(
-            "[MathUpdater] first_pass finalized pending AI description work "
-            "fallbackStatusCount=%d activatedViewSnapshots=%s",
+            "[MathUpdater] first_pass pendingWorkCount=%d activatedViewSnapshots=%s",
             finalize_result.fallback_status_count,
             _format_ids(finalize_result.activated_view_snapshot_ids),
         )
@@ -1103,14 +1099,12 @@ def _finalize_ai_description_first_pass_without_generator(
         conversation_ids=unique_conversation_ids,
         conversation_view_snapshot_ids=unique_view_snapshot_ids,
         translation_enabled=False,
-        fallback_pending_statuses=True,
         require_ai_descriptions=False,
         checkpoint_activation_context=checkpoint_activation_context,
     )
     log.info(
         "[MathUpdater] first_pass finalized without AI generator "
-        "fallbackStatusCount=%d activatedViewSnapshots=%s",
-        finalize_result.fallback_status_count,
+        "activatedViewSnapshots=%s",
         _format_ids(finalize_result.activated_view_snapshot_ids),
     )
 

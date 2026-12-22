@@ -35,13 +35,13 @@ export async function rankingSeedHasVotes({
     conversationId: number;
     slugId: typeof rankingItemTable.slugId;
 }): Promise<SQL<boolean>> {
-    const eligibleParticipantIds = await getEligibleParticipantIdsForAnalysis({
+    const eligibleUserIds = await getEligibleParticipantIdsForAnalysis({
         db,
         conversationId,
         candidateParticipantIds: async () => {
             const voters = await db
                 .selectDistinct({
-                    participantId: userTable.id,
+                    userId: userTable.id,
                 })
                 .from(comparisonResponseTable)
                 .innerJoin(
@@ -65,7 +65,7 @@ export async function rankingSeedHasVotes({
                         eq(userTable.isDeleted, false),
                     ),
                 );
-            return voters.map((voter) => voter.participantId);
+            return voters.map((voter) => voter.userId);
         },
     });
     // Drizzle needs a PostgreSQL array expression to correlate the candidate set
@@ -91,10 +91,9 @@ export async function rankingSeedHasVotes({
                     eq(comparisonResponseTable.conversationId, conversationId),
                     isNull(comparisonAnswerTable.deletedAt),
                     eq(userTable.isDeleted, false),
-                    eligibleParticipantIds === undefined
+                    eligibleUserIds === undefined
                         ? undefined
-                        : // One array parameter keeps large surveys below the bind limit.
-                          sql`${comparisonResponseTable.participantId} = ANY(${sql.param([...eligibleParticipantIds])}::uuid[])`,
+                        : sql`${comparisonResponseTable.participantId} = ANY(${sql.param([...eligibleUserIds])}::uuid[])`,
                     arrayContains(
                         comparisonAnswerTable.candidateSet,
                         candidate,

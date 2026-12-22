@@ -1,5 +1,15 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, asc, desc, eq, gt, isNull, lte, or, sql } from "drizzle-orm";
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    gt,
+    isNull,
+    lte,
+    sql,
+    type SQL,
+} from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { OrganizationRole } from "@/shared/organizationAccess.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
@@ -15,6 +25,7 @@ import {
     organizationTable,
     userTable,
 } from "@/shared-backend/schema.js";
+import { activeManagementAccount } from "./authUtil.js";
 import {
     organizationsWithCapability,
     requireOrganizationCapability,
@@ -23,6 +34,7 @@ import type { OrganizationInvitationEmailCheck } from "@/shared/types/organizati
 import { closedInvitationDelivery } from "./organizationInvitationEmail.js";
 import { invitationReference } from "./invitationReference.js";
 import { localizedOrganizations } from "./explore/organizations.js";
+import { rateLimitError } from "./rateLimitError.js";
 
 interface AccountScope {
     db: PostgresJsDatabase;
@@ -52,9 +64,7 @@ async function administerOrganizationInvitations<T>({
         const account = await tx
             .select({ id: userTable.id })
             .from(userTable)
-            .where(
-                and(eq(userTable.id, userId), eq(userTable.isDeleted, false)),
-            )
+            .where(and(eq(userTable.id, userId), activeManagementAccount()))
             .for("update");
         if (!account.length)
             throw httpErrors.forbidden("Missing organization capability");
@@ -81,8 +91,6 @@ const currentInvitation = and(
 );
 const dailyInvitationLimit = 50;
 
-// Both kinds of email share a budget. Call only after locking the actor and
-// sending organization, and after returning any still-pending duplicate.
 export async function requireInvitationBudget({
     tx,
     organizationId,
@@ -92,37 +100,30 @@ export async function requireInvitationBudget({
     organizationId: number;
     userId: string;
 }) {
-    const sameOrganization = eq(invitation.organizationId, organizationId);
-    const sameInviter = eq(invitation.createdByUserId, userId);
-    // Count each budget separately in one scan.
-    const [recent] = await tx
-        .select({
-            organization:
-                sql<number>`count(*) filter (where ${sameOrganization})`.mapWith(
-                    Number,
-                ),
-            inviter:
-                sql<number>`count(*) filter (where ${sameInviter})`.mapWith(
-                    Number,
-                ),
-        })
-        .from(invitation)
-        .where(
-            and(
-                or(sameOrganization, sameInviter),
-                gt(
-                    invitation.createdAt,
-                    sql`statement_timestamp() - interval '24 hours'`,
-                ),
+    const cutoff = sql`statement_timestamp() - interval '24 hours'`;
+    const exhaustedBudget = (scope: SQL) =>
+        tx
+            .select({
+                retryAfterSeconds: sql<number>`extract(epoch from
+                    ${invitation.createdAt} - (${cutoff}))`
+                    .mapWith(Number)
+                    .as("retry_after_seconds"),
+            })
+            .from(invitation)
+            .where(and(scope, gt(invitation.createdAt, cutoff)))
+            .orderBy(desc(invitation.createdAt))
+            .offset(dailyInvitationLimit - 1)
+            .limit(1);
+    const blocked = await exhaustedBudget(
+        eq(invitation.organizationId, organizationId),
+    ).unionAll(exhaustedBudget(eq(invitation.createdByUserId, userId)));
+    if (blocked.length)
+        throw rateLimitError({
+            retryAfterSeconds: Math.max(
+                ...blocked.map((row) => row.retryAfterSeconds),
             ),
-        );
-    if (
-        recent.organization >= dailyInvitationLimit ||
-        recent.inviter >= dailyInvitationLimit
-    )
-        throw httpErrors.tooManyRequests(
-            "Organization invitation limit reached",
-        );
+            message: "Organization invitation limit reached",
+        });
 }
 
 export async function checkOrganizationInvitationEmail({
@@ -180,7 +181,7 @@ export async function listRecipientOrganizationInvitations({
         .where(
             and(
                 eq(userTable.id, userId),
-                eq(userTable.isDeleted, false),
+                activeManagementAccount(),
                 eq(emailTable.isDeleted, false),
                 currentInvitation,
                 invitationId === undefined
@@ -241,7 +242,7 @@ async function acceptedOrganization(
                         reference: scope.invitationId,
                     }),
                     eq(userTable.id, scope.userId),
-                    eq(userTable.isDeleted, false),
+                    activeManagementAccount(),
                     isNull(membership.deletedAt),
                     isNull(organizationTable.deletedAt),
                 ),
@@ -469,14 +470,10 @@ export async function respondToOrganizationInvitation({
     decision,
 }: AccountScope & { invitationId: string; decision: "accept" | "decline" }) {
     return await getPrimaryDatabase(db).transaction(async (tx) => {
-        // Use the account → organization → membership lock order of membership
-        // administration and account deletion. An invitation id is not authority.
         const accounts = await tx
             .select({ id: userTable.id })
             .from(userTable)
-            .where(
-                and(eq(userTable.id, userId), eq(userTable.isDeleted, false)),
-            )
+            .where(and(eq(userTable.id, userId), activeManagementAccount()))
             .for("update");
         if (!accounts.length)
             throw httpErrors.notFound("Invitation unavailable");

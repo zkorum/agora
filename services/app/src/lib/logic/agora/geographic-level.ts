@@ -39,7 +39,10 @@ export function geographicAreaLevelLabel({
     return m.survey_geo_state();
   if (level === "district" && country === "US") return m.survey_geo_county();
   if (level === "municipality")
-    return country === "KG" || country === "CA" || country === "DE"
+    return country === "KG" ||
+      country === "CA" ||
+      country === "DE" ||
+      country === "US"
       ? m.survey_geo_settlement()
       : m.survey_geo_municipality();
   return geographicLevelLabel(level);

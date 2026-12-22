@@ -163,6 +163,7 @@ import { useSurveyAnswerDraft } from "src/composables/conversation/useSurveyAnsw
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import ConversationOnboardingLayout from "src/layouts/ConversationOnboardingLayout.vue";
 import { settingsTranslations } from "src/pages/settings/index.i18n";
+import { isSingleChoice } from "src/shared/surveyChoice";
 import type {
   ConversationParticipationRejection,
   SurveyAnswerSaveResponse,
@@ -175,7 +176,6 @@ import { useGoBackButtonHandler } from "src/utils/nav/goBackButton";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { getSingleRouteParam } from "src/utils/router/params";
 import { isSurveyAnswerSubmittable } from "src/utils/survey/answer";
-import { isSingleSelectionChoiceQuestion } from "src/utils/survey/config";
 import {
   getConversationOnboardingStepPath,
   getConversationPath,
@@ -407,7 +407,7 @@ const questionDescription = computed(() => {
   if (currentQuestion === undefined) {
     return "";
   }
-  if (isSingleSelectionChoiceQuestion({ question: currentQuestion })) {
+  if (isSingleChoice(currentQuestion.constraints)) {
     return isQuestionRequired.value
       ? t("chooseOneOptionDescription")
       : t("chooseZeroOrOneOptionDescription");
@@ -453,7 +453,7 @@ const isSingleSelectionQuestion = computed(() => {
     return false;
   }
 
-  return isSingleSelectionChoiceQuestion({ question: currentQuestion });
+  return isSingleChoice(currentQuestion.constraints);
 });
 
 watch(

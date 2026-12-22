@@ -75,27 +75,57 @@
         : undefined,
   }));
   const data = $derived(query.data);
+  let page: {
+    search: string;
+    edition: string | undefined;
+    offset?: number;
+    previous: GeographicArea[];
+  } = $derived({
+    search: open ? search.trim() : "",
+    edition: geography.edition || undefined,
+    previous: [],
+  });
   const lookup = createQuery(() => ({
     ...surveyGeographyOptions({
       coverage: [],
-      edition: geography.edition || undefined,
-      search: search.trim(),
+      edition: page.edition,
+      search: page.search,
+      offset: page.offset,
     }),
     enabled: open,
   }));
-  const retrySearch = $derived(!!search.trim() && showReadRetry(lookup));
+  const retrySearch = $derived(
+    (!!page.search || page.offset !== undefined) && showReadRetry(lookup),
+  );
+  const matches = $derived.by(() => {
+    const results = new SvelteMap<string, GeographicArea>();
+    for (const area of page.previous) results.set(area.code, area);
+    for (const area of lookup.data?.areas ?? []) results.set(area.code, area);
+    return results;
+  });
+  function loadCoverage() {
+    if (!open || disabled || lookup.isFetching) return;
+    if (retrySearch) {
+      void lookup.refetch({ cancelRefetch: false });
+    } else if (lookup.data?.nextOffset !== undefined) {
+      page = {
+        search: page.search,
+        edition: lookup.data.edition,
+        offset: lookup.data.nextOffset,
+        previous: [...matches.values()],
+      };
+    }
+  }
   const roots = $derived(data?.coverage ?? selected);
   const areas = $derived([
     ...roots,
-    ...(lookup.data?.areas ?? []).filter(
-      (area) => !coverage.includes(area.code),
-    ),
+    ...[...matches.values()].filter((area) => !coverage.includes(area.code)),
   ]);
   const items = $derived(
     areas.map(({ code, name, ancestors }) => ({
       value: code,
       label: name,
-      searchText: coverage.includes(code) ? undefined : search,
+      searchText: matches.has(code) ? search : undefined,
       disabled:
         !coverage.includes(code) &&
         (coverage.length >= 250 ||
@@ -232,16 +262,16 @@
             search = event.currentTarget.value;
         },
       }}
-      status={lookup.isPending && !retrySearch
+      status={lookup.isPending && !page.previous.length && !retrySearch
         ? { kind: "loading" }
         : undefined}
-      paging={retrySearch
+      paging={retrySearch ||
+      lookup.data?.nextOffset !== undefined ||
+      (page.previous.length && lookup.isPending)
         ? {
             busy: lookup.isFetching,
-            error: m.survey_geo_unavailable(),
-            load: () => {
-              void lookup.refetch({ cancelRefetch: false });
-            },
+            error: retrySearch ? m.survey_geo_unavailable() : undefined,
+            load: loadCoverage,
           }
         : undefined}
     />

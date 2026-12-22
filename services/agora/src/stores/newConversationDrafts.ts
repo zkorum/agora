@@ -14,7 +14,6 @@ import {
 import { useAuthenticationStore } from "src/stores/authentication";
 import { processEnv } from "src/utils/processEnv";
 import { areSurveyConfigsEqual } from "src/utils/survey/config";
-import { areConversationMultilingualSettingsEqual } from "src/utils/translation/conversationMultilingualSetting";
 import { watch } from "vue";
 
 export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
@@ -104,14 +103,8 @@ export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
       current.title !== emptyDraft.title ||
       current.content !== emptyDraft.content;
 
-    const hasMultilingualSettingChanges =
-      !areConversationMultilingualSettingsEqual({
-        left: current.multilingualSetting,
-        right: emptyDraft.multilingualSetting,
-      });
     const hasProjectSelectionChanges =
-      current.selectedProjectSlug !== emptyDraft.selectedProjectSlug ||
-      current.inheritProjectLanguages !== emptyDraft.inheritProjectLanguages;
+      current.selectedProjectSlug !== emptyDraft.selectedProjectSlug;
     const hasConversationEmailUpdateChanges =
       current.conversationEmailUpdateEnabledOverride !==
       emptyDraft.conversationEmailUpdateEnabledOverride;
@@ -160,7 +153,6 @@ export const useNewPostDraftsStore = defineStore("newPostDrafts", () => {
 
     return (
       hasContentChanges ||
-      hasMultilingualSettingChanges ||
       hasProjectSelectionChanges ||
       hasConversationEmailUpdateChanges ||
       hasSeedOpinionsChanges ||

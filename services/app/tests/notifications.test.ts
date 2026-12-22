@@ -47,7 +47,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   );
   const unexpected: string[] = [];
   let marks = 0;
-  await page.route("**/api/v1/notification/mark-all-read", (route) => {
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) => {
     expectBearerToken(route.request());
     marks++;
     return route.fulfill({ status: 200, body: "" });
@@ -238,7 +238,7 @@ test("a known guest sees their private inbox only for the current identity and a
     },
   });
   let marks = 0;
-  await page.route("**/api/v1/notification/mark-all-read", (route) => {
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) => {
     marks++;
     return route.fulfill({ status: 200, body: "" });
   });
@@ -360,7 +360,7 @@ test("a live alert updates the workspace badge and shows the activity from the i
       },
     }),
   );
-  await page.route("**/api/v1/notification/mark-all-read", (route) =>
+  await page.route("**/api/v1/notification/inbox/mark-all-read", (route) =>
     route.fulfill({ status: 204 }),
   );
   const initial = page.waitForResponse("**/api/v1/notification/inbox");
@@ -412,13 +412,14 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   let marks = 0;
   let olderAvailable = false;
   let headAvailable = true;
-  await page.route("**/api/v1/notification/mark-all-read", async (route) => {
-    expectBearerToken(route.request());
-    marks++;
-    // The server committed the mark, but the client never received its reply.
-    // The next fetch reports the result; pagination must not replay the mark.
-    await route.abort("connectionreset");
-  });
+  await page.route(
+    "**/api/v1/notification/inbox/mark-all-read",
+    async (route) => {
+      expectBearerToken(route.request());
+      marks++;
+      await route.abort("connectionreset");
+    },
+  );
   await page.route("**/api/v1/notification/inbox", async (route) => {
     const body: unknown = route.request().postDataJSON();
     if (typeof body === "object" && body !== null && "lastSlugId" in body) {

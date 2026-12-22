@@ -55,9 +55,6 @@ type Field =
   | ({ field: "communityResultsVisibility" } & EditValues<
       Gathering["change"]["communityResultsVisibility"]
     >)
-  | ({ field: "languageChoice" } & EditValues<
-      Gathering["change"]["languageChoice"]
-    >)
   | {
       [K in keyof Settings]-?: { field: K } & EditValues<Settings[K]>;
     }[keyof Settings];

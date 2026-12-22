@@ -48,7 +48,11 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   const remote = $derived(!countries || !!term);
   const query = createInfiniteQuery(() => ({
-    ...surveyGeographyAnswerOptions({ answers, search: term, selected }),
+    ...surveyGeographyAnswerOptions({
+      answers,
+      search: term,
+      selected: term ? undefined : selected,
+    }),
     enabled: remote,
   }));
   const failed = $derived(remote && search === term && showReadRetry(query));
@@ -75,7 +79,7 @@
         results.push({
           value: id,
           label: name,
-          searchText: code === selected ? undefined : term,
+          searchText: term,
         });
       }
     }

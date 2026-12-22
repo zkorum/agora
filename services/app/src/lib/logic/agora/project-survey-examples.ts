@@ -4,7 +4,7 @@ import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSur
 
 type ExampleKind = "age" | "sexAtBirth" | "gender";
 
-export function projectSurveyExampleContent(kind: ExampleKind) {
+function projectSurveyExampleContent(kind: ExampleKind) {
   const examples = {
     age: {
       prompt: m.project_survey_age_prompt(),

@@ -31,14 +31,12 @@
     counts,
     conversationSlugId,
     sharePublicSlug,
-    sticky = true,
     pinnedHeight = $bindable(0),
   }: {
     list: Snippet;
     counts?: ParticipantCounts;
     conversationSlugId?: string;
     sharePublicSlug?: string;
-    sticky?: boolean;
     pinnedHeight?: number;
   } = $props();
   const id = $props.id();
@@ -63,7 +61,7 @@
 <div
   {id}
   data-participant-action-bar
-  {@attach sticky && observePinning}
+  {@attach observePinning}
   class={[
     `
       @container/action-bar mb-6 flex min-w-0 flex-wrap items-center

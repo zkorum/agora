@@ -16,10 +16,6 @@ import {
     gatheringCreation,
     gatheringVisibility,
 } from "@/shared/gathering.js";
-import {
-    getManualMultilingualSettingsFromProjectLanguageSettings,
-    type InheritableProjectLanguageSettingsInput,
-} from "./translationLanguageSetting.js";
 
 export type DraftContent = z.infer<typeof Dto.conversationDraftContent>;
 export type DraftLinkedConversation = z.infer<
@@ -373,13 +369,9 @@ function normalizeDraftHtml(draft: DraftContent): DraftContent {
 }
 
 export function prepareDraftContent(draft: DraftContent): DraftContent {
-    // An omitted source means inheritance. Reject contradictory values rather
-    // than reporting a successful save that silently loses an override.
     if (
-        (draft.multilingualSetting !== undefined &&
-            draft.languageSettingsSource !== "conversation_override") ||
-        (draft.participationMode !== undefined &&
-            draft.participationModeSettingsSource !== "conversation_override")
+        draft.participationMode !== undefined &&
+        draft.participationModeSettingsSource !== "conversation_override"
     ) {
         throw httpErrors.badRequest(
             "Draft overrides require an explicit settings source",
@@ -491,7 +483,6 @@ export function parseDraftPublication({
     projectSlug,
     postAsOrganization,
     projectParticipationMode,
-    projectLanguageSettings,
 }: {
     content: DraftContent;
     linkedItems?: StoredLinkedPrioritizingItem[];
@@ -500,9 +491,6 @@ export function parseDraftPublication({
     projectSlug: string;
     postAsOrganization: string | undefined;
     projectParticipationMode: ParticipationMode;
-    projectLanguageSettings:
-        | InheritableProjectLanguageSettingsInput
-        | undefined;
 }) {
     // Imported documents retain their selected order, before independently authored seeds.
     let content = settings;
@@ -550,14 +538,6 @@ export function parseDraftPublication({
         ...publicationContent,
         projectSlug,
         postAsOrganization,
-        languageSettingsSource:
-            content.languageSettingsSource ?? "project_inherited",
-        multilingualSetting:
-            projectLanguageSettings === undefined
-                ? content.multilingualSetting
-                : getManualMultilingualSettingsFromProjectLanguageSettings({
-                      languageSettings: projectLanguageSettings,
-                  }),
         participationModeSettingsSource,
         participationMode:
             participationModeSettingsSource === "project_inherited"

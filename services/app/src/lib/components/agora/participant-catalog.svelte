@@ -187,7 +187,7 @@
 
     async function finishRestore() {
       await tick();
-      if (restore !== saved || !main?.isConnected) return;
+      if (restore !== saved || !main?.contains(element)) return;
       main.scrollTop = saved.top;
       restore = undefined;
     }

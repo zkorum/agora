@@ -35,7 +35,8 @@ import {
     opinionContentTranslationTable,
     conversationContentTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
+    projectTable,
+    projectContentTable,
     conversationViewSnapshotCheckpointReasonTable,
     conversationViewSnapshotTable,
     userTable,
@@ -153,19 +154,12 @@ import {
 import type { OpinionContentSource } from "./contentTranslation.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import * as conversationContentService from "./conversationContent.js";
-import { getProjectLanguageSettings } from "./projectAccess.js";
+import { configuredProjectLanguage } from "./projectTranslationTarget.js";
 import { fetchConversationLink } from "./projectLinks.js";
 import {
     canManageOpinion,
     getOpinionManagementCapabilities,
 } from "./opinionPermissions.js";
-import {
-    getConversationOverrideTranslationTargetLanguagePolicy,
-    getProjectTranslationTargetLanguagePolicy,
-    isConfiguredTranslationTargetLanguage,
-    sourceLanguageToDisplayLanguage,
-    type TranslationTargetLanguagePolicy,
-} from "./translationLanguageSetting.js";
 
 interface LatestConversationOpinionCountSnapshot {
     participantCount: number;
@@ -1259,15 +1253,16 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionId: opinionTable.id,
             conversationId: opinionTable.conversationId,
             conversationSlugId: conversationTable.slugId,
-            projectId: conversationTable.projectId,
-            languageSettingsSource: conversationTable.languageSettingsSource,
-            dynamicTranslationEnabled:
-                conversationTable.dynamicTranslationEnabled,
+            translationAllowed: sql<boolean>`(${and(
+                eq(projectTable.dynamicTranslationEnabled, true),
+                isNull(projectContentTable.deletedAt),
+                configuredProjectLanguage({
+                    db,
+                    displayLanguage:
+                        displayContentViewerPreferences.displayLanguage,
+                }),
+            )}) is true`,
             authorId: opinionTable.authorId,
-            conversationSourceLanguageCode:
-                conversationContentTable.sourceLanguageCode,
-            configuredTargetLanguageCode:
-                conversationTranslationTargetLanguageTable.languageCode,
             opinionContentId: opinionContentTable.id,
             contentPublicId: opinionContentTable.publicId,
             commentSlugId: opinionTable.slugId,
@@ -1309,18 +1304,12 @@ export async function fetchOpinionTargetsBySlugIdList({
             eq(opinionContentTable.id, opinionTable.currentContentId),
         )
         .leftJoin(
-            conversationTranslationTargetLanguageTable,
-            and(
-                eq(
-                    conversationTranslationTargetLanguageTable.conversationId,
-                    conversationTable.id,
-                ),
-                eq(
-                    conversationTranslationTargetLanguageTable.languageCode,
-                    displayContentViewerPreferences.displayLanguage,
-                ),
-                isNull(conversationTranslationTargetLanguageTable.deletedAt),
-            ),
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .leftJoin(
+            projectContentTable,
+            eq(projectContentTable.id, projectTable.currentContentId),
         )
         .leftJoin(
             opinionContentTranslationTable,
@@ -1361,6 +1350,7 @@ export async function fetchOpinionTargetsBySlugIdList({
         .where(
             and(
                 inArray(opinionTable.slugId, opinionSlugIdList),
+                isNull(projectTable.deletedAt),
                 eq(conversationTable.isImporting, false),
                 isNotNull(conversationTable.currentContentId),
                 currentOpinionSourceCondition(),
@@ -1377,10 +1367,6 @@ export async function fetchOpinionTargetsBySlugIdList({
         opinionSlugIds: results.map((opinion) => opinion.commentSlugId),
         userId: displayContentViewerPreferences.viewerUserId,
     });
-    const inheritedPolicyByProjectId = new Map<
-        number,
-        TranslationTargetLanguagePolicy
-    >();
     for (const commentResponse of results) {
         const counts = await fetchOpinionDisplayCounts({
             db,
@@ -1388,53 +1374,7 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionId: commentResponse.opinionId,
         });
         const moderationProperties = toModerationProperties(commentResponse);
-        let targetLanguagePolicy: TranslationTargetLanguagePolicy;
-        if (commentResponse.languageSettingsSource === "project_inherited") {
-            let inheritedPolicy = inheritedPolicyByProjectId.get(
-                commentResponse.projectId,
-            );
-            if (inheritedPolicy === undefined) {
-                inheritedPolicy = getProjectTranslationTargetLanguagePolicy({
-                    languageSettings: await getProjectLanguageSettings({
-                        db,
-                        projectId: commentResponse.projectId,
-                    }),
-                });
-                inheritedPolicyByProjectId.set(
-                    commentResponse.projectId,
-                    inheritedPolicy,
-                );
-            }
-            targetLanguagePolicy = inheritedPolicy;
-        } else {
-            targetLanguagePolicy =
-                getConversationOverrideTranslationTargetLanguagePolicy({
-                    multilingualSettings: {
-                        dynamicTranslationEnabled:
-                            commentResponse.dynamicTranslationEnabled,
-                        additionalLanguageCodes:
-                            commentResponse.configuredTargetLanguageCode ===
-                            null
-                                ? []
-                                : [
-                                      commentResponse.configuredTargetLanguageCode,
-                                  ],
-                    },
-                    detectedTargetLanguageCode: sourceLanguageToDisplayLanguage(
-                        {
-                            sourceLanguageCode:
-                                commentResponse.conversationSourceLanguageCode,
-                        },
-                    ),
-                });
-        }
-        const translationAllowed =
-            targetLanguagePolicy.dynamicTranslationEnabled &&
-            isConfiguredTranslationTargetLanguage({
-                policy: targetLanguagePolicy,
-                targetLanguageCode:
-                    displayContentViewerPreferences.displayLanguage,
-            });
+        const { translationAllowed } = commentResponse;
 
         const opinion: DisplayedOpinionItem = {
             opinion: commentResponse.comment,

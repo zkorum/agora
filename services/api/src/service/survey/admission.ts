@@ -3,6 +3,7 @@ import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     conversationTable as activity,
+    projectTable as project,
     surveyConfigTable as config,
     surveyQuestionTable as question,
     surveyQuestionContentTable as prompt,
@@ -50,6 +51,10 @@ export async function readSurveyAdmission({
             withdrawn: response.withdrawnAt,
         })
         .from(activity)
+        .innerJoin(
+            project,
+            and(eq(project.id, activity.projectId), isNull(project.deletedAt)),
+        )
         .leftJoin(
             config,
             and(
@@ -88,13 +93,16 @@ export async function readSurveyAdmission({
                   ),
         )
         .where(
-            "conversationId" in lookup
-                ? eq(activity.id, lookup.conversationId)
-                : and(
-                      eq(activity.slugId, lookup.conversationSlugId),
-                      eq(activity.isImporting, false),
-                      isNotNull(activity.currentContentId),
-                  ),
+            and(
+                isNull(activity.deletedAt),
+                "conversationId" in lookup
+                    ? eq(activity.id, lookup.conversationId)
+                    : and(
+                          eq(activity.slugId, lookup.conversationSlugId),
+                          eq(activity.isImporting, false),
+                          isNotNull(activity.currentContentId),
+                      ),
+            ),
         )
         .orderBy(asc(config.projectId), asc(question.displayOrder));
     if (!rows.length) throw httpErrors.notFound("Conversation not found");
@@ -103,12 +111,7 @@ export async function readSurveyAdmission({
     const withdrawn = new Map<number, AdmissionQuestion[]>();
     for (const row of rows) {
         if (row.id === null) continue;
-        if (
-            row.slug === null ||
-            row.version === null ||
-            row.required === null ||
-            row.option === null
-        )
+        if (row.slug === null || row.version === null || row.required === null)
             throw new Error("Incomplete survey question");
         let item = questions.get(row.id);
         if (!item) {
@@ -134,7 +137,10 @@ export async function readSurveyAdmission({
                 }
             }
         }
-        item.optionSlugIds.push(row.projectOption ?? row.option);
+        if (row.option !== null)
+            item.optionSlugIds.push(row.projectOption ?? row.option);
+        else if (!item.constraints.geography?.resolved)
+            throw new Error("Incomplete survey question");
     }
     const saved = responses.size
         ? await loadStoredSurveyAnswers({

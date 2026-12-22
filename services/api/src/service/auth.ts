@@ -63,6 +63,7 @@ import {
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
 import parsePhoneNumberFromString, {
     type CountryCode,
+    type PhoneNumber,
 } from "libphonenumber-js/max";
 import { config, log } from "@/app.js";
 import { PEPPER_VERSION, toUnionUndefined } from "@/shared/shared.js";
@@ -992,24 +993,14 @@ interface UpdateAuthAttemptCodeProps {
     minutesBeforeSmsCodeExpiry: number;
     didWrite: string;
     now: Date;
-    authenticateRequestBody: AuthenticateRequestBody;
+    phoneNumber: PhoneNumber;
     throttleSmsSecondsInterval: number;
     phoneHash: string;
     delivery: PhoneOtpDelivery;
 }
 
-interface InsertAuthAttemptCodeProps {
-    db: PostgresDatabase;
-    type: AuthenticateType;
-    userId: string;
-    minutesBeforeSmsCodeExpiry: number;
-    didWrite: string;
-    now: Date;
+interface InsertAuthAttemptCodeProps extends UpdateAuthAttemptCodeProps {
     userAgent: string;
-    authenticateRequestBody: AuthenticateRequestBody;
-    throttleSmsSecondsInterval: number;
-    phoneHash: string;
-    delivery: PhoneOtpDelivery;
 }
 
 interface SendOtpPhoneNumberProps {
@@ -1506,17 +1497,11 @@ async function authenticateAttemptWithoutTimingProtection({
     if (!canonicalPhone.success) {
         return canonicalPhone.response;
     }
-    if (
-        config.AGORA_SIMULATION_ID &&
-        !isWorkshopDestination(canonicalPhone.phoneNumber)
-    )
+    const { phoneNumber } = canonicalPhone;
+    if (config.AGORA_SIMULATION_ID && !isWorkshopDestination(phoneNumber.number))
         return { success: false, reason: "invalid_phone_number" };
-    const canonicalRequestBody = {
-        ...authenticateRequestBody,
-        phoneNumber: canonicalPhone.phoneNumber,
-    };
     const requestedPhoneHash = await generatePhoneHash({
-        phoneNumber: canonicalRequestBody.phoneNumber,
+        phoneNumber: phoneNumber.number,
         peppers,
         pepperVersion: PEPPER_VERSION,
     });
@@ -1550,7 +1535,8 @@ async function authenticateAttemptWithoutTimingProtection({
             didWrite,
             now,
             userAgent,
-            authenticateRequestBody: canonicalRequestBody,
+            phoneNumber,
+            isRequestingNewCode: authenticateRequestBody.isRequestingNewCode,
             minutesBeforeCodeExpiry: minutesBeforeSmsCodeExpiry,
             throttleSecondsInterval: throttleSmsSecondsInterval,
             phoneHash: requestedPhoneHash,
@@ -1563,39 +1549,23 @@ async function authenticateAttemptWithoutTimingProtection({
         })
         .from(authAttemptPhoneTable)
         .where(eq(authAttemptPhoneTable.didWrite, didWrite));
-    if (resultHasAttempted.length === 0) {
-        return await insertAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            userAgent,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
-    }
-
-    const currentAttempt = resultHasAttempted[0];
-
-    if (canonicalRequestBody.isRequestingNewCode) {
-        // if user wants to regenerate new code, do it (if possible according to throttling rules)
-        return await updateAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
-    } else if (
+    const attempt = {
+        db: primaryDb,
+        type,
+        userId,
+        minutesBeforeSmsCodeExpiry,
+        didWrite,
+        now,
+        phoneNumber,
+        throttleSmsSecondsInterval,
+        phoneHash: requestedPhoneHash,
+        delivery: phoneAuth.delivery,
+    };
+    const currentAttempt = resultHasAttempted.at(0);
+    if (currentAttempt === undefined)
+        return await insertAuthAttemptCode({ ...attempt, userAgent });
+    if (
+        !authenticateRequestBody.isRequestingNewCode &&
         currentAttempt.codeExpiry > now &&
         currentAttempt.phoneHash === requestedPhoneHash
     ) {
@@ -1609,23 +1579,8 @@ async function authenticateAttemptWithoutTimingProtection({
                 throttleSecondsInterval: throttleSmsSecondsInterval,
             }),
         };
-    } else {
-        // Existing live attempts are only reusable for the same destination.
-        // If the user changes the identifier mid-flow, rotate the attempt instead
-        // of returning success for a stale OTP tied to a different destination.
-        return await updateAuthAttemptCode({
-            db: primaryDb,
-            type,
-            userId,
-            minutesBeforeSmsCodeExpiry,
-            didWrite,
-            now,
-            authenticateRequestBody: canonicalRequestBody,
-            throttleSmsSecondsInterval,
-            phoneHash: requestedPhoneHash,
-            delivery: phoneAuth.delivery,
-        });
     }
+    return await updateAuthAttemptCode(attempt);
 }
 
 async function sendOtpPhoneNumber({
@@ -1719,7 +1674,7 @@ interface GeneratePhoneHashProps {
 }
 
 type CanonicalPhoneNumberResult =
-    | { success: true; phoneNumber: string }
+    | { success: true; phoneNumber: PhoneNumber }
     | { success: false; response: AuthenticateResponse };
 
 function canonicalizeSupportedPhoneNumber({
@@ -1740,17 +1695,12 @@ function canonicalizeSupportedPhoneNumber({
         };
     }
     if (!isPhoneNumberTypeSupported(parsedPhoneNumber.getType())) {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                parsedPhoneNumber.getType(),
-            )}`,
-        );
         return {
             success: false,
             response: { success: false, reason: "restricted_phone_type" },
         };
     }
-    return { success: true, phoneNumber: parsedPhoneNumber.number };
+    return { success: true, phoneNumber: parsedPhoneNumber };
 }
 
 async function generatePhoneHash({
@@ -2064,7 +2014,7 @@ async function insertAuthAttemptCode({
     didWrite,
     now,
     userAgent,
-    authenticateRequestBody,
+    phoneNumber,
     throttleSmsSecondsInterval,
     phoneHash,
     delivery,
@@ -2081,43 +2031,12 @@ async function insertAuthAttemptCode({
     const oneTimeCode =
         delivery.type === "local"
             ? (localPhoneCode({
-                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  phoneNumber: phoneNumber.number,
                   delivery,
               }) ?? generateOneTimeCode())
             : generateOneTimeCode();
     const codeExpiry = new Date(now);
     codeExpiry.setMinutes(codeExpiry.getMinutes() + minutesBeforeSmsCodeExpiry);
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        {
-            defaultCallingCode: authenticateRequestBody.defaultCallingCode,
-        },
-    );
-    if (!phoneNumber?.isValid()) {
-        log.warn("Refused authentication request due to invalid phone number");
-        return {
-            success: false,
-            reason: "invalid_phone_number",
-        };
-    }
-    if (isPhoneNumberTypeSupported(phoneNumber.getType())) {
-        log.info(
-            // TODO: consider moving this to DEBUG logging level
-            `Phone number accepted because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-    } else {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-        return {
-            success: false,
-            reason: "restricted_phone_type",
-        };
-    }
     const phoneCountryCode = phoneNumber.country;
     const countryCallingCode = phoneNumber.countryCallingCode;
     const lastTwoDigits = phoneNumber.number.slice(-2);
@@ -2169,7 +2088,8 @@ async function upsertSyntheticPhoneAuthAttempt({
     didWrite,
     now,
     userAgent,
-    authenticateRequestBody,
+    phoneNumber,
+    isRequestingNewCode,
     minutesBeforeCodeExpiry,
     throttleSecondsInterval,
     phoneHash,
@@ -2180,7 +2100,8 @@ async function upsertSyntheticPhoneAuthAttempt({
     didWrite: string;
     now: Date;
     userAgent: string;
-    authenticateRequestBody: AuthenticateRequestBody;
+    phoneNumber: PhoneNumber;
+    isRequestingNewCode: boolean;
     minutesBeforeCodeExpiry: number;
     throttleSecondsInterval: number;
     phoneHash: string;
@@ -2196,7 +2117,7 @@ async function upsertSyntheticPhoneAuthAttempt({
         .limit(1);
     const currentAttempt = currentAttempts.at(0);
     if (
-        !authenticateRequestBody.isRequestingNewCode &&
+        !isRequestingNewCode &&
         currentAttempt?.isSynthetic &&
         currentAttempt.phoneHash === phoneHash &&
         currentAttempt.codeExpiry > now
@@ -2223,13 +2144,6 @@ async function upsertSyntheticPhoneAuthAttempt({
         return buildPhoneAuthenticateThrottledResponse(throttleUntil);
     }
 
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        { defaultCallingCode: authenticateRequestBody.defaultCallingCode },
-    );
-    if (!phoneNumber?.isValid()) {
-        return { success: false, reason: "invalid_phone_number" };
-    }
     const possibleCountries = phoneNumber.getPossibleCountries();
     const phoneCountryCode = phoneNumber.country ?? possibleCountries[0];
     const codeExpiry = new Date(now);
@@ -2274,7 +2188,7 @@ async function updateAuthAttemptCode({
     minutesBeforeSmsCodeExpiry,
     didWrite,
     now,
-    authenticateRequestBody,
+    phoneNumber,
     throttleSmsSecondsInterval,
     phoneHash,
     delivery,
@@ -2297,30 +2211,6 @@ async function updateAuthAttemptCode({
         .from(authAttemptPhoneTable)
         .where(eq(authAttemptPhoneTable.didWrite, didWrite))
         .limit(1);
-    const phoneNumber = parsePhoneNumberFromString(
-        authenticateRequestBody.phoneNumber,
-        {
-            defaultCallingCode: authenticateRequestBody.defaultCallingCode,
-        },
-    );
-    if (!phoneNumber?.isValid()) {
-        log.warn("Refused authentication request due to invalid phone number");
-        return {
-            success: false,
-            reason: "invalid_phone_number",
-        };
-    }
-    if (!isPhoneNumberTypeSupported(phoneNumber.getType())) {
-        log.warn(
-            `Phone number refused because its type is ${String(
-                phoneNumber.getType(),
-            )}`,
-        );
-        return {
-            success: false,
-            reason: "restricted_phone_type",
-        };
-    }
     const phoneCountryCode = phoneNumber.country;
     const countryCallingCode = phoneNumber.countryCallingCode;
     const lastTwoDigits = phoneNumber.number.slice(-2);
@@ -2378,7 +2268,7 @@ async function updateAuthAttemptCode({
     const oneTimeCode =
         delivery.type === "local"
             ? (localPhoneCode({
-                  phoneNumber: authenticateRequestBody.phoneNumber,
+                  phoneNumber: phoneNumber.number,
                   delivery,
               }) ?? generateOneTimeCode())
             : generateOneTimeCode();

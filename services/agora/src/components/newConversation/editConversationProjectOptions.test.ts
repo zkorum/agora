@@ -16,18 +16,19 @@ const emailUpdates = {
   hasParticipantContactEmail: false,
   scopeDefaultEnabled: false,
 };
-const project = ({ slug, owners }: { slug: string; owners: string[] }) =>
+const project = ({
+  slug,
+  owners,
+}: {
+  slug: string;
+  owners: (string | null)[];
+}) =>
   Dto.conversationProjectOption.parse({
     target: { kind: "project", projectSlug: slug },
     title: slug,
     participationMode: "guest",
     organizationSlugs: owners,
     premiumFeatures: [],
-    defaultLanguageCode: "en",
-    languageSettings: {
-      dynamicTranslationEnabled: false,
-      targetLanguageCodes: [],
-    },
     emailUpdates,
   });
 const defaultScope = (organizationSlug: string | undefined) =>
@@ -39,7 +40,7 @@ const defaultScope = (organizationSlug: string | undefined) =>
 
 function createContext(): ConversationContext {
   return {
-    currentProjectSlug: "current",
+    currentProjectTitle: "Current project",
     projectTarget: { kind: "project", projectSlug: "current" },
     postAsOrganizationSlug: "owner",
     projectOptions: [
@@ -92,14 +93,19 @@ describe("edit conversation project options", () => {
     ]);
   });
 
-  it("shows only the personal default scope when posting as the user", () => {
+  it("shows the personal shortcut and split projects when posting as the user", () => {
+    const conversation = createContext();
+    conversation.projectOptions.push(
+      project({ slug: "split", owners: [null] })
+    );
     expect(
       getEditConversationProjectSelectOptions({
-        conversation: createContext(),
+        conversation,
         postAs: { postAsOrganization: false, organizationName: "" },
       })
     ).toEqual([
       { target: { kind: "no_project", organizationSlug: undefined } },
+      { target: { kind: "project", projectSlug: "split" }, title: "split" },
     ]);
   });
 
@@ -111,7 +117,9 @@ describe("edit conversation project options", () => {
         conversation,
         postAs: { postAsOrganization: true, organizationName: "owner" },
       })
-    ).toEqual([{ target: conversation.projectTarget, title: "current" }]);
+    ).toEqual([
+      { target: conversation.projectTarget, title: "Current project" },
+    ]);
     expect(
       getEditConversationProjectSelectOptions({
         conversation,

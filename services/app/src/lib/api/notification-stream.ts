@@ -13,6 +13,15 @@ export function watchNotificationStream({
   let retry: ReturnType<typeof setTimeout> | undefined;
   let pending: ReturnType<typeof setTimeout> | undefined;
   let refreshing: Promise<void> | undefined;
+  let releaseFirstRead: (() => void) | undefined;
+  const ready = new Promise<void>((resolve) => {
+    const deadline = setTimeout(() => releaseFirstRead?.(), 150);
+    releaseFirstRead = () => {
+      clearTimeout(deadline);
+      releaseFirstRead = undefined;
+      resolve();
+    };
+  });
 
   function scheduleRefresh() {
     if (signal.aborted || pending || document.hidden) return;
@@ -29,10 +38,10 @@ export function watchNotificationStream({
     if (retry === undefined || document.hidden || !navigator.onLine) return;
     clearTimeout(retry);
     retry = undefined;
-    void connect(true);
+    void connect();
   }
 
-  async function connect(reconnecting: boolean) {
+  async function connect() {
     try {
       const { stream } = await client.sse.get({
         url: "/api/v1/realtime/stream" satisfies GetApiV1RealtimeStreamData["url"],
@@ -41,10 +50,8 @@ export function watchNotificationStream({
         signal,
         sseMaxRetryAttempts: 1,
         onSseEvent({ event }) {
-          if (
-            event === "notification" ||
-            (reconnecting && event === "connected")
-          )
+          if (event === "connected" && releaseFirstRead) releaseFirstRead();
+          else if (event === "connected" || event === "notification")
             scheduleRefresh();
         },
       });
@@ -54,14 +61,17 @@ export function watchNotificationStream({
     } catch {
       if (signal.aborted) return;
     }
+    releaseFirstRead?.();
     if (!signal.aborted) retry = setTimeout(resume, 10_000);
   }
 
   window.addEventListener("online", resume, { signal });
   document.addEventListener("visibilitychange", resume, { signal });
   signal.addEventListener("abort", () => {
+    releaseFirstRead?.();
     clearTimeout(retry);
     clearTimeout(pending);
   });
-  void connect(false);
+  void connect();
+  return ready;
 }

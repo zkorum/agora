@@ -340,7 +340,7 @@
       (report?.hasUnansweredOpinions ?? statements.length > 0)
       ? participantConversationHref({
           conversationSlugId: scope.conversationSlugId,
-          publicSlug,
+          publicSlug: page.params.projectAddress,
           locale: scope.locale,
         })
       : undefined,
@@ -420,7 +420,11 @@
       presentation?.candidate.groups.length,
   );
   const problem = $derived(
-    reportReadRetry([liveQuery, selectedQuery, labelsQuery]),
+    reportReadRetry([
+      liveQuery,
+      selectedQuery,
+      { manual: descriptionCursor ? labelsQuery : undefined },
+    ]),
   );
   let mountedTabs = $state.raw<{
     reveal(next: MappingReportSection): Promise<void>;

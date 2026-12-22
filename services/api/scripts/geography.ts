@@ -48,6 +48,7 @@ const division = z.tuple([
         "county",
         "localadmin",
         "locality",
+        "district_capital",
     ]),
     z.string().trim().min(1),
     z.record(z.string(), z.string()).nullable(),
@@ -72,6 +73,7 @@ const localTypes = new Map<string, Source[2]>([
     ["KG", "locality"],
     ["CA", "locality"],
     ["DE", "locality"],
+    ["US", "locality"],
 ]);
 function surveyLevel([, country, subtype]: Source):
     | GeographicLevel
@@ -83,7 +85,7 @@ function surveyLevel([, country, subtype]: Source):
         (country === "CZ" && subtype === "locality")
     )
         return "municipality";
-    if (subtype === "county" || (country === "US" && subtype === "locality"))
+    if (subtype === "county" || subtype === "district_capital")
         return "district";
     return undefined;
 }
@@ -134,6 +136,17 @@ async function loadDivisions() {
             if (path.at(-1) !== id || records.has(id))
                 throw new Error(`Invalid Overture hierarchy: ${id}`);
             records.set(id, row);
+            if (row[2] === "district_capital") {
+                const city = `city:${id}`;
+                records.set(city, [
+                    city,
+                    row[1],
+                    "locality",
+                    row[3],
+                    row[4],
+                    [...path, city],
+                ]);
+            }
         }
         if ((await finished)[0] !== 0 || !source)
             throw new Error("Overture download or extraction failed");

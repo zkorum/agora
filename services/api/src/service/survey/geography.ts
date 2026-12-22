@@ -386,25 +386,28 @@ export async function readGeography({
     const overrides = new Map(
         input.overrides?.map((row) => [row.code, row.level]),
     );
+    const custom: NonNullable<SurveyGeography["overrides"]> = [];
     const mappings =
         level === "region"
             ? []
             : choices.map((row) => {
                   const requested = overrides.get(row.area.code);
-                  const override =
+                  const automatic =
+                      row.levels.findLast(
+                          (candidate) =>
+                              geographicLevels.indexOf(candidate) <=
+                              geographicLevels.indexOf(level),
+                      ) ?? row.levels[0];
+                  const chosen =
                       requested && row.levels.includes(requested)
                           ? requested
-                          : undefined;
-                  const fallback = row.levels.findLast(
-                      (candidate) =>
-                          geographicLevels.indexOf(candidate) <=
-                          geographicLevels.indexOf(level),
-                  );
-                  const chosen = override ?? fallback ?? row.levels[0];
+                          : automatic;
+                  if (chosen !== automatic)
+                      custom.push({ code: row.area.code, level: chosen });
                   return {
                       ...row,
                       level: chosen,
-                      adapted: chosen !== level && !override,
+                      adapted: chosen === automatic && chosen !== level,
                   };
               });
     const resolved =
@@ -414,9 +417,6 @@ export async function readGeography({
                   code: row.area.code,
                   level: row.level,
               }));
-    const custom = resolved.filter(
-        (row) => overrides.get(row.code) === row.level,
-    );
     const configuration = levels.includes(level)
         ? {
               edition,
@@ -486,12 +486,15 @@ export async function validateGeographicQuestion({
     )
         throw httpErrors.badRequest("Invalid geographic configuration");
     const { configuration } = await readGeography({ db, input: spec });
+    const overrideCodes = new Set(spec.overrides?.map(({ code }) => code));
+    const persistedOverrides = overrideCodes.size
+        ? configuration?.resolved?.filter(({ code }) => overrideCodes.has(code))
+        : undefined;
     if (
         configuration?.level !== spec.level ||
         JSON.stringify(spec.resolved) !==
             JSON.stringify(configuration.resolved) ||
-        JSON.stringify(spec.overrides) !==
-            JSON.stringify(configuration.overrides)
+        JSON.stringify(spec.overrides) !== JSON.stringify(persistedOverrides)
     )
         throw httpErrors.badRequest("Invalid geographic levels");
 }

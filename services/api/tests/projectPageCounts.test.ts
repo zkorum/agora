@@ -35,7 +35,6 @@ import {
     conversationContentTable,
     conversationContentTranslationTable,
     conversationTable,
-    conversationTranslationTargetLanguageTable,
     conversationViewSnapshotTable,
     mediaAssetTable,
     organizationHandleTable,
@@ -56,10 +55,7 @@ import {
     qvConfigTable,
     qvLiveStatsTable,
 } from "../src/shared-backend/schema.js";
-import {
-    Dto,
-    type ConversationLanguageSettingsSource,
-} from "../src/shared/types/dto.js";
+import { Dto } from "../src/shared/types/dto.js";
 import { fetchConversationDisplayCountsByConversationId } from "../src/service/conversationDisplayCounts.js";
 import { isProjectIndexable } from "../src/service/conversationIndexing.js";
 import { readDbFixtureSql } from "./dbFixture.js";
@@ -100,7 +96,7 @@ describe("project published participation counts", () => {
             comparison_analysis_close, conversation_analysis_close, project,
             project_content, project_content_translation,
             project_translation_target_language, conversation_content,
-            conversation_content_translation, conversation_translation_target_language,
+            conversation_content_translation,
             content_translation_work
             RESTART IDENTITY CASCADE`);
         const projects = await db
@@ -770,9 +766,7 @@ describe("project published participation counts", () => {
         return row.id;
     }
 
-    async function addTranslatedActivity(
-        languageSettingsSource: ConversationLanguageSettingsSource,
-    ) {
+    async function addTranslatedActivity() {
         const [projectContent] = await db
             .update(projectContentTable)
             .set({
@@ -799,23 +793,6 @@ describe("project published participation counts", () => {
             sourceKind: "manual",
         });
         const conversationId = await addConversation({ slugId: "1" });
-        await db
-            .update(conversationTable)
-            .set({
-                languageSettingsSource,
-                // Inherited policy must win over stale conversation-local settings.
-                dynamicTranslationEnabled:
-                    languageSettingsSource === "conversation_override",
-            })
-            .where(eq(conversationTable.id, conversationId));
-        await db.insert(conversationTranslationTargetLanguageTable).values(
-            languageSettingsSource === "project_inherited"
-                ? [{ conversationId, languageCode: "fr" }]
-                : [
-                      { conversationId, languageCode: "en" },
-                      { conversationId, languageCode: "ru" },
-                  ],
-        );
         const [content] = await db
             .update(conversationContentTable)
             .set({ title: "Кыргызча сунуш", sourceLanguageCode: "ky" })
@@ -843,9 +820,8 @@ describe("project published participation counts", () => {
         return { conversationId, content, projectContent };
     }
 
-    it("promotes inherited pending work once and only wakes the worker after commit", async () => {
-        const { conversationId, content } =
-            await addTranslatedActivity("project_inherited");
+    it("promotes pending work once and only wakes the worker after commit", async () => {
+        const { conversationId, content } = await addTranslatedActivity();
         await db.insert(contentTranslationWorkTable).values({
             conversationId,
             conversationContentId: content.id,
@@ -883,8 +859,7 @@ describe("project published participation counts", () => {
     });
 
     it("keeps manual project translations and rejects in-place edits during admission", async () => {
-        const { projectContent } =
-            await addTranslatedActivity("project_inherited");
+        const { projectContent } = await addTranslatedActivity();
         await db.insert(projectPublicSlugTable).values({
             projectId: 1,
             slug: "public-project",
@@ -922,8 +897,7 @@ describe("project published participation counts", () => {
     });
 
     it("rejects a legacy project request before promoting work for edited text", async () => {
-        const { projectContent } =
-            await addTranslatedActivity("project_inherited");
+        const { projectContent } = await addTranslatedActivity();
         const queueScript = new Script(ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
         try {
             await expect(
@@ -969,149 +943,182 @@ describe("project published participation counts", () => {
         }
     });
 
-    describe.each([
-        "project_inherited",
-        "conversation_override",
-    ] satisfies ConversationLanguageSettingsSource[])(
-        "translation presentation (%s)",
-        (languageSettingsSource) => {
-            it("returns originals without controls for unsupported French on every project entry point", async () => {
-                await addTranslatedActivity(languageSettingsSource);
-                const common = {
-                    db,
-                    baseImageServiceUrl: "https://images.example.com",
-                    currentDisplayLanguage: "fr",
-                    requesterUserId: undefined,
-                } satisfies Omit<
-                    Parameters<typeof fetchProjectPage>[0],
-                    "request"
-                >;
-                const page = Dto.fetchProjectPageResponse.parse(
-                    await fetchProjectPage({
-                        ...common,
-                        request: Dto.fetchProjectPageRequest.parse({
-                            projectSlug: "test-project",
-                        }),
-                    }),
-                );
-                expect(page.project.displayContent).toMatchObject({
-                    status: "available",
-                    mode: "original",
-                    content: {
-                        title: "Кыргызча долбоор",
-                        subtitle: "Кыргызча сүрөттөмө",
-                    },
-                    translationControl: null,
-                });
-                expect(page.activities[0]?.displayContent).toMatchObject({
-                    status: "available",
-                    mode: "original",
-                    content: { title: "Кыргызча сунуш" },
-                    translationControl: null,
-                });
-                const activities = await fetchProjectPageActivities({
-                    db,
-                    currentDisplayLanguage: "fr",
-                    request: Dto.fetchProjectPageActivitiesRequest.parse({
-                        projectSlug: "test-project",
-                    }),
-                });
-                expect(activities.activities).toEqual(page.activities);
-                const conversationPage = await fetchProjectConversationPage({
+    describe("translation presentation", () => {
+        it("returns originals without controls for unsupported French on every project entry point", async () => {
+            await addTranslatedActivity();
+            const common = {
+                db,
+                baseImageServiceUrl: "https://images.example.com",
+                currentDisplayLanguage: "fr",
+                requesterUserId: undefined,
+            } satisfies Omit<Parameters<typeof fetchProjectPage>[0], "request">;
+            const page = Dto.fetchProjectPageResponse.parse(
+                await fetchProjectPage({
                     ...common,
-                    request: {
+                    request: Dto.fetchProjectPageRequest.parse({
                         projectSlug: "test-project",
-                        conversationSlugId: "1",
-                    },
-                });
-                expect(conversationPage.project.displayContent).toEqual(
-                    page.project.displayContent,
-                );
-                const context = await fetchConversationProjectContext({
-                    db,
-                    conversationSlugId: "1",
-                    currentDisplayLanguage: "fr",
-                });
-                expect(context).toMatchObject({
-                    originalProjectTitle: "Кыргызча долбоор",
-                    translatedProjectTitle: undefined,
-                });
+                    }),
+                }),
+            );
+            expect(page.project.displayContent).toMatchObject({
+                status: "available",
+                mode: "original",
+                content: {
+                    title: "Кыргызча долбоор",
+                    subtitle: "Кыргызча сүрөттөмө",
+                },
+                translationControl: null,
             });
+            expect(page.activities[0]?.displayContent).toMatchObject({
+                status: "available",
+                mode: "original",
+                content: { title: "Кыргызча сунуш" },
+                translationControl: null,
+            });
+            const activities = await fetchProjectPageActivities({
+                db,
+                currentDisplayLanguage: "fr",
+                request: Dto.fetchProjectPageActivitiesRequest.parse({
+                    projectSlug: "test-project",
+                }),
+            });
+            expect(activities.activities).toEqual(page.activities);
+            const conversationPage = await fetchProjectConversationPage({
+                ...common,
+                request: {
+                    projectSlug: "test-project",
+                    conversationSlugId: "1",
+                },
+            });
+            expect(conversationPage.project.displayContent).toEqual(
+                page.project.displayContent,
+            );
+            const context = await fetchConversationProjectContext({
+                db,
+                conversationSlugId: "1",
+                currentDisplayLanguage: "fr",
+            });
+            expect(context).toMatchObject({
+                originalProjectTitle: "Кыргызча долбоор",
+                translatedProjectTitle: undefined,
+            });
+        });
 
-            it("keeps supported English translations and their original toggle", async () => {
-                await addTranslatedActivity(languageSettingsSource);
-                let projectReads = 0;
-                let projectTargetReads = 0;
-                const measuredDb = drizzle({
-                    client,
-                    logger: {
-                        logQuery(query) {
-                            if (query.includes('from "project" '))
-                                projectReads += 1;
-                            if (
-                                query.includes(
-                                    'from "project_translation_target_language"',
-                                )
-                            ) {
-                                projectTargetReads += 1;
-                            }
-                        },
+        it("keeps supported English translations and their original toggle", async () => {
+            await addTranslatedActivity();
+            let projectReads = 0;
+            let projectTargetReads = 0;
+            const measuredDb = drizzle({
+                client,
+                logger: {
+                    logQuery(query) {
+                        if (query.includes('from "project" '))
+                            projectReads += 1;
+                        if (
+                            query.includes(
+                                'from "project_translation_target_language"',
+                            )
+                        ) {
+                            projectTargetReads += 1;
+                        }
                     },
-                });
+                },
+            });
+            const page = await fetchProjectPage({
+                db: measuredDb,
+                baseImageServiceUrl: "https://images.example.com",
+                currentDisplayLanguage: "en",
+                requesterUserId: undefined,
+                request: Dto.fetchProjectPageRequest.parse({
+                    projectSlug: "test-project",
+                }),
+            });
+            expect(page.project.displayContent).toMatchObject({
+                content: { title: "English project localization" },
+            });
+            expect(page.activities[0]?.displayContent).toMatchObject({
+                status: "available",
+                mode: "translated",
+                content: { title: "English activity" },
+                translationControl: {
+                    status: "completed",
+                    alternateMode: "original",
+                },
+            });
+            expect(projectReads).toBe(1);
+            expect(projectTargetReads).toBe(1);
+        });
+
+        it("shows all three stored manual localizations while automatic translation is disabled", async () => {
+            const { projectContent } = await addTranslatedActivity();
+            await db
+                .update(projectTable)
+                .set({ dynamicTranslationEnabled: false })
+                .where(eq(projectTable.id, 1));
+            await db.insert(projectTranslationTargetLanguageTable).values({
+                projectId: 1,
+                languageCode: "fr",
+            });
+            await db.insert(projectContentTranslationTable).values([
+                {
+                    projectContentId: projectContent.id,
+                    displayLanguageCode: "ru",
+                    translatedTitle: "Проект",
+                    sourceKind: "manual",
+                },
+                {
+                    projectContentId: projectContent.id,
+                    displayLanguageCode: "fr",
+                    translatedTitle: "Projet",
+                    sourceKind: "manual",
+                },
+            ]);
+            for (const [currentDisplayLanguage, title] of [
+                ["en", "English project localization"],
+                ["ru", "Проект"],
+                ["fr", "Projet"],
+            ] as const) {
                 const page = await fetchProjectPage({
-                    db: measuredDb,
+                    db,
                     baseImageServiceUrl: "https://images.example.com",
-                    currentDisplayLanguage: "en",
+                    currentDisplayLanguage,
                     requesterUserId: undefined,
                     request: Dto.fetchProjectPageRequest.parse({
                         projectSlug: "test-project",
                     }),
                 });
                 expect(page.project.displayContent).toMatchObject({
-                    content: { title: "English project localization" },
+                    content: { title },
+                    translationControl: null,
                 });
                 expect(page.activities[0]?.displayContent).toMatchObject({
-                    status: "available",
-                    mode: "translated",
-                    content: { title: "English activity" },
-                    translationControl: {
-                        status: "completed",
-                        alternateMode: "original",
-                    },
-                });
-                expect(projectReads).toBe(1);
-                expect(projectTargetReads).toBe(1);
-            });
-
-            it("ignores cached translations when the effective policy is disabled", async () => {
-                await addTranslatedActivity(languageSettingsSource);
-                if (languageSettingsSource === "project_inherited") {
-                    await db
-                        .update(projectTable)
-                        .set({ dynamicTranslationEnabled: false })
-                        .where(eq(projectTable.id, 1));
-                } else {
-                    await db
-                        .update(conversationTable)
-                        .set({ dynamicTranslationEnabled: false })
-                        .where(eq(conversationTable.slugId, "1"));
-                }
-                const page = await fetchProjectPageActivities({
-                    db,
-                    currentDisplayLanguage: "en",
-                    request: Dto.fetchProjectPageActivitiesRequest.parse({
-                        projectSlug: "test-project",
-                    }),
-                });
-                expect(page.activities[0]?.displayContent).toMatchObject({
-                    status: "available",
-                    mode: "original",
                     content: { title: "Кыргызча сунуш" },
                     translationControl: null,
                 });
+            }
+        });
+
+        it("ignores cached translations when project translation is disabled", async () => {
+            await addTranslatedActivity();
+            await db
+                .update(projectTable)
+                .set({ dynamicTranslationEnabled: false })
+                .where(eq(projectTable.id, 1));
+            const page = await fetchProjectPageActivities({
+                db,
+                currentDisplayLanguage: "en",
+                request: Dto.fetchProjectPageActivitiesRequest.parse({
+                    projectSlug: "test-project",
+                }),
             });
-        },
-    );
+            expect(page.activities[0]?.displayContent).toMatchObject({
+                status: "available",
+                mode: "original",
+                content: { title: "Кыргызча сунуш" },
+                translationControl: null,
+            });
+        });
+    });
 
     it("sums published counts and switches only when a pending snapshot activates", async () => {
         const first = await addConversation({ slugId: "1" });

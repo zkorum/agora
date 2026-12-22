@@ -118,14 +118,10 @@ export async function readNewProjects({
     cursor?: ProjectCursor;
     limit: number;
 }) {
-    const page = await readExploreProjects({
+    return await readExploreProjects({
         reader,
         scope: notInArray(project.id, activePreviewIds),
         cursor,
         limit,
     });
-    return {
-        projects: page.projects,
-        nextCursor: page.nextCursor && { project: page.nextCursor },
-    };
 }

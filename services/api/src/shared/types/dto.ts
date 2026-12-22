@@ -110,7 +110,6 @@ import {
     zodConversationEffectiveMultilingualSetting,
     zodConversationLanguageSettingOutput,
     zodContentLanguageMetadataOutput,
-    zodConversationMultilingualSetting,
     zodProjectLanguageSettings,
     zodConversationViewSnapshotCheckpointReason,
     zodRankingItemLifecycleStatus,
@@ -196,8 +195,7 @@ function hasDisjointDraftSettings({
         (change.preModerationEnabledOverride === undefined ||
             settings.preModerationEnabledOverride === undefined) &&
         (change.participation === undefined ||
-            settings.participation === undefined) &&
-        (change.languageChoice === undefined || settings.language === undefined)
+            settings.participation === undefined)
     );
 }
 
@@ -219,7 +217,6 @@ const zodConversationEditPermissions = z
         canEditSurvey: z.boolean(),
         canDeleteSurvey: z.boolean(),
         canUseAnalysisVariantsPreference: z.boolean(),
-        canUseDynamicTranslation: z.boolean(),
         restrictedPremiumFeatures: z.array(zodPremiumFeature),
         premiumEditAccessEndsAt: zodDateTimeFlexible.optional(),
     })
@@ -534,11 +531,6 @@ const zodUpdateProjectFailureReason = z.enum([
     "project_conflict",
     "dynamic_translation_entitlement_required",
 ]);
-const zodUpdateProjectLanguageSettingsFailureReason = z.enum([
-    "project_not_found",
-    "dynamic_translation_entitlement_required",
-    "missing_manual_project_content_localization",
-]);
 const zodGetConversationCreateProjectOptionsFailureReason = z.enum([
     "organization_not_available",
     "missing_conversation_create_capability",
@@ -568,10 +560,6 @@ const zodConversationCreateFailure = z.discriminatedUnion("target", [
         })
         .strict(),
 ]);
-const zodConversationLanguageSettingsSource = z.enum([
-    "conversation_override",
-    "project_inherited",
-]);
 const zodConversationCreateEmailUpdateConfiguration = z
     .object({
         canConfigure: z.boolean(),
@@ -584,17 +572,9 @@ const zodConversationCreateProjectOption = z
         projectSlug: zodProjectSlug,
         projectTitle: zodProjectTitle,
         participationMode: zodParticipationMode,
-        defaultLanguageCode: ZodSupportedDisplayLanguageCodes,
-        languageSettings: zodProjectLanguageSettings,
+        emailUpdates: zodConversationCreateEmailUpdateConfiguration,
     })
     .strict();
-const zodConversationCreateProjectOptionWithEmailUpdates =
-    zodConversationCreateProjectOption
-        .extend({
-            emailUpdates: zodConversationCreateEmailUpdateConfiguration,
-            canUseDynamicTranslation: z.boolean(),
-        })
-        .strict();
 
 const zodConversationProjectOption = z.union([
     z
@@ -602,10 +582,8 @@ const zodConversationProjectOption = z.union([
             target: zodConversationProjectTarget.options[0],
             title: zodProjectTitle,
             participationMode: zodParticipationMode,
-            organizationSlugs: z.array(zodOrganizationSlug).min(1),
+            organizationSlugs: z.array(zodOrganizationSlug.nullable()).min(1),
             premiumFeatures: z.array(zodPremiumFeature),
-            defaultLanguageCode: ZodSupportedDisplayLanguageCodes,
-            languageSettings: zodProjectLanguageSettings,
             emailUpdates: zodConversationCreateEmailUpdateConfiguration,
         })
         .strict(),
@@ -2036,10 +2014,6 @@ export class Dto {
             conversationTitle: zodConversationTitle.trim().min(1),
             conversationBody: zodConversationBodyInput,
             projectSlug: zodProjectSlug.optional(),
-            languageSettingsSource:
-                zodConversationLanguageSettingsSource.default(
-                    "conversation_override",
-                ),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
                 zodOrganizationSlug.optional(),
@@ -2049,7 +2023,6 @@ export class Dto {
             participationMode: zodParticipationMode,
             participationModeSettingsSource:
                 zodParticipationModeSettingsSource.optional(),
-            multilingualSetting: zodConversationMultilingualSetting,
             seedOpinionList: z
                 .array(zodOpinionContentInput)
                 .max(MAX_SEED_OPINIONS_PER_SUBMISSION),
@@ -2222,8 +2195,6 @@ export class Dto {
                 .array(gatheringText.max(MAX_BYTES_RICH_TEXT_HTML))
                 .max(MAX_SEED_OPINIONS_PER_SUBMISSION)
                 .optional(),
-            languageSettingsSource:
-                zodConversationLanguageSettingsSource.optional(),
         });
     private static draftContentWithQvHtml<T extends z.ZodString>(html: T) {
         return z.discriminatedUnion("conversationType", [
@@ -2754,20 +2725,12 @@ export class Dto {
         .object({
             polisUrl: zodPolisUrl,
             projectSlug: zodProjectSlug.optional(),
-            languageSettingsSource:
-                zodConversationLanguageSettingsSource.default(
-                    "conversation_override",
-                ),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
                 zodOrganizationSlug.optional(),
             ),
             isIndexed: z.boolean(),
             participationMode: zodParticipationMode,
-            multilingualSetting: zodConversationMultilingualSetting.default({
-                additionalLanguageCodes: [],
-                dynamicTranslationEnabled: false,
-            }),
             aiLabelingEnabled: z.boolean().default(true),
             preferredOpinionGroupCount:
                 zodPreferredOpinionGroupCount.default(null),
@@ -2797,13 +2760,6 @@ export class Dto {
                 (val) => (val === "" || val === undefined ? undefined : val),
                 zodProjectSlug.optional(),
             ),
-            languageSettingsSource: z.preprocess(
-                (val) =>
-                    val === "" || val === undefined
-                        ? "conversation_override"
-                        : val,
-                zodConversationLanguageSettingsSource,
-            ),
             isIndexed: z.preprocess(
                 (val) => val === "true" || val === true,
                 z.boolean(),
@@ -2815,30 +2771,6 @@ export class Dto {
                 if (val === "false" || val === false) return "guest";
                 return val; // Already a valid participation mode string
             }, zodParticipationMode),
-            multilingualSetting: z.preprocess(
-                (val) => {
-                    if (val === "" || val === undefined || val === null) {
-                        return {
-                            additionalLanguageCodes: [],
-                            dynamicTranslationEnabled: false,
-                        };
-                    }
-                    if (typeof val === "string") {
-                        try {
-                            const parsed: unknown = JSON.parse(val);
-                            return parsed;
-                        } catch {
-                            // Let the object schema reject malformed form input.
-                            return val;
-                        }
-                    }
-                    return val;
-                },
-                zodConversationMultilingualSetting.default({
-                    additionalLanguageCodes: [],
-                    dynamicTranslationEnabled: false,
-                }),
-            ),
             aiLabelingEnabled: z.preprocess(
                 (val) => val === "true" || val === true,
                 z.boolean().default(true),
@@ -3041,10 +2973,7 @@ export class Dto {
                 contentLanguageMetadata: zodContentLanguageMetadataOutput,
                 participantStatements: zodParticipantStatements,
                 languageSetting: zodConversationLanguageSettingOutput,
-                multilingualSetting: zodConversationMultilingualSetting,
-                languageSettingsSource: zodConversationLanguageSettingsSource,
-                projectLanguageProject:
-                    zodConversationCreateProjectOption.optional(),
+                currentProjectTitle: zodProjectTitle,
                 currentProjectSlug: zodProjectSlug,
                 projectTarget: zodConversationProjectTarget,
                 projectOptions: z.array(zodConversationProjectOption),
@@ -3103,7 +3032,6 @@ export class Dto {
                     title: z.boolean(),
                     body: z.boolean(),
                     participationMode: z.boolean(),
-                    languages: z.boolean(),
                     isIndexed: z.boolean().optional(),
                 })
                 .optional(),
@@ -3120,11 +3048,6 @@ export class Dto {
             participationMode: zodParticipationMode,
             participationModeSettingsSource:
                 zodParticipationModeSettingsSource.optional(),
-            multilingualSetting: zodConversationMultilingualSetting,
-            languageSettingsSource:
-                zodConversationLanguageSettingsSource.default(
-                    "conversation_override",
-                ),
             conversationTypeConfig: Dto.updateConversationTypeConfig,
             expectedConversationTypeConfig:
                 zodConversationTypeConfig.optional(),
@@ -4798,24 +4721,6 @@ export class Dto {
         revision: z.int().nonnegative(),
         survey: projectSurveySchema.optional(),
     });
-    static updateProjectLanguageSettingsRequest = z
-        .object({
-            projectSlug: zodProjectSlug,
-            languageSettings: zodProjectLanguageSettings,
-        })
-        .strict();
-    static updateProjectLanguageSettingsResponse = z.discriminatedUnion(
-        "success",
-        [
-            z.object({ success: z.literal(true) }).strict(),
-            z
-                .object({
-                    success: z.literal(false),
-                    reason: zodUpdateProjectLanguageSettingsFailureReason,
-                })
-                .strict(),
-        ],
-    );
     static updateProjectSlugRequest = z
         .object({
             currentProjectSlug: zodProjectSlug,
@@ -5215,7 +5120,6 @@ export class Dto {
     static conversationSettingsDefaults = z.strictObject({
         preModerationEnabled: z.boolean(),
         directoryVisibility: zodProjectDirectoryVisibility,
-        language: zodConversationMultilingualSetting,
         emailUpdatesEnabled: z.boolean(),
         hasContactEmail: z.boolean(),
         canConfigureEmailUpdates: z.boolean(),
@@ -5234,15 +5138,6 @@ export class Dto {
                     "conversation_override",
                 ),
                 participationMode: zodParticipationMode,
-            }),
-        ]),
-        language: z.discriminatedUnion("languageSettingsSource", [
-            z.strictObject({
-                languageSettingsSource: z.literal("project_inherited"),
-            }),
-            z.strictObject({
-                languageSettingsSource: z.literal("conversation_override"),
-                multilingualSetting: zodConversationMultilingualSetting,
             }),
         ]),
         surveyConfig: zodSurveyConfigInput.nullable(),
@@ -5424,16 +5319,6 @@ export class Dto {
         Dto.createGatheringDraftRequest
             .omit({ responseFormat: true })
             .extend({ sourceConversationSlugId: zodSlugId });
-    private static gatheringDraftLanguageChoice = z.discriminatedUnion(
-        "source",
-        [
-            z.strictObject({ source: z.literal("project_inherited") }),
-            z.strictObject({
-                source: z.literal("conversation_override"),
-                setting: zodConversationMultilingualSetting,
-            }),
-        ],
-    );
     static gatheringDraftChange = z.strictObject({
         preModerationEnabledOverride: z.boolean().nullable().optional(),
         conversationTitle:
@@ -5446,7 +5331,6 @@ export class Dto {
         closeSourceOnPublish: z.boolean().optional(),
         participation:
             Dto.conversationDraftSettings.shape.participation.optional(),
-        languageChoice: Dto.gatheringDraftLanguageChoice.optional(),
     });
     static saveGatheringDraftRequest = Dto.draftMethodSave
         .extend({
@@ -5468,7 +5352,6 @@ export class Dto {
             conversationTitle: gatheringText.max(MAX_LENGTH_CONVERSATION_TITLE),
             responseVisibility: gatheringVisibility,
             participation: Dto.conversationDraftSettings.shape.participation,
-            languageChoice: Dto.gatheringDraftLanguageChoice,
             responseFormat: z
                 .array(
                     gatheringFieldInput.extend({
@@ -5960,7 +5843,6 @@ export class Dto {
     );
     static conversationPreferences = Dto.conversationDraftSettings.pick({
         shareWhenClosed: true,
-        language: true,
         conversationEmailUpdateEnabledOverride: true,
         isIndexed: true,
     });
@@ -6301,8 +6183,7 @@ export class Dto {
             ),
         })
         .strict();
-    static conversationCreateProjectOption =
-        zodConversationCreateProjectOptionWithEmailUpdates;
+    static conversationCreateProjectOption = zodConversationCreateProjectOption;
     static conversationProjectTarget = zodConversationProjectTarget;
     static conversationProjectOption = zodConversationProjectOption;
     static getConversationCreateProjectOptionsResponse = z.discriminatedUnion(
@@ -6311,9 +6192,7 @@ export class Dto {
             z
                 .object({
                     success: z.literal(true),
-                    projectList: z.array(
-                        zodConversationCreateProjectOptionWithEmailUpdates,
-                    ),
+                    projectList: z.array(zodConversationCreateProjectOption),
                     noProjectEmailUpdates:
                         zodConversationCreateEmailUpdateConfiguration,
                 })
@@ -8976,9 +8855,6 @@ export type ConversationCreateProjectOption = z.infer<
 export type GetConversationCreateProjectOptionsResponse = z.infer<
     typeof Dto.getConversationCreateProjectOptionsResponse
 >;
-export type ConversationLanguageSettingsSource = z.infer<
-    typeof zodConversationLanguageSettingsSource
->;
 export type GetProjectDetailsRequest = z.infer<
     typeof Dto.getProjectDetailsRequest
 >;
@@ -8997,22 +8873,12 @@ export type UpdateOrganizationSlugRequest = z.infer<
 export type UpdateOrganizationSlugResponse = z.infer<
     typeof Dto.updateOrganizationSlugResponse
 >;
-export type UpdateProjectLanguageSettingsRequest = z.infer<
-    typeof Dto.updateProjectLanguageSettingsRequest
->;
-export type UpdateProjectLanguageSettingsResponse = z.infer<
-    typeof Dto.updateProjectLanguageSettingsResponse
->;
-export type UpdateProjectLanguageSettingsFailureReason = z.infer<
-    typeof zodUpdateProjectLanguageSettingsFailureReason
->;
 export type UpdateProjectSlugRequest = z.infer<
     typeof Dto.updateProjectSlugRequest
 >;
 export type UpdateProjectSlugResponse = z.infer<
     typeof Dto.updateProjectSlugResponse
 >;
-export type DeleteProjectRequest = z.infer<typeof Dto.deleteProjectRequest>;
 export type UpdateProjectRequest = z.infer<typeof Dto.updateProjectRequest>;
 export type UpdateProjectResponse = z.infer<typeof Dto.updateProjectResponse>;
 export type UpdateProjectExternalOrganizationLocalizationRequest = z.infer<

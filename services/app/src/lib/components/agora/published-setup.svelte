@@ -141,7 +141,7 @@
   <PublishedActivityReadState
     {query}
     available={result === undefined ? undefined : !!available}
-    {background}
+    background={background && !settingsOpen}
   />
   {#each editors as editor (`${editor.userId}:${editor.setup.projectSlugId}`)}
     {@const { setup, userId } = editor}

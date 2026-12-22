@@ -2,7 +2,10 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
-  import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
+  import {
+    refreshActivityReports,
+    refreshConversationPages,
+  } from "#lib/api/activity-report-cache.js";
   import { publishedSurveyOptions } from "#lib/api/published-activity-survey.js";
   import {
     participationSettingsKey,
@@ -88,8 +91,9 @@
         });
       },
       async saved() {
-        void cache.invalidateQueries({
-          queryKey: ["conversation-page", conversationSlugId],
+        void refreshConversationPages({
+          cache,
+          conversationSlugIds: [conversationSlugId],
         });
         await cache.invalidateQueries({
           queryKey: [participationSettingsKey, userId, conversationSlugId],
@@ -127,8 +131,9 @@
         });
       },
       async saved() {
-        void cache.invalidateQueries({
-          queryKey: ["conversation-page", conversationSlugId],
+        void refreshConversationPages({
+          cache,
+          conversationSlugIds: [conversationSlugId],
         });
         void refreshActivityReports({
           cache,

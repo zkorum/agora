@@ -2,7 +2,10 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
-  import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
+  import {
+    refreshActivityReports,
+    refreshConversationPages,
+  } from "#lib/api/activity-report-cache.js";
   import { isUncertainWrite } from "#lib/api/api-request-error.js";
   import { postApiV1ConversationManagementComparisonsModerationList } from "#lib/api/generated/sdk.gen.js";
   import {
@@ -179,8 +182,9 @@
       }
       open = false;
       stage = "review";
-      void cache.invalidateQueries({
-        queryKey: ["conversation-page", conversationSlugId],
+      void refreshConversationPages({
+        cache,
+        conversationSlugIds: [conversationSlugId],
       });
       void refreshActivityReports({
         cache,

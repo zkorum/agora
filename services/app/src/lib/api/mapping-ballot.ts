@@ -9,25 +9,30 @@ import type {
   PostApiV1VoteCastResponse,
 } from "./generated/types.gen.js";
 import { readPersistedMappingVotes } from "./mapping-vote.js";
+import { boundedBallotRequest } from "./write-recovery.js";
 
 type SavedVote = PostApiV1ConversationParticipantMappingVotesResponse[number];
 
-export interface MappingChoice {
+interface MappingChoice {
   opinionSlugId: string;
   sourceVersion: string;
   choice: SavedVote["votingAction"] | undefined;
 }
 
-// A cancellation removes the vote. A vote on different wording isn't absence.
+interface Receipt extends BallotUpdate {
+  recordedAt: number;
+  awaitingVote: MappingChoice["choice"];
+}
+
 function matches({
   receipt,
   saved,
 }: {
-  receipt: MappingChoice;
+  receipt: Receipt;
   saved: SavedVote | undefined;
 }) {
   return receipt.choice === undefined
-    ? saved === undefined
+    ? saved === undefined && receipt.awaitingVote === undefined
     : saved?.sourceVersion === receipt.sourceVersion &&
         saved.votingAction === receipt.choice;
 }
@@ -54,8 +59,6 @@ interface Intent extends MappingChoice {
   identify: () => Promise<boolean>;
 }
 
-// One lifetime per viewer. The gate can present one dialog at a time, but
-// waiting for a cast or a buffer flush must not block unrelated statements.
 export function createMappingBallot({
   client,
   conversationSlugId,
@@ -79,7 +82,7 @@ export function createMappingBallot({
   const pending = new Map<string, Intent>();
   const running = new Set<string>();
   const retired = new Set<string>();
-  const receipts = new Map<string, BallotUpdate & { recordedAt: number }>();
+  const receipts = new Map<string, Receipt>();
   const checks = new Map<string, number>();
   let admitting = false;
   let checking = false;
@@ -88,6 +91,28 @@ export function createMappingBallot({
   function display(slug: string) {
     if (signal.aborted || running.has(slug) || pending.has(slug)) return;
     update(slug, receipts.get(slug));
+  }
+
+  function observePriorVote({
+    receipt,
+    saved,
+  }: {
+    receipt: Receipt;
+    saved: SavedVote | undefined;
+  }) {
+    if (
+      !receipt.awaitingVote ||
+      saved?.sourceVersion !== receipt.sourceVersion ||
+      saved.votingAction !== receipt.awaitingVote
+    )
+      return receipt;
+    const observed = {
+      ...receipt,
+      awaitingVote: undefined,
+      recordedAt: performance.now(),
+    };
+    receipts.set(receipt.opinionSlugId, observed);
+    return observed;
   }
 
   function schedule(delay: number) {
@@ -105,11 +130,15 @@ export function createMappingBallot({
     const batch = [...checks.keys()].slice(0, 100);
     const snapshot = new Map(receipts);
     try {
-      const votes = await readPersistedMappingVotes({
-        client,
-        conversationSlugId,
-        opinionSlugIds: batch,
+      const votes = await boundedBallotRequest({
         signal,
+        request: (signal) =>
+          readPersistedMappingVotes({
+            client,
+            conversationSlugId,
+            opinionSlugIds: batch,
+            signal,
+          }),
       });
       if (signal.aborted) return;
       if (votes === null) {
@@ -128,12 +157,12 @@ export function createMappingBallot({
             recordedAt: performance.now(),
           });
         } else {
-          // A miss immediately after Valkey acceptance is not a rejection.
+          const observed = observePriorVote({ receipt, saved });
           const remaining = checks.get(slug) ?? 0;
           if (remaining > 1) checks.set(slug, remaining - 1);
           else {
             checks.delete(slug);
-            receipts.set(slug, { ...receipt, phase: "unconfirmed" });
+            receipts.set(slug, { ...observed, phase: "unconfirmed" });
           }
         }
         display(slug);
@@ -158,17 +187,21 @@ export function createMappingBallot({
     const { opinionSlugId, sourceVersion, choice } = intent;
     let accepted = false;
     try {
-      const { data } = await postApiV1VoteCast({
-        client,
+      const { data } = await boundedBallotRequest({
         signal,
-        throwOnError: true,
-        headers: apiLanguageHeaders(locale),
-        body: {
-          opinionSlugId,
-          sourceVersion,
-          chosenOption: choice ?? "cancel",
-          clientAction: { sessionId, sequence: ++sequence },
-        },
+        request: (signal) =>
+          postApiV1VoteCast({
+            client,
+            signal,
+            throwOnError: true,
+            headers: apiLanguageHeaders(locale),
+            body: {
+              opinionSlugId,
+              sourceVersion,
+              chosenOption: choice ?? "cancel",
+              clientAction: { sessionId, sequence: ++sequence },
+            },
+          }),
       });
       if (signal.aborted || retired.has(opinionSlugId)) return;
       if (!data.success) {
@@ -191,8 +224,13 @@ export function createMappingBallot({
       if (!stopped()) reportError(error);
     }
     if (stopped() || retired.has(opinionSlugId)) return;
+    const prior = receipts.get(opinionSlugId);
     receipts.set(opinionSlugId, {
       recordedAt: performance.now(),
+      awaitingVote:
+        !accepted && !choice && prior?.phase !== "confirmed"
+          ? prior?.choice
+          : undefined,
       opinionSlugId,
       sourceVersion,
       choice,
@@ -270,15 +308,15 @@ export function createMappingBallot({
     }) {
       const saved = new Map(votes.map((vote) => [vote.opinionSlugId, vote]));
       for (const [slug, receipt] of receipts) {
-        // A slow full read can predate a newer per-statement confirmation.
         if (startedAt <= receipt.recordedAt) continue;
-        // A full signed read can also settle a lost reply. Once settled,
-        // later reads (including another device's changes) own the choice.
+        const vote = saved.get(slug);
         if (
           receipt.phase !== "confirmed" &&
-          !matches({ receipt, saved: saved.get(slug) })
-        )
+          !matches({ receipt, saved: vote })
+        ) {
+          observePriorVote({ receipt, saved: vote });
           continue;
+        }
         checks.delete(slug);
         receipts.delete(slug);
         display(slug);

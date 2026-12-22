@@ -23,7 +23,7 @@ import {
 
 type PageRequest = z.infer<typeof exploreProjectPageRequest>;
 type Page = z.infer<typeof exploreProjectPageResponse>;
-type ReaderSettings = Omit<ExploreReader, "db" | "requirePublicAddress">;
+type ReaderSettings = Omit<ExploreReader, "db" | "includeMachineTranslations">;
 type Project = Awaited<
     ReturnType<typeof readExploreProjects>
 >["projects"][number] & {
@@ -178,7 +178,7 @@ async function newestPage({
                       exclude,
                       position: {
                           projectSlugId,
-                          createdAt: nextCursor.project.createdAt.toISOString(),
+                          createdAt: nextCursor.createdAt.toISOString(),
                       },
                   }
                 : undefined,
@@ -196,7 +196,7 @@ export function readCurrentDirectory<T>({
 }) {
     // Keep eligibility, card contents and the paired previews on one fresh snapshot.
     return getPrimaryDatabase(db).transaction(
-        (tx) => read({ ...settings, db: tx, requirePublicAddress: true }),
+        (tx) => read({ ...settings, db: tx, includeMachineTranslations: true }),
         { isolationLevel: "repeatable read", accessMode: "read only" },
     );
 }

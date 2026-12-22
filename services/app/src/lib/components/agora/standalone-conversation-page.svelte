@@ -19,6 +19,7 @@
   import {
     isTransientReadFailure,
     safeReadRetry,
+    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
@@ -305,7 +306,7 @@
     return ballotReady;
   }
   const hasFailure = $derived(
-    query.isError || query.data?.kind === "initial-failure",
+    showReadRetry(query) || query.data?.kind === "initial-failure",
   );
   const title = $derived(
     conversation?.displayContent.content.title ?? m.collection_activity(),
@@ -495,7 +496,7 @@
   {#if conversation}
     {@const href = participantConversationHref({
       conversationSlugId,
-      publicSlug: conversation.publicProjectSlug,
+      publicSlug: embedded ? conversation.publicProjectSlug : publicSlug,
       locale,
     })}
     <div class="mb-5 grid min-w-0 grid-cols-1 gap-4">
@@ -571,7 +572,7 @@
         {/key}
       {/if}
       {#if conversation.presentation.conversationType === "polis"}
-        {#if !analysis && !hasFailure && stats.isError}
+        {#if !analysis && !hasFailure && showReadRetry(stats)}
           <ReadRetry
             message={m.refresh_failed()}
             loading={stats.isFetching}
@@ -680,7 +681,8 @@
       <Button
         variant="neutral"
         size="control"
-        disabled={!browser || query.isFetching}
+        disabled={!browser}
+        loading={query.isFetching}
         onclick={() => void query.refetch()}>{m.auth_retry()}</Button
       >
     </div>

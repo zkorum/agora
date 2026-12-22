@@ -1,10 +1,10 @@
+import { isSingleChoice } from "src/shared/surveyChoice";
 import type { SurveyQuestionFormItem } from "src/shared/types/zod";
 import {
   areSurveyAnswersEqual,
   getSurveyWriteIn,
   normalizeSurveyAnswer,
 } from "src/utils/survey/answer";
-import { isSingleSelectionChoiceQuestion } from "src/utils/survey/config";
 import {
   computed,
   type MaybeRefOrGetter,
@@ -147,9 +147,9 @@ export function useSurveyAnswerDraft({
       const savedAnswer = currentQuestion.currentAnswer;
       if (savedAnswer !== undefined) {
         optionTextValues.value = { ...savedAnswer.optionTextValues };
-        selectedSingleOptionSlugId.value = isSingleSelectionChoiceQuestion({
-          question: currentQuestion,
-        })
+        selectedSingleOptionSlugId.value = isSingleChoice(
+          currentQuestion.constraints
+        )
           ? (savedAnswer.optionSlugIds[0] ?? null)
           : null;
         selectedMultiOptionSlugIds.value = [...savedAnswer.optionSlugIds];

@@ -85,7 +85,6 @@
         "linkedom": "^0.18.13",
         "linkify-html": "^4.3.2",
         "linkifyjs": "^4.3.2",
-        "localforage": "^1.10.0",
         "marked": "^17.0.6",
         "nodemailer": "^10.0.6",
         "opencc": "^1.4.1",

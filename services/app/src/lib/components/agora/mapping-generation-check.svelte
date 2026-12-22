@@ -32,10 +32,12 @@
 </script>
 
 {#if pending && turnstileSiteKey}
-  <div class="
-    grid w-full max-w-80 gap-2
-    [&>div]:leading-0
-  ">
+  <div
+    class="
+      grid w-full max-w-80 gap-2
+      [&>div]:leading-0
+    "
+  >
     <PhoneSecurityCheck
       siteKey={turnstileSiteKey}
       action={MAPPING_GENERATION_TURNSTILE_ACTION}

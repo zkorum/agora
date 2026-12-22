@@ -122,7 +122,6 @@ def run_description_retry_worker(
                         translation_enabled=translating,
                         include_lineage_descriptions=not translating,
                         include_translations=translating,
-                        require_activated_view_snapshot=True,
                     )
                     last_recover = time.monotonic()
                     if recovered_ids:
@@ -139,8 +138,6 @@ def run_description_retry_worker(
                     >= settings.db_materialization_interval_seconds
                 ):
                     set_phase("materializing-primary")
-                    # Sample before scanning: a commit during the scan must invalidate
-                    # an empty result. Claims and lease recovery remain time-driven.
                     snapshot = description_materialization_snapshot(
                         primary_engine, translating=translating
                     )
@@ -161,7 +158,6 @@ def run_description_retry_worker(
                             len(materialized_ids),
                         )
 
-                # Read newly committed demand from the writer. A second scan can reorder work.
                 scan_engine = primary_engine if materialized_ids else read_engine
                 set_phase("scanning-primary" if scan_engine is primary_engine else "scanning-read")
                 claimable_ids = fetch_claimable_ai_description_work_conversation_ids(

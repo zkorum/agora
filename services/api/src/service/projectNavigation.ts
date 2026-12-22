@@ -21,7 +21,7 @@ interface SequenceMember {
     sourceId: number | null;
 }
 
-export function reachableConversations({
+function reachableConversations({
     members,
     known,
 }: {

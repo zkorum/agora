@@ -82,6 +82,7 @@
     ) ?? [],
   );
   let dialog = $state.raw<Dialog>();
+  const inviteDialogOpen = $derived(dialog?.action === "offer");
   let senderSlugId = $state<string>();
   let check = $state.raw<{ change: Change; userId: string }>();
   let working = $state(false);
@@ -166,8 +167,6 @@
     restage?: boolean;
   }) {
     if (restage) {
-      // The write rejected this selection. Require fresh reads before another
-      // confirmation, even when the subsequent refresh fails transiently.
       clearUnavailableProjectOwnership({
         cache,
         userId,
@@ -327,13 +326,11 @@
         check = { change, userId };
       } else if (
         change.action === "email" &&
-        hasHttpStatus(cause, [409, 422, 429])
+        hasHttpStatus(cause, [422, 429])
       ) {
-        error = hasHttpStatus(cause, 409)
-          ? m.project_ownership_duplicate()
-          : hasHttpStatus(cause, 429)
-            ? m.org_invite_limit()
-            : m.project_ownership_email_rejected();
+        error = hasHttpStatus(cause, 429)
+          ? m.org_invite_limit()
+          : m.project_ownership_email_rejected();
       } else {
         const restage = hasHttpStatus(cause, [401, 403, 404, 409]);
         if (restage) dialog = undefined;
@@ -406,7 +403,7 @@
     <p class="text-ink-light">{m.project_ownership_equal_rights()}</p>
     {#if senders.length}
       <ProjectOwnershipInviteDialog
-        open={dialog?.action === "offer"}
+        open={inviteDialogOpen}
         {projectSlugId}
         {saved}
         {senders}

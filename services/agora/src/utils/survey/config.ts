@@ -8,7 +8,6 @@ import type {
   SurveyConfig,
   SurveyQuestionConfig,
   SurveyQuestionConstraints,
-  SurveyQuestionFormItem,
   SurveyQuestionOption,
 } from "src/shared/types/zod";
 import { zodSurveyConfigInput } from "src/shared/types/zod";
@@ -58,14 +57,13 @@ export function createChoiceSurveyQuestionConstraints(): SurveyQuestionConstrain
 }
 
 export function normalizeChoiceSurveyQuestionConstraints({
-  minSelections,
-  maxSelections,
+  constraints,
   optionCount,
 }: {
-  minSelections: number;
-  maxSelections: number | undefined;
+  constraints: SurveyQuestionConstraints;
   optionCount: number;
 }): SurveyQuestionConstraints {
+  const { minSelections, maxSelections } = constraints;
   const maxSelectableOptions = Math.max(optionCount, 1);
   const normalizedMinSelections = Math.min(
     Math.max(minSelections, 1),
@@ -73,7 +71,7 @@ export function normalizeChoiceSurveyQuestionConstraints({
   );
 
   return {
-    type: "choice",
+    ...constraints,
     minSelections: normalizedMinSelections,
     maxSelections:
       maxSelections === undefined
@@ -83,17 +81,6 @@ export function normalizeChoiceSurveyQuestionConstraints({
             maxSelectableOptions
           ),
   };
-}
-
-export function isSingleSelectionChoiceQuestion({
-  question,
-}: {
-  question: Pick<
-    SurveyQuestionConfig | SurveyQuestionFormItem,
-    "questionType" | "constraints"
-  >;
-}): boolean {
-  return question.constraints.maxSelections === 1;
 }
 
 export function createEmptySurveyOption({
@@ -138,6 +125,8 @@ export function normalizeSurveyConfig({
 
   const normalizedQuestions = surveyConfig.questions.map(
     (question, questionIndex) => {
+      if (question.constraints.geography?.resolved)
+        return { ...question, displayOrder: questionIndex };
       const questionBase = {
         questionSlugId: question.questionSlugId,
         questionText: question.questionText.slice(
@@ -173,8 +162,7 @@ export function normalizeSurveyConfig({
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled,
         constraints: normalizeChoiceSurveyQuestionConstraints({
-          minSelections: question.constraints.minSelections,
-          maxSelections: question.constraints.maxSelections,
+          constraints: question.constraints,
           optionCount: options.length,
         }),
         options,
@@ -246,6 +234,7 @@ export function buildSurveyConfigForSave({
   }
 
   const hasInvalidChoiceOptions = surveyConfig.questions.some((question) => {
+    if (question.constraints.geography?.resolved) return false;
     return (
       question.options.length < 2 ||
       question.options.some((option) => option.optionText.trim() === "")
@@ -356,6 +345,9 @@ function areSurveyQuestionsEqual({
       question.choiceDisplay === otherQuestion.choiceDisplay &&
       question.isPublicAggregateSuppressionEnabled ===
         otherQuestion.isPublicAggregateSuppressionEnabled &&
+      question.constraints.multiple === otherQuestion.constraints.multiple &&
+      JSON.stringify(question.constraints.geography) ===
+        JSON.stringify(otherQuestion.constraints.geography) &&
       question.constraints.minSelections ===
         otherQuestion.constraints.minSelections &&
       question.constraints.maxSelections ===
@@ -466,6 +458,10 @@ export function summarizeSurveyConfigChanges({
       previousQuestion.isRequired !== nextQuestion.isRequired ||
       previousQuestion.isPublicAggregateSuppressionEnabled !==
         nextQuestion.isPublicAggregateSuppressionEnabled ||
+      previousQuestion.constraints.multiple !==
+        nextQuestion.constraints.multiple ||
+      JSON.stringify(previousQuestion.constraints.geography) !==
+        JSON.stringify(nextQuestion.constraints.geography) ||
       previousQuestion.constraints.minSelections !==
         nextQuestion.constraints.minSelections ||
       previousQuestion.constraints.maxSelections !==

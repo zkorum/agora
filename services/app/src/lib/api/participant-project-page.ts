@@ -33,7 +33,7 @@ interface Conversations {
 interface Unavailable {
   kind: "unavailable";
 }
-type ProjectRead =
+export type ProjectRead =
   Overview | Conversations | Unavailable | { kind: "initial-failure" };
 export type InitialParticipantProject =
   | { kind: "loaded"; page: Overview | Unavailable; updatedAt: number }
@@ -150,6 +150,7 @@ export function participantProjectPageOptions({
   const overviewKey = [...readerKey, ""];
   return infiniteQueryOptions({
     queryKey: search ? [...readerKey, search, expectedIdentity] : overviewKey,
+    meta: userId ? { privateResultsUserId: userId } : undefined,
     staleTime: 30_000,
     refetchOnReconnect: true,
     initialPageParam: firstPageCursor(),

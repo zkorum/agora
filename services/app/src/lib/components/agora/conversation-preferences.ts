@@ -1,5 +1,3 @@
-import { replaceEqualDeep } from "@tanstack/svelte-query";
-
 import type { ParticipationSettings } from "#lib/api/published-mapping-setup.js";
 import * as m from "#lib/paraglide/messages.js";
 import { emailUpdateSettingsIssue } from "$logic/agora/draft-settings-review.js";
@@ -25,16 +23,11 @@ export function preferenceChanges({
   changes: Partial<Preferences>;
 }) {
   const {
-    language,
     isIndexed,
     shareWhenClosed,
     conversationEmailUpdateEnabledOverride: email,
   } = changes;
   return {
-    ...(language &&
-      replaceEqualDeep(expected.language, language) !== expected.language && {
-        language,
-      }),
     ...(isIndexed !== undefined &&
       isIndexed !== expected.isIndexed && { isIndexed }),
     ...(shareWhenClosed !== undefined &&

@@ -8,10 +8,6 @@ const base = {
     conversationTitle: "Public transit priorities",
     isIndexed: true,
     participationMode: "guest",
-    multilingualSetting: {
-        additionalLanguageCodes: [],
-        dynamicTranslationEnabled: false,
-    },
     seedOpinionList: [],
 };
 

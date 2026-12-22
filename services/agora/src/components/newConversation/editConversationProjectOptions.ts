@@ -13,8 +13,7 @@ type ConversationProjectContext = Pick<
   | "projectOptions"
   | "projectTarget"
   | "postAsOrganizationSlug"
-  | "projectLanguageProject"
-  | "currentProjectSlug"
+  | "currentProjectTitle"
 >;
 
 export function getEditConversationPostAsOptions(
@@ -30,7 +29,8 @@ export function getEditConversationPostAsOptions(
   addIdentity(conversation.postAsOrganizationSlug);
   for (const option of conversation.projectOptions) {
     if ("organizationSlugs" in option) {
-      for (const slug of option.organizationSlugs) addIdentity(slug);
+      for (const slug of option.organizationSlugs)
+        addIdentity(slug ?? undefined);
     } else {
       addIdentity(option.target.organizationSlug);
     }
@@ -51,8 +51,7 @@ export function getEditConversationProjectSelectOptions({
   const options = conversation.projectOptions
     .filter((option) =>
       "organizationSlugs" in option
-        ? organizationSlug !== undefined &&
-          option.organizationSlugs.includes(organizationSlug)
+        ? option.organizationSlugs.includes(organizationSlug ?? null)
         : option.target.organizationSlug === organizationSlug
     )
     .map<ConversationProjectSelectOption>((option) =>
@@ -72,9 +71,7 @@ export function getEditConversationProjectSelectOptions({
       conversation.projectTarget.kind === "project"
         ? {
             target: conversation.projectTarget,
-            title:
-              conversation.projectLanguageProject?.projectTitle ??
-              conversation.currentProjectSlug,
+            title: conversation.currentProjectTitle,
           }
         : { target: conversation.projectTarget }
     );

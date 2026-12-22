@@ -91,7 +91,6 @@
     rootProps = {},
     panel,
     layout,
-    showAllPanels = false,
     keepMounted,
     appearance = "underline",
     tabsRef = $bindable(null),
@@ -104,11 +103,8 @@
       Tabs.RootProps,
       "child" | "children" | "value" | "onValueChange" | "ref"
     >;
-    /** Inactive panels are unmounted unless their value is in keepMounted. */
     panel: Snippet<[NoInfer<Value>]>;
     keepMounted?: readonly NoInfer<Value>[];
-    /** Display panels together without tab semantics; keep the focused panel selected for a return to tabs. */
-    showAllPanels?: boolean;
     appearance?: keyof typeof tabClasses;
     layout?: Snippet<[Snippet, Snippet]>;
     tabsRef?: HTMLElement | null;
@@ -124,96 +120,83 @@
 </script>
 
 {#snippet list()}
-  {#if !showAllPanels}
-    <Tabs.List
-      bind:ref={tabsRef}
-      class={tabClasses[appearance].list}
-      aria-label={label}
-    >
-      {#each tabs as tab, index (tab.value)}
-        {@const statusId = `${id}-status-${index}`}
-        {@const countId =
-          appearance === "conversation" && tab.count !== undefined
-            ? `${id}-count-${index}`
-            : undefined}
-        <Tabs.Trigger
-          class={[
-            tabClasses[appearance].trigger,
-            tab.icon
-              ? `inline-flex items-center justify-center gap-1.5 wrap-anywhere`
-              : appearance === "underline" && "inline-flex items-center gap-2",
-            tab.icon &&
-              appearance !== "conversation" &&
-              `
-                min-w-0
-                aria-selected:font-semibold aria-selected:text-primary-dark
-              `,
-          ]}
-          value={tab.value}
-          aria-label={appearance === "conversation" ? tab.label : undefined}
-          title={appearance === "conversation" ? tab.label : undefined}
-          aria-describedby={[countId, tab.status?.active ? statusId : undefined]
-            .filter(Boolean)
-            .join(" ") || undefined}
-        >
-          {#if tab.icon}<Icon
-              name={tab.icon}
-              size={appearance === "conversation" ? 16 : 15}
-            />{/if}
-          {#if tab.count !== undefined && appearance !== "underline"}
-            <span id={countId} class="tabular-nums"
-              >{@render count(tab.count)}</span
-            >
+  <Tabs.List
+    bind:ref={tabsRef}
+    class={tabClasses[appearance].list}
+    aria-label={label}
+  >
+    {#each tabs as tab, index (tab.value)}
+      {@const statusId = `${id}-status-${index}`}
+      {@const countId =
+        appearance === "conversation" && tab.count !== undefined
+          ? `${id}-count-${index}`
+          : undefined}
+      <Tabs.Trigger
+        class={[
+          tabClasses[appearance].trigger,
+          tab.icon
+            ? `inline-flex items-center justify-center gap-1.5 wrap-anywhere`
+            : appearance === "underline" && "inline-flex items-center gap-2",
+          tab.icon &&
+            appearance !== "conversation" &&
+            `
+              min-w-0
+              aria-selected:font-semibold aria-selected:text-primary-dark
+            `,
+        ]}
+        value={tab.value}
+        aria-label={appearance === "conversation" ? tab.label : undefined}
+        title={appearance === "conversation" ? tab.label : undefined}
+        aria-describedby={[countId, tab.status?.active ? statusId : undefined]
+          .filter(Boolean)
+          .join(" ") || undefined}
+      >
+        {#if tab.icon}<Icon
+            name={tab.icon}
+            size={appearance === "conversation" ? 16 : 15}
+          />{/if}
+        {#if tab.count !== undefined && appearance !== "underline"}
+          <span id={countId} class="tabular-nums"
+            >{@render count(tab.count)}</span
+          >
+        {/if}
+        {#if appearance === "conversation"}
+          <span
+            class={tab.icon && tab.compactLabel
+              ? "@max-[29rem]/action-bar:sr-only"
+              : undefined}>{tab.label}</span
+          >
+        {:else}{tab.label}{/if}
+        {#if tab.count !== undefined && appearance === "underline"}
+          <span class="rounded-sm bg-sky-lighter px-1 text-xs tabular-nums">
+            {@render count(tab.count)}
+          </span>
+        {/if}
+        {#if tab.status}
+          <span
+            class="
+              size-1.5 flex-none rounded-full
+              data-active:bg-green-darkest
+            "
+            data-tab-status
+            data-active={tab.status.active ? "" : undefined}
+            aria-hidden="true"
+          ></span>
+          {#if tab.status.active}
+            <span id={statusId} hidden>{tab.status.label}</span>
           {/if}
-          {#if appearance === "conversation"}
-            <span
-              class={tab.icon && tab.compactLabel
-                ? "@max-[29rem]/action-bar:sr-only"
-                : undefined}>{tab.label}</span
-            >
-          {:else}{tab.label}{/if}
-          {#if tab.count !== undefined && appearance === "underline"}
-            <span class="rounded-sm bg-sky-lighter px-1 text-xs tabular-nums">
-              {@render count(tab.count)}
-            </span>
-          {/if}
-          {#if tab.status}
-            <span
-              class="
-                size-1.5 flex-none rounded-full
-                data-active:bg-green-darkest
-              "
-              data-tab-status
-              data-active={tab.status.active ? "" : undefined}
-              aria-hidden="true"
-            ></span>
-            {#if tab.status.active}
-              <span id={statusId} hidden>{tab.status.label}</span>
-            {/if}
-          {/if}
-        </Tabs.Trigger>
-      {/each}
-    </Tabs.List>
-  {/if}
+        {/if}
+      </Tabs.Trigger>
+    {/each}
+  </Tabs.List>
 {/snippet}
 
 {#snippet panels()}
   {#each tabs as tab (tab.value)}
     <Tabs.Content value={tab.value}>
       {#snippet child({ props })}
-        <div
-          {...showAllPanels
-            ? {
-                role: "group",
-                "aria-label": tab.label,
-                tabindex: -1,
-                onfocusin: () => {
-                  if (value !== tab.value) onValueChange(tab.value);
-                },
-              }
-            : props}
-        >
-          {#if showAllPanels || value === tab.value || keepMounted?.includes(tab.value)}
+        <div {...props}>
+          {#if value === tab.value || keepMounted?.includes(tab.value)}
             {@render panel(tab.value)}
           {/if}
         </div>

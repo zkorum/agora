@@ -102,7 +102,9 @@ def candidates():
     administrative = pa.array(
         ["country", "dependency", "region", "county", "localadmin"]
     )
-    local_countries = pa.array(["FR", "IT", "BR", "AT", "CZ", "JP", "KG", "CA", "DE"])
+    local_countries = pa.array(
+        ["FR", "IT", "BR", "AT", "CZ", "JP", "KG", "CA", "DE", "US"]
+    )
     for path in divisions():
         with pq.ParquetFile(path) as source:
             for batch in source.iter_batches(batch_size=16384, columns=columns):
@@ -111,14 +113,7 @@ def candidates():
                     pc.is_in(subtype, value_set=administrative),
                     pc.and_(
                         pc.equal(subtype, "locality"),
-                        pc.or_(
-                            pc.is_in(
-                                batch.column("country"), value_set=local_countries
-                            ),
-                            pc.is_in(
-                                batch.column("region"), value_set=pa.array(["US-DC"])
-                            ),
-                        ),
+                        pc.is_in(batch.column("country"), value_set=local_countries),
                     ),
                 )
                 yield from batch.filter(include).to_pylist(maps_as_pydicts="strict")
@@ -141,12 +136,11 @@ def main():
                     key = (path[-2]["division_id"], names.get("en"))
                     aliases[key] = None if key in aliases else native
                 continue
-            if country in {"KG", "CA", "DE"}:
+            if country in {"KG", "CA", "DE", "US"}:
                 if feature["class"] not in {"city", "town", "village", "hamlet"}:
                     continue
-            elif country == "US":
-                if feature["class"] != "city":
-                    continue
+                if feature["region"] == "US-DC" and feature["class"] == "city":
+                    subtype = "district_capital"
             elif country == "CZ":
                 if feature["class"] != "city" or path[-2]["subtype"] != "region":
                     continue

@@ -26,7 +26,7 @@ import {
 } from "./schema.js";
 import type { Valkey } from "./valkey.js";
 import { VALKEY_QUEUE_KEYS } from "./valkeyQueues.js";
-import { nowZeroMs } from "./util.js";
+import { nowZeroMs } from "../shared/util.js";
 import type { LogContext } from "./logPrivacy.js";
 
 export interface AnalysisSchedule {
@@ -51,13 +51,6 @@ type ScheduleAnalysisUpdateParams = AnalysisScheduleParams &
 interface EnqueueConversationForMathWorkParams {
     valkey: Pick<Valkey, "zadd"> | undefined;
     schedule: Pick<AnalysisSchedule, "conversationId" | "conversationSlugId">;
-    log: AnalysisSchedulerLogger;
-}
-
-interface EnqueueScheduledConversationForMathWorkParams {
-    db: PostgresJsDatabase;
-    valkey: Pick<Valkey, "zadd"> | undefined;
-    conversationId: number;
     log: AnalysisSchedulerLogger;
 }
 
@@ -485,30 +478,6 @@ export async function scheduleAnalysisUpdate({
     });
 }
 
-export async function getAnalysisQueueConversation({
-    db,
-    conversationId,
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-}): Promise<Pick<AnalysisSchedule, "conversationId" | "conversationSlugId">> {
-    const rows = await db
-        .select({ conversationSlugId: conversationTable.slugId })
-        .from(conversationTable)
-        .where(eq(conversationTable.id, conversationId));
-
-    if (rows.length === 0) {
-        throw new Error(
-            `Cannot enqueue math work for missing conversation ${String(conversationId)}`,
-        );
-    }
-
-    return {
-        conversationId,
-        conversationSlugId: rows[0].conversationSlugId,
-    };
-}
-
 export function enqueueConversationForMathWork({
     valkey,
     schedule,
@@ -559,14 +528,4 @@ export function enqueueConversationForMathWork({
             );
         }
     })();
-}
-
-export async function enqueueScheduledConversationForMathWork({
-    db,
-    valkey,
-    conversationId,
-    log,
-}: EnqueueScheduledConversationForMathWorkParams): Promise<void> {
-    const schedule = await getAnalysisQueueConversation({ db, conversationId });
-    enqueueConversationForMathWork({ valkey, schedule, log });
 }

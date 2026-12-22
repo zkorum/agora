@@ -134,15 +134,25 @@
     )
       node.focus();
   };
+  function restoreRetryFocus() {
+    if (
+      read.isSuccess &&
+      document.getElementById(`${id}-retry`)?.contains(document.activeElement)
+    )
+      void focusPicker();
+  }
+  $effect.pre(restoreRetryFocus);
   async function focusPicker() {
     await tick();
     if (!isCurrent()) return;
     const controls = document.getElementById(`${id}-controls`);
     const target =
       controls?.querySelector<HTMLElement>(
-        '[aria-checked="true"], [aria-pressed="true"]',
+        ':enabled[aria-checked="true"], :enabled[aria-pressed="true"]',
       ) ??
-      controls?.querySelector<HTMLElement>("input:enabled, button:enabled");
+      controls?.querySelector<HTMLInputElement>('input[type="file"]:enabled') ??
+      controls?.querySelector<HTMLElement>("button:enabled") ??
+      document.getElementById(`${id}-heading`);
     target?.focus();
   }
   export function clearDraft() {
@@ -363,7 +373,7 @@
   {#if read.data === null}
     <p role="status">{m.project_create_not_found()}</p>
   {:else if showReadRetry(read) && issue?.kind !== "checking" && !busy}
-    <div data-banner-recovery>
+    <div id={`${id}-retry`} data-banner-recovery>
       <ReadRetry
         message={m.project_banner_read_failed()}
         loading={read.isFetching}
@@ -473,7 +483,7 @@
         maxBytes={organizationImageMaxBytes}
         dropArea={{
           compactPreview: "above",
-          label: m.image_picker_choose(),
+          label: m.org_drop(),
           types: organizationImageTypes,
           requirements: m.org_image_requirements(),
         }}
