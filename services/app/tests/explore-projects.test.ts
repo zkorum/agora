@@ -19,6 +19,8 @@ import {
   type ParticipantApiHandler,
   withParticipantApi,
 } from "./scenarios/participant-api.js";
+import { openInteractivePage } from "./scenarios/participant-navigation.js";
+import { provisionSignedInDevice } from "./scenarios/workspace-session.js";
 
 type Project = PostApiV1ExploreProjectsPageResponse["projects"][number];
 const projects = Array.from({ length: 10 }, (_, index): Project => ({
@@ -43,6 +45,7 @@ const projects = Array.from({ length: 10 }, (_, index): Project => ({
 }));
 
 interface ExploreApi {
+  translation?: Project["translation"];
   projectBodyHtml?: string;
   shelfRequests: { size: number; authorization: string | undefined }[];
   pageRequests: PostApiV1ExploreProjectsPageData["body"][];
@@ -125,7 +128,13 @@ const test = base.extend<{ exploreApi: ExploreApi }>({
           } else if ("after" in body && body.after === "mobileNewNext") {
             result = { projects: projects.slice(8) };
           } else if (body.kind === "active") {
-            result = { projects: projects.slice(0, 6), next: "activeNext" };
+            result = {
+              projects: projects.slice(0, 6).map((project) => ({
+                ...project,
+                translation: api.translation,
+              })),
+              next: "activeNext",
+            };
           } else if (body.kind === "new") {
             const mobile =
               "after" in body
@@ -398,6 +407,61 @@ test("the mobile Explore menu preserves scroll and keyboard scroll-to-top return
     size: 2,
     authorization: undefined,
   });
+});
+
+test("Explore reports capture the project text in the selected language", async ({
+  page,
+  exploreApi,
+}) => {
+  await provisionSignedInDevice(page);
+  exploreApi.translation = {
+    sourceVersion: "09c2a7e3-aa70-49fd-bec1-74ab970850b9",
+    mode: "translated",
+    status: "completed",
+    alternate: { title: "La rivière", bodyPlainText: "Notre projet." },
+  };
+  const submit = "**/abuse-report/submit";
+  await page.route(submit, (route) => route.fulfill({ status: 409 }));
+  await openInteractivePage({ page, path: "/explore/active" });
+  for (const layout of ["article", "row"] as const) {
+    if (layout === "row")
+      await page.getByRole("radio", { name: messages.collection_list }).click();
+    const project = page
+      .getByRole(layout)
+      .filter({ hasText: "River project 0" });
+    await project
+      .getByRole("button", {
+        name: messages.participant_translation_show_original,
+      })
+      .click();
+    const original = page.getByRole(layout).filter({ hasText: "La rivière" });
+    await expect(original).toBeVisible();
+    const trigger = original.getByRole("button", {
+      name: messages.abuse_actions,
+    });
+    await trigger.click();
+    await page.getByRole("menuitem", { name: messages.abuse_project }).click();
+    const dialog = page.getByRole("dialog", { name: messages.abuse_project });
+    await dialog.getByRole("combobox", { name: messages.abuse_what }).click();
+    await page
+      .getByRole("option", { name: messages.abuse_description })
+      .click();
+    await dialog.getByRole("combobox", { name: messages.abuse_reason }).click();
+    await page.getByRole("option", { name: messages.abuse_spam }).click();
+    const submitted = page.waitForRequest(submit);
+    await dialog.getByRole("button", { name: messages.abuse_send }).click();
+    expect((await submitted).postDataJSON()).toMatchObject({
+      target: {
+        kind: "project",
+        projectAddress: "river-project-0",
+        field: "description",
+      },
+      displayedText: "La rivière\nNotre projet.",
+    });
+    await expect(dialog.getByRole("alert")).toHaveText(messages.abuse_changed);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+  }
 });
 
 test("public credits retain their own navigation in a grid and a mobile list", async ({

@@ -7,7 +7,10 @@
     postApiV1AbuseReportOutcome,
     postApiV1AbuseReportSubmit,
   } from "#lib/api/generated/sdk.gen.js";
-  import { confirmWrite } from "#lib/api/write-recovery.js";
+  import {
+    boundedBallotRequest,
+    confirmWrite,
+  } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -23,8 +26,8 @@
     type Reason,
     reasonChoices,
     reportLabels,
+    reportScope,
     type ReportSelection,
-    shared,
     type Target,
   } from "./abuse-report.js";
   import { getProjectManagementList } from "./project-management-list.js";
@@ -54,6 +57,7 @@
     controller.abort();
   });
   const dir = $derived(getTextDirection());
+  const scope = $derived(reportScope(target));
   const choices = $derived(fieldChoices(target));
   const creditReport = $derived(
     target.kind === "project" && target.field === "credit",
@@ -110,21 +114,30 @@
         signal,
         write: uncertain
           ? undefined
-          : async () =>
-              await postApiV1AbuseReportSubmit({
-                client,
-                body,
+          : () =>
+              boundedBallotRequest({
                 signal,
-                headers: apiLanguageHeaders(getDisplayLocale()),
-                throwOnError: true,
+                request: (signal) =>
+                  postApiV1AbuseReportSubmit({
+                    client,
+                    body,
+                    signal,
+                    headers: apiLanguageHeaders(getDisplayLocale()),
+                    throwOnError: true,
+                  }),
               }),
         read: async () => {
           if (session.userId !== owner) return false;
-          const { data } = await postApiV1AbuseReportOutcome({
-            client,
+          const { data } = await boundedBallotRequest({
             signal,
-            body: { reportSlugId },
-            throwOnError: true,
+            request: (signal) =>
+              postApiV1AbuseReportOutcome({
+                client,
+                signal,
+                body: { reportSlugId },
+                cache: "no-store",
+                throwOnError: true,
+              }),
           });
           return data.status === "received";
         },
@@ -183,7 +196,12 @@
           {/each}
         </p>
       {/if}
-      <p>{shared(target) ? m.abuse_shared() : m.abuse_private()}</p>
+      <p>{scope === "contribution" ? m.abuse_shared() : m.abuse_private()}</p>
+      {#if scope === "activity"}
+        <p class="text-sm text-ink-light">{m.abuse_activity_help()}</p>
+      {:else if scope === "contribution"}
+        <p class="text-sm text-ink-light">{m.abuse_facilitator_help()}</p>
+      {/if}
       {#if !owner}
         <a class="underline" href="mailto:legal@zkorum.com">{m.abuse_email()}</a
         >
@@ -236,8 +254,8 @@
         {:else if message}<p role="alert">{message}</p>{/if}
         <Button
           variant="solid"
-          disabled={busy || !valid}
-          aria-busy={busy}
+          loading={busy}
+          disabled={!valid}
           onclick={() => void send()}
         >
           {uncertain ? m.project_create_check_again() : m.abuse_send()}

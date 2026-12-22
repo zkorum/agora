@@ -1178,6 +1178,51 @@ describe("participant statement policy", () => {
         return { f, seed };
     }
 
+    it("keeps facilitator misconduct reports out of facilitator review", async () => {
+        const { f, seed } = await publishedSeed();
+        const { userId } = await fixture("polis");
+        const conversationSlugId = f.conversation.slugId;
+        const report = {
+            db,
+            userId,
+            presentation: {
+                displayLanguage: "en",
+                baseImageServiceUrl: "",
+                mediaOrigin: "",
+            },
+        } as const;
+        const request = {
+            reason: "facilitator_misconduct",
+            explanation: "Concern about a moderation decision",
+            reportSlugId: randomUUID(),
+        } as const;
+        await expect(
+            submitReport({
+                ...report,
+                request: {
+                    ...request,
+                    target: {
+                        kind: "opinion",
+                        conversationSlugId,
+                        opinionSlugId: seed.opinionSlugId,
+                        sourceVersion:
+                            seed.displayedOpinionItem.displayContent
+                                .sourceVersion,
+                    },
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        const receipt = await submitReport({
+            ...report,
+            request: {
+                ...request,
+                target: { kind: "conversation", conversationSlugId },
+            },
+        });
+        expect(receipt.siteStatus).toBe("received");
+        expect(receipt.facilitatorStatus).toBeUndefined();
+    });
+
     it("keeps the reporter private and leaves later reports and Agora review open after dismissal", async () => {
         const { f, seed } = await publishedSeed();
         const { userId } = await fixture("polis");

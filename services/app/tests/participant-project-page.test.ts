@@ -927,6 +927,71 @@ test("project documents keep restricted previews signed and dismiss them on deni
   await expect(page.locator("iframe")).toHaveCount(0);
 });
 
+test("the activity card offers a private misconduct report separate from the project", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  projectApi.singleCard = true;
+  await provisionSignedInDevice(page);
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  const actions = page.getByRole("button", { name: en.abuse_actions });
+  await actions.and(page.locator(":not(article *)")).click();
+  await page.getByRole("menuitem", { name: en.abuse_project }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(en.abuse_private)).toBeVisible();
+  await dialog.getByRole("combobox", { name: en.abuse_reason }).click();
+  await expect(page.getByRole("option", { name: en.abuse_spam })).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: en.abuse_facilitator }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  const card = page
+    .getByRole("article")
+    .getByRole("button", { name: en.abuse_actions });
+  await card.click();
+  await page.getByRole("menuitem", { name: en.abuse_activity }).click();
+  await expect(dialog.getByText(en.abuse_private)).toBeVisible();
+  await expect(dialog.getByText(en.abuse_activity_help)).toBeVisible();
+  await dialog.getByRole("combobox", { name: en.abuse_reason }).click();
+  await page.getByRole("option", { name: en.abuse_facilitator }).click();
+  const submit = "**/abuse-report/submit";
+  await page.clock.install();
+  let writes = 0;
+  await page.route(submit, () => {
+    writes++;
+  });
+  const outcome = "**/abuse-report/outcome";
+  await page.route(outcome, (route) =>
+    route.fulfill({ json: { status: "unconfirmed" } }),
+  );
+  const submitted = page.waitForRequest(submit);
+  const checked = page.waitForRequest(outcome);
+  const send = dialog.getByRole("button", { name: en.abuse_send });
+  await send.press("Enter");
+  const body: unknown = (await submitted).postDataJSON();
+  expect(body).toMatchObject({
+    target: {
+      kind: "projectConversation",
+      projectAddress: listedAddress,
+      sourceVersion: firstVersion,
+    },
+    reason: "facilitator_misconduct",
+  });
+  await expect(send).toBeFocused();
+  await expect(send).toHaveAttribute("aria-busy", "true");
+  await send.press("Enter");
+  await page.clock.fastForward(6_000);
+  expect((await checked).postDataJSON()).toEqual(
+    z.object({ reportSlugId: z.uuid() }).parse(body),
+  );
+  await expect(
+    dialog.getByText(en.participant_statement_report_unconfirmed),
+  ).toBeVisible();
+  expect(writes).toBe(1);
+});
+
 test("a guest can open sign-in from a project report and return to the menu trigger", async ({
   page,
   projectApi,
@@ -1582,6 +1647,7 @@ test("a mobile guest leaves the Mapping reader before report sign-in", async ({
     .getByRole("menuitem", { name: ar.participant_statement_report })
     .click();
   await expect(dialog).toHaveAccessibleName(ar.participant_statement_report);
+  await expect(dialog.getByText(ar.abuse_facilitator_help)).toBeVisible();
   const sessionCheck = "**/api/v1/auth/session";
   const release = Promise.withResolvers<undefined>();
   await page.route(sessionCheck, async (route) => {
@@ -4263,6 +4329,9 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
     exact: true,
   });
   await expect(personal.getByRole("listitem")).toHaveCount(2);
+  await expect(
+    personal.getByRole("button", { name: en.abuse_actions }),
+  ).toHaveCount(2);
   await expect(personal.getByRole("listitem").first()).toContainText(
     "Votes: +2",
   );
@@ -4298,6 +4367,12 @@ test("QV keeps edits separate from a guest's confirmed ranking and hides facilit
     }),
   ).toBeDisabled();
 });
+
+function getActivityStreams(projectApi: ProjectApi) {
+  return [...projectApi.streams]
+    .filter(([, topics]) => topics.includes("conversation:activity"))
+    .map(([stream]) => stream);
+}
 
 test("QV keeps unavailable ballot slots separate from erased results and their tallies", async ({
   page,
@@ -4362,12 +4437,12 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
     .getByRole("region", { name: en.draft_preview_qv })
     .getByRole("listitem");
   await expect(rows.nth(1)).toContainText("Buses");
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
   const increase = rows.getByRole("button", { name: /Increase votes/ });
   await increase.first().click();
   await increase.nth(1).click();
   ballot.items.splice(1, 1);
-  for (const stream of projectApi.streams.keys())
+  for (const stream of getActivityStreams(projectApi))
     stream.write(
       `event: conversation_qv_stats_updated\ndata: ${JSON.stringify({
         conversationSlugId: "activity",
@@ -5245,7 +5320,7 @@ test("comparison search preserves ranks and deep reading positions across Analys
   );
   await page.goto("/activity/activity");
   const main = page.getByRole("main");
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
   await main.getByRole("link", { name: en.draft_preview_analysis }).click();
   const ranking = page.getByRole("region", {
     name: en.comparison_analysis_community,
@@ -5273,6 +5348,36 @@ test("comparison search preserves ranks and deep reading positions across Analys
     .getByRole("button", { name: en.participant_translation_show_original })
     .click();
   await expect(rows).toContainText(original);
+  const actions = rows.getByRole("button", { name: en.abuse_actions });
+  await actions.click();
+  await page
+    .getByRole("menuitem", { name: en.participant_statement_report })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: en.participant_statement_report,
+  });
+  await expect(dialog.getByText(en.abuse_shared)).toBeVisible();
+  await dialog.getByRole("combobox", { name: en.abuse_reason }).click();
+  await expect(
+    page.getByRole("option", { name: en.abuse_facilitator }),
+  ).toHaveCount(0);
+  await page.getByRole("option", { name: en.abuse_spam }).click();
+  const submit = "**/abuse-report/submit";
+  await page.route(submit, (route) => route.fulfill({ status: 409 }));
+  const submitted = page.waitForRequest(submit);
+  await dialog.getByRole("button", { name: en.abuse_send }).click();
+  expect((await submitted).postDataJSON()).toMatchObject({
+    target: {
+      kind: "prioritizationItem",
+      itemSlugId: "item40",
+      conversationSlugId: "activity",
+      sourceVersion: firstVersion,
+    },
+    displayedText: original,
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(en.abuse_changed);
+  await page.keyboard.press("Escape");
+  await expect(actions).toBeFocused();
   await search.fill("riviere");
   await expect(rows).toHaveAttribute("value", "41");
   await search.fill("Route");
@@ -5315,9 +5420,9 @@ test("comparison search preserves ranks and deep reading positions across Analys
   await expect(rows.nth(35)).toBeInViewport();
   await expect(main).toHaveJSProperty("scrollTop", top);
 
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
   hasSurvey = false;
-  for (const stream of projectApi.streams.keys())
+  for (const stream of getActivityStreams(projectApi))
     stream.write(
       `event: conversation_survey_updated\ndata: ${JSON.stringify({
         conversationSlugId: "activity",

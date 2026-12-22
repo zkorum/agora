@@ -17,7 +17,7 @@
     rows,
     layout,
     showWeekly,
-    reading,
+    reading: readProject,
   }: {
     rows: readonly Row[];
     layout: "grid" | "list";
@@ -45,9 +45,32 @@
   compact
   {rows}
   {layout}
-  {reading}
   creditLabel={m.project_create_credits()}
 >
+  {#snippet reading(row: Row, renderText: CollectionTextSnippet)}
+    {#snippet projectText(title: string, description?: string)}
+      <div
+        class="
+          grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1
+          [&>p]:col-span-full
+        "
+      >
+        {@render renderText(title, description)}
+        <div class="relative z-1 col-start-2 row-start-1 -me-2 -mt-2">
+          <AbuseMenu
+            target={{
+              kind: "project",
+              projectAddress: row.project.id,
+              sourceVersion: row.sourceVersion,
+              field: "other",
+            }}
+            displayedText={[title, description].join("\n")}
+          />
+        </div>
+      </div>
+    {/snippet}
+    {@render readProject(row, projectText)}
+  {/snippet}
   {#snippet organization(row: Row)}
     <ParticipantProjectCredits
       credits={row.credits}
@@ -59,17 +82,6 @@
     />
   {/snippet}
   {#snippet details(row: Row)}
-    <div class="float-end">
-      <AbuseMenu
-        target={{
-          kind: "project",
-          projectAddress: row.project.id,
-          sourceVersion: row.sourceVersion,
-          field: "other",
-        }}
-        displayedText={[row.project.title, row.project.description].join("\n")}
-      />
-    </div>
     <Metrics
       variant="inline"
       items={[
