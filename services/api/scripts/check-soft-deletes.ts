@@ -109,16 +109,8 @@ const approvedRetirementHashes = new Map([
         "26ab3b76b239f01b88519ad9fa6fc3fdafc858a418cc81138d76596580b481cd",
     ],
     [
-        "services/api/database/flyway/V0141.1__discard_unreleased_project_translation_work.sql",
-        "1a0f5dd74511f9dc7f23f4562d7ac908a98836db128291a258d9aef9c8aae3c1",
-    ],
-    [
-        "services/api/database/flyway/V0142__20261221072908_noisy_tana_nile.sql",
-        "533764f621fbb83729883be36f8ad310d2716a1b185369bf90143ef20ca4895e",
-    ],
-    [
-        "services/api/database/flyway/V0145.2__backfill_gathering_admission_and_remove_seeds.sql",
-        "3677abecc3b3cfadcf880215ca2e404b29441db02825a016cafc17ba706266f2",
+        "services/api/database/flyway/V0140__retire_project_surveys_and_gathering_seeds.sql",
+        "f56623e6f5fa4a4feca3aa308fa0290fbb612ae4f25c3f8fcd8ec12d4864495a",
     ],
 ]);
 

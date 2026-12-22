@@ -402,7 +402,12 @@ WHERE conversation_type = 'prioritizing' AND ranking_config_id IS NOT NULL
                 }),
                 replay.backfill,
                 boundedLiveRefresh(
-                    body(await read("refresh-deleted-account-live-inputs.sql")),
+                    body(
+                        await read("refresh-deleted-account-live-inputs.sql"),
+                    ).replace(
+                        ",\n        analysis_invalidation_generation = config.analysis_data_generation + 1",
+                        "",
+                    ),
                 ),
             ].join(separator),
             transactional: false,

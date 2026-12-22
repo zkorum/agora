@@ -452,11 +452,20 @@ export async function populate({
             api.zPostApiV1ProjectManagementCreateResponse,
         );
         const projectSlug = `greenways-${String(i)}`;
+        const listing = await post(
+            "project/management/share/listing",
+            { projectSlugId, change: { kind: "publish" } },
+            api.zPostApiV1ProjectManagementShareListingResponse,
+        );
         await post(
             "project/management/share/listing",
             {
                 projectSlugId,
-                change: { kind: "publish", publicSlug: projectSlug },
+                change: {
+                    kind: "rename",
+                    expectedPublicSlug: listing.publicSlug,
+                    publicSlug: projectSlug,
+                },
             },
             api.zPostApiV1ProjectManagementShareListingResponse,
         );

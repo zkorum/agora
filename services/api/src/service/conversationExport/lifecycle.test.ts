@@ -123,7 +123,7 @@ describe("export lifecycle with a stale replica", () => {
                 await pool.query(
                     await readFile(
                         new URL(
-                            "../../../database/flyway/V0143.1__retire_project_survey_triggers.sql",
+                            "../../../database/flyway/V0140.2__retire_project_survey_triggers.sql",
                             import.meta.url,
                         ),
                         "utf8",

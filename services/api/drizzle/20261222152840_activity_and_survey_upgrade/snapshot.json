@@ -1,0 +1,3448 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "bfac5b1c-43ed-4b7f-9afc-cd81ef68f4b4",
+  "prevIds": [
+    "a8d337b3-0ab7-4e21-807a-f45a9ea91fc1"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "notification_type_enum"
+      ],
+      "writes": [
+        "s|enum|public.notification_type_enum"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "geographic_area"
+      ],
+      "writes": [
+        "s|tbl|public.geographic_area",
+        "n|tbl|public.geographic_area",
+        "e|tbl|public.geographic_area",
+        "n|rel|public.geographic_area",
+        "n|type|public.geographic_area",
+        "n|rel|public.geographic_area_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "geographic_dataset"
+      ],
+      "writes": [
+        "s|tbl|public.geographic_dataset",
+        "n|tbl|public.geographic_dataset",
+        "e|tbl|public.geographic_dataset",
+        "n|rel|public.geographic_dataset",
+        "n|type|public.geographic_dataset",
+        "n|rel|public.geographic_dataset_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_geographic_choice"
+      ],
+      "writes": [
+        "s|tbl|public.survey_geographic_choice",
+        "n|tbl|public.survey_geographic_choice",
+        "e|tbl|public.survey_geographic_choice",
+        "n|rel|public.survey_geographic_choice",
+        "n|type|public.survey_geographic_choice",
+        "n|rel|public.survey_geographic_choice_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_choice_capture_source"
+      ],
+      "writes": [
+        "s|fk|public.survey_choice_capture_source.capture_source_project_revision_fk",
+        "n|fk|public.survey_choice_capture_source.capture_source_project_revision_fk",
+        "e|fk|public.survey_choice_capture_source.capture_source_project_revision_fk",
+        "n|con|public.survey_choice_capture_source.capture_source_project_revision_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture_source",
+        "n|sch|public",
+        "e|col|public.survey_choice_capture_source.project_id",
+        "e|col|public.survey_choice_capture_source.project_survey_revision"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "prioritization_ranking_source"
+      ],
+      "writes": [
+        "s|fk|public.prioritization_ranking_source.prioritization_ranking_source_X4DehIw42iH3_fkey",
+        "n|fk|public.prioritization_ranking_source.prioritization_ranking_source_X4DehIw42iH3_fkey",
+        "e|fk|public.prioritization_ranking_source.prioritization_ranking_source_X4DehIw42iH3_fkey",
+        "n|con|public.prioritization_ranking_source.prioritization_ranking_source_X4DehIw42iH3_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.prioritization_ranking_source",
+        "n|sch|public",
+        "e|col|public.prioritization_ranking_source.project_id",
+        "e|col|public.prioritization_ranking_source.project_question_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_answer"
+      ],
+      "writes": [
+        "s|fk|public.project_survey_answer.project_survey_answer_FLli4X2iw1hA_fkey",
+        "n|fk|public.project_survey_answer.project_survey_answer_FLli4X2iw1hA_fkey",
+        "e|fk|public.project_survey_answer.project_survey_answer_FLli4X2iw1hA_fkey",
+        "n|con|public.project_survey_answer.project_survey_answer_FLli4X2iw1hA_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.project_survey_answer",
+        "n|sch|public",
+        "e|col|public.project_survey_answer.project_id",
+        "e|col|public.project_survey_answer.question_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|fk|public.content_translation_work.translation_work_project_survey_revision_fk",
+        "n|fk|public.content_translation_work.translation_work_project_survey_revision_fk",
+        "e|fk|public.content_translation_work.translation_work_project_survey_revision_fk",
+        "n|con|public.content_translation_work.translation_work_project_survey_revision_fk"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "e|col|public.content_translation_work.project_id",
+        "e|col|public.content_translation_work.project_survey_revision"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|fk|public.content_translation_work.translation_work_project_survey_question_fk",
+        "n|fk|public.content_translation_work.translation_work_project_survey_question_fk",
+        "e|fk|public.content_translation_work.translation_work_project_survey_question_fk",
+        "n|con|public.content_translation_work.translation_work_project_survey_question_fk"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "e|col|public.content_translation_work.project_id",
+        "e|col|public.content_translation_work.project_survey_question_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_question_translation"
+      ],
+      "writes": [
+        "s|fk|public.project_survey_question_translation.project_survey_translation_revision_fk",
+        "n|fk|public.project_survey_question_translation.project_survey_translation_revision_fk",
+        "e|fk|public.project_survey_question_translation.project_survey_translation_revision_fk",
+        "n|con|public.project_survey_question_translation.project_survey_translation_revision_fk"
+      ],
+      "reads": [
+        "n|tbl|public.project_survey_question_translation",
+        "n|sch|public",
+        "e|col|public.project_survey_question_translation.project_id",
+        "e|col|public.project_survey_question_translation.revision"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_question_translation"
+      ],
+      "writes": [
+        "s|fk|public.project_survey_question_translation.project_survey_translation_question_fk",
+        "n|fk|public.project_survey_question_translation.project_survey_translation_question_fk",
+        "e|fk|public.project_survey_question_translation.project_survey_translation_question_fk",
+        "n|con|public.project_survey_question_translation.project_survey_translation_question_fk"
+      ],
+      "reads": [
+        "n|tbl|public.project_survey_question_translation",
+        "n|sch|public",
+        "e|col|public.project_survey_question_translation.project_id",
+        "e|col|public.project_survey_question_translation.question_id"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_answer"
+      ],
+      "writes": [
+        "s|tbl|public.project_survey_answer",
+        "n|tbl|public.project_survey_answer",
+        "e|tbl|public.project_survey_answer",
+        "n|rel|public.project_survey_answer",
+        "n|type|public.project_survey_answer"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_question_identity"
+      ],
+      "writes": [
+        "s|tbl|public.project_survey_question_identity",
+        "n|tbl|public.project_survey_question_identity",
+        "e|tbl|public.project_survey_question_identity",
+        "n|rel|public.project_survey_question_identity",
+        "n|type|public.project_survey_question_identity"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_revision"
+      ],
+      "writes": [
+        "s|tbl|public.project_survey_revision",
+        "n|tbl|public.project_survey_revision",
+        "e|tbl|public.project_survey_revision",
+        "n|rel|public.project_survey_revision",
+        "n|type|public.project_survey_revision"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "project_survey_question_translation"
+      ],
+      "writes": [
+        "s|tbl|public.project_survey_question_translation",
+        "n|tbl|public.project_survey_question_translation",
+        "e|tbl|public.project_survey_question_translation",
+        "n|rel|public.project_survey_question_translation",
+        "n|type|public.project_survey_question_translation"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_response"
+      ],
+      "writes": [
+        "s|ck|public.gathering_response.gathering_response_seed_author_check",
+        "n|ck|public.gathering_response.gathering_response_seed_author_check",
+        "e|ck|public.gathering_response.gathering_response_seed_author_check",
+        "n|con|public.gathering_response.gathering_response_seed_author_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "e|col|public.gathering_response.is_seed",
+        "e|col|public.gathering_response.author_id"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|ck|public.content_translation_work.content_translation_work_project_survey_check",
+        "n|ck|public.content_translation_work.content_translation_work_project_survey_check",
+        "e|ck|public.content_translation_work.content_translation_work_project_survey_check",
+        "n|con|public.content_translation_work.content_translation_work_project_survey_check"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "e|col|public.content_translation_work.project_id",
+        "e|col|public.content_translation_work.source_kind",
+        "e|col|public.content_translation_work.project_survey_revision",
+        "e|col|public.content_translation_work.project_survey_question_id"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "content_translation_work",
+        "content_translation_work_project_survey_unique"
+      ],
+      "writes": [
+        "s|idx|public.content_translation_work_project_survey_unique",
+        "n|idx|public.content_translation_work_project_survey_unique",
+        "e|idx|public.content_translation_work_project_survey_unique",
+        "n|rel|public.content_translation_work_project_survey_unique"
+      ],
+      "reads": [
+        "e|tbl|public.content_translation_work",
+        "n|sch|public",
+        "e|col|public.content_translation_work.project_id",
+        "e|col|public.content_translation_work.project_survey_revision",
+        "e|col|public.content_translation_work.project_survey_question_id",
+        "e|col|public.content_translation_work.display_language_code"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation",
+        "share_when_closed"
+      ],
+      "writes": [
+        "s|col|public.conversation.share_when_closed",
+        "n|col|public.conversation.share_when_closed",
+        "e|col|public.conversation.share_when_closed"
+      ],
+      "reads": [
+        "n|tbl|public.conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "notification",
+        "follow_up_conversation_id"
+      ],
+      "writes": [
+        "s|col|public.notification.follow_up_conversation_id",
+        "n|col|public.notification.follow_up_conversation_id",
+        "e|col|public.notification.follow_up_conversation_id"
+      ],
+      "reads": [
+        "n|tbl|public.notification",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "polis_conversation_config",
+        "analysis_invalidation_generation"
+      ],
+      "writes": [
+        "s|col|public.polis_conversation_config.analysis_invalidation_generation",
+        "n|col|public.polis_conversation_config.analysis_invalidation_generation",
+        "e|col|public.polis_conversation_config.analysis_invalidation_generation"
+      ],
+      "reads": [
+        "n|tbl|public.polis_conversation_config",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ranking_conversation_stats_snapshot",
+        "survey_captured"
+      ],
+      "writes": [
+        "s|col|public.ranking_conversation_stats_snapshot.survey_captured",
+        "n|col|public.ranking_conversation_stats_snapshot.survey_captured",
+        "e|col|public.ranking_conversation_stats_snapshot.survey_captured"
+      ],
+      "reads": [
+        "n|tbl|public.ranking_conversation_stats_snapshot",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_aggregate_option",
+        "option_content_id"
+      ],
+      "writes": [
+        "s|col|public.survey_aggregate_option.option_content_id",
+        "n|col|public.survey_aggregate_option.option_content_id",
+        "e|col|public.survey_aggregate_option.option_content_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_option",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_aggregate_snapshot",
+        "ranking_stats_snapshot_id"
+      ],
+      "writes": [
+        "s|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id",
+        "n|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id",
+        "e|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_snapshot",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.survey_answer.project_id",
+        "n|col|public.survey_answer.project_id",
+        "e|col|public.survey_answer.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_choice_capture",
+        "ranking_input_snapshot_id"
+      ],
+      "writes": [
+        "s|col|public.survey_choice_capture.ranking_input_snapshot_id",
+        "n|col|public.survey_choice_capture.ranking_input_snapshot_id",
+        "e|col|public.survey_choice_capture.ranking_input_snapshot_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_config",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.survey_config.project_id",
+        "n|col|public.survey_config.project_id",
+        "e|col|public.survey_config.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question_option",
+        "project_option_id"
+      ],
+      "writes": [
+        "s|col|public.survey_question_option.project_option_id",
+        "n|col|public.survey_question_option.project_option_id",
+        "e|col|public.survey_question_option.project_option_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question_option",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.survey_question.project_id",
+        "n|col|public.survey_question.project_id",
+        "e|col|public.survey_question.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question",
+        "project_question_id"
+      ],
+      "writes": [
+        "s|col|public.survey_question.project_question_id",
+        "n|col|public.survey_question.project_question_id",
+        "e|col|public.survey_question.project_question_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_response",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.survey_response.project_id",
+        "n|col|public.survey_response.project_id",
+        "e|col|public.survey_response.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "content_translation_source_kind"
+      ],
+      "writes": [
+        "s|enum|public.content_translation_source_kind",
+        "n|enum|public.content_translation_source_kind",
+        "e|enum|public.content_translation_source_kind",
+        "n|type|public.content_translation_source_kind",
+        "s|colprop|public.content_translation_work.source_kind.type",
+        "s|colprop|public.content_translation_work.source_kind.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.source_kind"
+      ],
+      "sqlHash": "6de98293081ef187"
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "gathering_response",
+        "is_seed"
+      ],
+      "writes": [
+        "s|col|public.gathering_response.is_seed",
+        "n|col|public.gathering_response.is_seed",
+        "e|col|public.gathering_response.is_seed"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "content_translation_work",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.content_translation_work.project_id",
+        "n|col|public.content_translation_work.project_id",
+        "e|col|public.content_translation_work.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "content_translation_work",
+        "project_survey_revision"
+      ],
+      "writes": [
+        "s|col|public.content_translation_work.project_survey_revision",
+        "n|col|public.content_translation_work.project_survey_revision",
+        "e|col|public.content_translation_work.project_survey_revision"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "content_translation_work",
+        "project_survey_question_id"
+      ],
+      "writes": [
+        "s|col|public.content_translation_work.project_survey_question_id",
+        "n|col|public.content_translation_work.project_survey_question_id",
+        "e|col|public.content_translation_work.project_survey_question_id"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_config",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|colprop|public.survey_config.conversation_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.conversation_id"
+      ],
+      "sqlHash": "499ca1f2e8dae210"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question_option",
+        "display_order"
+      ],
+      "writes": [
+        "s|colprop|public.survey_question_option.display_order.type",
+        "s|colprop|public.survey_question_option.display_order.default"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question_option",
+        "n|sch|public",
+        "n|col|public.survey_question_option.display_order"
+      ],
+      "sqlHash": "16de392cbc4ae9fd"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_response",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|colprop|public.survey_response.conversation_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|col|public.survey_response.conversation_id"
+      ],
+      "sqlHash": "837367884eb549fa"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_answer",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|colprop|public.survey_answer.conversation_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public",
+        "n|col|public.survey_answer.conversation_id"
+      ],
+      "sqlHash": "4344fc7792851828"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question",
+        "conversation_id"
+      ],
+      "writes": [
+        "s|colprop|public.survey_question.conversation_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_question.conversation_id"
+      ],
+      "sqlHash": "d673b3b3dea3054c"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_aggregate_snapshot",
+        "analysis_snapshot_id"
+      ],
+      "writes": [
+        "s|colprop|public.survey_aggregate_snapshot.analysis_snapshot_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_snapshot",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_snapshot.analysis_snapshot_id"
+      ],
+      "sqlHash": "72ebda2b26be54d9"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "gathering_response",
+        "gathering_response_author_unique"
+      ],
+      "writes": [
+        "s|idx|public.gathering_response_author_unique",
+        "n|idx|public.gathering_response_author_unique",
+        "e|idx|public.gathering_response_author_unique",
+        "n|rel|public.gathering_response_author_unique"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "n|col|public.gathering_response.conversation_id",
+        "n|col|public.gathering_response.author_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "f6c0523c4abaee4d"
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_aggregate_snapshot"
+      ],
+      "writes": [
+        "s|uq|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_unique",
+        "n|uq|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_unique",
+        "e|uq|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_unique",
+        "n|con|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_unique",
+        "n|rel|public.survey_aggregate_ranking_stats_unique"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_snapshot",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_config"
+      ],
+      "writes": [
+        "s|uq|public.survey_config.survey_config_id_project_unique",
+        "n|uq|public.survey_config.survey_config_id_project_unique",
+        "e|uq|public.survey_config.survey_config_id_project_unique",
+        "n|con|public.survey_config.survey_config_id_project_unique",
+        "n|rel|public.survey_config_id_project_unique"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.id",
+        "n|col|public.survey_config.project_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_question"
+      ],
+      "writes": [
+        "s|uq|public.survey_question.survey_question_id_project_unique",
+        "n|uq|public.survey_question.survey_question_id_project_unique",
+        "e|uq|public.survey_question.survey_question_id_project_unique",
+        "n|con|public.survey_question.survey_question_id_project_unique",
+        "n|rel|public.survey_question_id_project_unique"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_question.id",
+        "n|col|public.survey_question.project_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_question"
+      ],
+      "writes": [
+        "s|uq|public.survey_question.survey_question_project_identity_key",
+        "n|uq|public.survey_question.survey_question_project_identity_key",
+        "e|uq|public.survey_question.survey_question_project_identity_key",
+        "n|con|public.survey_question.survey_question_project_identity_key",
+        "n|rel|public.survey_question_project_identity_key"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_question.project_id",
+        "n|col|public.survey_question.project_question_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_response"
+      ],
+      "writes": [
+        "s|uq|public.survey_response.survey_response_project_participant_unique",
+        "n|uq|public.survey_response.survey_response_project_participant_unique",
+        "e|uq|public.survey_response.survey_response_project_participant_unique",
+        "n|con|public.survey_response.survey_response_project_participant_unique",
+        "n|rel|public.survey_response_project_participant_unique"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|col|public.survey_response.project_id",
+        "n|col|public.survey_response.participant_id"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_response"
+      ],
+      "writes": [
+        "s|uq|public.survey_response.survey_response_id_project_unique",
+        "n|uq|public.survey_response.survey_response_id_project_unique",
+        "e|uq|public.survey_response.survey_response_id_project_unique",
+        "n|con|public.survey_response.survey_response_id_project_unique",
+        "n|rel|public.survey_response_id_project_unique"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|col|public.survey_response.id",
+        "n|col|public.survey_response.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "geographic_area",
+        "geographic_area_level_idx"
+      ],
+      "writes": [
+        "s|idx|public.geographic_area_level_idx",
+        "n|idx|public.geographic_area_level_idx",
+        "e|idx|public.geographic_area_level_idx",
+        "n|rel|public.geographic_area_level_idx"
+      ],
+      "reads": [
+        "n|tbl|public.geographic_area",
+        "n|sch|public",
+        "n|col|public.geographic_area.edition",
+        "n|col|public.geographic_area.level",
+        "n|col|public.geographic_area.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "geographic_area",
+        "geographic_area_ancestors_idx"
+      ],
+      "writes": [
+        "s|idx|public.geographic_area_ancestors_idx",
+        "n|idx|public.geographic_area_ancestors_idx",
+        "e|idx|public.geographic_area_ancestors_idx",
+        "n|rel|public.geographic_area_ancestors_idx"
+      ],
+      "reads": [
+        "n|tbl|public.geographic_area",
+        "n|sch|public",
+        "n|col|public.geographic_area.ancestors"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "geographic_area",
+        "geographic_area_search_idx"
+      ],
+      "writes": [
+        "s|idx|public.geographic_area_search_idx",
+        "n|idx|public.geographic_area_search_idx",
+        "e|idx|public.geographic_area_search_idx",
+        "n|rel|public.geographic_area_search_idx"
+      ],
+      "reads": [
+        "n|tbl|public.geographic_area",
+        "n|sch|public",
+        "n|col|public.geographic_area.search"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_choice_capture",
+        "survey_choice_capture_ranking_idx"
+      ],
+      "writes": [
+        "s|idx|public.survey_choice_capture_ranking_idx",
+        "n|idx|public.survey_choice_capture_ranking_idx",
+        "e|idx|public.survey_choice_capture_ranking_idx",
+        "n|rel|public.survey_choice_capture_ranking_idx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture",
+        "n|sch|public",
+        "n|col|public.survey_choice_capture.ranking_input_snapshot_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_config",
+        "survey_config_active_project_uidx"
+      ],
+      "writes": [
+        "s|idx|public.survey_config_active_project_uidx",
+        "n|idx|public.survey_config_active_project_uidx",
+        "e|idx|public.survey_config_active_project_uidx",
+        "n|rel|public.survey_config_active_project_uidx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_config",
+        "survey_config_project_history_idx"
+      ],
+      "writes": [
+        "s|idx|public.survey_config_project_history_idx",
+        "n|idx|public.survey_config_project_history_idx",
+        "e|idx|public.survey_config_project_history_idx",
+        "n|rel|public.survey_config_project_history_idx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.project_id",
+        "n|col|public.survey_config.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_geographic_choice",
+        "survey_geographic_choice_option_idx"
+      ],
+      "writes": [
+        "s|idx|public.survey_geographic_choice_option_idx",
+        "n|idx|public.survey_geographic_choice_option_idx",
+        "e|idx|public.survey_geographic_choice_option_idx",
+        "n|rel|public.survey_geographic_choice_option_idx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.option_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "survey_question_option",
+        "survey_question_option_project_identity_uidx"
+      ],
+      "writes": [
+        "s|idx|public.survey_question_option_project_identity_uidx",
+        "n|idx|public.survey_question_option_project_identity_uidx",
+        "e|idx|public.survey_question_option_project_identity_uidx",
+        "n|rel|public.survey_question_option_project_identity_uidx"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question_option",
+        "n|sch|public",
+        "n|col|public.survey_question_option.survey_question_id",
+        "n|col|public.survey_question_option.project_option_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "geographic_area"
+      ],
+      "writes": [
+        "s|fk|public.geographic_area.geographic_area_edition_geographic_dataset_edition_fkey",
+        "n|fk|public.geographic_area.geographic_area_edition_geographic_dataset_edition_fkey",
+        "e|fk|public.geographic_area.geographic_area_edition_geographic_dataset_edition_fkey",
+        "n|con|public.geographic_area.geographic_area_edition_geographic_dataset_edition_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.geographic_area",
+        "n|sch|public",
+        "n|tbl|public.geographic_dataset",
+        "n|sch|public",
+        "n|col|public.geographic_area.edition",
+        "n|col|public.geographic_dataset.edition",
+        "e|uniqueness|public.geographic_dataset.edition"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "notification"
+      ],
+      "writes": [
+        "s|fk|public.notification.notification_follow_up_conversation_id_conversation_id_fkey",
+        "n|fk|public.notification.notification_follow_up_conversation_id_conversation_id_fkey",
+        "e|fk|public.notification.notification_follow_up_conversation_id_conversation_id_fkey",
+        "n|con|public.notification.notification_follow_up_conversation_id_conversation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.notification",
+        "n|sch|public",
+        "n|tbl|public.conversation",
+        "n|sch|public",
+        "n|col|public.notification.follow_up_conversation_id",
+        "n|col|public.conversation.id",
+        "e|uniqueness|public.conversation.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_aggregate_option"
+      ],
+      "writes": [
+        "s|fk|public.survey_aggregate_option.survey_aggregate_option_m9Wo7P7P9f6y_fkey",
+        "n|fk|public.survey_aggregate_option.survey_aggregate_option_m9Wo7P7P9f6y_fkey",
+        "e|fk|public.survey_aggregate_option.survey_aggregate_option_m9Wo7P7P9f6y_fkey",
+        "n|con|public.survey_aggregate_option.survey_aggregate_option_m9Wo7P7P9f6y_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_option",
+        "n|sch|public",
+        "n|tbl|public.survey_question_option_content",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_option.option_content_id",
+        "n|col|public.survey_question_option_content.id",
+        "e|uniqueness|public.survey_question_option_content.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_aggregate_snapshot"
+      ],
+      "writes": [
+        "s|fk|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_fk",
+        "n|fk|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_fk",
+        "e|fk|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_fk",
+        "n|con|public.survey_aggregate_snapshot.survey_aggregate_ranking_stats_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_snapshot",
+        "n|sch|public",
+        "n|tbl|public.ranking_conversation_stats_snapshot",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id",
+        "n|col|public.survey_aggregate_snapshot.conversation_id",
+        "n|col|public.ranking_conversation_stats_snapshot.id",
+        "n|col|public.ranking_conversation_stats_snapshot.conversation_id",
+        "e|uniqueness|public.ranking_conversation_stats_snapshot.conversation_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer"
+      ],
+      "writes": [
+        "s|fk|public.survey_answer.survey_answer_response_project_fk",
+        "n|fk|public.survey_answer.survey_answer_response_project_fk",
+        "e|fk|public.survey_answer.survey_answer_response_project_fk",
+        "n|con|public.survey_answer.survey_answer_response_project_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public",
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|col|public.survey_answer.survey_response_id",
+        "n|col|public.survey_answer.project_id",
+        "n|col|public.survey_response.id",
+        "n|col|public.survey_response.project_id",
+        "e|uniqueness|public.survey_response.id.project_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer"
+      ],
+      "writes": [
+        "s|fk|public.survey_answer.survey_answer_question_project_fk",
+        "n|fk|public.survey_answer.survey_answer_question_project_fk",
+        "e|fk|public.survey_answer.survey_answer_question_project_fk",
+        "n|con|public.survey_answer.survey_answer_question_project_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public",
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_answer.survey_question_id",
+        "n|col|public.survey_answer.project_id",
+        "n|col|public.survey_question.id",
+        "n|col|public.survey_question.project_id",
+        "e|uniqueness|public.survey_question.id.project_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_choice_capture_source"
+      ],
+      "writes": [
+        "s|fk|public.survey_choice_capture_source.survey_choice_capture_source_project_id_project_id_fkey",
+        "n|fk|public.survey_choice_capture_source.survey_choice_capture_source_project_id_project_id_fkey",
+        "e|fk|public.survey_choice_capture_source.survey_choice_capture_source_project_id_project_id_fkey",
+        "n|con|public.survey_choice_capture_source.survey_choice_capture_source_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture_source",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.survey_choice_capture_source.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_choice_capture"
+      ],
+      "writes": [
+        "s|fk|public.survey_choice_capture.survey_choice_capture_ranking_input_fk",
+        "n|fk|public.survey_choice_capture.survey_choice_capture_ranking_input_fk",
+        "e|fk|public.survey_choice_capture.survey_choice_capture_ranking_input_fk",
+        "n|con|public.survey_choice_capture.survey_choice_capture_ranking_input_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture",
+        "n|sch|public",
+        "n|tbl|public.ranking_input_snapshot",
+        "n|sch|public",
+        "n|col|public.survey_choice_capture.ranking_input_snapshot_id",
+        "n|col|public.survey_choice_capture.conversation_id",
+        "n|col|public.ranking_input_snapshot.id",
+        "n|col|public.ranking_input_snapshot.conversation_id",
+        "e|uniqueness|public.ranking_input_snapshot.conversation_id.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_config"
+      ],
+      "writes": [
+        "s|fk|public.survey_config.survey_config_project_id_project_id_fkey",
+        "n|fk|public.survey_config.survey_config_project_id_project_id_fkey",
+        "e|fk|public.survey_config.survey_config_project_id_project_id_fkey",
+        "n|con|public.survey_config.survey_config_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.survey_config.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_geographic_choice"
+      ],
+      "writes": [
+        "s|fk|public.survey_geographic_choice.survey_geographic_choice_EmNKBsNnzLKS_fkey",
+        "n|fk|public.survey_geographic_choice.survey_geographic_choice_EmNKBsNnzLKS_fkey",
+        "e|fk|public.survey_geographic_choice.survey_geographic_choice_EmNKBsNnzLKS_fkey",
+        "n|con|public.survey_geographic_choice.survey_geographic_choice_EmNKBsNnzLKS_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|tbl|public.survey_question_option",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.option_id",
+        "n|col|public.survey_question_option.id",
+        "e|uniqueness|public.survey_question_option.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_geographic_choice"
+      ],
+      "writes": [
+        "s|fk|public.survey_geographic_choice.survey_geographic_choice_crkQqTkFvMiV_fkey",
+        "n|fk|public.survey_geographic_choice.survey_geographic_choice_crkQqTkFvMiV_fkey",
+        "e|fk|public.survey_geographic_choice.survey_geographic_choice_crkQqTkFvMiV_fkey",
+        "n|con|public.survey_geographic_choice.survey_geographic_choice_crkQqTkFvMiV_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|tbl|public.survey_question_content",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.question_content_id",
+        "n|col|public.survey_question_content.id",
+        "e|uniqueness|public.survey_question_content.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_geographic_choice"
+      ],
+      "writes": [
+        "s|fk|public.survey_geographic_choice.survey_geographic_choice_W0IFJhQZbkWV_fkey",
+        "n|fk|public.survey_geographic_choice.survey_geographic_choice_W0IFJhQZbkWV_fkey",
+        "e|fk|public.survey_geographic_choice.survey_geographic_choice_W0IFJhQZbkWV_fkey",
+        "n|con|public.survey_geographic_choice.survey_geographic_choice_W0IFJhQZbkWV_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|tbl|public.geographic_dataset",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.edition",
+        "n|col|public.geographic_dataset.edition",
+        "e|uniqueness|public.geographic_dataset.edition"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_geographic_choice"
+      ],
+      "writes": [
+        "s|fk|public.survey_geographic_choice.survey_geographic_choice_area_fk",
+        "n|fk|public.survey_geographic_choice.survey_geographic_choice_area_fk",
+        "e|fk|public.survey_geographic_choice.survey_geographic_choice_area_fk",
+        "n|con|public.survey_geographic_choice.survey_geographic_choice_area_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|tbl|public.geographic_area",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.edition",
+        "n|col|public.survey_geographic_choice.code",
+        "n|col|public.geographic_area.edition",
+        "n|col|public.geographic_area.code",
+        "e|uniqueness|public.geographic_area.code.edition"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_question"
+      ],
+      "writes": [
+        "s|fk|public.survey_question.survey_question_config_project_fk",
+        "n|fk|public.survey_question.survey_question_config_project_fk",
+        "e|fk|public.survey_question.survey_question_config_project_fk",
+        "n|con|public.survey_question.survey_question_config_project_fk"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_question.survey_config_id",
+        "n|col|public.survey_question.project_id",
+        "n|col|public.survey_config.id",
+        "n|col|public.survey_config.project_id",
+        "e|uniqueness|public.survey_config.id.project_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_response"
+      ],
+      "writes": [
+        "s|fk|public.survey_response.survey_response_project_id_project_id_fkey",
+        "n|fk|public.survey_response.survey_response_project_id_project_id_fkey",
+        "e|fk|public.survey_response.survey_response_project_id_project_id_fkey",
+        "n|con|public.survey_response.survey_response_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.survey_response.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "n|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "e|ck|public.conversation_draft.conversation_draft_single_source_check",
+        "n|con|public.conversation_draft.conversation_draft_single_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "n|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "e|ck|public.conversation_draft.conversation_draft_visibility_check",
+        "n|con|public.conversation_draft.conversation_draft_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_draft"
+      ],
+      "writes": [
+        "s|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "n|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "e|ck|public.conversation_draft.conversation_draft_qv_visibility_check",
+        "n|con|public.conversation_draft.conversation_draft_qv_visibility_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_draft",
+        "n|sch|public",
+        "n|col|public.conversation_draft.content"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_config"
+      ],
+      "writes": [
+        "s|ck|public.gathering_config.gathering_new_responses_check",
+        "n|ck|public.gathering_config.gathering_new_responses_check",
+        "e|ck|public.gathering_config.gathering_new_responses_check",
+        "n|con|public.gathering_config.gathering_new_responses_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_config",
+        "n|sch|public",
+        "n|col|public.gathering_config.gathering_mode",
+        "n|col|public.gathering_config.allow_new_responses"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_field"
+      ],
+      "writes": [
+        "s|ck|public.gathering_field.gathering_field_label_check",
+        "n|ck|public.gathering_field.gathering_field_label_check",
+        "e|ck|public.gathering_field.gathering_field_label_check",
+        "n|con|public.gathering_field.gathering_field_label_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_field",
+        "n|sch|public",
+        "n|col|public.gathering_field.label"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "notification"
+      ],
+      "writes": [
+        "s|ck|public.notification.notification_follow_up_target",
+        "n|ck|public.notification.notification_follow_up_target",
+        "e|ck|public.notification.notification_follow_up_target",
+        "n|con|public.notification.notification_follow_up_target"
+      ],
+      "reads": [
+        "n|tbl|public.notification",
+        "n|sch|public",
+        "n|col|public.notification.notification_type",
+        "n|col|public.notification.follow_up_conversation_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "polis_conversation_config"
+      ],
+      "writes": [
+        "s|ck|public.polis_conversation_config.polis_analysis_invalidation_generation_check",
+        "n|ck|public.polis_conversation_config.polis_analysis_invalidation_generation_check",
+        "e|ck|public.polis_conversation_config.polis_analysis_invalidation_generation_check",
+        "n|con|public.polis_conversation_config.polis_analysis_invalidation_generation_check"
+      ],
+      "reads": [
+        "n|tbl|public.polis_conversation_config",
+        "n|sch|public",
+        "n|col|public.polis_conversation_config.analysis_invalidation_generation",
+        "n|col|public.polis_conversation_config.analysis_data_generation"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "polis_conversation_config"
+      ],
+      "writes": [
+        "s|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "n|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "e|ck|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check",
+        "n|con|public.polis_conversation_config.polis_preferred_opinion_group_count_max_check"
+      ],
+      "reads": [
+        "n|tbl|public.polis_conversation_config",
+        "n|sch|public",
+        "n|col|public.polis_conversation_config.preferred_opinion_group_count"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_aggregate_snapshot"
+      ],
+      "writes": [
+        "s|ck|public.survey_aggregate_snapshot.survey_aggregate_snapshot_one_result",
+        "n|ck|public.survey_aggregate_snapshot.survey_aggregate_snapshot_one_result",
+        "e|ck|public.survey_aggregate_snapshot.survey_aggregate_snapshot_one_result",
+        "n|con|public.survey_aggregate_snapshot.survey_aggregate_snapshot_one_result"
+      ],
+      "reads": [
+        "n|tbl|public.survey_aggregate_snapshot",
+        "n|sch|public",
+        "n|col|public.survey_aggregate_snapshot.analysis_snapshot_id",
+        "n|col|public.survey_aggregate_snapshot.ranking_stats_snapshot_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_answer"
+      ],
+      "writes": [
+        "s|ck|public.survey_answer.survey_answer_owner",
+        "n|ck|public.survey_answer.survey_answer_owner",
+        "e|ck|public.survey_answer.survey_answer_owner",
+        "n|con|public.survey_answer.survey_answer_owner"
+      ],
+      "reads": [
+        "n|tbl|public.survey_answer",
+        "n|sch|public",
+        "n|col|public.survey_answer.project_id",
+        "n|col|public.survey_answer.conversation_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_config"
+      ],
+      "writes": [
+        "s|ck|public.survey_config.survey_config_owner",
+        "n|ck|public.survey_config.survey_config_owner",
+        "e|ck|public.survey_config.survey_config_owner",
+        "n|con|public.survey_config.survey_config_owner"
+      ],
+      "reads": [
+        "n|tbl|public.survey_config",
+        "n|sch|public",
+        "n|col|public.survey_config.project_id",
+        "n|col|public.survey_config.conversation_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_question"
+      ],
+      "writes": [
+        "s|ck|public.survey_question.survey_question_owner",
+        "n|ck|public.survey_question.survey_question_owner",
+        "e|ck|public.survey_question.survey_question_owner",
+        "n|con|public.survey_question.survey_question_owner"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question",
+        "n|sch|public",
+        "n|col|public.survey_question.project_id",
+        "n|col|public.survey_question.conversation_id",
+        "n|col|public.survey_question.project_question_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_response"
+      ],
+      "writes": [
+        "s|ck|public.survey_response.survey_response_owner",
+        "n|ck|public.survey_response.survey_response_owner",
+        "e|ck|public.survey_response.survey_response_owner",
+        "n|con|public.survey_response.survey_response_owner"
+      ],
+      "reads": [
+        "n|tbl|public.survey_response",
+        "n|sch|public",
+        "n|col|public.survey_response.project_id",
+        "n|col|public.survey_response.conversation_id"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "content_translation_work"
+      ],
+      "writes": [
+        "s|ck|public.content_translation_work.content_translation_work_source_check"
+      ],
+      "reads": [
+        "n|tbl|public.content_translation_work",
+        "n|sch|public",
+        "n|col|public.content_translation_work.source_kind",
+        "n|col|public.content_translation_work.conversation_id",
+        "n|col|public.content_translation_work.project_content_id",
+        "n|col|public.content_translation_work.conversation_content_id",
+        "n|col|public.content_translation_work.opinion_content_id",
+        "n|col|public.content_translation_work.survey_question_content_id",
+        "n|col|public.content_translation_work.survey_question_option_content_ids",
+        "n|col|public.content_translation_work.ranking_item_content_id",
+        "e|col|public.content_translation_work.conversation_id",
+        "e|col|public.content_translation_work.project_content_id",
+        "e|col|public.content_translation_work.conversation_content_id",
+        "e|col|public.content_translation_work.opinion_content_id",
+        "e|col|public.content_translation_work.survey_question_content_id",
+        "e|col|public.content_translation_work.survey_question_option_content_ids",
+        "e|col|public.content_translation_work.ranking_item_content_id",
+        "e|col|public.content_translation_work.source_kind"
+      ],
+      "sqlHash": "d042b51177b4c723"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "gathering_response"
+      ],
+      "writes": [
+        "s|ck|public.gathering_response.gathering_response_author_check"
+      ],
+      "reads": [
+        "n|tbl|public.gathering_response",
+        "n|sch|public",
+        "n|col|public.gathering_response.author_id",
+        "n|col|public.gathering_response.account_hidden_at",
+        "e|col|public.gathering_response.author_id",
+        "e|col|public.gathering_response.account_hidden_at"
+      ],
+      "sqlHash": "3cb50260de04ef27"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "survey_choice_capture"
+      ],
+      "writes": [
+        "s|ck|public.survey_choice_capture.survey_choice_capture_one_input"
+      ],
+      "reads": [
+        "n|tbl|public.survey_choice_capture",
+        "n|sch|public",
+        "n|col|public.survey_choice_capture.mapping_input_snapshot_id",
+        "n|col|public.survey_choice_capture.qv_input_snapshot_id",
+        "n|col|public.survey_choice_capture.ranking_input_snapshot_id",
+        "e|col|public.survey_choice_capture.mapping_input_snapshot_id",
+        "e|col|public.survey_choice_capture.qv_input_snapshot_id"
+      ],
+      "sqlHash": "77b1fde424be795a"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "geographic_area",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "geographic_dataset",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "survey_geographic_choice",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation",
+        "name": "share_when_closed",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "edition",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "code",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "name",
+        "type": "varchar(200)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "level",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "ancestors",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "localized_names",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "search",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_dataset",
+        "name": "edition",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_dataset",
+        "name": "published_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_dataset",
+        "name": "area_count",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification",
+        "name": "follow_up_conversation_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "polis_conversation_config",
+        "name": "analysis_invalidation_generation",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ranking_conversation_stats_snapshot",
+        "name": "survey_captured",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_option",
+        "name": "option_content_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_snapshot",
+        "name": "ranking_stats_snapshot_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_answer",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_choice_capture",
+        "name": "ranking_input_snapshot_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "option_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "question_content_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "display_order",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "edition",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "code",
+        "type": "varchar(64)",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "outside",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question_option",
+        "name": "project_option_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "project_question_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_response",
+        "name": "project_id",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "geographic_area_level_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "edition",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "level",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "geographic_area_ancestors_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ancestors",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "geographic_area_search_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "search",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": {
+              "name": "gin_trgm_ops",
+              "default": false
+            }
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "gin",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_choice_capture",
+        "name": "survey_choice_capture_ranking_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "ranking_input_snapshot_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(\"ranking_input_snapshot_id\" is not null)",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_active_project_uidx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(((\"project_id\" is not null)) and ((\"deleted_at\" is null)))",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_project_history_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(\"project_id\" is not null)",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_option_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "option_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question_option",
+        "name": "survey_question_option_project_identity_uidx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "survey_question_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_option_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "(\"project_option_id\" is not null)",
+        "with": "",
+        "method": "btree",
+        "concurrently": false,
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "geographic_area_edition_geographic_dataset_edition_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "edition"
+        ],
+        "schemaTo": "public",
+        "tableTo": "geographic_dataset",
+        "columnsTo": [
+          "edition"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification",
+        "name": "notification_follow_up_conversation_id_conversation_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "follow_up_conversation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "conversation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_option",
+        "name": "survey_aggregate_option_m9Wo7P7P9f6y_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "option_content_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_question_option_content",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_snapshot",
+        "name": "survey_aggregate_ranking_stats_fk",
+        "nameExplicit": true,
+        "columns": [
+          "ranking_stats_snapshot_id",
+          "conversation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ranking_conversation_stats_snapshot",
+        "columnsTo": [
+          "id",
+          "conversation_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_answer",
+        "name": "survey_answer_response_project_fk",
+        "nameExplicit": true,
+        "columns": [
+          "survey_response_id",
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_response",
+        "columnsTo": [
+          "id",
+          "project_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_answer",
+        "name": "survey_answer_question_project_fk",
+        "nameExplicit": true,
+        "columns": [
+          "survey_question_id",
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_question",
+        "columnsTo": [
+          "id",
+          "project_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_choice_capture_source",
+        "name": "survey_choice_capture_source_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_choice_capture",
+        "name": "survey_choice_capture_ranking_input_fk",
+        "nameExplicit": true,
+        "columns": [
+          "ranking_input_snapshot_id",
+          "conversation_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ranking_input_snapshot",
+        "columnsTo": [
+          "id",
+          "conversation_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_EmNKBsNnzLKS_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "option_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_question_option",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_crkQqTkFvMiV_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "question_content_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_question_content",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_W0IFJhQZbkWV_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "edition"
+        ],
+        "schemaTo": "public",
+        "tableTo": "geographic_dataset",
+        "columnsTo": [
+          "edition"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_area_fk",
+        "nameExplicit": true,
+        "columns": [
+          "edition",
+          "code"
+        ],
+        "schemaTo": "public",
+        "tableTo": "geographic_area",
+        "columnsTo": [
+          "edition",
+          "code"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "survey_question_config_project_fk",
+        "nameExplicit": true,
+        "columns": [
+          "survey_config_id",
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "survey_config",
+        "columnsTo": [
+          "id",
+          "project_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_response",
+        "name": "survey_response_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_area",
+        "name": "geographic_area_pkey",
+        "columns": [
+          "edition",
+          "code"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_pkey",
+        "columns": [
+          "question_content_id",
+          "display_order"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "geographic_dataset",
+        "name": "geographic_dataset_pkey",
+        "columns": [
+          "edition"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_snapshot",
+        "name": "survey_aggregate_ranking_stats_unique",
+        "nameExplicit": true,
+        "columns": [
+          "ranking_stats_snapshot_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_id_project_unique",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "project_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "survey_question_id_project_unique",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "project_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "survey_question_project_identity_key",
+        "nameExplicit": true,
+        "columns": [
+          "project_id",
+          "project_question_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_response",
+        "name": "survey_response_project_participant_unique",
+        "nameExplicit": true,
+        "columns": [
+          "project_id",
+          "participant_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_response",
+        "name": "survey_response_id_project_unique",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "project_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_single_source_check",
+        "value": "(((\"content\"->>'sourceDraftSlugId' is null)) or ((\"content\"->>'linkedConversation' is null)))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_visibility_check",
+        "value": "\"content\"->>'communityResultsVisibility' in ('everyone', 'while_closed', 'facilitators_only')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_draft",
+        "name": "conversation_draft_qv_visibility_check",
+        "value": "NOT (\"content\" @> '{\"prioritizationType\":\"qv\",\"communityResultsVisibility\":\"everyone\"}'::jsonb)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gathering_config",
+        "name": "gathering_new_responses_check",
+        "value": "((\"gathering_mode\" = 'amend') or (\"allow_new_responses\" = true))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "gathering_field",
+        "name": "gathering_field_label_check",
+        "value": "\"label\" ~ '[^[:space:]]'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "notification",
+        "name": "notification_follow_up_target",
+        "value": "(\"notification_type\"::text = 'follow_up_published') = ((\"follow_up_conversation_id\" is not null))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "polis_conversation_config",
+        "name": "polis_analysis_invalidation_generation_check",
+        "value": "((\"analysis_invalidation_generation\" >= 0) and (\"analysis_invalidation_generation\" <= \"analysis_data_generation\"))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "polis_conversation_config",
+        "name": "polis_preferred_opinion_group_count_max_check",
+        "value": "\"preferred_opinion_group_count\" <= 6",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_aggregate_snapshot",
+        "name": "survey_aggregate_snapshot_one_result",
+        "value": "(\"analysis_snapshot_id\" is null) <> (\"ranking_stats_snapshot_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_answer",
+        "name": "survey_answer_owner",
+        "value": "(\"project_id\" is null) <> (\"conversation_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_config",
+        "name": "survey_config_owner",
+        "value": "(\"project_id\" is null) <> (\"conversation_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_geographic_choice",
+        "name": "survey_geographic_choice_outside",
+        "value": "\"outside\" = (\"code\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_question",
+        "name": "survey_question_owner",
+        "value": "(((\"project_id\" is null) <> (\"conversation_id\" is null)) and ((\"project_id\" is null) = (\"project_question_id\" is null)))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "survey_response",
+        "name": "survey_response_owner",
+        "value": "(\"project_id\" is null) <> (\"conversation_id\" is null)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"project_survey_answer\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"project_survey_question_identity\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"project_survey_revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"project_survey_question_translation\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"gathering_response\",\"is_seed\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"user_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"question_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"semantic_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"selected_option_ids\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"deleted_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_identity\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_identity\",\"question_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_revision\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_revision\",\"revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_revision\",\"definition\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_revision\",\"source_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_revision\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_identity\",\"slug_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"content_translation_work\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"content_translation_work\",\"project_survey_revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"content_translation_work\",\"project_survey_question_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"project_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"question_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"display_language_code\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"translated_prompt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"translated_options\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"source_kind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"updated_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_question_translation\",\"deleted_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"option_text_values\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"project_survey_answer\",\"write_in_version\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"project_survey_answer_user_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"content_translation_work_project_survey_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"project_survey_translation_active_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"project_survey_write_in_version_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"prioritization_ranking_source\",\"prioritization_ranking_source_X4DehIw42iH3_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_answer\",\"project_survey_answer_user_id_user_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_answer\",\"project_survey_answer_FLli4X2iw1hA_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_question_identity\",\"project_survey_question_identity_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_revision\",\"project_survey_revision_project_id_project_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"survey_choice_capture_source\",\"capture_source_project_revision_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"content_translation_work\",\"translation_work_project_survey_revision_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"content_translation_work\",\"translation_work_project_survey_question_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_question_translation\",\"project_survey_translation_revision_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"project_survey_question_translation\",\"project_survey_translation_question_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"project_survey_answer\",\"project_survey_answer_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"project_survey_question_identity\",\"project_survey_question_identity_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"project_survey_revision\",\"project_survey_revision_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"project_survey_question_translation\",\"project_survey_question_translation_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"project_survey_question_identity\",\"project_survey_question_project_slug_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"gathering_response\",\"gathering_response_seed_author_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_answer\",\"project_survey_answer_version_positive\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_revision\",\"project_survey_revision_positive\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_question_identity\",\"project_survey_question_slug_format\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"content_translation_work\",\"content_translation_work_project_survey_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_question_translation\",\"project_survey_translation_prompt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_question_translation\",\"project_survey_translation_options\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"project_survey_answer\",\"project_survey_write_in_version\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"notification_type_enum\"]",
+      "set": {
+        "values": [
+          "opinion_vote",
+          "new_opinion",
+          "export_started",
+          "export_completed",
+          "export_failed",
+          "export_cancelled",
+          "import_started",
+          "import_completed",
+          "import_failed",
+          "security_add_email",
+          "contribution_decision",
+          "participant_moderation",
+          "follow_up_published"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"content_translation_source_kind\"]",
+      "set": {
+        "values": [
+          "conversation",
+          "opinion",
+          "survey_question",
+          "project",
+          "ranking_item",
+          "gathering_field",
+          "gathering_response"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_config\",\"conversation_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_question_option\",\"display_order\"]",
+      "set": {
+        "type": "integer"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_response\",\"conversation_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_answer\",\"conversation_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_question\",\"conversation_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_aggregate_snapshot\",\"analysis_snapshot_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"gathering_response_author_unique\"]",
+      "set": {
+        "where": "(\"deleted_at\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"content_translation_work\",\"content_translation_work_source_check\"]",
+      "set": {
+        "value": "((((\"source_kind\" = 'conversation') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is not null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'project') and ((\"conversation_id\" is null)) and ((\"project_content_id\" is not null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'opinion') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is not null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'survey_question') and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is not null)) and ((\"survey_question_option_content_ids\" is not null)) and ((\"ranking_item_content_id\" is null)))) or (((\"source_kind\" = 'ranking_item') and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is not null)))) or (((\"source_kind\" in ('gathering_field', 'gathering_response')) and ((\"conversation_id\" is not null)) and ((\"project_content_id\" is null)) and ((\"conversation_content_id\" is null)) and ((\"opinion_content_id\" is null)) and ((\"survey_question_content_id\" is null)) and ((\"survey_question_option_content_ids\" is null)) and ((\"ranking_item_content_id\" is null)))))"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"gathering_response\",\"gathering_response_author_check\"]",
+      "set": {
+        "value": "(((\"author_id\" is not null)) or ((\"account_hidden_at\" is not null)))"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"survey_choice_capture\",\"survey_choice_capture_one_input\"]",
+      "set": {
+        "value": "num_nonnulls(\"mapping_input_snapshot_id\", \"qv_input_snapshot_id\", \"ranking_input_snapshot_id\") = 1"
+      }
+    }
+  ]
+}

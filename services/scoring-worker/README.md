@@ -73,9 +73,9 @@ unlink quarantine until reviewed cleanup/classification: an account with no resp
 must not bypass that safeguard. SQL NULL and JSON null are absent context. Old
 writers must be drained before enabling this purge-phase handoff.
 
-Drain old scoring workers before `V0140.1` and follow the
+Drain old scoring workers before `V0139` and follow the
 [coordinated release order](../math-updater/mapping-rollout.md#release-order)
-through `V0144`. Old workers cannot capture project and activity survey
+through `V0140.4`. Old workers cannot capture project and activity survey
 choices for Closing. Earlier snapshots without a capture remain unavailable for
 survey reads. Live publications store the catalogue and aggregates; Closing
 also keeps validated selections indexed against the original numerical input.

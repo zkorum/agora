@@ -7,6 +7,18 @@ CREATE TYPE "export_failure_reason_enum" AS ENUM('processing_error', 'timeout', 
 
 CREATE TYPE "notification_type_enum" AS ENUM('opinion_vote', 'new_opinion', 'export_started', 'export_completed', 'export_failed', 'export_cancelled', 'import_started', 'import_completed', 'import_failed', 'security_add_email', 'contribution_decision', 'participant_moderation', 'follow_up_published');
 
+CREATE TABLE "notification_contribution_decision" (
+	"notification_id" integer PRIMARY KEY,
+	"decision" text NOT NULL,
+	"opinion_submission_id" integer UNIQUE,
+	"prioritization_item_submission_id" integer UNIQUE,
+	"gathering_response_submission_id" integer UNIQUE,
+	"opinion_content_id" integer,
+	"ranking_item_content_id" integer,
+	"gathering_response_content_id" integer,
+	CONSTRAINT "notification_decision_target" CHECK ((((("decision" in ('approved', 'rejected')) and (num_nonnulls("opinion_submission_id", "prioritization_item_submission_id", "gathering_response_submission_id") = 1) and (("opinion_content_id" is null)) and (("ranking_item_content_id" is null)) and (("gathering_response_content_id" is null)))) or ((("decision" in ('moved', 'restored')) and (num_nonnulls("opinion_content_id", "ranking_item_content_id", "gathering_response_content_id") = 1) and (("opinion_submission_id" is null)) and (("prioritization_item_submission_id" is null)) and (("gathering_response_submission_id" is null))))))
+);
+
 CREATE TABLE "notification_export" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "notification_export_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"notification_id" integer NOT NULL CONSTRAINT "notification_export_notification_unique" UNIQUE,

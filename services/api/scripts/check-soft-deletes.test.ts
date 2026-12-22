@@ -47,12 +47,19 @@ function analyzeTypeScript(source: string): SourceFinding[] {
 
 describe("database hard-delete source policy", () => {
     it.each([
-        ["V0119__retire_zupass.sql", "SQL DELETE"],
+        ["V0119__retire_zupass.sql", ["SQL DELETE"]],
         [
             "V0121__20261208232956_retire_user_mute_preference.sql",
-            "SQL DROP TABLE",
+            ["SQL DROP TABLE"],
         ],
-    ])("pins the exact approved retirement %s", async (file, operation) => {
+        [
+            "V0140__retire_project_surveys_and_gathering_seeds.sql",
+            [
+                ...Array<string>(7).fill("SQL DELETE"),
+                ...Array<string>(4).fill("SQL DROP TABLE"),
+            ],
+        ],
+    ])("pins the exact approved retirement %s", async (file, operations) => {
         const source = await readFile(
             new URL(`../database/flyway/${file}`, import.meta.url),
             "utf8",
@@ -61,9 +68,9 @@ describe("database hard-delete source policy", () => {
             path: `services/api/database/flyway/${file}`,
             source,
         };
-        expect(inspectSql(source).map((finding) => finding.operation)).toEqual([
-            operation,
-        ]);
+        expect(inspectSql(source).map((finding) => finding.operation)).toEqual(
+            operations,
+        );
         expect(getApprovedRetirementFinding(migration)).toBeUndefined();
         expect(
             getApprovedRetirementFinding({

@@ -1,1 +1,0 @@
-ALTER TABLE "conversation" ADD COLUMN "share_when_closed" boolean DEFAULT true NOT NULL;

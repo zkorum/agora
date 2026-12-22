@@ -1,2 +1,0 @@
-ALTER TABLE "polis_conversation_config" ADD COLUMN "analysis_invalidation_generation" integer;--> statement-breakpoint
-ALTER TABLE "polis_conversation_config" ADD CONSTRAINT "polis_analysis_invalidation_generation_check" CHECK ((("analysis_invalidation_generation" >= 0) and ("analysis_invalidation_generation" <= "analysis_data_generation")));

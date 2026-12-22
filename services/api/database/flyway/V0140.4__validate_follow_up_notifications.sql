@@ -12,7 +12,7 @@ BEGIN
     WHERE id = notification_id_to_check FOR UPDATE;
     IF NOT FOUND THEN RETURN; END IF;
 
-    IF kind <> 'follow_up_published' THEN
+    IF kind NOT IN ('follow_up_published', 'participant_moderation') THEN
         PERFORM check_legacy_notification_detail_integrity(notification_id_to_check);
     ELSIF EXISTS (SELECT FROM notification_opinion_vote WHERE notification_id = notification_id_to_check)
        OR EXISTS (SELECT FROM notification_new_opinion WHERE notification_id = notification_id_to_check)

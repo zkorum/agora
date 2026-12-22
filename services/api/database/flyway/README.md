@@ -59,13 +59,87 @@ calendar month. Existing limits are preserved.
 Apply V0136 before deploying the API and account deletion worker with
 participant moderation support.
 
-## Activity settings
+## Upgrade from V0136
 
-V0139 validates existing rows. Before upgrading, check for blank Gathering
-field labels, Mapping preferences above six opinion groups, and drafts with
-both a planned and selected source or an invalid results visibility. Resolve
-any violations before retrying. The migration leaves Email Updates and
-participation settings unchanged.
+1. Compare `flyway_schema_history` with this release using Flyway `info` and
+   `validate`. Expect successful history ending at V0136. Stop on V0137,
+   superseded branch migrations, failed entries or checksum drift. Do not repair
+   a database onto another branch's history.
+2. Verify a restorable backup, the independent deletion journal and previous
+   images. Rehearse on a copy; budget maintenance time and disk for the option
+   and translation table rewrites, index builds, temporary files and WAL.
+   Confirm `pg_trgm` is installed or the migration role can install it.
+3. Before downtime, stop scheduling exports, drain them, and verify expiry and
+   cleanup of owner objects for projects with legacy surveys. Include moved
+   activities, prior object versions and outstanding signed URLs. Downloads
+   already saved cannot be recalled. V0140 stops for tracked objects still
+   present; use normal storage cleanup and verify deletion before retrying.
+4. Drain vote buffers and requests. Stop the API, import, analysis, scoring,
+   credit voting, translation, both description retry workers, exports, Email
+   Updates, deletion and manual jobs. Drain long reads and open transactions.
+   Keep them offline through V0140.4. Old writers are incompatible.
+5. Run the preflight below against the writer. Confirm project survey records
+   are internal and every marked seed is disposable, including hidden, copied
+   and soft-deleted seeds. Review the counts of references that will become
+   null and keep a record of the expected changes. Stop on unexpected data or
+   protected references. Resolve invalid settings with the owners.
+
+```sql
+SELECT count(*) FROM conversation_draft
+WHERE (content->>'sourceDraftSlugId' IS NOT NULL AND content->>'linkedConversation' IS NOT NULL)
+   OR content->>'communityResultsVisibility' NOT IN ('everyone','while_closed','facilitators_only')
+   OR content @> '{"prioritizationType":"qv","communityResultsVisibility":"everyone"}';
+SELECT count(*) FROM gathering_field WHERE label !~ '[^[:space:]]';
+SELECT count(*) FROM polis_conversation_config WHERE preferred_opinion_group_count > 6;
+SELECT (SELECT count(*) FROM project_survey_revision) AS revisions,
+       (SELECT count(*) FROM project_survey_answer) AS answers,
+       (SELECT count(*) FROM project_survey_question_translation) AS translations,
+       (SELECT count(*) FROM content_translation_work WHERE source_kind='project_survey_question') AS jobs,
+       (SELECT count(*) FROM prioritization_ranking_source WHERE project_question_id IS NOT NULL) AS ranking_sources;
+SELECT count(*) AS seeds, count(*) FILTER (WHERE
+    EXISTS (SELECT FROM abuse_report a WHERE a.response_id=r.id)
+    OR EXISTS (SELECT FROM gathering_response_submission s WHERE s.response_id=r.id)
+    OR EXISTS (SELECT FROM gathering_response_content v JOIN notification_contribution_decision d
+               ON d.gathering_response_content_id=v.id WHERE v.response_id=r.id)
+) AS protected_seeds FROM gathering_response r WHERE r.is_seed;
+WITH versions AS (
+    SELECT v.id FROM gathering_response_content v
+    JOIN gathering_response r ON r.id=v.response_id WHERE r.is_seed
+)
+SELECT (SELECT count(*) FROM versions) AS seed_versions,
+       (SELECT count(*) FROM gathering_response WHERE NOT is_seed) AS retained_responses,
+       (SELECT count(*) FROM gathering_response WHERE NOT is_seed
+           AND source_response_content_id IN (SELECT id FROM versions)) AS detached_copies,
+       (SELECT count(*) FROM ranking_item_origin
+           WHERE gathering_response_content_id IN (SELECT id FROM versions)) AS detached_origins,
+       (SELECT count(*) FROM conversation_draft WHERE conversation_type='gathering'
+           AND content #> '{gathering,seedGatheringResponses}' IS NOT NULL) AS seed_drafts;
+SELECT (SELECT count(*) FROM survey_answer) AS activity_answers,
+       (SELECT count(*) FROM survey_answer_option) AS selections,
+       (SELECT count(*) FROM survey_aggregate_snapshot) AS snapshots,
+       (SELECT count(*) FROM content_translation_work w WHERE source_kind <> 'project_survey_question'
+           AND NOT EXISTS (SELECT FROM gathering_response_content v
+               JOIN gathering_response r ON r.id=v.response_id
+               WHERE v.id=w.gathering_response_content_id AND r.is_seed)) AS retained_jobs;
+```
+
+From `services/api`, run `pnpm db:migrate`. V0138 builds the Explore BRIN
+outside a transaction. If interrupted, stop competing builds, inspect history
+and `pg_index` for `vote_content_created_at_idx`. With no successful V0138,
+review the definition before dropping a leftover build concurrently outside a
+transaction. Review any failed entry before Flyway repair; never accept unrelated
+checksum changes. Retry and check `indisready` and `indisvalid`.
+
+V0138.1 installs `pg_trgm`. V0139 and V0140 are the reviewed Flyway phases
+of one Drizzle generation. They acquire exclusive locks; the five-second
+lock timeout limits individual waits only. Set a session lock timeout for
+trigger changes in V0140.1–V0140.3 as well. On transactional failure, verify
+rollback, resolve the cause and retry from the last successful version.
+Never skip a guard or remove evidence to unblock a migration.
+
+V0139 validates settings including historical rows, widens option ordering,
+and creates the final geographic tables and indexes. It leaves Email Updates
+and participation settings unchanged.
 
 Deploy the API and Svelte app together. Older Svelte tabs must reload before
 publishing a draft because confirmation now requires the reviewed revision.
@@ -73,41 +147,50 @@ Vue uses the separate creation flow.
 
 ## Gathering test data
 
-Verify a recovery backup and stop writers before applying V0145.2 and V0146
-together. V0145.2 enables submissions in normal Gatherings and their drafts.
+V0140 enables submissions in normal Gatherings and their drafts.
 It enables additional participants in published amendments only when removing
 organizer responses would leave them empty. Already-empty amendments and those
 with remaining participant responses keep their settings. Open activities with
 newly enabled submissions accept eligible participants immediately. Closed
 activities stay closed and visibility is unchanged.
 
-V0145.2 permanently removes organizer responses marked `is_seed`, including
+V0140 permanently removes organizer responses marked `is_seed`, including
 their versions, answers, translations, translation jobs and moderation records.
 It removes `seedGatheringResponses` from Gathering drafts. A linked item can
 lose its reference to a deleted version. Restrictive foreign keys such as
-abuse reports block deletion and roll back V0145.2; review those references
-before retrying. Recovery after commit requires restoring the backup.
-
-V0146 drops `gathering_response.is_seed`. Deploy the matching API, clients,
-translation and deletion workers before resuming writes.
+abuse reports block deletion and roll back V0140. Drafts that selected a
+removed source must be reviewed and reselected. Participant copies remain.
+V0140 drops `gathering_response.is_seed` in the same transaction.
 
 ## Project survey migration
 
-Verify a recovery backup and stop the API and all writers, including translation,
-analysis, scoring, credit voting, export and deletion workers. Apply V0141.1
-through V0144 together. These migrations permanently discard internal project
+V0140 permanently discards internal project
 survey definitions, answers, translations and queued project question translations.
 Activity surveys, including the per-conversation Amplify backfill in V0085.2,
-stay in place. V0143 rebuilds the translation source enum and its indexes.
+stay in place. V0140 clears matching legacy project write-in export references
+and rebuilds the translation source enum and indexes with one table rewrite.
 
-V0143.1 enforces the project question foreign key on new ranking sources.
+V0140.1 binds comparison surveys. V0140.2 retires obsolete triggers and
+enforces the project question foreign key on new ranking sources.
 If an internal ranking referenced a discarded question, its old source remains
 unavailable and the constraint stays unvalidated for existing rows. Check
 `pg_constraint.convalidated` for `ranking_source_project_question_fk` before
-release. V0144 indexes project survey history, including retired definitions.
-Deploy the matching API and both clients together. Older editors must reload
-before changing surveys or previously saved answers. To roll back,
-keep writers offline and restore the backup.
+release. Reconcile any unvalidated rows against the preflight ranking count.
+V0140.3 enforces activity question ownership and V0140.4 validates notifications.
+
+Validate Flyway, repeat migration (expect no work), compare activity selections,
+frozen reports and translation queues with preflight counts, and run `ANALYZE`
+on `content_translation_work` and `survey_question_option`. Verify the earlier
+prioritization backfill above. Follow [geography import](../../README.md#survey-geography-on-ec2)
+before enabling geographic surveys. Use the [coordinated restart order](../../../math-updater/mapping-rollout.md#release-order);
+deploy the API before opening the matching clients and start analysis last.
+Reload old editors. Check publication, survey answers, notification delivery,
+Explore counts, worker claims and export access before reopening traffic.
+
+To reverse committed retirement, keep services offline, restore the verified
+backup in isolation and follow the [deletion restore fence](../../../deletion-worker/README.md#isolated-restore-fence)
+before serving restored data. Reconcile post-backup writes and retirements;
+use only images compatible with the restored schema.
 
 ## Optional survey write-ins
 

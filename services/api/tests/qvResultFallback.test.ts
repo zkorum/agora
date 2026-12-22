@@ -76,6 +76,9 @@ describe("QV accepted-result fallback", () => {
             await pool.query(await readFile(new URL(
                 "../database/flyway/V0120.7__seal_ranking_choice_sources.sql", import.meta.url,
             ), "utf8"));
+            await pool.query(await readFile(new URL(
+                "../database/flyway/V0140.3__guard_ranking_source_ownership.sql", import.meta.url,
+            ), "utf8"));
         } finally {
             await pool.end();
         }
@@ -1155,6 +1158,14 @@ describe("QV accepted-result fallback", () => {
         const optionId = randomUUID();
         await db.insert(schema.prioritizationRankingOptionTable).values({
             id: optionId, conversationId, rankingRule: "qv_cocm_v1",
+        });
+        await expect(
+            db.insert(schema.prioritizationRankingSourceTable).values({
+                conversationId, optionId, position: 0,
+                activityQuestionId: content.id, semanticVersion: 1,
+            }),
+        ).rejects.toMatchObject({
+            cause: { code: "23514", constraint_name: "ranking_source_activity_question_scope" },
         });
         await db.insert(schema.prioritizationRankingSourceTable).values({
             conversationId, optionId, position: 0, projectId,

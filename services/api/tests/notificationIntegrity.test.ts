@@ -44,24 +44,20 @@ describe("notification persistence invariants", () => {
         const { client } = await pg.start({ max: 4 });
         db = drizzle({ client });
         await client.unsafe(readDbFixtureSql("notification-integrity.sql"));
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../database/flyway/V0096.1__enforce_notification_detail_integrity.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
-        await client.unsafe(
-            readFileSync(
-                new URL(
-                    "../database/flyway/V0096.2__avoid_redundant_notification_integrity_checks.sql",
-                    import.meta.url,
-                ),
-                "utf8",
-            ),
-        );
+        for (const migration of [
+            "V0096.1__enforce_notification_detail_integrity.sql",
+            "V0096.2__avoid_redundant_notification_integrity_checks.sql",
+            "V0130__enforce_contribution_decision_integrity.sql",
+            "V0140.4__validate_follow_up_notifications.sql",
+        ]) {
+            const path = new URL(
+                `../database/flyway/${migration}`,
+                import.meta.url,
+            );
+            await client.begin(async (tx) => {
+                await tx.unsafe(readFileSync(path, "utf8"));
+            });
+        }
     }, 120_000);
 
     afterAll(pg.stop, 120_000);
@@ -124,6 +120,38 @@ describe("notification persistence invariants", () => {
         });
         expect(await db.select().from(notificationTable)).toHaveLength(2);
     });
+
+    it.each<"participant_moderation" | "follow_up_published">([
+        "participant_moderation",
+        "follow_up_published",
+    ])(
+        "accepts %s and rejects unrelated details at commit",
+        async (notificationType) => {
+            const [parent] = await db
+                .insert(notificationTable)
+                .values({
+                    userId,
+                    slugId: "notice",
+                    notificationType,
+                    followUpConversationId:
+                        notificationType === "follow_up_published"
+                            ? 1
+                            : undefined,
+                })
+                .returning({ id: notificationTable.id });
+            await expect(
+                db.transaction(async (tx) => {
+                    await tx.insert(notificationImportTable).values({
+                        notificationId: parent.id,
+                        importId: 1,
+                    });
+                }),
+            ).rejects.toMatchObject({
+                code: "23514",
+                constraint_name: "notification_detail_integrity",
+            });
+        },
+    );
 
     it("rejects duplicate details without leaving the parent", async () => {
         await expect(

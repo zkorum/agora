@@ -379,6 +379,7 @@
     ],
     "notification-integrity": [
         "notification",
+        "notification_contribution_decision",
         "notification_opinion_vote",
         "notification_new_opinion",
         "notification_export",

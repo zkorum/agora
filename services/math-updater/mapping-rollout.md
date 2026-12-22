@@ -16,14 +16,14 @@
 1. Confirm approval for retained Closing choices and survey exports. Check
    [existing activity settings](../api/database/flyway/README.md#activity-settings)
    before V0139. Drain [old scoring workers](../scoring-worker/README.md)
-   before V0140.1 and stop old math and export workers before changing capture.
+   before V0139 and stop old math and export workers before changing capture.
 2. Drain and stop all old API and import writers, including any manual refresh
    jobs. Old writers can skip invalidation tracking. Follow the
    [project survey migration](../api/database/flyway/README.md#project-survey-migration)
    for the remaining workers and backup requirements.
 3. Apply all Flyway migrations included in the release. The survey changes
-   require migrations through V0144.
-   Verify the V0138 concurrent Explore index is valid and the V0141 invalidation
+   require migrations through V0140.4.
+   Verify the V0138 concurrent Explore index is valid and the V0139 invalidation
    column and constraint exist. Existing Mapping rows start in exact-generation
    mode without a backfill.
 4. Release both description retry workers with the Explore API change and both
@@ -60,7 +60,7 @@ the current values repeated on each row.
 
 ## Rollback
 
-Stop the new math-updater first. From V0141.1 onward, follow the
+Stop the new math-updater first. From V0140 onward, follow the
 [survey rollback instructions](../api/database/flyway/README.md#project-survey-migration)
 before starting any version that reads the former project answers.
 The previous worker requires exact generations. Ensure old and new writers never
