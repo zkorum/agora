@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from "bits-ui";
 
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
@@ -50,17 +50,23 @@
   >
     <span>
       <Icon name="message" size={14} />
-      {formatAmount(conversation.contentCount)}
+      <AnimatedAmount
+        amount={conversation.contentCount}
+        scope={conversation.id}
+      />
       <span class="sr-only">statements or responses</span>
     </span>
     <span>
       <Icon name="list" size={14} />
-      {formatAmount(conversation.voteCount)}
+      <AnimatedAmount amount={conversation.voteCount} scope={conversation.id} />
       <span class="sr-only">votes</span>
     </span>
     <span>
       <Icon name="people" size={14} />
-      {formatAmount(conversation.participantCount)}
+      <AnimatedAmount
+        amount={conversation.participantCount}
+        scope={conversation.id}
+      />
       <span class="sr-only">participants</span>
     </span>
   </footer>

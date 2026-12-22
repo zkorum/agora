@@ -1,21 +1,18 @@
 <script lang="ts">
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
-
+  import AnimatedAmount from "./animated-amount.svelte";
   import Icon from "./icon.svelte";
   import type { IconName, Metric } from "./view-types.js";
+
+  type InlineMetric = { icon: IconName; label: string } & (
+    | { value: number; exact?: boolean; datetime?: never }
+    | { value: string; datetime: string }
+  );
 
   type Props =
     | {
         variant: "inline";
-        items: readonly {
-          icon: IconName;
-          label: string;
-          value: string;
-          datetime?: string;
-        }[];
+        scope?: string;
+        items: readonly InlineMetric[];
       }
     | { variant?: "summary"; items: readonly Metric<number | undefined>[] }
     | {
@@ -33,7 +30,7 @@
       text-conversation-action tabular-nums
     "
   >
-    {#each props.items as item (item)}
+    {#each props.items as item (item.icon)}
       <li
         class="
           inline-flex max-w-full shrink-0 items-center gap-1 wrap-anywhere
@@ -42,9 +39,17 @@
       >
         <Icon name={item.icon} size={16} />
         <span class="sr-only">{item.label}</span>
-        {#if item.datetime}<time aria-hidden="true" datetime={item.datetime}
-            >{item.value}</time
-          >{:else}<bdi aria-hidden="true">{item.value}</bdi>{/if}
+        {#if item.datetime !== undefined}
+          <time aria-hidden="true" datetime={item.datetime}>{item.value}</time>
+        {:else}
+          <span aria-hidden="true">
+            <AnimatedAmount
+              amount={item.value}
+              exact={item.exact}
+              scope={props.scope}
+            />
+          </span>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -60,14 +65,14 @@
           tabular-nums
         "
       >
-        <bdi>{formatExactAmount(props.primary.value)}</bdi>
+        <AnimatedAmount amount={props.primary.value} exact />
       </dd>
     </div>
     {#each props.items as item (item.label)}
       <div class="grid min-w-0 border-t border-sky-lighter pt-2 wrap-anywhere">
         <dt class="text-sm text-ink-base">{item.label}</dt>
         <dd class="m-0 font-medium text-ink-dark tabular-nums">
-          <bdi>{formatExactAmount(item.value)}</bdi>
+          <AnimatedAmount amount={item.value} exact />
         </dd>
       </div>
     {/each}
@@ -94,7 +99,11 @@
             tabular-nums
           "
         >
-          <bdi>{item.value === undefined ? "—" : formatAmount(item.value)}</bdi>
+          {#if item.value === undefined}
+            <bdi>—</bdi>
+          {:else}
+            <AnimatedAmount amount={item.value} />
+          {/if}
         </dd>
       </div>
     {/each}

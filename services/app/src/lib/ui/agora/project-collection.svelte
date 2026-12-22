@@ -5,7 +5,7 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import CollectionTable from "$ui/shared/collection-table.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
@@ -98,7 +98,7 @@
           <td class="tabular-nums">
             {#if props.details}{@render props.details(row)}{:else}
               {@render narrowLabel(m.project_create_conversations())}
-              {formatAmount(row.project.conversationCount)}
+              <AnimatedAmount amount={row.project.conversationCount} />
             {/if}
           </td>
           {#if props.listColumn}<td>{@render props.listColumn.content(row)}</td

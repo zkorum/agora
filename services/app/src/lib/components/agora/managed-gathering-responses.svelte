@@ -24,10 +24,10 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { getGatheringResponseFields } from "$logic/agora/gathering-format.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { reorderResult, revealResult } from "$ui/agora/analysis-motion.js";
   import ContributionReviewActions from "$ui/agora/contribution-review-actions.svelte";
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -347,7 +347,7 @@
         {#snippet list()}
           <p>
             {m.authoring_responses()}:
-            <bdi>{formatExactAmount(analysisReport.responseCount)}</bdi>
+            <AnimatedAmount amount={analysisReport.responseCount} exact />
           </p>
         {/snippet}
       </ParticipantActionBar>

@@ -20,16 +20,14 @@
   import { snapshot } from "$app/navigation";
   import { navigating } from "$app/state";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { createGuestVisitRecorder } from "$state/agora/participation-history.svelte.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ParticipantPageHeading from "$ui/agora/participant-page-heading.svelte";
   import ProjectPageSkeleton from "$ui/agora/project-page-skeleton.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import RoleViewLink from "$ui/agora/role-view-link.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
@@ -431,17 +429,20 @@
         >
           <Metrics
             variant="inline"
+            scope={projectAddress}
             items={[
               {
                 icon: "participants",
-                value: participations,
+                value: project.participationCount,
+                exact: true,
                 label: m.participant_project_participations({
                   count: participations,
                 }),
               },
               {
                 icon: "vote",
-                value: votes,
+                value: project.voteCount,
+                exact: true,
                 label: m.participant_project_votes({ count: votes }),
               },
             ]}
@@ -481,7 +482,10 @@
               rounded-sm bg-sky-lighter px-1 text-xs font-normal text-ink-light
             "
           >
-            {formatAmount(project.conversationCount)}
+            <AnimatedAmount
+              amount={project.conversationCount}
+              scope={projectAddress}
+            />
           </span>
         </h2>
         {#if project.conversationCount > 0 || search}

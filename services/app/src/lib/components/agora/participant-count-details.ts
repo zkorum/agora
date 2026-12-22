@@ -15,11 +15,13 @@ interface MappingCountFrame extends PolisAnalysisCounts {
 type ReportCounts =
   | {
       kind: "mapping";
+      reportScope?: string;
       displayed: MappingCountFrame;
       latest: PolisAnalysisCounts | undefined;
     }
   | {
       kind: "comparisons";
+      reportScope?: string;
       displayed: ComparisonAnalysisCounts & { readonly itemCount?: number };
       latest: ComparisonAnalysisCounts | undefined;
     };
@@ -33,6 +35,18 @@ export type ParticipantCounts =
 /** Read the mounted report's admitted frame, including a pause or checkpoint. */
 export interface ParticipantReportHandle {
   displayedCounts(): ParticipantCounts | undefined;
+}
+
+export function participantCountScope({
+  counts,
+  conversationSlugId,
+}: {
+  counts: ParticipantCounts | undefined;
+  conversationSlugId?: string;
+}) {
+  return counts?.kind === "mapping" || counts?.kind === "comparisons"
+    ? (counts.reportScope ?? conversationSlugId)
+    : conversationSlugId;
 }
 
 export function reportStatementCount(counts: ParticipantCounts | undefined) {

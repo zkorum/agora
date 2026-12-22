@@ -2245,8 +2245,12 @@ test("older vote deliveries cannot roll back a selected statement's tally", asyn
   );
   await openInteractivePage({ page, path: "/conversation/activity" });
   await expect(page.getByRole("img", { name: /Agree: 70%/ })).toBeVisible();
-  await expect.poll(() => projectApi.streams.size).toBe(1);
-  for (const stream of projectApi.streams.keys()) {
+  const activityStreams = () =>
+    [...projectApi.streams].filter(([, topics]) =>
+      topics.includes("conversation:activity"),
+    );
+  await expect.poll(() => activityStreams().length).toBe(1);
+  for (const [stream] of activityStreams()) {
     for (const delivery of [8, 6])
       stream.write(
         `id: delivery:${String(delivery)}\nevent: opinion_vote_counts_updated\ndata: ${JSON.stringify(

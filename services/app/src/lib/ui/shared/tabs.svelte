@@ -70,7 +70,7 @@
     value: Value;
     label: string;
     icon?: IconName;
-    count?: string;
+    count?: string | number;
     compactLabel?: boolean;
     status?: { label: string; active: boolean };
   }
@@ -80,6 +80,7 @@
   import { Tabs } from "bits-ui";
   import type { Snippet } from "svelte";
 
+  import AnimatedAmount from "./animated-amount.svelte";
   import Icon from "./icon.svelte";
 
   let {
@@ -160,7 +161,9 @@
               size={appearance === "conversation" ? 16 : 15}
             />{/if}
           {#if tab.count !== undefined && appearance !== "underline"}
-            <span id={countId} class="tabular-nums">{tab.count}</span>
+            <span id={countId} class="tabular-nums"
+              >{@render count(tab.count)}</span
+            >
           {/if}
           {#if appearance === "conversation"}
             <span
@@ -171,7 +174,7 @@
           {:else}{tab.label}{/if}
           {#if tab.count !== undefined && appearance === "underline"}
             <span class="rounded-sm bg-sky-lighter px-1 text-xs tabular-nums">
-              {tab.count}
+              {@render count(tab.count)}
             </span>
           {/if}
           {#if tab.status}
@@ -228,3 +231,9 @@
     {@render panels()}
   {/if}
 </Tabs.Root>
+
+{#snippet count(value: string | number)}
+  {#if typeof value === "number"}<AnimatedAmount
+      amount={value}
+    />{:else}{value}{/if}
+{/snippet}

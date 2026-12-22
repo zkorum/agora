@@ -3,10 +3,7 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
   import Metrics from "$ui/shared/metrics.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
@@ -81,7 +78,7 @@
           label: m.project_workspace_activity_count({
             count: formatExactAmount(row.project.conversationCount),
           }),
-          value: formatAmount(row.project.conversationCount),
+          value: row.project.conversationCount,
         },
         ...(showWeekly && row.weeklyParticipantCount !== undefined
           ? [
@@ -90,7 +87,7 @@
                 label: m.explore_week_count({
                   count: formatExactAmount(row.weeklyParticipantCount),
                 }),
-                value: formatAmount(row.weeklyParticipantCount),
+                value: row.weeklyParticipantCount,
               },
             ]
           : []),

@@ -1772,7 +1772,7 @@
               />
               {@const voteBreakdown = breakdown({ item, choice: vote })}
               {#if voteBreakdown}
-                <OpinionVoteBar {voteBreakdown} aligned />
+                <OpinionVoteBar {voteBreakdown} opinionSlugId={slug} aligned />
               {/if}
             {:else}
               <p class="text-sm text-ink-light"

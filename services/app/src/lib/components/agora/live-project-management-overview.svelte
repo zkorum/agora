@@ -34,9 +34,9 @@
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { managementActivityKey } from "$logic/agora/linked-conversation.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
@@ -605,13 +605,13 @@
             <div class="flex items-center gap-1">
               <dt>{m.project_management_drafts()}</dt>
               <dd class="rounded-sm bg-sky-lighter px-1 text-xs"
-                >{formatAmount(overview.draftCount)}</dd
+                ><AnimatedAmount amount={overview.draftCount} /></dd
               >
             </div>
             <div class="flex items-center gap-1">
               <dt>{m.project_management_published()}</dt>
               <dd class="rounded-sm bg-sky-lighter px-1 text-xs"
-                >{formatAmount(overview.publishedCount)}</dd
+                ><AnimatedAmount amount={overview.publishedCount} /></dd
               >
             </div>
           </dl>

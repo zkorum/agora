@@ -1,8 +1,6 @@
 <script lang="ts">
-  import {
-    formatAmount,
-    formatExactAmount,
-  } from "$logic/shared/format-amount.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
 
   let {
     count,
@@ -20,6 +18,8 @@
   "
   title={description}
 >
-  <bdi aria-hidden="true">{active ? exact : formatAmount(count)}</bdi>
+  <span aria-hidden="true"
+    ><AnimatedAmount amount={count} exact={active} /></span
+  >
   <span class="sr-only">{description}</span>
 </span>

@@ -277,6 +277,7 @@
     if (!frame) return undefined;
     return {
       kind: "comparisons",
+      reportScope: `${scope.conversationSlugId}:${checkpointSlugId ?? ""}`,
       displayed: frame.counts,
       latest: live.frame?.counts,
     };

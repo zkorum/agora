@@ -3,7 +3,6 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import Tabs from "$ui/shared/tabs.svelte";
 
   import MappingEmptyState from "./mapping-empty-state.svelte";
@@ -77,7 +76,7 @@
       value: "participate",
       icon: mapping ? "opinion" : "ranking",
       compactLabel: true,
-      count: formatAmount(statementCount),
+      count: statementCount,
       label: mapping
         ? m.prioritization_analysis_statements()
         : m.app_nav_participate(),

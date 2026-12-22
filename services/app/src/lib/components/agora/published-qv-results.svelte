@@ -29,6 +29,7 @@
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
   import QvRankingTally from "$ui/agora/qv-ranking-tally.svelte";
   import RankingList from "$ui/agora/ranking-list.svelte";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import DefaultStar from "$ui/shared/default-star.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
@@ -511,7 +512,7 @@
           {#snippet list()}
             <p>
               {m.prioritization_analysis_statements()}:
-              <bdi>{formatExactAmount(statementCount)}</bdi>
+              <AnimatedAmount amount={statementCount} exact />
             </p>
           {/snippet}
         </ParticipantActionBar>

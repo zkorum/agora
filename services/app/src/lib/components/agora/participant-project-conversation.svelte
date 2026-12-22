@@ -3,9 +3,9 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import type { ConversationViewKind } from "$ui/agora/view-types.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
@@ -113,14 +113,18 @@
     >
       {#if stats}
         <span class="flex items-center gap-1"
-          ><Icon name="message" size={14} />{formatAmount(stats.opinionCount)}
+          ><Icon name="message" size={14} /><AnimatedAmount
+            amount={stats.opinionCount}
+            scope={href}
+          />
           <span class="sr-only">{m.prioritization_analysis_statements()}</span
           ></span
         >
         <span class="flex items-center gap-1"
-          ><Icon name="people" size={14} />{formatAmount(
-            stats.participantCount,
-          )}
+          ><Icon name="people" size={14} /><AnimatedAmount
+            amount={stats.participantCount}
+            scope={href}
+          />
           <span class="sr-only">{m.authoring_participants()}</span></span
         >
       {/if}

@@ -352,6 +352,7 @@
     if (!report?.counters) return undefined;
     return {
       kind: "mapping",
+      reportScope: `${scope.conversationSlugId}:${frameSelection}`,
       displayed: { ...report.counters, opinions: statements },
       latest: current?.counters,
     };

@@ -3,8 +3,8 @@
   import { browser } from "$app/env";
   import { page } from "$app/state";
   import { isEmbedRoute } from "$logic/agora/participant-paths.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
+  import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { conversationTabClass } from "$ui/shared/tabs.svelte";
@@ -13,6 +13,7 @@
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import {
     type ParticipantCounts,
+    participantCountScope,
     reportStatementCount,
   } from "./participant-count-details.js";
 
@@ -84,7 +85,10 @@
         />
         {#if displayedStatementCount !== undefined}
           <span id={countId} class="tabular-nums"
-            >{formatAmount(displayedStatementCount)}</span
+            ><AnimatedAmount
+              amount={displayedStatementCount}
+              scope={participantCountScope({ counts, conversationSlugId })}
+            /></span
           >
         {/if}
         <span class="@max-[29rem]/action-bar:sr-only">{label}</span>
