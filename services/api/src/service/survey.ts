@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { resolveGeographicAnswer } from "./survey/geographicAnswer.js";
 import {
     saveChangedAnswer,
     planSurveyAnswer,
@@ -79,6 +80,8 @@ import {
     surveyAnswerTable,
     surveyConfigTable,
     surveyQuestionTable,
+    surveyGeographicChoiceTable,
+    surveyQuestionOptionContentTable,
     surveyResponseTable,
     voteTable,
 } from "@/shared-backend/schema.js";
@@ -893,6 +896,7 @@ interface SurveyAggregateRowsFromSnapshot {
 
 async function fetchSurveyAggregateRowsFromSnapshot({
     db,
+    suppressionThreshold,
     conversationId,
     conversationSlugId,
     surveyAggregateSnapshotId,
@@ -903,6 +907,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
     useSystemDescriptions,
 }: {
     db: PostgresJsDatabase;
+    suppressionThreshold: number;
     conversationId: number;
     conversationSlugId: string;
     surveyAggregateSnapshotId: number;
@@ -932,6 +937,17 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             optionId: sql<string>`coalesce(${surveyAggregateOptionTable.optionSlugId}, ${surveyAggregateOptionTable.projectOptionId}::text)`,
             option: surveyAggregateOptionTable.optionText,
             optionOrder: surveyAggregateOptionTable.optionOrder,
+            directory: exists(
+                db
+                    .select({ id: surveyGeographicChoiceTable.optionId })
+                    .from(surveyGeographicChoiceTable)
+                    .where(
+                        eq(
+                            surveyGeographicChoiceTable.optionId,
+                            sql<number>`coalesce(${surveyAggregateOptionTable.surveyQuestionOptionId}, ${surveyQuestionOptionContentTable.surveyQuestionOptionId})`,
+                        ),
+                    ),
+            ),
             suppressedCount: surveyAggregateResultTable.suppressedCount,
             suppressedPercentage:
                 surveyAggregateResultTable.suppressedPercentage,
@@ -954,6 +970,13 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             eq(
                 surveyAggregateOptionTable.id,
                 surveyAggregateResultTable.surveyAggregateOptionId,
+            ),
+        )
+        .leftJoin(
+            surveyQuestionOptionContentTable,
+            eq(
+                surveyQuestionOptionContentTable.id,
+                surveyAggregateOptionTable.optionContentId,
             ),
         )
         .innerJoin(conversationTable, eq(conversationTable.id, conversationId))
@@ -1055,8 +1078,11 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             adminDescriptionId: number | null;
         }
     >();
-    // Older captures can suppress just one option. A sibling's count and
-    // percentage could reveal the protected value even without the total.
+    const hiddenDirectories = new Set(
+        aggregateRows
+            .filter((row) => row.directory && row.isSuppressed)
+            .map((row) => row.questionId),
+    );
     const suppressedBlocks = new Map<
         string,
         SurveyAggregateSuppressionReason
@@ -1087,6 +1113,25 @@ async function fetchSurveyAggregateRowsFromSnapshot({
         });
     }
 
+    const remaining = new Map<string, Map<string, number>>();
+    for (const row of aggregateRows) {
+        if (suppressedBlocks.has(blockKey(row))) continue;
+        const options =
+            remaining.get(row.questionId) ?? new Map<string, number>();
+        const delta = row.scope === "overall" ? row.fullCount : -row.fullCount;
+        options.set(row.optionId, (options.get(row.optionId) ?? 0) + delta);
+        remaining.set(row.questionId, options);
+    }
+    const hiddenGroups = new Set<string>();
+    for (const [questionId, options] of remaining) {
+        if (
+            Array.from(options.values()).some(
+                (count) => count > 0 && count < suppressionThreshold,
+            )
+        )
+            hiddenGroups.add(questionId);
+    }
+
     const descriptionsByGroupId = await getDescriptionTextsByGroupId({
         db,
         groups: Array.from(groupsById.values()),
@@ -1104,6 +1149,7 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             (row.currentSuppression ?? row.projectQuestionId !== null);
         hasPublicAggregateSuppressionEnabled ||=
             isPublicAggregateSuppressionEnabled;
+        if (row.directory && row.fullCount === 0) continue;
 
         if (!row.isSuppressed && row.suppressedCount === null) {
             throw httpErrors.internalServerError(
@@ -1138,7 +1184,13 @@ async function fetchSurveyAggregateRowsFromSnapshot({
             suppressedRows.push(full);
             continue;
         }
-        const suppressionReason = suppressedBlocks.get(blockKey(row));
+        if (hiddenDirectories.has(row.questionId)) continue;
+        const hideGroups =
+            row.scope === "opinion_group" && hiddenGroups.has(row.questionId);
+        if (hideGroups && row.directory) continue;
+        const suppressionReason =
+            suppressedBlocks.get(blockKey(row)) ??
+            (hideGroups ? "cluster_deductive_disclosure" : undefined);
         const isSuppressed = suppressionReason !== undefined;
         suppressedRows.push({
             ...full,
@@ -1471,6 +1523,7 @@ export async function readComparisonSurveyResults({
         };
     const rows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
+        suppressionThreshold: snapshot.suppressionThreshold,
         conversationId,
         conversationSlugId,
         displayLanguage,
@@ -1541,6 +1594,7 @@ export async function readMappingSurveyResults({
 
     const aggregateRows = await fetchSurveyAggregateRowsFromSnapshot({
         db,
+        suppressionThreshold: snapshot.suppressionThreshold,
         conversationId,
         conversationSlugId,
         surveyAggregateSnapshotId: snapshot.id,
@@ -1888,7 +1942,20 @@ export async function saveSurveyAnswer({
         ) {
             return await recoverChangedSurvey();
         }
-        if (answer !== null && !validateSurveyAnswer({ question, answer })) {
+        const submission =
+            answer && question.constraints.geography?.resolved
+                ? await resolveGeographicAnswer({
+                      db: tx,
+                      question,
+                      answer,
+                      project: !!projectQuestion,
+                      now,
+                  })
+                : answer;
+        if (
+            submission !== null &&
+            !validateSurveyAnswer({ question, answer: submission })
+        ) {
             throw httpErrors.badRequest("Invalid survey answer payload");
         }
 
@@ -1897,7 +1964,7 @@ export async function saveSurveyAnswer({
             previous: projectQuestion
                 ? projectQuestion.answer
                 : loadedSurveyState.answersByQuestionId.get(question.id),
-            submission: answer,
+            submission,
         });
         const hadResponse = projectQuestion
             ? project?.questions.some((q) => q.answer !== undefined)

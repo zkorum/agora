@@ -3,7 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { httpErrors } from "@fastify/sensible";
 import swagger from "@fastify/swagger";
 import { and, eq, sql } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import Fastify from "fastify";
@@ -78,9 +78,7 @@ describe("project conversation drafts", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

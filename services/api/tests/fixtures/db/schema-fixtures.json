@@ -1,5 +1,8 @@
 {
     "project-survey": [
+        "geographic_dataset",
+        "geographic_area",
+        "survey_geographic_choice",
         "survey_response",
         "survey_export_answer",
         "survey_config",

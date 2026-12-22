@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import {
@@ -68,6 +68,7 @@ async function allowedTarget({
 }
 
 interface Bundle {
+    directory: boolean;
     sourceVersion: string;
     translatedPrompt: string;
     translatedOptions: Record<string, string>;
@@ -98,20 +99,22 @@ export async function readProjectSurveyTranslations({
     const target = await allowedTarget({ db, projectId, scope });
     if (!target) return bundles;
     const ids = questions.map((q) => q.id);
+    const directory = sql<boolean>`${prompt.constraints}->'geography'->'resolved' is not null`;
     const versions = captured
         ? and(
               inArray(prompt.id, captured.questionContentIds),
-              inArray(label.id, captured.optionContentIds),
+              or(directory, inArray(label.id, captured.optionContentIds)),
           )
         : and(
               eq(config.currentRevision, revision),
               isNull(config.deletedAt),
               eq(prompt.id, question.currentContentId),
-              eq(label.id, option.currentContentId),
+              or(directory, eq(label.id, option.currentContentId)),
           );
     const readings = await db
         .select({
             questionId: question.projectQuestionId,
+            directory,
             optionId: option.projectOptionId,
             sourceVersion: prompt.publicId,
             translatedPrompt: translated.translatedQuestionText,
@@ -120,8 +123,14 @@ export async function readProjectSurveyTranslations({
         .from(config)
         .innerJoin(question, eq(question.surveyConfigId, config.id))
         .innerJoin(prompt, eq(prompt.surveyQuestionId, question.id))
-        .innerJoin(option, eq(option.surveyQuestionId, question.id))
-        .innerJoin(label, eq(label.surveyQuestionOptionId, option.id))
+        .leftJoin(
+            option,
+            and(
+                eq(option.surveyQuestionId, question.id),
+                sql`not (${directory})`,
+            ),
+        )
+        .leftJoin(label, eq(label.surveyQuestionOptionId, option.id))
         .innerJoin(
             translated,
             and(
@@ -129,7 +138,7 @@ export async function readProjectSurveyTranslations({
                 eq(translated.displayLanguageCode, target),
             ),
         )
-        .innerJoin(
+        .leftJoin(
             translatedLabel,
             and(
                 eq(translatedLabel.surveyQuestionOptionContentId, label.id),
@@ -145,6 +154,7 @@ export async function readProjectSurveyTranslations({
         );
     for (const {
         questionId,
+        directory: isDirectory,
         optionId,
         sourceVersion,
         translatedPrompt,
@@ -152,22 +162,27 @@ export async function readProjectSurveyTranslations({
     } of readings) {
         if (
             !questionId ||
-            !optionId ||
             !translatedPrompt.trim() ||
-            !translatedOption.trim()
+            (!isDirectory && (!optionId || !translatedOption?.trim()))
         )
             continue;
         const bundle: Bundle = bundles.get(questionId) ?? {
+            directory: isDirectory,
             sourceVersion,
             translatedPrompt,
             translatedOptions: {},
         };
-        bundle.translatedOptions[optionId] = translatedOption;
+        if (optionId && translatedOption)
+            bundle.translatedOptions[optionId] = translatedOption;
         bundles.set(questionId, bundle);
     }
     for (const q of questions) {
         const bundle = bundles.get(q.id);
-        if (bundle && !q.options.every((o) => bundle.translatedOptions[o.id]))
+        if (
+            bundle &&
+            !bundle.directory &&
+            !q.options.every((o) => bundle.translatedOptions[o.id])
+        )
             bundles.delete(q.id);
     }
     return bundles;
@@ -284,7 +299,8 @@ export function projectSurveyWording({
         if (
             row.surveyScope !== "project" ||
             row.scope !== "overall" ||
-            !bundles.has(row.questionId)
+            !bundles.has(row.questionId) ||
+            (row.count === 0 && bundles.get(row.questionId)?.directory)
         )
             continue;
         const question = originals.get(row.questionId) ?? {
@@ -311,10 +327,13 @@ export function projectSurveyWording({
                 translationControl: null,
                 content: {
                     questionText: bundle.translatedPrompt,
-                    options: sourceContent.options.map(({ optionSlugId }) => ({
-                        optionSlugId,
-                        optionText: bundle.translatedOptions[optionSlugId],
-                    })),
+                    options: bundle.directory
+                        ? sourceContent.options
+                        : sourceContent.options.map(({ optionSlugId }) => ({
+                              optionSlugId,
+                              optionText:
+                                  bundle.translatedOptions[optionSlugId],
+                          })),
                 },
             },
         });
@@ -322,7 +341,9 @@ export function projectSurveyWording({
     function localize(row: SurveyAggregateRow): SurveyAggregateRow {
         if (row.surveyScope !== "project") return row;
         const bundle = bundles.get(row.questionId);
-        const option = bundle?.translatedOptions[row.optionId];
+        const option = bundle?.directory
+            ? row.option
+            : bundle?.translatedOptions[row.optionId];
         return bundle && option
             ? { ...row, question: bundle.translatedPrompt, option }
             : row;

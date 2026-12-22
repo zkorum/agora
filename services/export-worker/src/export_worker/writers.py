@@ -23,7 +23,15 @@ from openpyxl.worksheet.hyperlink import Hyperlink
 
 from .tables import DEFINITIONS, Capture, CapturedRow, CellValue, ExportMetadata
 
-FORMAT_VERSION = 4
+FORMAT_VERSION = 5
+GEOGRAPHY_CREDIT = (
+    "Geographic reference data adapted from Overture Maps Divisions. © OpenStreetMap contributors. "
+    "https://www.openstreetmap.org/copyright · https://docs.overturemaps.org/attribution/ · "
+    "ODbL 1.0: https://opendatacommons.org/licenses/odbl/1-0/ · "
+    "geoBoundaries, Esri Community Maps contributors and Land Information New Zealand (LINZ): "
+    "https://creativecommons.org/licenses/by/4.0/ · Sources and directory downloads: "
+    "https://github.com/zkorum/agora-geography"
+)
 ARROW_TYPES = {
     "string": pa.string(),
     "integer": pa.int64(),
@@ -49,6 +57,13 @@ class SpreadsheetValueError(ValueError):
 
 
 type WorkbookValue = CellValue | datetime
+
+
+def geography_releases(out: Capture) -> dict[str, str]:
+    return {
+        edition: f"https://github.com/zkorum/agora-geography/releases/tag/geography-{edition}"
+        for edition in sorted(set(out.places.values()))
+    }
 
 
 def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
@@ -85,6 +100,15 @@ def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> No
             if name in {"group-memberships", "group-statement-counts", "group-survey-aggregates"}:
                 key = ["variant_id", "group_id"]
                 links.append({"fields": key, "reference": {"resource": "groups", "fields": key}})
+            if (
+                "survey-geography" in out.resources
+                and name != "survey-geography"
+                and "geographic_code" in dict(spec.fields)
+            ):
+                key = list(out.resources["survey-geography"].key)
+                links.append(
+                    {"fields": key, "reference": {"resource": "survey-geography", "fields": key}}
+                )
             schema = pa.schema(fields, metadata={"description": spec.description})
             temp = path.with_suffix(".parquet")
             count = 0
@@ -139,6 +163,14 @@ def parquet_package(out: Capture, *, path: Path, metadata: ExportMetadata) -> No
             "agora": {
                 **metadata,
                 "formatVersion": FORMAT_VERSION,
+                **(
+                    {
+                        "geographyAttribution": GEOGRAPHY_CREDIT,
+                        "geographyReleases": geography_releases(out),
+                    }
+                    if "survey-geography" in out.resources
+                    else {}
+                ),
                 "participantLinkage": DEFINITIONS["participant_id"],
                 "countDefinitions": COUNT_DEFINITIONS,
                 "voteSemantics": "effective_state",
@@ -379,6 +411,8 @@ def survey_aggregate_rows(out: Capture, *, sizes: GroupSizes) -> Iterator[tuple[
                 percentage / 100 if percentage is not None else None,
                 row["suppressed"],
                 row.text("survey_scope").title(),
+                row["question_id"],
+                row["geographic_code"],
             )
 
 
@@ -428,6 +462,12 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ("Format version", FORMAT_VERSION),
     ]:
         overview.append([excel_cell(overview, label), excel_cell(overview, value)])
+    if "survey-geography" in out.resources:
+        overview.append(["Geographic data", GEOGRAPHY_CREDIT])
+        for edition, url in geography_releases(out).items():
+            link = excel_cell(overview, edition)
+            link.hyperlink = url
+            overview.append(["Directory edition", link])
     overview.append(["Project credits", "Role"])
     for credit in metadata["project"]["credits"]:
         overview.append(
@@ -631,9 +671,11 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                 "Skipped",
                 "Survey completion recorded",
                 "Survey scope",
+                "Geographic code",
             ],
             notes={
                 "Write-in": DEFINITIONS["write_in"],
+                "Geographic code": DEFINITIONS["geographic_code"],
                 "Skipped": DEFINITIONS["skipped"],
                 "Survey completion recorded": DEFINITIONS["completion_recorded"],
             },
@@ -647,6 +689,7 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
                     r["skipped"],
                     r["completion_recorded"],
                     r.text("survey_scope").title(),
+                    r["geographic_code"],
                 )
                 for r in out.rows("survey-answers")
             ),
@@ -665,11 +708,49 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
             "% of respondents",
             "Suppressed",
             "Survey scope",
+            "Question ID",
+            "Geographic code",
         ],
         percent=(7,),
         rows=survey_aggregate_rows(out, sizes=sizes),
-        notes={"Respondents": DEFINITIONS["respondents"]},
+        notes={
+            "Respondents": DEFINITIONS["respondents"],
+            "Geographic code": DEFINITIONS["geographic_code"],
+        },
     )
+    if "survey-geography" in out.resources:
+        sheet(
+            book,
+            title="Survey geography",
+            headers=[
+                "Survey scope",
+                "Question ID",
+                "Geographic code",
+                "Place",
+                "Directory edition",
+                "World region code",
+                "Country code",
+                "Regional code",
+                "Intermediate code",
+                "Local code",
+            ],
+            rows=(
+                (
+                    row.text("survey_scope").title(),
+                    row["question_id"],
+                    row["geographic_code"],
+                    row["geographic_name"],
+                    row["directory_edition"],
+                    row["world_region_code"],
+                    row["country_code"],
+                    row["regional_code"],
+                    row["intermediate_code"],
+                    row["local_code"],
+                )
+                for row in out.rows("survey-geography")
+            ),
+            notes={"Directory edition": DEFINITIONS["directory_edition"]},
+        )
     if "effective-votes" in out.resources:
         sheet(
             book,

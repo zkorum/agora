@@ -1,5 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { geographicOptionId, surveyGeography } from "../surveyGeography.js";
 import { zodHttpsUrl } from "./zod-url.js";
 import { zodSlugId } from "./zod-slug-id.js";
 import { participationModeValues } from "../participationMode.js";
@@ -934,6 +935,7 @@ export const zodSurveyChoiceDisplay = z.enum(["auto", "list", "dropdown"]);
 
 export const zodSurveyQuestionConstraints = z
     .object({
+        geography: surveyGeography.optional(),
         type: z.literal("choice"),
         multiple: z.literal(true).optional(),
         minSelections: z.number().int().nonnegative().min(1),
@@ -946,7 +948,7 @@ export const zodParticipantSurveyQuestionId = z.union([
     zodSlugId,
     z.templateLiteral([z.int().positive(), ":", z.uuid()]),
 ]);
-const participantOptionId = z.union([zodSlugId, z.uuid()]);
+const participantOptionId = z.union([zodSlugId, z.uuid(), geographicOptionId]);
 export const zodSurveyQuestionOption = z
     .object({
         optionSlugId: zodSlugId.optional(),
@@ -1008,11 +1010,18 @@ const surveyQuestion = z.strictObject({
     constraints: zodSurveyQuestionConstraints,
     choiceDisplay: zodSurveyChoiceDisplay,
     isPublicAggregateSuppressionEnabled: z.boolean().optional().default(false),
-    options: z.array(zodSurveyQuestionOption).min(2),
+    options: z.array(zodSurveyQuestionOption),
 });
 
 export const zodSurveyQuestionConfig = surveyQuestion.superRefine(
     (value, ctx) => {
+        if (value.constraints.geography?.resolved) {
+            if (value.options.length || value.constraints.multiple || value.constraints.minSelections !== 1 || value.constraints.maxSelections !== 1 || value.choiceDisplay !== "dropdown")
+                ctx.addIssue({code:"custom",path:["constraints"],message:"Invalid geographic format"});
+            return;
+        }
+        if (value.options.length < 2)
+            ctx.addIssue({code:"too_small",origin:"array",minimum:2,inclusive:true,path:["options"]});
         const optionSlugIds = value.options
             .map((option) => option.optionSlugId)
             .filter(
@@ -1205,8 +1214,7 @@ export const zodSurveyQuestionFormItem = surveyQuestion
                 zodSurveyQuestionOption.extend({
                     optionSlugId: participantOptionId,
                 }),
-            )
-            .min(2),
+            ),
     })
     .strict();
 

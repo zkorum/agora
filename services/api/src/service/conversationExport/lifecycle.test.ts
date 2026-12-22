@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { eq, TransactionRollbackError } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "../../../tests/pushTestSchema.js";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { drizzle as drizzleNodePostgres } from "drizzle-orm/node-postgres";
@@ -89,15 +89,9 @@ describe("export lifecycle with a stale replica", () => {
             const client = postgres(connection);
             clients.push(client);
             const database = drizzle({ client });
-            // Generate the real schema in a disposable database, including its constraints.
-            // Drizzle Kit's push API expects node-postgres's result.rows shape.
             const pool = new Pool({ ...connection, user: connection.username });
             try {
-                const migration = await pushSchema(
-                    schema,
-                    drizzleNodePostgres({ client: pool }),
-                );
-                await migration.apply();
+                await pushTestSchema(drizzleNodePostgres({ client: pool }));
                 await pool.query(`
                     CREATE TABLE project_survey_revision (project_id integer);
                     CREATE TABLE project_survey_answer (write_in_version uuid);

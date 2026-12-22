@@ -7,7 +7,7 @@ import {
     validatorCompiler,
 } from "fastify-type-provider-zod";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import * as schema from "../src/shared-backend/schema.js";
@@ -151,9 +151,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         // Only this disposable database receives the canonical schema/trigger contract.
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

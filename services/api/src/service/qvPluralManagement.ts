@@ -209,7 +209,11 @@ async function loadSources({
             !survey
                 ? []
                 : survey.questions
-                      .filter(({ constraints }) => isSingleChoice(constraints))
+                      .filter(
+                          ({ constraints }) =>
+                              !constraints.geography &&
+                              isSingleChoice(constraints),
+                      )
                       .map(
                           (question): CatalogueEntry => ({
                               source:

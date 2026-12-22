@@ -6,7 +6,7 @@ import {
     updateProjectSlug,
 } from "../src/service/administrator/project.js";
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { eq } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -85,9 +85,7 @@ describe("project and conversation links", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

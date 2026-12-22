@@ -1117,6 +1117,7 @@ async function fetchSurveyQuestionSource({
             questionSlugId: surveyQuestionTable.slugId,
             questionId: surveyQuestionTable.id,
             contentId: surveyQuestionContentTable.id,
+            directory: sql<boolean>`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is not null`,
             publicId: surveyQuestionContentTable.publicId,
             questionText: surveyQuestionContentTable.questionText,
             sourceLanguageCode: surveyQuestionContentTable.sourceLanguageCode,
@@ -1162,6 +1163,7 @@ async function fetchSurveyQuestionSource({
         return undefined;
     }
 
+    if (question.directory) return { ...question, options: [] };
     const options = await db
         .select({
             optionSlugId: surveyQuestionOptionTable.slugId,
@@ -1637,28 +1639,68 @@ export async function scheduleProjectSurveyTranslations({
     now: Date;
 }) {
     if (!targetLanguageCodes.length) return [];
-    const rows = await db.select({
-        question: surveyQuestionContentTable.id,
-        option: surveyQuestionOptionContentTable.id,
-    }).from(surveyConfigTable)
-        .innerJoin(surveyQuestionTable, eq(surveyQuestionTable.surveyConfigId, surveyConfigTable.id))
-        .innerJoin(surveyQuestionContentTable, eq(surveyQuestionContentTable.id, surveyQuestionTable.currentContentId))
-        .innerJoin(surveyQuestionOptionTable, eq(surveyQuestionOptionTable.surveyQuestionId, surveyQuestionTable.id))
-        .innerJoin(surveyQuestionOptionContentTable, eq(surveyQuestionOptionContentTable.id, surveyQuestionOptionTable.currentContentId))
-        .where(and(eq(surveyConfigTable.projectId, projectId),isNull(surveyConfigTable.deletedAt)))
+    const rows = await db
+        .select({
+            question: surveyQuestionContentTable.id,
+            option: surveyQuestionOptionContentTable.id,
+        })
+        .from(surveyConfigTable)
+        .innerJoin(
+            surveyQuestionTable,
+            eq(surveyQuestionTable.surveyConfigId, surveyConfigTable.id),
+        )
+        .innerJoin(
+            surveyQuestionContentTable,
+            eq(
+                surveyQuestionContentTable.id,
+                surveyQuestionTable.currentContentId,
+            ),
+        )
+        .leftJoin(
+            surveyQuestionOptionTable,
+            and(
+                eq(
+                    surveyQuestionOptionTable.surveyQuestionId,
+                    surveyQuestionTable.id,
+                ),
+                sql`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is null`,
+            ),
+        )
+        .leftJoin(
+            surveyQuestionOptionContentTable,
+            eq(
+                surveyQuestionOptionContentTable.id,
+                surveyQuestionOptionTable.currentContentId,
+            ),
+        )
+        .where(
+            and(
+                eq(surveyConfigTable.projectId, projectId),
+                isNull(surveyConfigTable.deletedAt),
+            ),
+        )
         .orderBy(surveyQuestionOptionContentTable.id);
-    const questions = new Map<number,number[]>();
-    for (const {question, option} of rows) {
+    const questions = new Map<number, number[]>();
+    for (const { question, option } of rows) {
         const options = questions.get(question) ?? [];
-        options.push(option);
-        questions.set(question,options);
+        if (option !== null) options.push(option);
+        questions.set(question, options);
     }
     return await createEagerTranslationWorkBatch({
-        db, now,
-        inputs: [...questions].flatMap(([surveyQuestionContentId,surveyQuestionOptionContentIds]) =>
-            targetLanguageCodes.map((targetLanguageCode): TranslationWorkInput => ({
-                sourceKind:"survey_question", conversationId:null, surveyQuestionContentId, surveyQuestionOptionContentIds, targetLanguageCode,
-            }))),
+        db,
+        now,
+        inputs: [...questions].flatMap(
+            ([surveyQuestionContentId, surveyQuestionOptionContentIds]) =>
+                targetLanguageCodes.map(
+                    (targetLanguageCode): TranslationWorkInput => ({
+                        sourceKind: "survey_question",
+                        conversationId: null,
+                        surveyQuestionContentId,
+                        surveyQuestionOptionContentIds,
+                        targetLanguageCode,
+                    }),
+                ),
+        ),
     });
 }
 
@@ -1864,9 +1906,12 @@ export async function fetchCurrentSurveyQuestionSources(
         )
         .leftJoin(
             surveyQuestionOptionTable,
-            eq(
-                surveyQuestionOptionTable.surveyQuestionId,
-                surveyQuestionTable.id,
+            and(
+                sql`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is null`,
+                eq(
+                    surveyQuestionOptionTable.surveyQuestionId,
+                    surveyQuestionTable.id,
+                ),
             ),
         )
         .leftJoin(

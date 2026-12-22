@@ -1,7 +1,8 @@
-import { asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     surveyConfigTable,
+    surveyGeographicChoiceTable,
     surveyQuestionTable as question,
     surveyQuestionContentTable as prompt,
     surveyQuestionOptionTable as option,
@@ -42,7 +43,14 @@ export async function loadSurveyQuestions({
         .where(eq(question.surveyConfigId, surveyConfig.id))
         .orderBy(asc(question.displayOrder));
 
-    const questionIds = questionRows.map((q) => q.id);
+    const questions = questionRows.map((row) => ({
+        ...row,
+        constraints: zodSurveyQuestionConstraints.parse(row.constraints),
+    }));
+    const questionIds = questions.map((q) => q.id);
+    const directoryIds = questions
+        .filter((q) => q.constraints.geography?.resolved)
+        .map((q) => q.id);
     const optionRows =
         questionIds.length === 0
             ? []
@@ -65,27 +73,50 @@ export async function loadSurveyQuestions({
         (typeof optionRows)[number],
         "questionId" | "projectOptionId"
     >;
-    const optionsByQuestionId = new Map<number, ActiveOption[]>();
+    const mappings = directoryIds.length
+        ? await db
+              .select({ id: option.id, code: surveyGeographicChoiceTable.code })
+              .from(option)
+              .innerJoin(
+                  surveyGeographicChoiceTable,
+                  eq(surveyGeographicChoiceTable.optionId, option.id),
+              )
+              .where(
+                  and(
+                      inArray(option.surveyQuestionId, directoryIds),
+                      isNotNull(option.currentContentId),
+                  ),
+              )
+        : [];
+    const codes = new Map(
+        mappings.map(({ id, code }) => [id, `geo:${code ?? "!"}`]),
+    );
+    const optionsByQuestionId = new Map<
+        number,
+        (ActiveOption & { geographicId?: string })[]
+    >();
     for (const { questionId, projectOptionId, ...row } of optionRows) {
         const options = optionsByQuestionId.get(questionId) ?? [];
-        options.push({ ...row, slugId: projectOptionId ?? row.slugId });
+        const geographicId = codes.get(row.id);
+        options.push({
+            ...row,
+            slugId: projectOptionId ?? row.slugId,
+            ...(geographicId && { geographicId }),
+        });
         optionsByQuestionId.set(questionId, options);
     }
 
     return {
         id: surveyConfig.id,
         currentRevision: surveyConfig.currentRevision,
-        questions: questionRows.map(({ projectQuestionId, ...row }) => {
+        questions: questions.map(({ projectQuestionId, ...row }) => {
             const options = optionsByQuestionId.get(row.id);
-            if (!options)
+            if (!options && !directoryIds.includes(row.id))
                 throw new Error("Active survey question has no options");
             return {
                 ...row,
                 slugId: projectQuestionId ?? row.bookmarkSlugId,
-                constraints: zodSurveyQuestionConstraints.parse(
-                    row.constraints,
-                ),
-                options,
+                options: options ?? [],
             };
         }),
     };
@@ -128,6 +159,7 @@ export function projectSurveyDefinition(
         questions: config.questions.map((q) => ({
             id: q.slugId,
             prompt: q.questionText,
+            geography: q.constraints.geography,
             semanticVersion:
                 q.currentSemanticVersion === 1
                     ? undefined
@@ -140,11 +172,13 @@ export function projectSurveyDefinition(
             maxSelections: isSingleChoice(q.constraints)
                 ? undefined
                 : q.constraints.maxSelections,
-            options: q.options.map((o) => ({
-                id: o.slugId,
-                label: o.optionText,
-                allowsText: o.allowsText ? true : undefined,
-            })),
+            options: q.constraints.geography?.resolved
+                ? []
+                : q.options.map((o) => ({
+                      id: o.slugId,
+                      label: o.optionText,
+                      allowsText: o.allowsText ? true : undefined,
+                  })),
         })),
     });
 }

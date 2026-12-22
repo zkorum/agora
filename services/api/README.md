@@ -42,6 +42,39 @@ Run `make sync-ts-backend` from the repository root, then `pnpm db:generate`
 here to generate SQL and apply the Flyway naming convention. Review the
 generated files before migrating.
 
+## Survey geography on EC2
+
+From the repository root after API setup and migrations, use `uv` and `curl`.
+Set `CONNECTION_STRING` to the writer for import and status only.
+
+```bash
+make geography-check
+export GEOGRAPHY_RELEASE='<reviewed-release>' GEOGRAPHY_EDITION='<reviewed-sha256>'
+make geography-package
+```
+
+Package from a clean Git checkout. Review the manifest, including `importerCommit`,
+the source checksums and [credits](scripts/geography/ATTRIBUTION.md). Before public
+use, attach both `geography-<edition>.json` and `geography-<edition>.ndjson.gz`
+from the cache to a public [agora-geography release](https://github.com/zkorum/agora-geography/releases)
+tagged `geography-<edition>` using the full SHA-256. Verify
+anonymous downloads and retain the assets for historical editions.
+[Overture removes source files within 60 days](https://docs.overturemaps.org/release-calendar/#data-retention-policy).
+
+```bash
+make geography-import
+make geography-status
+```
+
+Check and import use the latest [Overture Divisions](https://docs.overturemaps.org/guides/divisions/)
+release unless `GEOGRAPHY_RELEASE` is set. Allow about 600 MB per release in
+`GEOGRAPHY_CACHE_DIR` (default `.local/geography` at the repository root).
+The 2026-12-16.0 release used about 2 GiB of peak importer memory, separate
+from PostgreSQL. Reimport after upgrading the importer to publish localized
+names and search aliases; older editions retain their original labels.
+Import rejects a changed digest. Keep published editions in PostgreSQL for
+existing questions. Schedule only the check with cron or systemd for manual review.
+
 ## Running the API
 
 From the repository root, run `make dev-api`. This enables Conversation Email

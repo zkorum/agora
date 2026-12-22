@@ -1,4 +1,5 @@
 import { httpErrors } from "@fastify/sensible";
+import { geographicReportRows } from "./survey/geography.js";
 import {
     and,
     arrayContains,
@@ -76,7 +77,7 @@ const capturedSurvey = z.strictObject({
         .union([
             projectRevision.extend({
                 questionContentIds: z.array(z.int().positive()).nonempty(),
-                optionContentIds: z.array(z.int().positive()).nonempty(),
+                optionContentIds: z.array(z.int().positive()),
             }),
             projectRevision,
         ])
@@ -116,6 +117,24 @@ async function localizeActivityRows({
     rows: SurveyAggregateRow[];
     questionDisplayContents?: SurveyQuestionResultDisplayContent[];
 }) {
+    rows = await geographicReportRows({
+        db,
+        conversationId,
+        rows,
+        displayLanguage,
+    });
+    rows = rows.filter((row) => !("geographicPath" in row) || row.count !== 0);
+    const hidden = new Set(
+        rows
+            .filter((row) => "geographicPath" in row && row.isSuppressed)
+            .map((row) => row.questionId),
+    );
+    if (hidden.size) {
+        rows = rows.filter((row) => !hidden.has(row.questionId));
+        questionDisplayContents = questionDisplayContents.filter(
+            (content) => !hidden.has(content.questionSlugId),
+        );
+    }
     const unchanged = { rows, questionDisplayContents };
     const questions = capturedActivityQuestions(rows);
     if (!questions.size) return unchanged;
@@ -162,8 +181,12 @@ async function localizeActivityRows({
         rows: rows.map((row) => {
             const wording = translated.get(row.questionId);
             const option = wording?.options.get(row.optionId);
-            return wording && option !== undefined
-                ? { ...row, question: wording.question, option }
+            return wording && (option !== undefined || "geographicPath" in row)
+                ? {
+                      ...row,
+                      question: wording.question,
+                      option: option ?? row.option,
+                  }
                 : row;
         }),
         questionDisplayContents: [...questionDisplayContents, ...readings],

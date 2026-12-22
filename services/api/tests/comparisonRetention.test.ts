@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { seedProjectSurvey } from "./fixtures/projectSurvey.js";
 import { publishProjectQuestions } from "../src/service/survey/definition.js";
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { and, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
@@ -70,9 +70,7 @@ describe("result-owned comparison evidence and account-source retirement", () =>
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }

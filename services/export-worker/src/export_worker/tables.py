@@ -93,7 +93,8 @@ REPORT_MIN_SCORE = 0.6
 
 SURVEY = (
     "question_id:string option_id:string question:string answer:string count:integer "
-    "respondents:integer percentage:number suppressed:boolean survey_scope:string"
+    "respondents:integer percentage:number suppressed:boolean survey_scope:string "
+    "geographic_code:string"
 )
 RESOURCES = {
     "participants": resource(
@@ -143,13 +144,20 @@ RESOURCES = {
         "Activity and project responses from counted participants, subject to current redactions.",
         columns="answer_id:integer participant_id:integer question_id:string "
         "option_id:string question:string answer:string write_in:string "
-        "skipped:boolean completion_recorded:boolean survey_scope:string",
+        "skipped:boolean completion_recorded:boolean survey_scope:string geographic_code:string",
         key="answer_id",
     ),
     "survey-aggregates": resource(
         "Overall option totals in the report's survey snapshot.",
         columns=SURVEY,
         key="survey_scope question_id option_id",
+    ),
+    "survey-geography": resource(
+        "Exported places and their hierarchy in each question's directory edition.",
+        columns="survey_scope:string question_id:string geographic_code:string "
+        "geographic_name:string directory_edition:string world_region_code:string "
+        "country_code:string regional_code:string intermediate_code:string local_code:string",
+        key="survey_scope question_id geographic_code",
     ),
     "group-survey-aggregates": resource(
         "Survey snapshot option totals by group.",
@@ -163,6 +171,10 @@ RESOURCES = {
     ),
 }
 DEFINITIONS = {
+    "answer": "Readable label of the selected answer, including geographic choices.",
+    "directory_edition": "Identifier of the immutable directory used for this question.",
+    "geographic_code": "Directory identifier for a place, or OUTSIDE for an explicit "
+    "outside-coverage answer. Blank for skips and ordinary choices.",
     "survey_scope": "Project questions can span activities. Activity questions apply here only.",
     "write_in": "Optional text added to the selected choice. Only the choice counts in totals.",
     "skipped": "A blank answer was recorded for a question that could be skipped.",
@@ -211,6 +223,15 @@ class Capture:
         self._files: dict[str, TextIO] = {}
         self._counts: dict[str, int] = {}
         self._group_parts: dict[tuple[str, int], str] = {}
+        self.places: dict[tuple[str, str, str], str] = {}
+
+    def record_place(self, scope: str, question: str, reference: list[str] | None) -> str | None:
+        if reference is None:
+            return None
+        edition, code = reference
+        if self.places.setdefault((scope, question, code), edition) != edition:
+            raise ValueError("Inconsistent geographic edition in survey snapshot")
+        return code
 
     def include(self, name: str) -> None:
         self.resources[name] = RESOURCES[name]

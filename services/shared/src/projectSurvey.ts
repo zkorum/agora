@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { surveyQuestionEdit } from "./surveyChoice.js";
+import { surveyGeography } from "./surveyGeography.js";
 
 import {
     isPostgresText,
@@ -24,6 +25,7 @@ const option = z.strictObject({
 
 const choiceQuestion = z.strictObject({
     id: surveyItemId,
+    geography: surveyGeography.optional(),
     prompt: surveyText.max(MAX_LENGTH_SURVEY_QUESTION),
     semanticVersion: z.int().positive().optional(),
     textChangeIsSemantic: z.boolean().optional(),
@@ -31,7 +33,6 @@ const choiceQuestion = z.strictObject({
     isPublicAggregateSuppressionEnabled: z.boolean().default(true),
     options: z
         .array(option)
-        .min(2)
         .refine(
             (options) =>
                 new Set(options.map(({ id }) => id)).size === options.length,
@@ -96,7 +97,27 @@ const multipleChoice = choiceQuestion
 
 export const projectSurveySchema = z.strictObject({
     questions: z
-        .array(z.discriminatedUnion("multiple", [singleChoice, multipleChoice]))
+        .array(
+            z
+                .discriminatedUnion("multiple", [singleChoice, multipleChoice])
+                .superRefine((question, ctx) => {
+                    if (question.geography?.resolved) {
+                        if (question.multiple || question.options.length)
+                            ctx.addIssue({
+                                code: "custom",
+                                path: ["geography"],
+                                message: "Geographic answers use the directory",
+                            });
+                    } else if (question.options.length < 2)
+                        ctx.addIssue({
+                            code: "too_small",
+                            origin: "array",
+                            minimum: 2,
+                            inclusive: true,
+                            path: ["options"],
+                        });
+                }),
+        )
         .min(1)
         .refine(
             (questions) =>
@@ -141,6 +162,7 @@ export function surveyChoiceConfig(q: ProjectSurveyQuestion) {
         isRequired: q.required,
         textChangeIsSemantic: q.textChangeIsSemantic,
         constraints: {
+            geography: q.geography,
             minSelections: q.minSelections,
             maxSelections: q.multiple ? q.maxSelections : 1,
             multiple:
@@ -195,7 +217,7 @@ export function finalizeSurveyEdit({
             });
             return {
                 ...question,
-                ...(question.multiple ? {} : {maxSelections: undefined}),
+                ...(question.multiple ? {} : { maxSelections: undefined }),
                 options,
                 textChangeIsSemantic:
                     !saved && original && question.prompt !== original.prompt

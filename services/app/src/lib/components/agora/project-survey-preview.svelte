@@ -24,6 +24,7 @@
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import type { ChoiceDisplays } from "./activity-survey-config.js";
+  import SurveyGeographyAnswer from "./survey-geography-answer.svelte";
   import SurveyPrivacyHint from "./survey-privacy-hint.svelte";
 
   let {
@@ -65,6 +66,7 @@
   });
   const usesDropdown = $derived.by(() => {
     if (!question) return false;
+    if (question.geography) return true;
     const display = displays?.[question.id] ?? "auto";
     return (
       display === "dropdown" ||
@@ -261,7 +263,23 @@
             "aria-describedby": describedBy,
             "aria-required": question.required,
           }}
-          {#if question.multiple}
+          {#if question.geography?.resolved}
+            <SurveyGeographyAnswer
+              geography={question.geography}
+              value={selected.at(0)}
+              savedLabel={editor?.geographicLabel ??
+                question.options.find((item) => item.id === selected.at(0))
+                  ?.label}
+              {dir}
+              {inputProps}
+              disabled={pending}
+              onselect={(
+                option: { value: string; label: string } | undefined,
+              ) => {
+                if (!pending) editor?.selectGeography(option);
+              }}
+            />
+          {:else if question.multiple && !question.geography}
             <Combobox
               type="multiple"
               disabled={pending}
@@ -276,6 +294,7 @@
           {:else}
             <Combobox
               type="single"
+              pinLast={question.geography?.outside}
               bind:inputRef={dropdownInput}
               onOpenChange={(open) => {
                 openInputId = open ? dropdownInput?.id : undefined;

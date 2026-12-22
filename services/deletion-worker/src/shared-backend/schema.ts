@@ -92,6 +92,48 @@ import {
 
 const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE_SUBJECT = 140;
 
+export const geographicDatasetTable = pgTable("geographic_dataset", {
+    edition: varchar("edition", { length: 64 }).primaryKey(),
+    publishedAt: timestamp("published_at", { withTimezone: true })
+        .notNull()
+        .defaultNow(),
+    areaCount: integer("area_count").notNull(),
+});
+
+/** @service export-worker */
+export const geographicAreaTable = pgTable(
+    "geographic_area",
+    {
+        edition: varchar("edition", { length: 64 })
+            .notNull()
+            .references(() => geographicDatasetTable.edition),
+        code: varchar("code", { length: 64 }).notNull(),
+        name: varchar("name", { length: 200 }).notNull(),
+        level: text("level", {
+            enum: [
+                "region",
+                "country",
+                "subdivision",
+                "district",
+                "municipality",
+            ],
+        }).notNull(),
+        ancestors: text("ancestors").array().notNull(),
+        localizedNames: jsonb("localized_names").$type<Partial<Record<string,string>>>().notNull().default({}),
+        search: text("search").notNull(),
+    },
+    (table) => [
+        primaryKey({ columns: [table.edition, table.code] }),
+        index("geographic_area_level_idx").on(
+            table.edition,
+            table.level,
+            table.name,
+        ),
+        index("geographic_area_ancestors_idx").using("gin", table.ancestors),
+        index("geographic_area_search_idx").using("gin", table.search.op("gin_trgm_ops")),
+    ],
+);
+
 // PostgreSQL 16 has standard base64. Use its URL-safe alphabet and omit padding for a 22-character ID.
 const randomUuidBase64 = sql`encode(uuid_send(gen_random_uuid()), 'base64')`;
 const randomBase64UrlId = sql`rtrim(translate(${randomUuidBase64}, '+/', '-_'), '=')`;
@@ -4650,6 +4692,41 @@ export const surveyQuestionContentTranslationTable = pgTable(
     ],
 );
 
+/** @service export-worker */
+export const surveyGeographicChoiceTable = pgTable(
+    "survey_geographic_choice",
+    {
+        optionId: integer("option_id")
+            .notNull()
+            .references((): AnyPgColumn => surveyQuestionOptionTable.id),
+        questionContentId: integer("question_content_id")
+            .notNull()
+            .references(() => surveyQuestionContentTable.id),
+        displayOrder: integer("display_order").notNull(),
+        edition: varchar("edition", { length: 64 })
+            .notNull()
+            .references(() => geographicDatasetTable.edition),
+        code: varchar("code", { length: 64 }),
+        outside: boolean("outside").notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.questionContentId, t.displayOrder] }),
+        index("survey_geographic_choice_option_idx").on(t.optionId),
+        foreignKey({
+            name: "survey_geographic_choice_area_fk",
+            columns: [t.edition, t.code],
+            foreignColumns: [
+                geographicAreaTable.edition,
+                geographicAreaTable.code,
+            ],
+        }),
+        check(
+            "survey_geographic_choice_outside",
+            eq(t.outside, isNull(t.code)),
+        ),
+    ],
+);
+
 /** @service scoring-worker, api, shared-analysis-worker, content-translation-worker, credit-voting-worker */
 /** @service export-worker */
 export const surveyQuestionOptionTable = pgTable(
@@ -4665,7 +4742,7 @@ export const surveyQuestionOptionTable = pgTable(
             .references((): AnyPgColumn => surveyQuestionOptionContentTable.id)
             .unique(),
         allowsText: boolean("allows_text").default(false).notNull(),
-        displayOrder: smallint("display_order").notNull(),
+        displayOrder: integer("display_order").notNull(),
         createdAt: timestamp("created_at", {
             mode: "date",
             precision: 0,

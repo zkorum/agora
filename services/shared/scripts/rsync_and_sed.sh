@@ -35,7 +35,7 @@ for service in "${ALL_SERVICES[@]}"; do
     if [ "$service" = "deletion-worker" ]; then
         # This one-shot policy only consumes the schema's contracts.
         mkdir -p "$TARGET_DIR"
-        (cd "$SHARED_DIR/src" && rsync -aR {branding/emailBranding,gatheringLimits,gatheringToPolisGeneration,languages,organizationAccess,participationMode,projectDocument,projectSurvey,shared,types/project,utils/qv}.ts "$TARGET_DIR/")
+        (cd "$SHARED_DIR/src" && rsync -aR {branding/emailBranding,gatheringLimits,gatheringToPolisGeneration,languages,organizationAccess,participationMode,projectDocument,projectSurvey,surveyChoice,surveyGeography,shared,types/project,utils/qv}.ts "$TARGET_DIR/")
     else
         rsync -av --delete "$SHARED_DIR/src/" "$TARGET_DIR/"
     fi

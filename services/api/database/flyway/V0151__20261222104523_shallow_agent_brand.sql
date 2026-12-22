@@ -1,0 +1,2 @@
+ALTER TABLE "survey_question_option" ALTER COLUMN "display_order" SET DATA TYPE integer USING "display_order"::integer;--> statement-breakpoint
+ALTER TABLE "survey_geographic_choice" ALTER COLUMN "display_order" SET DATA TYPE integer USING "display_order"::integer;

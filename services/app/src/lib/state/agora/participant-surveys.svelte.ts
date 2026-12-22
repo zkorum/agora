@@ -8,12 +8,14 @@ import {
   surveyAnswerIssue,
   surveyOptionText,
 } from "$logic/agora/participant-survey-answer.js";
+import { isProjectSurveyAnswerComplete } from "$logic/agora/project-survey.js";
 
 import {
   type ProjectSurvey,
   type ProjectSurveyQuestion,
   sameSurvey,
 } from "../../../../../shared/src/projectSurvey.js";
+import { outsideGeographicId } from "../../../../../shared/src/surveyGeography.js";
 import { surveyAnswerEditor } from "./survey-answer-editor.js";
 
 export type ParticipantSurveyScope = "project" | "activity";
@@ -61,15 +63,24 @@ function currentAnswer({ stage, question }: Step): ParticipantSurveyAnswer {
 }
 
 function matchingOptions({
-  options,
-  selected,
+  question,
+  answer,
 }: {
-  options: ProjectSurveyQuestion["options"];
-  selected: readonly string[];
+  question: ProjectSurveyQuestion;
+  answer: ParticipantSurveyAnswer;
 }) {
-  if (!selected.length) return [];
-  const ids = new Set(selected);
-  return options.filter(({ id }) => ids.has(id));
+  const { geography, options } = question;
+  const [id] = answer.selected;
+  if (!id) return [];
+  if (geography?.resolved) {
+    const label =
+      id === outsideGeographicId
+        ? geography.outsideLabel
+        : answer.geographicLabel;
+    return label ? [{ id, label }] : [];
+  }
+  const ids = new Set(answer.selected);
+  return options.filter((option) => ids.has(option.id));
 }
 
 function retainsDraft({
@@ -79,14 +90,18 @@ function retainsDraft({
   question: ProjectSurveyQuestion;
   draft: readonly string[];
 }) {
-  // A partial draft can be below the minimum, but every selected option
-  // must still exist and be removable in the current question.
+  if (question.geography?.resolved)
+    return (
+      !draft.length ||
+      isProjectSurveyAnswerComplete({ question, selectedOptionIds: draft })
+    );
   const maximum = question.multiple
     ? (question.maxSelections ?? question.options.length)
     : 1;
   if (draft.length > maximum) return false;
+  const selected = new Set(draft);
   return (
-    matchingOptions({ options: question.options, selected: draft }).length ===
+    question.options.filter(({ id }) => selected.has(id)).length ===
     draft.length
   );
 }
@@ -138,11 +153,8 @@ export function createParticipantSurveys() {
               question.id,
               surveyAnswerDraft({ question, ...answer }),
             );
-          // A visit may have gone Back and experimented with another choice.
-          // Do not turn that abandoned edit into the new outstanding answer.
           continue;
         }
-        // A cosmetic edit or reorder does not invalidate a partial selection.
         const draft = previous.drafts.get(question.id);
         if (draft && retainsDraft({ question, draft: draft.selected }))
           entry.drafts.set(
@@ -301,29 +313,25 @@ export function createParticipantSurveys() {
         if (!currentSurveys()) return [];
         return stages.map(({ scope, survey, answers }) => ({
           scope,
-          questions: survey.questions.map(
-            ({ id, prompt, required, options }) => {
-              const answer = answers.get(id);
-              return {
-                id,
-                prompt,
-                required,
-                // Never expose unfinished drafts in the saved response summary.
-                selectedOptions:
-                  answer &&
-                  matchingOptions({ options, selected: answer.selected }).map(
-                    ({ id, label }) => ({
-                      id,
-                      label,
-                      text: surveyOptionText({
-                        id,
-                        values: answer.optionTextValues,
-                      }),
-                    }),
-                  ),
-              };
-            },
-          ),
+          questions: survey.questions.map((question) => {
+            const { id, prompt, required } = question;
+            const answer = answers.get(id);
+            return {
+              id,
+              prompt,
+              required,
+              selectedOptions:
+                answer &&
+                matchingOptions({ question, answer }).map(({ id, label }) => ({
+                  id,
+                  label,
+                  text: surveyOptionText({
+                    id,
+                    values: answer.optionTextValues,
+                  }),
+                })),
+            };
+          }),
         }));
       },
       get visit() {
@@ -441,6 +449,10 @@ export function createParticipantSurveys() {
           get selected() {
             return [...editor.selected];
           },
+          get geographicLabel() {
+            return editor.geographicLabel;
+          },
+          selectGeography: editor.selectGeography,
           get optionTextValues() {
             return { ...editor.optionTextValues };
           },

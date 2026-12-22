@@ -17,17 +17,25 @@
     showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { geographicLevelLabel } from "$logic/agora/geographic-level.js";
   import type { PolisGroupCandidate } from "$logic/agora/polis-analysis.js";
   import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import AnalysisReportSection from "$ui/agora/analysis-report-section.svelte";
+  import SurveyGeographyAttribution from "$ui/agora/survey-geography-attribution.svelte";
   import SurveyResultGroups from "$ui/agora/survey-result-groups.svelte";
   import type { SurveyQuestionBody } from "$ui/agora/view-types.js";
+  import Combobox from "$ui/shared/combobox.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
+  import Select from "$ui/shared/select.svelte";
 
+  import type { GeographicLevel } from "../../../../../shared/src/surveyGeography.js";
   import {
     activitySurveyGroups,
     activitySurveyObservations,
+    geographicReportAreas,
+    geographicReportLevels,
     overallSurveyGroup,
   } from "./activity-survey-report-presentation.js";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
@@ -189,7 +197,6 @@
       return undefined;
     return { candidate, participantCount };
   });
-  // Reset only the aggregate selection, not the private review dialog.
   const selectionFrame = $derived(
     JSON.stringify([
       scope.conversationSlugId,
@@ -200,12 +207,21 @@
       report?.surveyFrame,
     ]),
   );
-  let selection = $derived({
+  let selection: {
+    frame: string;
+    value: string;
+    level?: GeographicLevel;
+    area?: string;
+  } = $derived({
     frame: selectionFrame,
     value: overallSurveyGroup,
   });
   function select(value: string | undefined) {
-    selection = { frame: selectionFrame, value: value ?? overallSurveyGroup };
+    selection = {
+      ...selection,
+      value: value ?? overallSurveyGroup,
+      area: undefined,
+    };
   }
   const selectedGroup = $derived(
     map?.candidate.groups.find(({ id }) => selection.value === `cluster:${id}`),
@@ -222,8 +238,25 @@
       ? { value: selection.value, label: selectedGroup.name }
       : (groups.find(({ value }) => selection.value === value) ?? overall),
   );
+  const levels = $derived(geographicReportLevels(rows));
+  const originalLevel = $derived(
+    levels.find((candidate) =>
+      rows.every(
+        ({ geographicPath }) =>
+          !geographicPath?.length || geographicPath.at(-1)?.level === candidate,
+      ),
+    ),
+  );
+  const level = $derived(levels.find((value) => value === selection.level));
+  const showLevel = $derived(levels.some((value) => value !== originalLevel));
+  const areas = $derived(summary ? [] : geographicReportAreas({ rows, level }));
+  const area = $derived(
+    areas.length > 1
+      ? areas.find(({ value }) => value === selection.area)?.value
+      : undefined,
+  );
   const observations = $derived(
-    activitySurveyObservations({ rows, group: group.value }),
+    activitySurveyObservations({ rows, group: group.value, level, area }),
   );
 </script>
 
@@ -253,6 +286,51 @@
 {/snippet}
 
 {#snippet questions()}
+  {#if !summary && (showLevel || areas.length > 1)}
+    <div
+      class={[
+        "grid min-w-0 gap-3",
+        showLevel && areas.length > 1 && "sm:grid-cols-2",
+      ]}
+    >
+      {#if showLevel}
+        <Select
+          type="single"
+          variant="field"
+          dir={getTextDirection()}
+          label={m.survey_geo_level()}
+          placeholder={m.survey_geo_level()}
+          items={levels.map((value) => ({
+            value,
+            label: geographicLevelLabel(value),
+          }))}
+          value={level ?? originalLevel}
+          clearable={!originalLevel}
+          onValueChange={(value: GeographicLevel | undefined) => {
+            selection = {
+              ...selection,
+              level: value === originalLevel ? undefined : value,
+              area: undefined,
+            };
+          }}
+        />
+      {/if}
+      {#if areas.length > 1}
+        <Combobox
+          type="single"
+          dir={getTextDirection()}
+          label={m.survey_geo_scope()}
+          placeholder={m.survey_geo_world()}
+          items={areas}
+          value={area}
+          clearable
+          onValueChange={(value: string | undefined) => {
+            selection = { ...selection, area: value };
+          }}
+        />
+      {/if}
+    </div>
+  {/if}
   <SurveyResultGroups
     {groups}
     {group}
@@ -261,6 +339,9 @@
     compact={!!summary}
     onselect={map ? undefined : select}
   />
+  {#if rows.some(({ geographicPath }) => geographicPath?.length)}
+    <SurveyGeographyAttribution />
+  {/if}
 {/snippet}
 
 {#if !summary && scope.audience === "participant" && session.client}

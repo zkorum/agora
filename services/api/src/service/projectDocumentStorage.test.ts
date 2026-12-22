@@ -1,4 +1,4 @@
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "../../tests/pushTestSchema.js";
 import { eq, isNull, sql } from "drizzle-orm";
 import { drizzle as drizzleNodePostgres } from "drizzle-orm/node-postgres";
 import { withReplicas } from "drizzle-orm/pg-core";
@@ -17,7 +17,6 @@ import {
     it,
     vi,
 } from "vitest";
-import * as schema from "@/shared-backend/schema.js";
 import {
     organizationMembershipTable,
     organizationTable,
@@ -140,12 +139,7 @@ describe("project document representation lifecycle", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            // Test-only schema in a disposable container; no migration files.
-            const setup = await pushSchema(
-                schema,
-                drizzleNodePostgres({ client: pool }),
-            );
-            await setup.apply();
+            await pushTestSchema(drizzleNodePostgres({ client: pool }));
         } finally {
             await pool.end();
         }

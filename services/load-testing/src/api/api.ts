@@ -6276,6 +6276,7 @@ export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectBannerGrad
 export type ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInner = ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf | ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf1;
 
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf {
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
@@ -6283,6 +6284,7 @@ export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurve
     'multiple': boolean;
 }
 export interface ApiV1ConversationDraftQvResolvePost200ResponseOneOfProjectSurveyInnerOneOf1 {
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'required': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
@@ -10925,6 +10927,7 @@ export type ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQues
 
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOf {
     'id': string;
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'semanticVersion'?: number;
     'textChangeIsSemantic'?: boolean;
@@ -10949,6 +10952,7 @@ export type ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQues
 
 export interface ApiV1ConversationManagementSurveyGetPost200ResponseProjectSurveyQuestionsInnerOneOf1 {
     'id': string;
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'semanticVersion'?: number;
     'textChangeIsSemantic'?: boolean;
@@ -12485,7 +12489,7 @@ export type ApiV1ConversationParticipantOnboardingStatusPost200ResponseOneOfNext
 
 export interface ApiV1ConversationParticipantOnboardingStatusPost200ResponseOneOfNextStepOneOfRouteResolutionOneOf {
     'kind': ApiV1ConversationParticipantOnboardingStatusPost200ResponseOneOfNextStepOneOfRouteResolutionOneOfKindEnum;
-    'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'questionSlugId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
 }
 
 export const ApiV1ConversationParticipantOnboardingStatusPost200ResponseOneOfNextStepOneOfRouteResolutionOneOfKindEnum = {
@@ -12509,7 +12513,7 @@ export interface ApiV1ConversationParticipantOnboardingSurveyReadPost200Response
     'questions': Array<ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInner>;
 }
 export interface ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInner {
-    'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'questionSlugId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
     'questionText': string;
     'isRequired': boolean;
     'displayOrder': number;
@@ -12549,6 +12553,8 @@ export const ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneO
 
 export type ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum = typeof ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum[keyof typeof ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerScopeEnum];
 
+export interface ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId {
+}
 export interface ApiV1ConversationParticipantOnboardingSurveySavePost200Response {
     'saved': boolean;
     'reviewToken'?: string;
@@ -12556,7 +12562,7 @@ export interface ApiV1ConversationParticipantOnboardingSurveySavePost200Response
 }
 export interface ApiV1ConversationParticipantOnboardingSurveySavePostRequest {
     'conversationSlugId': string;
-    'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'questionSlugId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
     'expectedQuestionSemanticVersion': number;
     'knownSurveyRevision': ApiV1SurveyFormFetchPost200ResponseOneOfCurrentRevision;
     'reviewToken'?: string;
@@ -12854,7 +12860,7 @@ export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisE
 export type ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum = typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum[keyof typeof ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2BasisEnum];
 
 export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2QuestionDisplayContentsInner {
-    'questionSlugId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'questionSlugId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
     'sourceContent': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginal;
     'displayContent': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerDisplayContent;
 }
@@ -12863,10 +12869,10 @@ export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2Ro
     'surveyScope'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSurveyScopeEnum;
     'clusterId': string;
     'clusterLabel': string;
-    'questionId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'questionId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
     'questionType': ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerQuestionTypeEnum;
     'question': string;
-    'optionId': ApiV1ContentTranslationRequestPost200ResponseAnyOf4ContentAnyOfVariantsOriginalOptionsInnerOptionSlugId;
+    'optionId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
     'option': string;
     'count'?: number;
     'respondentCount'?: number;
@@ -12874,6 +12880,7 @@ export interface ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2Ro
     'isSuppressed': boolean;
     'isPublicAggregateSuppressionEnabled': boolean;
     'suppressionReason'?: ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerSuppressionReasonEnum;
+    'geographicPath'?: Array<ApiV1SurveyGeographySearchPost200ResponseCoverageInner>;
 }
 
 export const ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInnerScopeEnum = {
@@ -18859,6 +18866,7 @@ export type ApiV1ProjectSurveySavePostRequestSurveyQuestionsInner = ApiV1Project
 
 export interface ApiV1ProjectSurveySavePostRequestSurveyQuestionsInnerOneOf {
     'id': string;
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'semanticVersion'?: number;
     'textChangeIsSemantic'?: boolean;
@@ -18883,6 +18891,7 @@ export type ApiV1ProjectSurveySavePostRequestSurveyQuestionsInnerOneOfMaxSelecti
 
 export interface ApiV1ProjectSurveySavePostRequestSurveyQuestionsInnerOneOf1 {
     'id': string;
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'prompt': string;
     'semanticVersion'?: number;
     'textChangeIsSemantic'?: boolean;
@@ -19506,6 +19515,7 @@ export const ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum = {
 export type ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum = typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum[keyof typeof ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerScopeEnum];
 
 export interface ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraints {
+    'geography'?: ApiV1SurveyGeographySearchPostRequestAnswers;
     'type': ApiV1SurveyFormFetchPost200ResponseOneOfQuestionsInnerConstraintsTypeEnum;
     'multiple'?: boolean;
     'minSelections': number;
@@ -19601,13 +19611,142 @@ export interface ApiV1SurveyFormFetchPostRequest {
     'conversationSlugId': string;
     'scopedRevision'?: boolean;
 }
+export interface ApiV1SurveyGeographySearchPost200Response {
+    'edition': string;
+    'coverage': Array<ApiV1SurveyGeographySearchPost200ResponseCoverageInner>;
+    'levels': Array<ApiV1SurveyGeographySearchPost200ResponseLevelsEnum>;
+    'areas': Array<ApiV1SurveyGeographySearchPost200ResponseCoverageInner>;
+    'nextOffset'?: number;
+    'defaultLevel': ApiV1SurveyGeographySearchPost200ResponseDefaultLevelEnum;
+    'mappings': Array<ApiV1SurveyGeographySearchPost200ResponseMappingsInner>;
+    'configuration'?: ApiV1SurveyGeographySearchPostRequestAnswers;
+}
+
+export const ApiV1SurveyGeographySearchPost200ResponseLevelsEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPost200ResponseLevelsEnum = typeof ApiV1SurveyGeographySearchPost200ResponseLevelsEnum[keyof typeof ApiV1SurveyGeographySearchPost200ResponseLevelsEnum];
+export const ApiV1SurveyGeographySearchPost200ResponseDefaultLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPost200ResponseDefaultLevelEnum = typeof ApiV1SurveyGeographySearchPost200ResponseDefaultLevelEnum[keyof typeof ApiV1SurveyGeographySearchPost200ResponseDefaultLevelEnum];
+
+export interface ApiV1SurveyGeographySearchPost200ResponseCoverageInner {
+    'code': string;
+    'name': string;
+    'level': ApiV1SurveyGeographySearchPost200ResponseCoverageInnerLevelEnum;
+    'ancestors': Array<string>;
+}
+
+export const ApiV1SurveyGeographySearchPost200ResponseCoverageInnerLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPost200ResponseCoverageInnerLevelEnum = typeof ApiV1SurveyGeographySearchPost200ResponseCoverageInnerLevelEnum[keyof typeof ApiV1SurveyGeographySearchPost200ResponseCoverageInnerLevelEnum];
+
+export interface ApiV1SurveyGeographySearchPost200ResponseMappingsInner {
+    'area': ApiV1SurveyGeographySearchPost200ResponseCoverageInner;
+    'levels': Array<ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelsEnum>;
+    'level': ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelEnum;
+    'adapted': boolean;
+}
+
+export const ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelsEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelsEnum = typeof ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelsEnum[keyof typeof ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelsEnum];
+export const ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelEnum = typeof ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelEnum[keyof typeof ApiV1SurveyGeographySearchPost200ResponseMappingsInnerLevelEnum];
+
+export interface ApiV1SurveyGeographySearchPostRequest {
+    'edition'?: string;
+    'coverage': Array<string>;
+    'level'?: ApiV1SurveyGeographySearchPostRequestLevelEnum;
+    'overrides'?: Array<ApiV1SurveyGeographySearchPostRequestOverridesInner>;
+    'answers'?: ApiV1SurveyGeographySearchPostRequestAnswers;
+    'selected'?: string;
+    'offset'?: number;
+    'search'?: string;
+}
+
+export const ApiV1SurveyGeographySearchPostRequestLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPostRequestLevelEnum = typeof ApiV1SurveyGeographySearchPostRequestLevelEnum[keyof typeof ApiV1SurveyGeographySearchPostRequestLevelEnum];
+
+export interface ApiV1SurveyGeographySearchPostRequestAnswers {
+    'edition': string;
+    'coverage': Array<string>;
+    'level': ApiV1SurveyGeographySearchPostRequestAnswersLevelEnum;
+    'resolved'?: Array<ApiV1SurveyGeographySearchPostRequestOverridesInner>;
+    'overrides'?: Array<ApiV1SurveyGeographySearchPostRequestOverridesInner>;
+    'outside': boolean;
+    'outsideLabel'?: string;
+}
+
+export const ApiV1SurveyGeographySearchPostRequestAnswersLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPostRequestAnswersLevelEnum = typeof ApiV1SurveyGeographySearchPostRequestAnswersLevelEnum[keyof typeof ApiV1SurveyGeographySearchPostRequestAnswersLevelEnum];
+
+export interface ApiV1SurveyGeographySearchPostRequestOverridesInner {
+    'code': string;
+    'level': ApiV1SurveyGeographySearchPostRequestOverridesInnerLevelEnum;
+}
+
+export const ApiV1SurveyGeographySearchPostRequestOverridesInnerLevelEnum = {
+    Region: 'region',
+    Country: 'country',
+    Subdivision: 'subdivision',
+    District: 'district',
+    Municipality: 'municipality',
+} as const;
+
+export type ApiV1SurveyGeographySearchPostRequestOverridesInnerLevelEnum = typeof ApiV1SurveyGeographySearchPostRequestOverridesInnerLevelEnum[keyof typeof ApiV1SurveyGeographySearchPostRequestOverridesInnerLevelEnum];
+
 export interface ApiV1SurveyResultsAggregatedPost200Response {
     'hasSurvey': boolean;
     'comparisonFrame'?: ApiV1SurveyResultsAggregatedPost200ResponseComparisonFrame;
     'accessLevel': ApiV1SurveyResultsAggregatedPost200ResponseAccessLevelEnum;
     'suppressionThreshold': number;
-    'suppressedRows': Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
-    'fullRows'?: Array<ApiV1ConversationParticipantSurveyReportPost200ResponseOneOf2RowsInner>;
+    'suppressedRows': Array<ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInner>;
+    'fullRows'?: Array<ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInner>;
     'source'?: ApiV1SurveyResultsAggregatedPost200ResponseSource;
     'questionDisplayContents': Array<ApiV1SurveyResultsAggregatedPost200ResponseQuestionDisplayContentsInner>;
 }
@@ -19656,6 +19795,48 @@ export const ApiV1SurveyResultsAggregatedPost200ResponseSourceOneOf1KindEnum = {
 } as const;
 
 export type ApiV1SurveyResultsAggregatedPost200ResponseSourceOneOf1KindEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSourceOneOf1KindEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSourceOneOf1KindEnum];
+
+export interface ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInner {
+    'scope': ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerScopeEnum;
+    'surveyScope'?: ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum;
+    'clusterId': string;
+    'clusterLabel': string;
+    'questionId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
+    'questionType': ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum;
+    'question': string;
+    'optionId': ApiV1ConversationParticipantOnboardingSurveyReadPost200ResponseOneOfQuestionsInnerQuestionSlugId;
+    'option': string;
+    'count'?: number;
+    'respondentCount'?: number;
+    'percentage'?: number;
+    'isSuppressed': boolean;
+    'isPublicAggregateSuppressionEnabled': boolean;
+    'suppressionReason'?: ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSuppressionReasonEnum;
+}
+
+export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerScopeEnum = {
+    Overall: 'overall',
+    Cluster: 'cluster',
+} as const;
+
+export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerScopeEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerScopeEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerScopeEnum];
+export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum = {
+    Project: 'project',
+    Activity: 'activity',
+} as const;
+
+export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSurveyScopeEnum];
+export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum = {
+    Choice: 'choice',
+} as const;
+
+export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerQuestionTypeEnum];
+export const ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSuppressionReasonEnum = {
+    CountBelowThreshold: 'count_below_threshold',
+    ClusterDeductiveDisclosure: 'cluster_deductive_disclosure',
+} as const;
+
+export type ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSuppressionReasonEnum = typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSuppressionReasonEnum[keyof typeof ApiV1SurveyResultsAggregatedPost200ResponseSuppressedRowsInnerSuppressionReasonEnum];
 
 export interface ApiV1SurveyResultsAggregatedPostRequest {
     'conversationSlugId': string;
@@ -34662,6 +34843,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1SurveyGeographySearchPostRequest} apiV1SurveyGeographySearchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1SurveyGeographySearchPost: async (apiV1SurveyGeographySearchPostRequest: ApiV1SurveyGeographySearchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1SurveyGeographySearchPostRequest' is not null or undefined
+            assertParamExists('apiV1SurveyGeographySearchPost', 'apiV1SurveyGeographySearchPostRequest', apiV1SurveyGeographySearchPostRequest)
+            const localVarPath = `/api/v1/survey/geography/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1SurveyGeographySearchPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ProjectSurveyResponseWithdrawPostRequestActivity} apiV1ProjectSurveyResponseWithdrawPostRequestActivity 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -39307,6 +39526,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1SurveyGeographySearchPostRequest} apiV1SurveyGeographySearchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest: ApiV1SurveyGeographySearchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1SurveyGeographySearchPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1SurveyGeographySearchPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ProjectSurveyResponseWithdrawPostRequestActivity} apiV1ProjectSurveyResponseWithdrawPostRequestActivity 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -42530,6 +42761,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyFormFetchPost200Response> {
             return localVarFp.apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1SurveyGeographySearchPostRequest} apiV1SurveyGeographySearchPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest: ApiV1SurveyGeographySearchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1SurveyGeographySearchPost200Response> {
+            return localVarFp.apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -46034,6 +46274,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest: ApiV1SurveyFormFetchPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1SurveyFormFetchPost(apiV1SurveyFormFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1SurveyGeographySearchPostRequest} apiV1SurveyGeographySearchPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest: ApiV1SurveyGeographySearchPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1SurveyGeographySearchPost(apiV1SurveyGeographySearchPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

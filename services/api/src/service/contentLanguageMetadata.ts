@@ -14,7 +14,7 @@ import {
     surveyQuestionTable,
 } from "@/shared-backend/schema.js";
 import { detectLanguage } from "@/shared-backend/translate.js";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import {
     type LanguageDetectionProvider,
@@ -253,9 +253,12 @@ export async function loadCurrentConversationOwnedLanguageSources({
         )
         .leftJoin(
             surveyQuestionOptionTable,
-            eq(
-                surveyQuestionOptionTable.surveyQuestionId,
-                surveyQuestionTable.id,
+            and(
+                eq(
+                    surveyQuestionOptionTable.surveyQuestionId,
+                    surveyQuestionTable.id,
+                ),
+                sql`${surveyQuestionContentTable.constraints}->'geography'->'resolved' is null`,
             ),
         )
         .leftJoin(

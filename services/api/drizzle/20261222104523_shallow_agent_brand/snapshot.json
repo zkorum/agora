@@ -1,0 +1,65 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "5b4d0bcf-7c54-41ef-83c8-a458c7336d1a",
+  "prevIds": [
+    "4264c212-cab3-4d6f-904e-baf6b6a5dd2a"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_question_option",
+        "display_order"
+      ],
+      "writes": [
+        "s|colprop|public.survey_question_option.display_order.type",
+        "s|colprop|public.survey_question_option.display_order.default"
+      ],
+      "reads": [
+        "n|tbl|public.survey_question_option",
+        "n|sch|public",
+        "n|col|public.survey_question_option.display_order"
+      ],
+      "sqlHash": "16de392cbc4ae9fd"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "survey_geographic_choice",
+        "display_order"
+      ],
+      "writes": [
+        "s|colprop|public.survey_geographic_choice.display_order.type",
+        "s|colprop|public.survey_geographic_choice.display_order.default"
+      ],
+      "reads": [
+        "n|tbl|public.survey_geographic_choice",
+        "n|sch|public",
+        "n|col|public.survey_geographic_choice.display_order"
+      ],
+      "sqlHash": "e1b926868317a74f"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_question_option\",\"display_order\"]",
+      "set": {
+        "type": "integer"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"survey_geographic_choice\",\"display_order\"]",
+      "set": {
+        "type": "integer"
+      }
+    }
+  ]
+}

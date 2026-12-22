@@ -1285,6 +1285,7 @@ def _fetch_survey_question_source(
             SurveyQuestionContent.id,
             SurveyQuestionContent.public_id,
             SurveyQuestionContent.question_text,
+            SurveyQuestionContent.constraints,
             SurveyQuestionContent.source_language_code,
             SurveyQuestionContent.source_raw_language_code,
             SurveyQuestionContent.source_language_provider,
@@ -1306,23 +1307,29 @@ def _fetch_survey_question_source(
     if row is None:
         return None
 
-    option_rows = session.execute(
-        select(
-            SurveyQuestionOption.slug_id,
-            SurveyQuestionOptionContent.id,
-            SurveyQuestionOptionContent.option_text,
-            SurveyQuestionOptionContent.source_language_code,
-            SurveyQuestionOptionContent.source_raw_language_code,
-            SurveyQuestionOptionContent.source_language_provider,
-            SurveyQuestionOptionContent.source_language_confidence,
-        )
-        .join(
-            SurveyQuestionOptionContent,
-            SurveyQuestionOptionContent.id == SurveyQuestionOption.current_content_id,
-        )
-        .where(SurveyQuestionOption.survey_question_id == row.question_id)
-        .order_by(SurveyQuestionOption.display_order.asc())
-    ).all()
+    geography = row.constraints.get("geography")
+    directory = isinstance(geography, dict) and "resolved" in geography
+    option_rows = (
+        []
+        if directory
+        else session.execute(
+            select(
+                SurveyQuestionOption.slug_id,
+                SurveyQuestionOptionContent.id,
+                SurveyQuestionOptionContent.option_text,
+                SurveyQuestionOptionContent.source_language_code,
+                SurveyQuestionOptionContent.source_raw_language_code,
+                SurveyQuestionOptionContent.source_language_provider,
+                SurveyQuestionOptionContent.source_language_confidence,
+            )
+            .join(
+                SurveyQuestionOptionContent,
+                SurveyQuestionOptionContent.id == SurveyQuestionOption.current_content_id,
+            )
+            .where(SurveyQuestionOption.survey_question_id == row.question_id)
+            .order_by(SurveyQuestionOption.display_order.asc())
+        ).all()
+    )
     current_option_content_ids = sorted(option.id for option in option_rows)
     if current_option_content_ids != sorted(survey_question_option_content_ids):
         return None

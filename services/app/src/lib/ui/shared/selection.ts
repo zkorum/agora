@@ -67,6 +67,7 @@ export type ComboboxProps<Item extends SelectItem> = Omit<
   "triggerLabel"
 > &
   SelectionValue<NoInfer<Item["value"]>> & {
+    pinLast?: boolean;
     rootProps?: Omit<Combobox.RootProps, RootOwnedProps | "inputValue">;
     inputProps?: Omit<
       Combobox.InputProps,

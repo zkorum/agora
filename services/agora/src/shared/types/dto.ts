@@ -9,6 +9,7 @@ import {
     readOrganizationHandleRequest,
 } from "./organization-handles.js";
 import { projectSurveySchema } from "../projectSurvey.js";
+import { geographicArea, surveyGeography } from "../surveyGeography.js";
 import { projectBannerGradientValues } from "./project.js";
 import {
     conversationLinkSlugIdSchema,
@@ -3744,7 +3745,9 @@ export class Dto {
             hasSurvey: z.boolean(),
             basis: z.enum(["current", "captured"]),
             surveyFrame: z.string().optional(),
-            rows: z.array(zodSurveyAggregateRow),
+            rows: z.array(zodSurveyAggregateRow.extend({
+                geographicPath: z.array(geographicArea).optional(),
+            })),
             questionDisplayContents: z.array(
                 zodSurveyQuestionResultDisplayContent.extend({
                     questionSlugId: Dto.participantOnboardingQuestionId,
@@ -5316,6 +5319,7 @@ export class Dto {
         }),
     });
     private static practiceSurveyQuestion = z.strictObject({
+        geography: surveyGeography.optional(),
         prompt: z.string(),
         required: z.boolean(),
         isPublicAggregateSuppressionEnabled: z.boolean(),

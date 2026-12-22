@@ -3,6 +3,12 @@ import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { Dto } from "@/shared/types/dto.js";
+import {
+    geographyRequest,
+    geographyResponse,
+} from "@/shared/surveyGeography.js";
+import { readGeography } from "@/service/survey/geography.js";
+import { getReplicaDatabase } from "@/shared-backend/db.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { ValkeyRef } from "@/service/valkeyRef.js";
 import { requireConversationCapabilityBySlug } from "@/service/organizationAuthorization.js";
@@ -99,6 +105,22 @@ export const surveyRoutes: FastifyPluginCallbackZod<SurveyOptions> = (
             database: db,
             ...params,
         });
+
+    api.route({
+        method: "POST",
+        url: "/survey/geography/search",
+        config: { rateLimit: { max: 120, timeWindow: 60000 } },
+        schema: {
+            body: geographyRequest,
+            response: { 200: geographyResponse },
+        },
+        handler: async (request) =>
+            readGeography({
+                db: getReplicaDatabase(db),
+                displayLanguage: getRequestDisplayLanguage(request),
+                input: request.body,
+            }),
+    });
 
     api.route({
         method: "POST",

@@ -6,6 +6,13 @@ import postgres from "postgres";
 import { GenericContainer, type StartedTestContainer } from "testcontainers";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { resolveManagementProject } from "../src/service/draftManagementAccess.js";
+import {
+    geographicReportRows,
+    readGeography,
+} from "../src/service/survey/geography.js";
+import { resolveGeographicAnswer } from "../src/service/survey/geographicAnswer.js";
+import { loadSurveyQuestions } from "../src/service/survey/questions.js";
+import { deriveSurveyQuestionFormItem } from "../src/service/survey/form.js";
 import { resolveProjectSurveyQuestionBookmark } from "../src/service/managementLinks.js";
 import {
     fetchProjectSurvey,
@@ -13,6 +20,9 @@ import {
 } from "../src/service/projectSurvey.js";
 import {
     contentTranslationWorkTable,
+    geographicAreaTable,
+    geographicDatasetTable,
+    surveyConfigTable,
     conversationContentTable,
     conversationTable,
     conversationTranslationTargetLanguageTable,
@@ -60,6 +70,7 @@ beforeAll(async () => {
         password: "postgres",
     });
     db = drizzle({ client });
+    await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
     await db.execute(sql.raw(readDbFixtureSql("project-survey.sql")));
     await db.insert(userTable).values([
         { id: userId, username: "owner" },
@@ -122,6 +133,275 @@ afterAll(async () => {
     await client?.end({ timeout: 5 });
     await container?.stop();
 }, 120_000);
+
+it("resolves broader alternatives and only restores the participant's own geographic choice", async () => {
+    const edition = "a".repeat(64);
+    await db.insert(geographicDatasetTable).values({ edition, areaCount: 6 });
+    await db.insert(geographicAreaTable).values([
+        {
+            edition,
+            code: "BR",
+            level: "country",
+            name: "Brazil",
+            localizedNames: { fr: "Brésil" },
+            ancestors: [],
+            search: "brazil\nbrasil\n巴西\nbresil\n",
+        },
+        {
+            edition,
+            code: "FR",
+            level: "country",
+            name: "France",
+            ancestors: [],
+            search: "france",
+        },
+        {
+            edition,
+            code: "SP",
+            level: "subdivision",
+            name: "São Paulo",
+            localizedNames: { fr: "São Paulo, Brésil" },
+            ancestors: ["BR"],
+            search: "sao paulo",
+        },
+        {
+            edition,
+            code: "RJ",
+            level: "subdivision",
+            name: "Rio de Janeiro",
+            ancestors: ["BR"],
+            search: "rio de janeiro",
+        },
+        {
+            edition,
+            code: "CP",
+            level: "municipality",
+            name: "Campinas",
+            ancestors: ["BR", "SP"],
+            search: "campinas",
+        },
+        {
+            edition,
+            code: "29",
+            level: "district",
+            name: "Finistère",
+            ancestors: ["FR"],
+            search: "finistere",
+        },
+    ]);
+    const countries = await readGeography({
+        db,
+        displayLanguage: "fr",
+        input: {
+            coverage: [],
+            search: "巴西",
+            answers: {
+                edition,
+                coverage: [],
+                level: "country",
+                resolved: [{ code: "BR", level: "country" }],
+                outside: false,
+            },
+        },
+    });
+    expect(countries.areas).toMatchObject([{ code: "BR", name: "Brésil" }]);
+    const local = await readGeography({
+        db,
+        input: { edition, coverage: ["BR", "FR"], level: "municipality" },
+    });
+    expect(local.configuration?.resolved).toEqual([
+        { code: "BR", level: "subdivision" },
+        { code: "FR", level: "district" },
+    ]);
+    expect(
+        (
+            await readGeography({
+                db,
+                input: { edition, coverage: ["SP"] },
+            })
+        ).levels,
+    ).toEqual(["municipality"]);
+    const { configuration } = await readGeography({
+        db,
+        input: { coverage: ["BR", "FR"], level: "district" },
+    });
+    expect(configuration?.resolved).toEqual([
+        { code: "BR", level: "subdivision" },
+        { code: "FR", level: "district" },
+    ]);
+    const slug = "geographic-survey";
+    const projectId = await createProject({
+        slug,
+        dynamicTranslationEnabled: false,
+    });
+    const survey = projectSurveySchema.parse({
+        questions: [
+            {
+                id: randomUUID(),
+                prompt: "Where?",
+                multiple: false,
+                required: true,
+                geography: configuration,
+                options: [],
+            },
+        ],
+    });
+    await saveProjectSurvey({
+        db,
+        userId,
+        request: { projectSlug: slug, projectId, expectedRevision: 0, survey },
+    });
+    const [surveyConfig] = await db
+        .select()
+        .from(surveyConfigTable)
+        .where(eq(surveyConfigTable.projectId, projectId));
+    const load = async () =>
+        (await loadSurveyQuestions({ db, surveyConfig })).questions[0];
+    const question = await load();
+    const resolve = async (id: string) =>
+        await db.transaction(
+            async (tx) =>
+                await resolveGeographicAnswer({
+                    db: tx,
+                    question,
+                    project: true,
+                    now: new Date(),
+                    answer: { questionType: "choice", optionSlugIds: [id] },
+                }),
+        );
+    await expect(resolve("geo:CP")).rejects.toMatchObject({ statusCode: 400 });
+    await expect(resolve("geo:!")).rejects.toMatchObject({ statusCode: 400 });
+    const answer = await resolve("geo:SP");
+    await resolve("geo:29");
+    const saved = await load();
+    const [activity] = await db
+        .insert(conversationTable)
+        .values({
+            projectId,
+            slugId: "georeprt",
+            conversationType: "gathering",
+            gatheringConfigId: 99,
+        })
+        .returning({ id: conversationTable.id });
+    const report = async () =>
+        geographicReportRows({
+            db,
+            conversationId: activity.id,
+            displayLanguage: "fr",
+            rows: [
+                {
+                    scope: "overall",
+                    surveyScope: "project",
+                    questionId: saved.slugId,
+                    questionType: "choice",
+                    question: "Where?",
+                    optionId: answer.optionSlugIds[0],
+                    option: "São Paulo",
+                    clusterId: "",
+                    clusterLabel: "",
+                    count: 5,
+                    isSuppressed: false,
+                    isPublicAggregateSuppressionEnabled: true,
+                },
+            ],
+        });
+    expect(await report()).toMatchObject([
+        {
+            option: "São Paulo, Brésil",
+            geographicPath: [
+                { code: "BR", name: "Brésil" },
+                { code: "SP", name: "São Paulo, Brésil" },
+            ],
+        },
+    ]);
+    expect(
+        deriveSurveyQuestionFormItem({
+            question: saved,
+            storedAnswer: undefined,
+        }).options,
+    ).toEqual([]);
+    expect(
+        deriveSurveyQuestionFormItem({
+            question: saved,
+            storedAnswer: {
+                ...answer,
+                answerId: 1,
+                answeredQuestionSemanticVersion: 1,
+            },
+        }).options,
+    ).toEqual([
+        { optionSlugId: "geo:SP", optionText: "São Paulo", displayOrder: 0 },
+    ]);
+    expect(
+        (await fetchProjectSurvey({ db, userId, projectSlug: slug })).survey
+            ?.questions[0].options,
+    ).toEqual([]);
+    await saveProjectSurvey({
+        db,
+        userId,
+        request: {
+            projectSlug: slug,
+            projectId,
+            expectedRevision: 1,
+            survey: {
+                questions: [
+                    { ...survey.questions[0], prompt: "Where do you live?" },
+                ],
+            },
+        },
+    });
+    expect(await resolve("geo:SP")).toEqual(answer);
+    expect((await load()).currentSemanticVersion).toBe(1);
+    if (!configuration) throw new Error("Missing geography configuration");
+    const changeOutside = async (expectedRevision: number) =>
+        await saveProjectSurvey({
+            db,
+            userId,
+            request: {
+                projectSlug: slug,
+                projectId,
+                expectedRevision,
+                survey: {
+                    questions: [
+                        {
+                            ...survey.questions[0],
+                            geography: {
+                                ...configuration,
+                                outside: true,
+                                outsideLabel:
+                                    expectedRevision === 2
+                                        ? "Elsewhere"
+                                        : "Outside",
+                            },
+                        },
+                    ],
+                },
+            },
+        });
+    await changeOutside(2);
+    await expect(resolve("geo:SP")).rejects.toMatchObject({ statusCode: 409 });
+    const updated = await load();
+    expect(updated.options).toEqual([]);
+    expect(await report()).toMatchObject([
+        { geographicPath: [{ code: "BR" }, { code: "SP" }] },
+    ]);
+    await db.transaction(
+        async (tx) =>
+            await resolveGeographicAnswer({
+                db: tx,
+                question: updated,
+                project: true,
+                now: new Date(),
+                answer: { questionType: "choice", optionSlugIds: ["geo:!"] },
+            }),
+    );
+    await changeOutside(3);
+    const renamed = await load();
+    expect(renamed.currentSemanticVersion).toBe(updated.currentSemanticVersion);
+    expect(renamed.options).toMatchObject([
+        { geographicId: "geo:!", optionText: "Outside" },
+    ]);
+});
 
 it("authorizes project edits, keeps exactly one winning revision, and records explicit removal", async () => {
     const initial = await fetchProjectSurvey({ db, userId, projectSlug });

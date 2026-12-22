@@ -1,0 +1,1 @@
+CREATE INDEX "geographic_area_search_idx" ON "geographic_area" USING gin ("search" gin_trgm_ops);

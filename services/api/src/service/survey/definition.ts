@@ -6,6 +6,7 @@ import {
     conversationExportDisclosureTable,
     surveyConfigTable,
     surveyExportAnswerTable,
+    surveyGeographicChoiceTable,
     surveyResponseTable,
     surveyQuestionTable,
     surveyQuestionContentTable,
@@ -32,6 +33,7 @@ import { surveyQuestionToConfig } from "./form.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { loadSurveyQuestions } from "./questions.js";
 import { returnedRow } from "./returnedRow.js";
+import { validateGeographicQuestion } from "./geography.js";
 
 export type SurveyOwner =
     | { conversationId: number; projectId?: never }
@@ -183,6 +185,8 @@ export async function insertSurveyQuestion({
         .set({ currentContentId: content.id })
         .where(eq(surveyQuestionTable.id, surveyQuestionId));
 
+    await validateGeographicQuestion({ db, question });
+    const options = await insertOptions({ ...write, added: question.options });
     return {
         questionSlugId,
         questionId: surveyQuestionId,
@@ -190,7 +194,7 @@ export async function insertSurveyQuestion({
         publicId: content.publicId,
         questionText: question.questionText,
         ...contentLanguageMetadataUpdateValues(sourceLanguageMetadata),
-        options: await insertOptions({ ...write, added: question.options }),
+        options,
     };
 }
 
@@ -340,6 +344,7 @@ async function replaceOptions({
     options: SurveyQuestionConfig["options"];
 }) {
     const remaining = new Map(previous.map((o) => [o.slugId, o]));
+    const unchanged: number[] = [];
     const added: SurveyQuestionConfig["options"] = [];
     for (const option of options) {
         const existing = option.optionSlugId
@@ -365,16 +370,27 @@ async function replaceOptions({
             existing.displayOrder !== option.displayOrder ||
             (option.allowsText !== undefined &&
                 option.allowsText !== existing.allowsText);
+        if (!edited) {
+            unchanged.push(existing.id);
+            continue;
+        }
         await db
             .update(surveyQuestionOptionTable)
             .set({
                 ...contentChange,
                 allowsText: option.allowsText,
                 displayOrder: option.displayOrder,
-                ...(edited && { updatedAt: now }),
+                updatedAt: now,
             })
             .where(eq(surveyQuestionOptionTable.id, existing.id));
     }
+    if (unchanged.length)
+        await db
+            .update(surveyQuestionOptionTable)
+            .set({
+                displayOrder: sql`-1 - ${surveyQuestionOptionTable.displayOrder}`,
+            })
+            .where(inArray(surveyQuestionOptionTable.id, unchanged));
     if (remaining.size)
         await db
             .update(surveyQuestionOptionTable)
@@ -433,7 +449,11 @@ export async function replaceSurveyQuestions({
         surveyConfig.questions.map((question) => question.questionSlugId),
     );
     const retainedQuestionIds = existingSurveyConfig.questions
-        .filter((question) => nextQuestionSlugIds.has(question.slugId))
+        .filter(
+            (question) =>
+                nextQuestionSlugIds.has(question.slugId) &&
+                !question.constraints.geography?.resolved,
+        )
         .map((question) => question.id);
     if (retainedQuestionIds.length > 0)
         await db
@@ -451,6 +471,43 @@ export async function replaceSurveyQuestions({
                 ),
             );
 
+    const renamedOutside = surveyConfig.questions.flatMap((question) => {
+        const existing =
+            question.questionSlugId &&
+            existingQuestionsBySlugId.get(question.questionSlugId);
+        const next = question.constraints.geography;
+        return existing &&
+            next?.resolved &&
+            next.outsideLabel &&
+            next.outsideLabel !== existing.constraints.geography?.outsideLabel
+            ? [existing.id]
+            : [];
+    });
+    const outsideOptions = renamedOutside.length
+        ? await db
+              .select({
+                  id: surveyQuestionOptionTable.id,
+                  questionId: surveyQuestionOptionTable.surveyQuestionId,
+              })
+              .from(surveyQuestionOptionTable)
+              .innerJoin(
+                  surveyGeographicChoiceTable,
+                  eq(
+                      surveyGeographicChoiceTable.optionId,
+                      surveyQuestionOptionTable.id,
+                  ),
+              )
+              .where(
+                  and(
+                      inArray(
+                          surveyQuestionOptionTable.surveyQuestionId,
+                          renamedOutside,
+                      ),
+                      isNotNull(surveyQuestionOptionTable.currentContentId),
+                      eq(surveyGeographicChoiceTable.outside, true),
+                  ),
+              )
+        : [];
     for (const question of surveyConfig.questions) {
         const existingQuestion =
             question.questionSlugId === undefined
@@ -492,18 +549,50 @@ export async function replaceSurveyQuestions({
             sourceLanguageMetadata,
         };
         const contentChange =
-            questionTextChanged || constraintsChanged
+            questionTextChanged ||
+            constraintsChanged ||
+            (question.constraints.geography && meaningChanged)
                 ? {
                       currentContentId: (
                           await insertPrompt({ ...write, question })
                       ).id,
                   }
                 : {};
-        await replaceOptions({
-            ...write,
-            previous: existingQuestion.options,
-            options: question.options,
-        });
+        const before = existingQuestion.constraints.geography;
+        const after = question.constraints.geography;
+        await validateGeographicQuestion({ db, question });
+        const activeOptions = and(
+            eq(surveyQuestionOptionTable.surveyQuestionId, existingQuestion.id),
+            isNotNull(surveyQuestionOptionTable.currentContentId),
+        );
+        if (before?.resolved && after?.resolved && !meaningChanged) {
+            const outside = outsideOptions.find(
+                (o) => o.questionId === existingQuestion.id,
+            );
+            if (outside && after.outsideLabel) {
+                const label = await insertLabel({
+                    ...write,
+                    surveyQuestionOptionId: outside.id,
+                    optionText: after.outsideLabel,
+                });
+                await db
+                    .update(surveyQuestionOptionTable)
+                    .set({ ...label, updatedAt: now })
+                    .where(eq(surveyQuestionOptionTable.id, outside.id));
+            }
+        } else {
+            if (before?.resolved) {
+                await db
+                    .update(surveyQuestionOptionTable)
+                    .set({ currentContentId: null, updatedAt: now })
+                    .where(activeOptions);
+            }
+            await replaceOptions({
+                ...write,
+                previous: before?.resolved ? [] : existingQuestion.options,
+                options: question.options,
+            });
+        }
 
         const nextSemanticVersion =
             existingQuestion.currentSemanticVersion + Number(meaningChanged);
@@ -598,7 +687,7 @@ export async function publishProjectQuestions({
                 ...config,
                 questionSlugId: q.id,
                 questionType: "choice",
-                choiceDisplay: "auto",
+                choiceDisplay: q.geography ? "dropdown" : "auto",
                 displayOrder,
                 isPublicAggregateSuppressionEnabled:
                     q.isPublicAggregateSuppressionEnabled,

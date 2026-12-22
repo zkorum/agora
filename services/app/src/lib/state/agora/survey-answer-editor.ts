@@ -18,6 +18,16 @@ export function surveyAnswerEditor({
     get selected() {
       return read().selected;
     },
+    get geographicLabel() {
+      return read().geographicLabel;
+    },
+    selectGeography: (option: { value: string; label: string } | undefined) => {
+      write({
+        selected: option ? [option.value] : [],
+        geographicLabel: option?.label,
+        optionTextValues: {},
+      });
+    },
     get optionTextValues() {
       return read().optionTextValues;
     },

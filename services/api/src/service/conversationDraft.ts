@@ -589,6 +589,7 @@ async function readMappingPracticePreview({
             .map((question) => {
                 const { minSelections, maxSelections } = question.constraints;
                 return {
+                    geography: question.constraints.geography,
                     prompt: question.questionText,
                     required: question.isRequired,
                     isPublicAggregateSuppressionEnabled:

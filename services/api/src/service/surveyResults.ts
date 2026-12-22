@@ -444,19 +444,24 @@ function createSurveyTally(questions: ActiveSurveyConfigRecord["questions"]) {
     }) {
         return Array.from(byId.values()).flatMap(
             ({ question, options, respondents }) => {
-                const optionCounts = [...options.values()];
+                const directory = question.constraints.geography?.resolved;
+                const optionCounts = [...options.values()].filter(
+                    (option) => !directory || option.count > 0,
+                );
+                const isSuppressed =
+                    publicAudience &&
+                    shouldSuppressPublicSurveyAggregateBlock({
+                        optionCounts,
+                        isPublicAggregateSuppressionEnabled:
+                            question.isPublicAggregateSuppressionEnabled,
+                    });
+                if (directory && isSuppressed) return [];
                 return buildPublicSurveyAggregateBlockRows({
                     question,
                     surveyScope,
                     optionCounts,
                     denominator: respondents,
-                    isSuppressed:
-                        publicAudience &&
-                        shouldSuppressPublicSurveyAggregateBlock({
-                            optionCounts,
-                            isPublicAggregateSuppressionEnabled:
-                                question.isPublicAggregateSuppressionEnabled,
-                        }),
+                    isSuppressed,
                 });
             },
         );

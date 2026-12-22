@@ -61,6 +61,10 @@ PYTHON_TYPECHECK_PATTERNS := \
 	services/credit-voting-worker/tests/**/*.py \
 	services/*/pyproject.toml
 
+.PHONY: geography-check geography-import geography-status geography-package
+geography-check geography-import geography-status geography-package:
+	pnpm --dir services/api exec tsx scripts/geography.ts $(patsubst geography-%,%,$@)
+
 .PHONY: generate generate-svelte generate-axios
 generate: generate-axios generate-svelte
 

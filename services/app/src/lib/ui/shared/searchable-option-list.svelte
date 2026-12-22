@@ -19,7 +19,7 @@
     | {
         mode: "external";
         query: string;
-        viewport: Snippet<[Snippet]>;
+        viewport: Snippet<[Snippet, boolean]>;
         label?: never;
       }
   );
@@ -65,13 +65,15 @@
     {@render props.option(item)}
   {:else}
     <p class={selectionClasses.status} role="status">
-      {props.items.length ? m.selector_no_results() : m.selector_empty()}
+      {props.items.length || queryText.trim()
+        ? m.selector_no_results()
+        : m.selector_empty()}
     </p>
   {/each}
 {/snippet}
 
 {#if props.mode === "external"}
-  {@render props.viewport(options)}
+  {@render props.viewport(options, visible.length > 0)}
 {:else}
   {#if inlineSearch}
     <div

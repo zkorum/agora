@@ -1,5 +1,4 @@
 import type { PostApiV1ConversationManagementActivitySaveData } from "#lib/api/generated/types.gen.js";
-import { isSingleChoice } from "../../../../../shared/src/surveyChoice.js";
 import { surveyKey } from "$logic/agora/draft-settings-review.js";
 import type { DraftSettingsEdit } from "$state/agora/draft-settings.js";
 
@@ -7,6 +6,7 @@ import type {
   ProjectSurvey,
   ProjectSurveyQuestion,
 } from "../../../../../shared/src/projectSurvey.js";
+import { isSingleChoice } from "../../../../../shared/src/surveyChoice.js";
 
 type ActivitySurveyConfig = NonNullable<
   PostApiV1ConversationManagementActivitySaveData["body"]["survey"]
@@ -63,6 +63,7 @@ export function activitySurveyFromConfig({
           ? semanticVersions?.[question.questionSlugId]
           : undefined,
         prompt: question.questionText,
+        geography: question.constraints.geography,
         textChangeIsSemantic: keys && question.textChangeIsSemantic,
         required: question.isRequired,
         isPublicAggregateSuppressionEnabled:
@@ -229,6 +230,7 @@ export function activitySurveyToConfig({
         displayOrder,
         constraints: {
           type: "choice",
+          geography: question.geography,
           minSelections: question.minSelections,
           maxSelections: question.multiple ? question.maxSelections : 1,
           multiple:
@@ -236,8 +238,9 @@ export function activitySurveyToConfig({
               ? true
               : undefined,
         },
-        choiceDisplay:
-          displays?.[question.id] ?? original?.choiceDisplay ?? "auto",
+        choiceDisplay: question.geography
+          ? "dropdown"
+          : (displays?.[question.id] ?? original?.choiceDisplay ?? "auto"),
         isPublicAggregateSuppressionEnabled:
           question.isPublicAggregateSuppressionEnabled,
         textChangeIsSemantic: question.textChangeIsSemantic

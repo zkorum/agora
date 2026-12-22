@@ -28,12 +28,14 @@ export function surveyQuestionToConfig({
         isPublicAggregateSuppressionEnabled:
             question.isPublicAggregateSuppressionEnabled,
         constraints: question.constraints,
-        options: question.options.map((option) => ({
-            optionSlugId: option.slugId,
-            optionText: option.optionText,
-            allowsText: option.allowsText,
-            displayOrder: option.displayOrder,
-        })),
+        options: question.constraints.geography?.resolved
+            ? []
+            : question.options.map((option) => ({
+                  optionSlugId: option.slugId,
+                  optionText: option.optionText,
+                  allowsText: option.allowsText,
+                  displayOrder: option.displayOrder,
+              })),
     } satisfies SurveyQuestionConfig;
 }
 
@@ -83,9 +85,30 @@ export function deriveSurveyQuestionFormItem(
         scope?: "project" | "activity";
     },
 ): SurveyQuestionFormItem {
-    return {
+    const form = {
         ...surveyQuestionToConfig({ question: input.question }),
         scope: input.scope ?? "activity",
         ...questionAnswerState(input),
+    };
+    if (!input.question.constraints.geography?.resolved || !form.currentAnswer)
+        return form;
+    const selected = input.question.options.find(
+        (option) => option.slugId === form.currentAnswer?.optionSlugIds[0],
+    );
+    if (!selected?.geographicId)
+        throw new Error("Missing geographic answer identity");
+    return {
+        ...form,
+        currentAnswer: {
+            questionType: "choice",
+            optionSlugIds: [selected.geographicId],
+        },
+        options: [
+            {
+                optionSlugId: selected.geographicId,
+                optionText: selected.optionText,
+                displayOrder: 0,
+            },
+        ],
     };
 }

@@ -32,10 +32,11 @@ export function capturedActivityQuestions(rows: readonly SurveyAggregateRow[]) {
             questionText: row.question,
             options: [],
         };
-        question.options.push({
-            optionSlugId: row.optionId,
-            optionText: row.option,
-        });
+        if (!("geographicPath" in row))
+            question.options.push({
+                optionSlugId: row.optionId,
+                optionText: row.option,
+            });
         questions.set(row.questionId, question);
     }
     return questions;

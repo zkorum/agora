@@ -364,7 +364,9 @@ export async function readParticipantProjectSurveyDisplay({
         revision: project.revision,
         questions: project.questions.map(({ question }) => ({
             id: question.slugId,
-            options: question.options.map((option) => ({ id: option.slugId })),
+            options: question.constraints.geography?.resolved
+                ? []
+                : question.options.map((option) => ({ id: option.slugId })),
         })),
         scope: {
             kind: "activity",

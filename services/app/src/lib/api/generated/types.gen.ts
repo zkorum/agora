@@ -2962,7 +2962,7 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -2992,14 +2992,14 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
                 translated?: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -3029,14 +3029,14 @@ export type PostApiV1ContentTranslationRequestResponses = {
                 original?: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
                 translated: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12085,6 +12085,91 @@ export type PostApiV1PrioritizationComparisonsStatementsCreateResponses = {
 
 export type PostApiV1PrioritizationComparisonsStatementsCreateResponse = PostApiV1PrioritizationComparisonsStatementsCreateResponses[keyof PostApiV1PrioritizationComparisonsStatementsCreateResponses];
 
+export type PostApiV1SurveyGeographySearchData = {
+    body: {
+        edition?: string;
+        coverage: Array<string>;
+        level?: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        overrides?: Array<{
+            code: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        }>;
+        answers?: {
+            edition: string;
+            coverage: Array<string>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            resolved?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            overrides?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            outside: boolean;
+            outsideLabel?: string;
+        };
+        selected?: string;
+        offset?: number;
+        search?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/survey/geography/search';
+};
+
+export type PostApiV1SurveyGeographySearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        edition: string;
+        coverage: Array<{
+            code: string;
+            name: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            ancestors: Array<string>;
+        }>;
+        levels: Array<'region' | 'country' | 'subdivision' | 'district' | 'municipality'>;
+        areas: Array<{
+            code: string;
+            name: string;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            ancestors: Array<string>;
+        }>;
+        nextOffset?: number;
+        defaultLevel: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+        mappings: Array<{
+            area: {
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            };
+            levels: Array<'region' | 'country' | 'subdivision' | 'district' | 'municipality'>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            adapted: boolean;
+        }>;
+        configuration?: {
+            edition: string;
+            coverage: Array<string>;
+            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            resolved?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            overrides?: Array<{
+                code: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+            }>;
+            outside: boolean;
+            outsideLabel?: string;
+        };
+    };
+};
+
+export type PostApiV1SurveyGeographySearchResponse = PostApiV1SurveyGeographySearchResponses[keyof PostApiV1SurveyGeographySearchResponses];
+
 export type PostApiV1SurveyFormFetchData = {
     body: {
         conversationSlugId: string;
@@ -12120,6 +12205,21 @@ export type PostApiV1SurveyFormFetchResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
                 multiple?: true;
                 minSelections: number;
@@ -12128,7 +12228,7 @@ export type PostApiV1SurveyFormFetchResponses = {
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12140,7 +12240,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12155,7 +12255,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12172,7 +12272,7 @@ export type PostApiV1SurveyFormFetchResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12243,6 +12343,21 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
                 multiple?: true;
                 minSelections: number;
@@ -12251,7 +12366,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12263,7 +12378,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12278,7 +12393,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12295,7 +12410,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveyReadResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -12585,7 +12700,7 @@ export type PostApiV1SurveyAnswerSaveData = {
             optionTextValues?: {
                 [key: string]: string;
             };
-            optionSlugIds: Array<string | string>;
+            optionSlugIds: Array<string | string | string>;
         } | null;
         skipEmailUpdateConsent?: boolean;
     };
@@ -12621,6 +12736,21 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             textChangeIsSemantic?: boolean;
             questionType: 'choice';
             constraints: {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 type: 'choice';
                 multiple?: true;
                 minSelections: number;
@@ -12629,7 +12759,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
             choiceDisplay: 'auto' | 'list' | 'dropdown';
             isPublicAggregateSuppressionEnabled: boolean;
             options: Array<{
-                optionSlugId: string | string;
+                optionSlugId: string | string | string;
                 optionText: string;
                 allowsText?: boolean;
                 displayOrder: number;
@@ -12641,7 +12771,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                 optionTextValues?: {
                     [key: string]: string;
                 };
-                optionSlugIds: Array<string | string>;
+                optionSlugIds: Array<string | string | string>;
             };
             isPassed: boolean;
             isMissingRequired: boolean;
@@ -12681,6 +12811,21 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -12689,7 +12834,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -12701,7 +12846,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -12716,7 +12861,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12733,7 +12878,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12908,6 +13053,21 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -12916,7 +13076,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -12928,7 +13088,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -12943,7 +13103,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -12960,7 +13120,7 @@ export type PostApiV1SurveyAnswerSaveResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13027,7 +13187,7 @@ export type PostApiV1ConversationParticipantOnboardingSurveySaveData = {
             optionTextValues?: {
                 [key: string]: string;
             };
-            optionSlugIds: Array<string | string>;
+            optionSlugIds: Array<string | string | string>;
         } | null;
     };
     path?: never;
@@ -13157,6 +13317,21 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -13165,7 +13340,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -13177,7 +13352,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -13192,7 +13367,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13209,7 +13384,7 @@ export type PostApiV1ProjectSurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13379,6 +13554,21 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -13387,7 +13577,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                     choiceDisplay: 'auto' | 'list' | 'dropdown';
                     isPublicAggregateSuppressionEnabled: boolean;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                         allowsText?: boolean;
                         displayOrder: number;
@@ -13399,7 +13589,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         optionTextValues?: {
                             [key: string]: string;
                         };
-                        optionSlugIds: Array<string | string>;
+                        optionSlugIds: Array<string | string | string>;
                     };
                     isPassed: boolean;
                     isMissingRequired: boolean;
@@ -13414,7 +13604,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13431,7 +13621,7 @@ export type PostApiV1SurveyResponseWithdrawResponses = {
                         content: {
                             questionText: string;
                             options: Array<{
-                                optionSlugId: string | string;
+                                optionSlugId: string | string | string;
                                 optionText: string;
                             }>;
                         };
@@ -13530,6 +13720,21 @@ export type PostApiV1SurveyConfigUpdateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -13641,13 +13846,19 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
             isSuppressed: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
+            geographicPath?: Array<{
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            }>;
         }>;
         questionDisplayContents?: Array<{
             questionSlugId: string | string;
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13658,7 +13869,7 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13675,7 +13886,7 @@ export type PostApiV1ConversationParticipantSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13749,13 +13960,19 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
             isSuppressed: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
             suppressionReason?: 'count_below_threshold' | 'cluster_deductive_disclosure';
+            geographicPath?: Array<{
+                code: string;
+                name: string;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                ancestors: Array<string>;
+            }>;
         }>;
         questionDisplayContents?: Array<{
             questionSlugId: string | string;
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13766,7 +13983,7 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13783,7 +14000,7 @@ export type PostApiV1ConversationManagementSurveyReportResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13891,7 +14108,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
             sourceContent: {
                 questionText: string;
                 options: Array<{
-                    optionSlugId: string | string;
+                    optionSlugId: string | string | string;
                     optionText: string;
                 }>;
             };
@@ -13902,7 +14119,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13919,7 +14136,7 @@ export type PostApiV1SurveyResultsAggregatedResponses = {
                 content: {
                     questionText: string;
                     options: Array<{
-                        optionSlugId: string | string;
+                        optionSlugId: string | string | string;
                         optionText: string;
                     }>;
                 };
@@ -13994,6 +14211,21 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
         projectSurvey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14010,6 +14242,21 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14035,6 +14282,21 @@ export type PostApiV1ConversationManagementSurveyGetResponses = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -14081,6 +14343,21 @@ export type PostApiV1ConversationManagementSurveySaveData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -14126,6 +14403,21 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -14151,6 +14443,21 @@ export type PostApiV1ConversationManagementQvSurveySaveData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -14203,6 +14510,21 @@ export type PostApiV1ProjectSurveyFetchResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14219,6 +14541,21 @@ export type PostApiV1ProjectSurveyFetchResponses = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14248,6 +14585,21 @@ export type PostApiV1ProjectSurveySaveData = {
         survey: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14264,6 +14616,21 @@ export type PostApiV1ProjectSurveySaveData = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14296,6 +14663,21 @@ export type PostApiV1ProjectSurveySaveResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14312,6 +14694,21 @@ export type PostApiV1ProjectSurveySaveResponses = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -14781,6 +15178,21 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -14809,6 +15221,21 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -14818,6 +15245,21 @@ export type PostApiV1ConversationDraftQvResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -14997,6 +15439,21 @@ export type PostApiV1ConversationDraftSettingsSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15064,6 +15521,21 @@ export type PostApiV1ConversationDraftQvSettingsSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15131,6 +15603,21 @@ export type PostApiV1ConversationDraftQvSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15288,6 +15775,21 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15313,6 +15815,21 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15322,6 +15839,21 @@ export type PostApiV1ConversationDraftComparisonsResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15481,6 +16013,21 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15667,6 +16214,21 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -15704,6 +16266,21 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15713,6 +16290,21 @@ export type PostApiV1ConversationDraftGatheringResolveResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -15773,6 +16365,21 @@ export type PostApiV1ConversationDraftGatheringSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16112,6 +16719,21 @@ export type PostApiV1ConversationDraftMappingResolveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16169,6 +16791,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
         participationMode: 'account_required' | 'strong_verification' | 'email_verification' | 'guest';
         emailUpdatesEnabled: boolean;
         activitySurvey?: Array<{
+            geography?: {
+                edition: string;
+                coverage: Array<string>;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                resolved?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                overrides?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                outside: boolean;
+                outsideLabel?: string;
+            };
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
@@ -16178,6 +16815,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
             }>;
             multiple: false;
         } | {
+            geography?: {
+                edition: string;
+                coverage: Array<string>;
+                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                resolved?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                overrides?: Array<{
+                    code: string;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                }>;
+                outside: boolean;
+                outsideLabel?: string;
+            };
             prompt: string;
             required: boolean;
             isPublicAggregateSuppressionEnabled: boolean;
@@ -16196,6 +16848,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -16205,6 +16872,21 @@ export type PostApiV1ConversationDraftMappingPreviewResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -16310,6 +16992,21 @@ export type PostApiV1ConversationDraftMappingSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16436,6 +17133,21 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16496,6 +17208,21 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16539,6 +17266,21 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16580,6 +17322,21 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16627,6 +17384,21 @@ export type PostApiV1ConversationDraftCreateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16737,6 +17509,21 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16797,6 +17584,21 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16840,6 +17642,21 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16881,6 +17698,21 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -16928,6 +17760,21 @@ export type PostApiV1ConversationDraftDuplicateResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17197,6 +18044,21 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17257,6 +18119,21 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17300,6 +18177,21 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17341,6 +18233,21 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17388,6 +18295,21 @@ export type PostApiV1ConversationDraftSetLinkedConversationResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17494,6 +18416,21 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17554,6 +18491,21 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17597,6 +18549,21 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17638,6 +18605,21 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17685,6 +18667,21 @@ export type PostApiV1ConversationDraftGetResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17774,6 +18771,21 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17834,6 +18846,21 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17877,6 +18904,21 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17918,6 +18960,21 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -17965,6 +19022,21 @@ export type PostApiV1ConversationDraftSaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18061,6 +19133,21 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18121,6 +19208,21 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18164,6 +19266,21 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18205,6 +19322,21 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18252,6 +19384,21 @@ export type PostApiV1ConversationDraftSaveResponses = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -18441,6 +19588,21 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -18502,6 +19664,21 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -18547,6 +19724,21 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -18596,6 +19788,21 @@ export type PostApiV1ConversationCreateData = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;
@@ -18762,6 +19969,21 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
             preModerationEnabled: boolean;
             emailUpdatesEnabled: boolean;
             survey?: Array<{
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -18771,6 +19993,21 @@ export type PostApiV1ConversationManagementPreviewContextResponses = {
                 }>;
                 multiple: false;
             } | {
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 required: boolean;
                 isPublicAggregateSuppressionEnabled: boolean;
@@ -18895,6 +20132,21 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -19021,6 +20273,21 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -19128,6 +20395,21 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -19220,6 +20502,21 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -19245,6 +20542,21 @@ export type PostApiV1ConversationManagementActivitySaveData = {
                     textChangeIsSemantic?: boolean;
                     questionType: 'choice';
                     constraints: {
+                        geography?: {
+                            edition: string;
+                            coverage: Array<string>;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            resolved?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            overrides?: Array<{
+                                code: string;
+                                level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                            }>;
+                            outside: boolean;
+                            outsideLabel?: string;
+                        };
                         type: 'choice';
                         multiple?: true;
                         minSelections: number;
@@ -20790,6 +22102,21 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -20806,6 +22133,21 @@ export type PostApiV1ProjectManagementSettingsGetResponses = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -20859,6 +22201,21 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
             survey: {
                 questions: Array<{
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
                     textChangeIsSemantic?: boolean;
@@ -20875,6 +22232,21 @@ export type PostApiV1ProjectManagementSettingsSaveData = {
                     maxSelections?: 1;
                 } | {
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
                     textChangeIsSemantic?: boolean;
@@ -20927,6 +22299,21 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
         survey?: {
             questions: Array<{
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -20943,6 +22330,21 @@ export type PostApiV1ProjectManagementSettingsSaveResponses = {
                 maxSelections?: 1;
             } | {
                 id: string;
+                geography?: {
+                    edition: string;
+                    coverage: Array<string>;
+                    level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    resolved?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    overrides?: Array<{
+                        code: string;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                    }>;
+                    outside: boolean;
+                    outsideLabel?: string;
+                };
                 prompt: string;
                 semanticVersion?: number;
                 textChangeIsSemantic?: boolean;
@@ -21015,6 +22417,21 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
             survey?: {
                 questions: Array<{
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
                     textChangeIsSemantic?: boolean;
@@ -21031,6 +22448,21 @@ export type PostApiV1ProjectManagementSettingsDefaultsSaveResponses = {
                     maxSelections?: 1;
                 } | {
                     id: string;
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     prompt: string;
                     semanticVersion?: number;
                     textChangeIsSemantic?: boolean;
@@ -21641,6 +23073,21 @@ export type PostApiV1ConversationManagementQvSetupResponses = {
                 textChangeIsSemantic?: boolean;
                 questionType: 'choice';
                 constraints: {
+                    geography?: {
+                        edition: string;
+                        coverage: Array<string>;
+                        level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        resolved?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        overrides?: Array<{
+                            code: string;
+                            level: 'region' | 'country' | 'subdivision' | 'district' | 'municipality';
+                        }>;
+                        outside: boolean;
+                        outsideLabel?: string;
+                    };
                     type: 'choice';
                     multiple?: true;
                     minSelections: number;

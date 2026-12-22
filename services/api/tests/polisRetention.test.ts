@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { promisify } from "node:util";
 import { zstdCompressSync } from "node:zlib";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { and, desc, eq, getTableName, is, sql } from "drizzle-orm";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { PgTable, withReplicas } from "drizzle-orm/pg-core";
@@ -69,9 +69,7 @@ describe("complete retained Polis evidence contracts", () => {
         db = drizzle({ client });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
@@ -1452,6 +1450,85 @@ describe("complete retained Polis evidence contracts", () => {
             surveyFrame: checkpoint.surveyFrame,
             rows: checkpoint.rows,
         });
+    });
+
+    it("withholds protected groups when subtraction exposes an ungrouped answer", async () => {
+        const f = await closingFixture();
+        const [variant] = await db
+            .insert(schema.opinionGroupVariantTable)
+            .values({ opinionGroupSpecId: f.spec.id, groupCount: 2 })
+            .returning();
+        const saved = await seedFrozenSurvey({
+            fixture: f,
+            opinionGroupVariantId: variant.id,
+            retainsSurveyChoices: false,
+        });
+        const [other] = await db
+            .insert(schema.opinionGroupTable)
+            .values({
+                ...splitRow(saved.group).values,
+                key: "1",
+                externalId: 1,
+            })
+            .returning();
+        const result = schema.surveyAggregateResultTable;
+        const question = schema.surveyAggregateQuestionTable;
+        await db
+            .update(question)
+            .set({ isPublicAggregateSuppressionEnabled: true })
+            .where(eq(question.id, saved.row.surveyAggregateQuestionId));
+        await db
+            .update(result)
+            .set({ fullCount: 5, suppressedCount: 5, respondentCount: 5 })
+            .where(eq(result.groupId, saved.group.id));
+        await db.insert(result).values({
+            ...saved.row,
+            scope: "opinion_group",
+            candidateId: saved.candidateId,
+            groupId: other.id,
+            fullCount: 5,
+            suppressedCount: 5,
+            respondentCount: 5,
+        });
+        await db
+            .update(result)
+            .set({ fullCount: 11, suppressedCount: 11, respondentCount: 11 })
+            .where(
+                and(
+                    eq(result.surveyAggregateSnapshotId, saved.aggregateId),
+                    eq(result.scope, "overall"),
+                ),
+            );
+        await db
+            .update(schema.conversationViewSnapshotTable)
+            .set({ surveyAggregateSnapshotId: saved.aggregateId })
+            .where(eq(schema.conversationViewSnapshotTable.id, f.view.id));
+        const read = (accessLevel: "public" | "owner") =>
+            fetchSurveyAggregatedResults({
+                db,
+                conversationSlugId: f.parent.slugId,
+                checkpointViewSnapshotId: f.view.id,
+                analysisView: "auto",
+                displayLanguage: "en",
+                accessLevel,
+            });
+        const rows = (await read("public")).suppressedRows;
+        expect(rows.map((r) => r.count)).toEqual([11, undefined, undefined]);
+        for (const row of rows.slice(1)) {
+            expect(row.suppressionReason).toBe("cluster_deductive_disclosure");
+            expect(row.respondentCount).toBeUndefined();
+            expect(row.percentage).toBeUndefined();
+        }
+        expect((await read("owner")).fullRows?.map((r) => r.count)).toEqual([
+            11, 5, 5,
+        ]);
+        await db
+            .update(question)
+            .set({ isPublicAggregateSuppressionEnabled: false })
+            .where(eq(question.id, saved.row.surveyAggregateQuestionId));
+        expect(
+            (await read("public")).suppressedRows.map((r) => r.count),
+        ).toEqual([11, 5, 5]);
     });
 
     it("keeps a later disclosure restriction when the activity survey is retired", async () => {

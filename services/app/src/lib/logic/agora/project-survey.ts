@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  geographicOptionId,
+  outsideGeographicId,
+} from "../../../../../shared/src/surveyGeography.js";
 
 import {
   type ProjectSurvey,
@@ -56,6 +60,13 @@ export function isProjectSurveyAnswerComplete({
   selectedOptionIds: readonly string[];
 }): boolean {
   if (!selectedOptionIds.length) return !question.required;
+  if (question.geography?.resolved)
+    return (
+      selectedOptionIds.length === 1 &&
+      geographicOptionId.safeParse(selectedOptionIds[0]).success &&
+      (selectedOptionIds[0] !== outsideGeographicId ||
+        question.geography.outside)
+    );
   return isValidSurveySelection({
     selected: selectedOptionIds,
     available: question.options.map(({ id }) => id),

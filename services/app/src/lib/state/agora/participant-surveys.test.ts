@@ -151,6 +151,56 @@ const travelQuestion = {
   isPublicAggregateSuppressionEnabled: true,
 } satisfies ProjectSurveyQuestion;
 
+it("restores geographic drafts and keeps saved place labels separate from edits", () => {
+  const surveys = createParticipantSurveys();
+  function preview(prompt: string) {
+    return surveys({
+      project: {
+        projectSlug: "neighbourhood",
+        survey: {
+          questions: [
+            {
+              ...travelQuestion,
+              prompt,
+              required: true,
+              options: [],
+              geography: {
+                edition: "a".repeat(64),
+                coverage: ["FR"],
+                level: "municipality",
+                resolved: [{ code: "FR", level: "municipality" }],
+                outside: true,
+                outsideLabel: "Outside France",
+              },
+            },
+          ],
+        },
+      },
+      conversation: { id: "local" },
+    });
+  }
+  const first = preview("Where do you live?");
+  first.beginVisit();
+  first.current?.selectGeography({ value: "geo:INSEE:75056", label: "Paris" });
+  const resumed = preview("Home municipality");
+  resumed.beginVisit();
+  expect(resumed.current?.selected).toEqual(["geo:INSEE:75056"]);
+  expect(resumed.current?.geographicLabel).toBe("Paris");
+  expect(resumed.next()).toBe("complete");
+
+  const reviewed = preview("Municipality");
+  reviewed.beginSummary();
+  reviewed.beginQuestion({ scope: "project", questionId: travelQuestion.id });
+  reviewed.current?.selectGeography({
+    value: "geo:!",
+    label: "Outside France",
+  });
+  const saved = () => reviewed.sections[0].questions[0].selectedOptions;
+  expect(saved()).toEqual([{ id: "geo:INSEE:75056", label: "Paris" }]);
+  expect(reviewed.next()).toBe("complete");
+  expect(saved()).toEqual([{ id: "geo:!", label: "Outside France" }]);
+});
+
 it("keeps per-choice text private to the draft and removes it on deselection or disabling", () => {
   const surveys = createParticipantSurveys();
   const forOptions = (options: ProjectSurveyQuestion["options"]) =>

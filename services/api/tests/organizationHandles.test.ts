@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { eq } from "drizzle-orm";
@@ -39,7 +39,7 @@ it("releases renamed handles but keeps current handles through deletion and rest
     const client = postgres(connection);
     const pool = new Pool(connection);
     try {
-        await (await pushSchema(schema, drizzlePg({ client: pool }))).apply();
+        await pushTestSchema(drizzlePg({ client: pool }));
         const db = drizzle({ client });
         const userId = randomUUID();
         const legacy = `user-${userId.replaceAll("-", "")}`;

@@ -23,6 +23,7 @@ class QuestionCounts:
     scope: Literal["project", "activity"]
     protected: bool
     options: list[tuple[str, str]]
+    geographic: bool = False
     respondents: int = 0
     counts: Counter[str] = field(default_factory=Counter)
 
@@ -41,6 +42,7 @@ class QuestionCounts:
             "options": [
                 {"optionId": key, "option": label, "count": self.counts[key]}
                 for key, label in self.options
+                if not self.geographic or self.counts[key] > 0
             ],
         }
 
@@ -71,7 +73,11 @@ class SurveyReport:
                 "revision": self.project.revision,
                 "questionContentIds": [q.content_id for q in self.project.config.questions],
                 "optionContentIds": [
-                    o.content_id for q in self.project.config.questions for o in q.options
+                    o.content_id
+                    for q in self.project.config.questions
+                    for o in q.options
+                    if "geography" not in q.constraints
+                    or self.questions["project", q.slug_id].counts[o.slug_id] > 0
                 ],
             }
         return report
@@ -90,5 +96,6 @@ def new_survey_report(surveys: ParticipationSurveys) -> SurveyReport:
                 "project" if scope == "project" else "activity",
                 q.is_public_aggregate_suppression_enabled,
                 [(o.slug_id, o.option_text) for o in q.options],
+                geographic="geography" in q.constraints,
             )
     return SurveyReport(project, questions)

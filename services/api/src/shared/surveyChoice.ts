@@ -1,4 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
+import type { SurveyGeography } from "./surveyGeography.js";
+
 export function isValidSurveySelection({
     selected,
     available,
@@ -21,6 +23,7 @@ export function isValidSurveySelection({
     return selected.every((option) => options.has(option));
 }
 interface ChoiceRules {
+    geography?: SurveyGeography;
     multiple?: boolean;
     minSelections: number;
     maxSelections?: number;
@@ -71,11 +74,22 @@ export function surveyImpact({
             if (!retained.has(option.optionSlugId))
                 removed.push(`${original.questionText} — ${option.optionText}`);
     }
-    for (const question of originals.values()) removed.push(question.questionText);
+    for (const question of originals.values())
+        removed.push(question.questionText);
     return { required, optional, removed };
 }
 
 export type SurveyImpact = ReturnType<typeof surveyImpact>;
+
+function geographicMeaning(spec: SurveyGeography | undefined) {
+    if (!spec?.resolved) return spec;
+    return {
+        edition: spec.edition,
+        coverage: spec.coverage,
+        resolved: spec.resolved,
+        outside: spec.outside,
+    };
+}
 
 export function surveyQuestionEdit({
     previous,
@@ -86,6 +100,8 @@ export function surveyQuestionEdit({
 }) {
     const constraintsChanged =
         !previous ||
+        JSON.stringify(previous.constraints.geography) !==
+            JSON.stringify(next.constraints.geography) ||
         isSingleChoice(previous.constraints) !==
             isSingleChoice(next.constraints) ||
         previous.constraints.minSelections !== next.constraints.minSelections ||
@@ -95,7 +111,15 @@ export function surveyQuestionEdit({
     );
     const meaningChanged =
         !previous ||
-        constraintsChanged ||
+        (constraintsChanged &&
+            (!previous.constraints.geography?.resolved ||
+                !next.constraints.geography?.resolved ||
+                JSON.stringify(
+                    geographicMeaning(previous.constraints.geography),
+                ) !==
+                    JSON.stringify(
+                        geographicMeaning(next.constraints.geography),
+                    ))) ||
         (next.textChangeIsSemantic === true &&
             previous.questionText !== next.questionText) ||
         previous.options.length !== next.options.length ||

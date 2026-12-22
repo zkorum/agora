@@ -138,6 +138,7 @@ def project_question_versions(
             and rules.minimum == 1
             and rules.maximum == 1
             and question.constraints.get("multiple") is not True
+            and "geography" not in question.constraints
             and question.content_public_id
         ):
             versions[source] = ProjectQuestionVersion(

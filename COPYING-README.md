@@ -40,6 +40,8 @@ as the Trustee.
 
 Third-party code and assets retain their own licenses, including the
 [Albert Sans fonts](services/app/src/lib/assets/fonts/albert-sans/OFL.txt).
+The [survey geographic reference directory](services/api/scripts/geography/ATTRIBUTION.md)
+uses ODbL 1.0 with additional source credits.
 
 ZKORUM and AGORA CITIZEN NETWORK are registered trademarks. The logos,
 custom icons and other ZKorum assets are all rights reserved © 2024 ZKorum SAS

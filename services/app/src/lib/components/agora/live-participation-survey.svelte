@@ -142,11 +142,11 @@
       -1,
   );
   const question = $derived(form?.questions[page]);
-  // Use the same controls as Preview, with the live option IDs for submission.
   const field = $derived.by((): ProjectSurveyQuestion | undefined => {
     if (!question) return;
     const base = {
       id: question.questionSlugId,
+      geography: question.constraints.geography,
       prompt: question.questionText,
       required: question.isRequired,
       isPublicAggregateSuppressionEnabled:
@@ -160,8 +160,8 @@
       ),
     };
     const { minSelections, maxSelections } = question.constraints;
-    return maxSelections === 1
-      ? { ...base, multiple: false, minSelections: 1, maxSelections }
+    return base.geography || maxSelections === 1
+      ? { ...base, multiple: false, minSelections: 1, maxSelections: 1 }
       : { ...base, multiple: true, minSelections, maxSelections };
   });
   const answer = $derived.by(() => {
@@ -177,6 +177,7 @@
     return surveyAnswerDraft({
       question: field,
       selected: current?.selected ?? saved?.optionSlugIds ?? [],
+      geographicLabel: current?.geographicLabel,
       optionTextValues: current?.optionTextValues ?? saved?.optionTextValues,
     });
   });

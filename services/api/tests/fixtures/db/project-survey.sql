@@ -141,6 +141,23 @@ CREATE TABLE "conversation_translation_target_language" (
 	"deleted_at" timestamp(0)
 );
 
+CREATE TABLE "geographic_area" (
+	"edition" varchar(64),
+	"code" varchar(64),
+	"name" varchar(200) NOT NULL,
+	"level" text NOT NULL,
+	"ancestors" text[] NOT NULL,
+	"localized_names" jsonb DEFAULT '{}' NOT NULL,
+	"search" text NOT NULL,
+	CONSTRAINT "geographic_area_pkey" PRIMARY KEY("edition","code")
+);
+
+CREATE TABLE "geographic_dataset" (
+	"edition" varchar(64) PRIMARY KEY,
+	"published_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"area_count" integer NOT NULL
+);
+
 CREATE TABLE "organization_membership" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "organization_membership_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
@@ -285,6 +302,17 @@ CREATE TABLE "survey_export_answer" (
 	CONSTRAINT "survey_export_answer_scrubbed_check" CHECK (((("response_id" is not null)) or (((("answer_id" is null)) and (("option_selection_id" is null))))))
 );
 
+CREATE TABLE "survey_geographic_choice" (
+	"option_id" integer NOT NULL,
+	"question_content_id" integer,
+	"display_order" integer,
+	"edition" varchar(64) NOT NULL,
+	"code" varchar(64),
+	"outside" boolean NOT NULL,
+	CONSTRAINT "survey_geographic_choice_pkey" PRIMARY KEY("question_content_id","display_order"),
+	CONSTRAINT "survey_geographic_choice_outside" CHECK ("outside" = ("code" is null))
+);
+
 CREATE TABLE "survey_question_content" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "survey_question_content_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,
@@ -349,7 +377,7 @@ CREATE TABLE "survey_question_option" (
 	"survey_question_id" integer NOT NULL,
 	"current_content_id" integer UNIQUE,
 	"allows_text" boolean DEFAULT false NOT NULL,
-	"display_order" smallint NOT NULL,
+	"display_order" integer NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "survey_question_option_id_question_unique" UNIQUE("id","survey_question_id")
@@ -453,6 +481,12 @@ CREATE INDEX "conversation_project_timeline_idx" ON "conversation" ("project_id"
 
 CREATE UNIQUE INDEX "conversation_translation_target_language_active_unique" ON "conversation_translation_target_language" ("conversation_id","language_code") WHERE ("deleted_at" is null);
 
+CREATE INDEX "geographic_area_level_idx" ON "geographic_area" ("edition","level","name");
+
+CREATE INDEX "geographic_area_ancestors_idx" ON "geographic_area" USING gin ("ancestors");
+
+CREATE INDEX "geographic_area_search_idx" ON "geographic_area" USING gin ("search" gin_trgm_ops);
+
 CREATE UNIQUE INDEX "organization_membership_active_unique" ON "organization_membership" ("user_id","organization_id") WHERE ("deleted_at" is null);
 
 CREATE INDEX "organization_membership_organization_idx" ON "organization_membership" ("organization_id");
@@ -510,6 +544,8 @@ CREATE INDEX "survey_export_answer_selection_idx" ON "survey_export_answer" ("op
 CREATE INDEX "survey_export_answer_question_idx" ON "survey_export_answer" ("question_content_id") WHERE ("question_content_id" is not null);
 
 CREATE INDEX "survey_export_answer_option_idx" ON "survey_export_answer" ("option_content_id") WHERE ("option_content_id" is not null);
+
+CREATE INDEX "survey_geographic_choice_option_idx" ON "survey_geographic_choice" ("option_id");
 
 CREATE UNIQUE INDEX "survey_question_option_project_identity_uidx" ON "survey_question_option" ("survey_question_id","project_option_id") WHERE ("project_option_id" is not null);
 

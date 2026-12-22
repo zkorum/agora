@@ -106,6 +106,7 @@ function questionKey(q: Question) {
     q.textChangeIsSemantic ?? false,
     q.constraints.minSelections,
     q.constraints.maxSelections,
+    q.constraints.geography,
     displayOrder(q.options).map((option) => [
       option.optionSlugId,
       option.optionText,

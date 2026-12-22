@@ -73,11 +73,48 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         )
         capture.add("variant-statement-scores", "k2", 0, 0.2, 1, False, 0.8, 1, True, 1.2, 1, True)
         capture.add("effective-votes", 0, 0, "pass", when)
+        edition = "a" * 64
+        release = f"https://github.com/zkorum/agora-geography/releases/tag/geography-{edition}"
+        capture.record_place("project", "q", [edition, "CH"])
         capture.add(
-            "survey-answers", 0, 0, "q", "a", "Question", "Other", "=1+2", False, True, "project"
+            "survey-geography",
+            "project",
+            "q",
+            "CH",
+            "Switzerland",
+            edition,
+            "150",
+            "CH",
+            None,
+            None,
+            None,
         )
         capture.add(
-            "survey-aggregates", "q", "a", "Question", "Answer", 0, 1, 0.0, False, "project"
+            "survey-answers",
+            0,
+            0,
+            "q",
+            "a",
+            "Question",
+            "Other",
+            "=1+2",
+            False,
+            True,
+            "project",
+            None,
+        )
+        capture.add(
+            "survey-aggregates",
+            "q",
+            "a",
+            "Country",
+            "Switzerland",
+            0,
+            1,
+            0.0,
+            False,
+            "project",
+            "CH",
         )
         capture.add(
             "group-survey-aggregates",
@@ -92,6 +129,7 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             None,
             True,
             "activity",
+            None,
         )
     spreadsheet(capture, path=tmp_path / "book.xlsx", metadata=metadata)
     with closing(load_workbook(tmp_path / "book.xlsx")) as book:
@@ -104,6 +142,10 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         assert any(c.hyperlink for c in book["Overview"]["A"])
         assert book["Participants"]["C2"].value == 0
         overview = dict(book["Overview"].values)
+        assert overview["Directory edition"] == edition
+        assert (
+            next(c for c in book["Overview"]["B"] if c.value == edition).hyperlink.target == release
+        )
         assert overview["Total participants"] == 3
         assert overview["Used for analysis"] == book["Participants"].max_row - 1 == 1
         assert overview["Excluded"] == 2
@@ -135,6 +177,10 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         assert book["Survey aggregates"]["H2"].value == 0
         assert book["Survey aggregates"]["H3"].value is None
         assert book["Survey aggregates"]["J2"].value == "Project"
+        assert book["Survey aggregates"]["E2"].value == "Switzerland"
+        assert book["Survey geography"]["F2"].value == "150"
+        assert book["Survey aggregates"]["K2"].value == "q"
+        assert book["Survey aggregates"]["L2"].value == "CH"
         assert book["Survey aggregates"]["J3"].value == "Activity"
         assert list(book["Survey answers"].values)[1] == (
             0,
@@ -145,12 +191,15 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             False,
             True,
             "Project",
+            None,
         )
         assert book["Survey answers"]["E2"].data_type == "s"
     parquet_package(capture, path=tmp_path / "package.zip", metadata=metadata)
     with zipfile.ZipFile(tmp_path / "package.zip") as archive:
         manifest = json.loads(archive.read("datapackage.json"))
-        assert manifest["agora"]["formatVersion"] == 4
+        assert manifest["agora"]["formatVersion"] == 5
+        assert manifest["agora"]["geographyReleases"] == {edition: release}
+        assert "data/survey-geography.parquet" in archive.namelist()
         assert manifest["agora"]["projectSurveyAnswers"] == "selections"
         assert manifest["agora"]["totalVoteCount"] == 5
         assert manifest["agora"]["totalStatementCount"] == 3
@@ -164,6 +213,21 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             with archive.open(entry["path"]) as stream:
                 file = pq.ParquetFile(stream)
                 assert file.metadata.num_rows == entry["rows"]
+                if entry["name"] == "survey-geography":
+                    assert file.read().to_pylist() == [
+                        {
+                            "survey_scope": "project",
+                            "question_id": "q",
+                            "geographic_code": "CH",
+                            "geographic_name": "Switzerland",
+                            "directory_edition": "a" * 64,
+                            "world_region_code": "150",
+                            "country_code": "CH",
+                            "regional_code": None,
+                            "intermediate_code": None,
+                            "local_code": None,
+                        }
+                    ]
                 if entry["name"] == "groups":
                     assert entry["schema"]["primaryKey"] == ["variant_id", "group_id"]
                     assert file.read().to_pylist() == [
@@ -195,10 +259,14 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
                             "skipped": False,
                             "completion_recorded": True,
                             "survey_scope": "project",
+                            "geographic_code": None,
                         }
                     ]
                 if entry["name"] in {"survey-aggregates", "group-survey-aggregates"}:
                     [aggregate] = file.read().to_pylist()
+                    if entry["name"] == "survey-aggregates":
+                        assert aggregate["geographic_code"] == "CH"
+                        assert aggregate["answer"] == "Switzerland"
                     assert aggregate["survey_scope"] == (
                         "project" if entry["name"] == "survey-aggregates" else "activity"
                     )

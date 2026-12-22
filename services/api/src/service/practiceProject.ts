@@ -32,6 +32,7 @@ async function readPracticeProjectSurvey({
         const bundle = translations.get(question.id);
         return {
             prompt: bundle?.translatedPrompt ?? question.prompt,
+            geography: question.geography,
             required: question.required,
             isPublicAggregateSuppressionEnabled:
                 question.isPublicAggregateSuppressionEnabled,

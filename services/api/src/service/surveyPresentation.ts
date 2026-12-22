@@ -142,6 +142,28 @@ export function createSurveyPresentationService({
             }
             const content = bySlug.get(question.questionSlugId);
             if (
+                question.constraints.geography?.resolved &&
+                content?.displayContent.status === "available"
+            ) {
+                questions.push({
+                    ...question,
+                    displayContent: {
+                        ...content.displayContent,
+                        content: {
+                            questionText:
+                                content.displayContent.content.questionText,
+                            options: question.options.map(
+                                ({ optionSlugId, optionText }) => ({
+                                    optionSlugId,
+                                    optionText,
+                                }),
+                            ),
+                        },
+                    },
+                });
+                continue;
+            }
+            if (
                 !content ||
                 !matchesCapturedQuestion({
                     source: content.sourceContent,

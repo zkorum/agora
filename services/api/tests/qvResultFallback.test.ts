@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { Script } from "@valkey/valkey-glide";
 import pino from "pino";
 import { and, eq } from "drizzle-orm";
-import { pushSchema } from "drizzle-kit/api-postgres";
+import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import Fastify from "fastify";
@@ -72,9 +72,7 @@ describe("QV accepted-result fallback", () => {
         });
         const pool = new Pool(connection);
         try {
-            await (
-                await pushSchema(schema, drizzlePg({ client: pool }))
-            ).apply();
+            await pushTestSchema(drizzlePg({ client: pool }));
             await pool.query(await readFile(new URL(
                 "../database/flyway/V0120.7__seal_ranking_choice_sources.sql", import.meta.url,
             ), "utf8"));

@@ -1,0 +1,1 @@
+ALTER TABLE "geographic_area" ADD COLUMN "localized_names" jsonb DEFAULT '{}' NOT NULL;

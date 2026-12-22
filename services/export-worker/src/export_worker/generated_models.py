@@ -962,6 +962,18 @@ class ConversationViewSnapshot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class GeographicArea(Base):
+    __tablename__ = "geographic_area"
+
+    edition: Mapped[str] = mapped_column(String(64), primary_key=True)
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    level: Mapped[str] = mapped_column(Text)
+    ancestors: Mapped[list[str]] = mapped_column(ARRAY(Text).with_variant(JSON(), "sqlite"))
+    localized_names: Mapped[Any] = mapped_column(JSON(none_as_null=True))
+    search: Mapped[str] = mapped_column(Text)
+
+
 class NotificationExport(Base):
     __tablename__ = "notification_export"
 
@@ -1666,6 +1678,17 @@ class SurveyExportAnswer(Base):
     option_selection_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     write_in_version: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     completed: Mapped[bool] = mapped_column(Boolean)
+
+
+class SurveyGeographicChoice(Base):
+    __tablename__ = "survey_geographic_choice"
+
+    option_id: Mapped[int] = mapped_column(Integer)
+    question_content_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    display_order: Mapped[int] = mapped_column(Integer, primary_key=True)
+    edition: Mapped[str] = mapped_column(String(64))
+    code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    outside: Mapped[bool] = mapped_column(Boolean)
 
 
 class SurveyQuestionContent(Base):
