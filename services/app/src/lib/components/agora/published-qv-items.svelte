@@ -101,8 +101,6 @@
   onchange={stage}
   onparticipation={() => false}
   oneditingchange={(editing: boolean) => {
-    // Keep the exact baseline shown by a wording/removal dialog across
-    // background refreshes. Review resolves any intervening changes.
     opening = editing ? { original: itemSet, content } : undefined;
   }}
 />

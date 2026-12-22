@@ -3,6 +3,7 @@
   import { onMount, type Snippet, tick, untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
 
+  import type { DraftType } from "#lib/api/agora/projects.js";
   import {
     hasHttpStatus,
     isUncertainWrite,
@@ -33,7 +34,10 @@
   import { afterNavigate, goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
-  import { managementActivityKey } from "$logic/agora/linked-conversation.js";
+  import {
+    type LinkedConversationSuggestion,
+    managementActivityKey,
+  } from "$logic/agora/linked-conversation.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import AnimatedAmount from "$ui/shared/animated-amount.svelte";
@@ -87,6 +91,10 @@
   const deletion = getDeletionDialog();
   const cache = useQueryClient();
   const linkedSources = createLinkedConversationCatalog(() => projectSlugId);
+  let activityCreator = $state.raw<{
+    canOpenPicker: () => boolean;
+    openPicker: (option: LinkedConversationSuggestion) => void;
+  }>();
   const catalog = $derived(linkedSources.sources);
   const linkedSourceById = $derived(
     new Map(catalog?.map((source) => [source.id, source])),
@@ -660,7 +668,12 @@
                 disabled={false}
               />
             {/if}
-            <CreateActivityDraft userId={session.userId} {projectSlugId} />
+            <CreateActivityDraft
+              bind:this={activityCreator}
+              userId={session.userId}
+              {projectSlugId}
+              {catalog}
+            />
           </div>
         {/if}
       </header>
@@ -751,6 +764,14 @@
                   {#key `${session.userId}:${projectSlugId}`}
                     <ProjectConversationActions
                       title={cardTitle}
+                      sourceType={linkedCard?.conversationType}
+                      canCreate={activityCreator?.canOpenPicker() ?? false}
+                      oncreate={(targetType: DraftType) => {
+                        activityCreator?.openPicker({
+                          targetType,
+                          sourceId: anchorId,
+                        });
+                      }}
                       published={conversation.status === "draft"
                         ? undefined
                         : {

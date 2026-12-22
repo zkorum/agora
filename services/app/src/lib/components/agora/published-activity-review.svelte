@@ -14,6 +14,7 @@
     combinePublishedReviews,
     type PublishedContributor,
     type PublishedReview,
+    removesPublishedStatements,
   } from "$logic/agora/published-activity-review.js";
   import type { EditChoice } from "$logic/shared/compare-edit.js";
   import { getEditorRegistration } from "$state/agora/editor-navigation.js";
@@ -314,6 +315,10 @@
     {#if result?.kind === "ready"}
       {#if receipt}
         <p role="alert">{m.published_comparison_save_unconfirmed()}</p>
+      {:else if removesPublishedStatements(result.change)}
+        <p role="alert" class="font-medium text-red-darkest">
+          {m.statement_removal_published()}
+        </p>
       {/if}
       <div class="grid min-w-0 gap-5">
         {#each groups as group (group.label)}

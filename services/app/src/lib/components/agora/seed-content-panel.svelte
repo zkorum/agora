@@ -23,6 +23,8 @@
   import type { ParticipationSettings } from "./conversation-settings.js";
   import SeedStatementEditor from "./seed-statement-editor.svelte";
   import StatementActionDialog from "./statement-action-dialog.svelte";
+  import StatementGroup from "./statement-group.svelte";
+  import StatementGroupActions from "./statement-group-actions.svelte";
 
   let {
     content,
@@ -32,6 +34,9 @@
     createStatementId = () => crypto.randomUUID(),
     linkedSourceId,
     linkedItems,
+    onremovealllinked,
+    onchangeSelection,
+    onremovemanual,
     preparingMappingStatements,
     pending,
     status,
@@ -52,6 +57,9 @@
       rows: readonly LinkedStatementRow[];
       onchange: (row: LinkedContributionReviewChange) => boolean;
     };
+    onremovealllinked?: () => void;
+    onchangeSelection?: () => void;
+    onremovemanual?: (ids: string[]) => void;
     pending: boolean;
     status: "draft" | "open" | "closed";
     dir: "ltr" | "rtl";
@@ -108,7 +116,13 @@
       manualStatements.length > 0,
   );
   const deleteAllowed = $derived(
-    !qv || status === "draft" || (status !== "closed" && (linked || count > 1)),
+    !readOnly && (!qv || status === "draft" || linked || count > 1),
+  );
+  const manualMenu = $derived(
+    status === "draft" &&
+      !showManualHeading &&
+      manualStatements.length > 0 &&
+      !!onremovemanual,
   );
   let failed = $state(false);
   function commitContent(next: AuthoringContent) {
@@ -122,6 +136,9 @@
   }
   let editing = $state(false);
   let selected = $state<string>();
+  const selectedWording = $derived(
+    statements.find((row) => row.id === selected)?.wording,
+  );
   let initialStatement = $state("");
   let deleting = $state.raw<{
     id: string;
@@ -157,7 +174,14 @@
     oneditingchange?.(true);
     editing = true;
   }
-  function requestDelete({
+  async function removeAll(fromLink: boolean) {
+    if (pending || !deleteAllowed) return;
+    if (fromLink) onremovealllinked?.();
+    else onremovemanual?.(manualStatements.map((row) => row.originalId));
+    await tick();
+    restoreEditorFocus(undefined);
+  }
+  async function requestDelete({
     row,
     text,
     event,
@@ -176,14 +200,24 @@
     const li = opener.closest("li");
     const sibling = li?.nextElementSibling ?? li?.previousElementSibling;
     const neighbor = sibling instanceof HTMLElement ? sibling : undefined;
-    oneditingchange?.(true);
-    deleting = {
-      id: row.id,
-      text,
-      content: row.content,
-      opener,
-      neighbor,
-    };
+    if (status !== "draft" || (row.wording && onremovealllinked)) {
+      failed = !removeStatement(row);
+    } else if (!row.wording && onremovemanual) {
+      failed = false;
+      onremovemanual([row.originalId]);
+    } else {
+      oneditingchange?.(true);
+      deleting = {
+        id: row.id,
+        text,
+        content: row.content,
+        opener,
+        neighbor,
+      };
+      return;
+    }
+    await tick();
+    restoreEditorFocus(neighbor);
   }
   function saveStatement({
     id,
@@ -283,7 +317,20 @@
   );
 </script>
 
-<Panel title={panelTitle} description={panelDescription} appearance="activity">
+{#snippet manualActions()}
+  <StatementGroupActions
+    name={panelTitle}
+    disabled={pending}
+    onremoveall={() => void removeAll(false)}
+  />
+{/snippet}
+
+<Panel
+  title={panelTitle}
+  description={panelDescription}
+  appearance="activity"
+  actions={manualMenu ? manualActions : undefined}
+>
   <div class="grid gap-3">
     {#if failed && !editing && !deleting}<p role="alert">
         {m.authoring_action_failed()}
@@ -342,7 +389,7 @@
         }
       />
     {/if}
-    {#if hasLinkedRows || preparingMappingStatements}
+    {#if (hasLinkedRows && !onremovealllinked) || preparingMappingStatements}
       <h3 id={`${id}-linked`}><LinkedStatementOrigin /></h3>
     {/if}
     {#if preparingMappingStatements}
@@ -430,8 +477,6 @@
               {#if richContent === undefined}{@render rowLabel()}{/if}
             </Button>
             {#if richContent !== undefined}
-              <!-- This non-interactive document names the edit button without
-                   also being read as separate paragraphs. -->
               <div
                 id={richLabelId}
                 aria-hidden="true"
@@ -486,7 +531,7 @@
               class="justify-self-end"
               aria-label={m.selector_remove_selection({ name: text })}
               onclick={(event: MouseEvent) => {
-                requestDelete({ row, text, event });
+                void requestDelete({ row, text, event });
               }}
               ><span class="icon-[lucide--trash-2]" aria-hidden="true"
               ></span></Button
@@ -496,20 +541,44 @@
     {/snippet}
     {#if hasLinkedRows && !preparingMappingStatements}
       {#key linkedItems?.sourceId}
-        {@render rowList(linkedStatements, true)}
+        {#if onremovealllinked}
+          <StatementGroup
+            linked
+            count={linkedStatements.length}
+            disabled={pending}
+            headingId={`${id}-linked`}
+            {onchangeSelection}
+            onremoveall={() => void removeAll(true)}
+          >
+            {@render rowList(linkedStatements, true)}
+          </StatementGroup>
+        {:else}
+          {@render rowList(linkedStatements, true)}
+        {/if}
       {/key}
     {/if}
-    {#if showManualHeading}
-      <h3
-        id={`${id}-manual`}
-        class="
-          border-t border-sky-lighter pt-3 text-sm font-semibold text-ink-light
-        "
+    {#if showManualHeading && onremovemanual}
+      <StatementGroup
+        linked={false}
+        count={manualStatements.length}
+        disabled={pending}
+        headingId={`${id}-manual`}
+        onremoveall={() => void removeAll(false)}
       >
-        {m.linked_seed_added_manually()}
-      </h3>
-    {/if}
-    {#if manualStatements.length}
+        {@render rowList(manualStatements, false)}
+      </StatementGroup>
+    {:else if manualStatements.length}
+      {#if showManualHeading}
+        <h3
+          id={`${id}-manual`}
+          class="
+            border-t border-sky-lighter pt-3 text-sm font-semibold
+            text-ink-light
+          "
+        >
+          {m.linked_seed_added_manually()}
+        </h3>
+      {/if}
       {@render rowList(manualStatements, false)}
     {/if}
     {#if reorderable}<p class="sr-only" role="status">{moveNotice}</p>{/if}
@@ -558,8 +627,8 @@
     {statements}
     initialId={selected}
     initialValue={initialStatement}
-    wording={selected
-      ? statements.find((row) => row.id === selected)?.wording
+    wording={selectedWording?.originalContent !== undefined
+      ? selectedWording
       : undefined}
     {prioritizing}
     {readOnly}

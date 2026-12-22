@@ -88,7 +88,9 @@
   let generationCheck = $state.raw<MappingGenerationVerifier>();
   const getPrioritizingScope = getPrioritizingDraftEdits();
   const cache = useQueryClient();
-  let shortcut = $state.raw<LinkedConversationPickerOpening>();
+  let initialType = $state<DraftType>();
+  let initialSourceId = $state<string>();
+  let pickerOpener: HTMLElement | undefined;
   let dismissed = $state(false);
   const next = $derived(
     anchorId && catalog
@@ -187,11 +189,33 @@
     if (active() && !busy && document.activeElement === document.body)
       createButton?.focus({ preventScroll: !recovery });
   }
+  export function canOpenPicker() {
+    return !busy && !pending && !disabled && !pickerOpen && !navigating.type;
+  }
+  export function openPicker({
+    targetType,
+    sourceId,
+    opener,
+  }: {
+    targetType?: DraftType;
+    sourceId?: string;
+    opener?: HTMLElement;
+  } = {}) {
+    if (!canOpenPicker()) return;
+    initialType = targetType;
+    initialSourceId = sourceId;
+    pickerOpener =
+      opener ??
+      (document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : undefined);
+    pickerOpen = true;
+  }
   function setPickerOpen(open: boolean) {
     pickerOpen = open;
     if (!open) {
-      shortcut?.opener.focus({ preventScroll: true });
-      shortcut = undefined;
+      pickerOpener?.focus({ preventScroll: true });
+      pickerOpener = undefined;
       void restoreFocus();
     }
   }
@@ -349,10 +373,9 @@
     if (busy || pending || disabled || navigating.type) return;
     const source = catalog?.find((row) => row.id === input.option.sourceId);
     if (!source) return;
-    shortcut = input;
     const target = input.option.targetType;
     if (target === "prioritizing") {
-      pickerOpen = true;
+      openPicker({ ...input.option, opener: input.opener });
     } else if (source.status === "draft") {
       void create(target, { kind: "draft", draftSlugId: source.slugId });
     } else if (target === "gathering") {
@@ -366,6 +389,7 @@
       });
     } else {
       generationLimited = false;
+      pickerOpener = input.opener;
       mappingSource = source;
     }
   }
@@ -446,7 +470,9 @@
     size="md"
     {disabled}
     loading={busy && !pickerOpen}
-    onclick={() => (pickerOpen = true)}
+    onclick={() => {
+      openPicker();
+    }}
   />
 {/if}
 {#if amendment || recovery || failed}
@@ -492,8 +518,8 @@
     direction={getTextDirection()}
     loadingSources={sourcesQuery.isPending && !catalog}
     {sources}
-    initialSourceId={shortcut?.option.sourceId}
-    initialType={shortcut ? "prioritizing" : undefined}
+    {initialSourceId}
+    {initialType}
     submit={create}
     {picker}
     retrySources={showReadRetry(sourcesQuery)
@@ -511,8 +537,8 @@
     (selection) => create("polis", { kind: "published", selection }),
     () => {
       mappingSource = undefined;
-      shortcut?.opener.focus({ preventScroll: true });
-      shortcut = undefined;
+      pickerOpener?.focus({ preventScroll: true });
+      pickerOpener = undefined;
     },
   )}
 {/if}

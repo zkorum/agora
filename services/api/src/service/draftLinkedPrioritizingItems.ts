@@ -18,6 +18,47 @@ function contentHash(content: string) {
     return createHash("sha256").update(content).digest("base64url");
 }
 
+export function removeLinkedPrioritizingItems({
+    selection,
+    items,
+    versions,
+}: {
+    selection: DraftLinkedConversation | undefined;
+    items: StoredLinkedPrioritizingItem[] | undefined;
+    versions: string[] | undefined;
+}) {
+    if (!versions) return { selection, items };
+    const removed = new Set(versions);
+    const keep = ({ sourceVersion }: { sourceVersion: string }) =>
+        !removed.has(sourceVersion);
+    const retained = items?.filter(keep);
+    if (
+        !selection ||
+        !items ||
+        !retained ||
+        removed.size !== versions.length ||
+        items.length - retained.length !== removed.size
+    )
+        throw httpErrors.conflict("Linked statement selection changed");
+    const next =
+        selection.sourceType === "polis"
+            ? {
+                  ...selection,
+                  selectedOpinions: selection.selectedOpinions.filter(keep),
+              }
+            : {
+                  ...selection,
+                  selectedResponses: selection.selectedResponses?.filter(keep),
+              };
+    const pins =
+        next.sourceType === "polis"
+            ? next.selectedOpinions
+            : next.selectedResponses;
+    if (pins?.length !== retained.length)
+        throw httpErrors.conflict("Linked statement selection changed");
+    return { selection: next, items: retained };
+}
+
 export function linkedItemOriginKind(item: StoredLinkedPrioritizingItem) {
     return contentHash(item.content) === item.originalContentHash
         ? "copy"

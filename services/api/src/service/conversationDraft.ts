@@ -77,6 +77,7 @@ import {
     linkedItemOriginKind,
     linkedPrioritizingItemForEdit,
     prepareLinkedPrioritizingItemEdits,
+    removeLinkedPrioritizingItems,
 } from "./draftLinkedPrioritizingItems.js";
 import type { createConversationWriteService } from "./conversationWrite.js";
 import { gatheringSourceVisibility } from "./communityResultsVisibility.js";
@@ -1643,24 +1644,29 @@ export function createConversationDraftService({
         ).at(0);
         if (project === undefined) throw draftNotFound();
         const { draftId } = project;
-        // Sanitize and bound input before acquiring write locks.
         const settings =
             change.kind === "save"
                 ? prepareDraftContent(change.content)
+                : undefined;
+        const prioritizingEdit =
+            change.kind === "qv" || change.kind === "comparisons"
+                ? change.edit
                 : undefined;
         const edits = prepareLinkedPrioritizingItemEdits(
             change.kind === "save"
                 ? change.edits
                 : change.kind === "review" && change.change.kind === "item"
                   ? [change.change.edit]
-                  : undefined,
+                  : prioritizingEdit?.linkedPrioritizingItemEdits,
         );
         const reviews = prepareMappingSuggestionReviews(
             change.kind === "save"
                 ? change.reviews
                 : change.kind === "review" && change.change.kind === "suggestion"
                   ? [change.change.review]
-                  : undefined,
+                  : change.kind === "mapping" && change.edit.kind === "batch"
+                    ? change.edit.mappingSuggestionReviews
+                    : undefined,
         );
         const generationVerified = await verifyGeneration(turnstileToken);
         return await database.transaction(async (tx) => {
@@ -1712,7 +1718,12 @@ export function createConversationDraftService({
             const now = new Date();
             const before = change.kind === "discard" ? undefined : splitDraftDocument(state.content);
             const planned = before?.content.sourceDraftSlugId;
-            if (change.kind === "review") {
+            const editingStoredSelection =
+                (change.kind !== "save" || change.selection === undefined) &&
+                (edits.size > 0 ||
+                    reviews.size > 0 ||
+                    prioritizingEdit?.removedLinkedVersions !== undefined);
+            if (editingStoredSelection) {
                 const selection = before?.linkedConversation;
                 if (!selection) throw draftNotFound();
                 const source = await lockManagedLinkedSource({
@@ -1763,6 +1774,13 @@ export function createConversationDraftService({
                     seeds: content.seedOpinionList ?? [],
                     edit: change.edit,
                 });
+                if (reviews.size)
+                    document.mappingSuggestions = applyMappingSuggestionReviews(
+                        {
+                            suggestions: stored.mappingSuggestions,
+                            reviews,
+                        },
+                    );
             } else if (change.kind === "gathering") {
                 const stored = splitDraftDocument(state.content);
                 const content = readDraftContent({
@@ -1935,19 +1953,28 @@ export function createConversationDraftService({
                         seedOpinionList: seedItems,
                     });
                 }
-                const { conversationType: _type, ...draftContent } = linkedDraftContent({
-                    content: prepared,
-                    linkedConversation: stored.linkedConversation,
-                    savingSettings: true,
+                const retained = removeLinkedPrioritizingItems({
+                    selection: stored.linkedConversation,
+                    items: stored.linkedPrioritizingItems,
+                    versions: change.edit.removedLinkedVersions,
                 });
+                const { conversationType: _type, ...draftContent } =
+                    linkedDraftContent({
+                        content: prepared,
+                        linkedConversation: retained.selection,
+                        savingSettings: true,
+                    });
                 document = {
                     communityResultsVisibility:
                         change.edit.communityResultsVisibility ??
                         (change.kind === "qv" || content.prioritizationType === "qv"
                             ? qvDraftVisibility(stored.content)
                             : stored.content.communityResultsVisibility),
-                    linkedConversation: stored.linkedConversation,
-                    linkedPrioritizingItems: stored.linkedPrioritizingItems,
+                    linkedConversation: retained.selection,
+                    linkedPrioritizingItems: applyLinkedPrioritizingItemEdits({
+                        items: retained.items,
+                        edits,
+                    }),
                     ...draftContent,
                     draftSeedSlugIds,
                 };

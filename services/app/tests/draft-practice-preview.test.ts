@@ -1350,6 +1350,150 @@ function comparison({
   } satisfies PostApiV1ConversationDraftComparisonsResolveResponse;
 }
 
+for (const method of ["mapping", "qv"] as const) {
+  test(`${method} reviews bulk linked removals before saving and keeps manual statements`, async ({
+    page,
+  }) => {
+    const isMapping = method === "mapping";
+    const original = isMapping ? mapping : qv;
+    const sourceVersion = crypto.randomUUID();
+    const suggestionId = crypto.randomUUID();
+    const content = "Protect the old orchard";
+    const suggestion = { suggestionId, content, accepted: true };
+    const writes: unknown[] = [];
+    await page.route("**/conversation/draft/**/resolve", (route) =>
+      route.fulfill({
+        json: route.request().url().endsWith(`/${method}/resolve`)
+          ? original
+          : { kind: "unavailable" },
+      }),
+    );
+    await page.route("**/conversation/draft/linked/review", (route) =>
+      route.fulfill({
+        json: {
+          draftSlugId,
+          revision: draft.revision,
+          review: {
+            kind: "selected",
+            sourceTitle: "Garden ideas",
+            needsRefresh: false,
+            selection: {
+              sourceType: "gathering",
+              sourceConversationSlugId: "garden01",
+              closeSourceOnPublish: false,
+              selectedResponses: [{ responseSlugId: "idea001", sourceVersion }],
+            },
+            ...(isMapping
+              ? { mappingSuggestions: [suggestion] }
+              : {
+                  linkedItems: [
+                    { sourceVersion, content, originKind: "adaptation" },
+                  ],
+                }),
+          },
+        },
+      }),
+    );
+    await page.route("**/conversation/draft/**/save", (route) => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: 400 });
+    });
+    await openDraft({
+      page,
+      conversationType: isMapping ? "polis" : "prioritizing",
+    });
+    const actions = page.getByRole("button", {
+      name: messages.org_actions.replace(
+        "{name}",
+        messages.linked_statement_origin,
+      ),
+    });
+    const removeAll = async () => {
+      await actions.click();
+      await page
+        .getByRole("button", { name: messages.statement_remove_all })
+        .click();
+    };
+    await expect(
+      page.getByText(content, { exact: true }).first(),
+    ).toBeVisible();
+    await page
+      .getByRole("button", { name: messages.linked_clear_source })
+      .click();
+    const unlink = page.getByRole("dialog", {
+      name: messages.linked_clear_source,
+    });
+    await expect(
+      unlink.getByText(messages.statement_link_removed),
+    ).toBeVisible();
+    await expect(unlink.getByText(messages.statement_edits_lost)).toBeVisible();
+    await unlink
+      .getByRole("button", { name: messages.project_create_cancel })
+      .click();
+    const wording = "Protect the community orchard";
+    await page
+      .getByRole("listitem")
+      .filter({ hasText: content })
+      .getByRole("button", {
+        name: isMapping ? messages.authoring_edit_statement : content,
+      })
+      .first()
+      .click();
+    const editor = page.getByRole("dialog");
+    await editor.getByRole("textbox").fill(wording);
+    await editor
+      .getByRole("button", { name: messages.authoring_done, exact: true })
+      .click();
+    await removeAll();
+    await page
+      .getByRole("button", { name: messages.published_activity_review_undo })
+      .click();
+    await expect(actions).toBeVisible();
+    await expect(
+      page.getByText(wording, { exact: true }).first(),
+    ).toBeVisible();
+    await removeAll();
+    await expect(
+      page.getByText("Plant trees near schools", { exact: true }).first(),
+    ).toBeVisible();
+    const save = page.getByRole("banner").getByRole("button", {
+      name: messages.participant_statement_draft_save,
+      exact: true,
+    });
+    await save.click();
+    const review = page.getByRole("dialog", {
+      name: messages.activity_edit_review_title,
+    });
+    await expect(review.getByText(messages.statement_removals)).toBeVisible();
+    await expect(review.getByText(messages.statement_edits_lost)).toBeVisible();
+    await review
+      .getByRole("button", { name: `${messages.linked_statement_origin} (1)` })
+      .click();
+    await expect(review.getByText(wording, { exact: true })).toBeVisible();
+    await review
+      .getByRole("button", { name: messages.project_create_cancel })
+      .click();
+    expect(writes).toEqual([]);
+    await save.click();
+    await review
+      .getByRole("button", { name: messages.conversation_settings_save })
+      .click();
+    await expect.poll(() => writes.length).toBe(1);
+    expect(writes[0]).toMatchObject({
+      draftSlugId,
+      expectedRevision: draft.revision,
+      change: isMapping
+        ? {
+            kind: "batch",
+            mappingSuggestionReviews: [
+              { suggestionId, content: `<p>${wording}</p>`, accepted: false },
+            ],
+          }
+        : { removedLinkedVersions: [sourceVersion] },
+    });
+  });
+}
+
 test("a Mapping import keeps saved and unsaved choices through a failed draft refresh", async ({
   page,
 }) => {

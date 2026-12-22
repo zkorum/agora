@@ -122,7 +122,7 @@ export async function extractMappingSuggestions({
             suggestions.push({
                 suggestionId: randomUUID(),
                 content,
-                accepted: false,
+                accepted: true,
             });
         }
     }

@@ -1,17 +1,19 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import type { LinkedSourceAtPublish } from "$logic/agora/linked-conversation.js";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
 
   import ConversationBadge from "./conversation-badge.svelte";
+  import type { ConversationViewKind } from "./view-types.js";
 
   let {
     kind,
     title,
     href,
+    followUp = false,
   }: {
-    kind: LinkedSourceAtPublish["conversationType"];
+    kind: ConversationViewKind;
+    followUp?: boolean;
     title?: string;
     href?: string;
   } = $props();
@@ -26,7 +28,9 @@
   <ConversationBadge {kind} variant="icon" />
   <span class="max-w-sm min-w-0">
     <span class="block text-xs wrap-anywhere text-ink-light">
-      {m.linked_conversation_project_label()}
+      {followUp
+        ? m.linked_conversation_follow_up()
+        : m.linked_conversation_project_label()}
     </span>
     {#if title}
       <bdi class="block truncate text-sm font-medium" {title}>{title}</bdi>

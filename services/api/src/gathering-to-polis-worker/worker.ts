@@ -40,7 +40,7 @@ import {
 } from "./protocol.js";
 import type { GatheringToPolisLogEvent } from "@/shared-backend/logPrivacy.js";
 
-function unacceptedSuggestions({
+function generatedSuggestions({
     texts,
     manual,
 }: {
@@ -61,7 +61,7 @@ function unacceptedSuggestions({
             {
                 suggestionId: randomUUID(),
                 content: normalized.content.html,
-                accepted: false,
+                accepted: true,
             },
         ];
     });
@@ -205,7 +205,7 @@ export function createGatheringToPolisWorker({
                 const document = {
                     ...latest.content,
                     linkedConversation: latest.linkedConversation,
-                    mappingSuggestions: unacceptedSuggestions({
+                    mappingSuggestions: generatedSuggestions({
                         texts: result.texts,
                         manual: latest.manual,
                     }),

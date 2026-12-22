@@ -11,7 +11,6 @@
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import type { AuthoringContent } from "./conversation-authoring.js";
-  import EditorDialog from "./editor-dialog.svelte";
   import {
     type ItemEdit,
     itemLabel,
@@ -60,16 +59,12 @@
   let opener: HTMLElement | undefined;
   let addButton = $state<HTMLButtonElement | HTMLAnchorElement | null>(null);
   const headingId = $props.id();
-  let edit = $state.raw<
-    | {
-        action: "wording";
-        id?: string;
-        original?: string;
-        content: string;
-        opening: AuthoringContent["statements"];
-      }
-    | { action: "remove"; id: string; original?: string; content: string }
-  >();
+  let edit = $state.raw<{
+    id?: string;
+    original?: string;
+    content: string;
+    opening: AuthoringContent["statements"];
+  }>();
 
   function undo(target: UndoItem) {
     if (target === "policy") policy = undefined;
@@ -97,40 +92,30 @@
     else document.getElementById(headingId)?.focus();
   }
   function show({
-    action,
     trigger,
     row,
   }: {
-    action: "wording" | "remove";
     trigger: EventTarget | null;
     row?: AuthoringContent["statements"][number];
   }) {
-    if (disabled || !setup.canManageSeedItems) return;
-    if (action === "wording" && setup.isClosed) return;
+    if (disabled || wordingLocked) return;
     if (trigger instanceof HTMLElement) opener = trigger;
     const prior = row && staged.get(row.id);
     const original = prior ? prior.original : row && saved.get(row.id)?.content;
-    if (action === "wording") {
-      edit = {
-        action,
-        original,
-        id: row?.id,
-        content: row?.content ?? "",
-        opening: statements,
-      };
-    } else if (row) edit = { action, original, ...row };
+    edit = {
+      original,
+      id: row?.id,
+      content: row?.content ?? "",
+      opening: statements,
+    };
   }
 
-  function stage(mine?: string) {
-    // A background read failure must not strand an open dialog. This only
-    // stages a local change; Review always requires a fresh authorized read.
-    if (!edit || busy || !setup.canManageSeedItems) return false;
-    const { original } = edit;
-    const id = edit.id ?? generateRandomSlugId(6);
+  function stage(next: ItemEdit) {
+    if (busy || !setup.canManageSeedItems) return false;
+    const { id, original, mine } = next;
     if (mine !== undefined && (setup.isClosed || saved.get(id)?.wordingRanked))
       return false;
     const previous = staged.get(id);
-    const next = { id, original, mine };
     if (mine === original) items = items.filter((row) => row.id !== id);
     else if (previous)
       items = items.map((row) => (row === previous ? next : row));
@@ -190,15 +175,22 @@
           editDisabled={blocked || wordingLocked || ranked}
           removeDisabled={blocked}
           reason={ranked ? m.published_comparison_wording_ranked() : undefined}
-          confirmRemoval
           onedit={setup.canManageSeedItems
             ? (event: MouseEvent) => {
-                show({ action: "wording", row, trigger: event.currentTarget });
+                show({ row, trigger: event.currentTarget });
               }
             : undefined}
           onremove={setup.canManageSeedItems
-            ? (event: MouseEvent) => {
-                show({ action: "remove", row, trigger: event.currentTarget });
+            ? () => {
+                if (blocked) return;
+                stage({
+                  id: row.id,
+                  original: change ? change.original : row.content,
+                  mine: undefined,
+                });
+                document
+                  .getElementById(headingId)
+                  ?.focus({ preventScroll: true });
               }
             : undefined}
           onundo={change
@@ -234,13 +226,13 @@
       disabled={disabled || wordingLocked || atLimit}
       aria-haspopup="dialog"
       onclick={(event: MouseEvent) => {
-        show({ action: "wording", trigger: event.currentTarget });
+        show({ trigger: event.currentTarget });
       }}><Icon name="plus" />{m.authoring_add_statement()}</Button
     >
   {/if}
 </PublishedSeedPanel>
 
-{#if edit?.action === "wording"}
+{#if edit}
   <SeedStatementEditor
     statements={edit.opening}
     initialId={edit.id}
@@ -251,45 +243,16 @@
     pending={busy}
     canAdd={!atLimit}
     {dir}
-    onsave={({ content }: { content: string }) => stage(content)}
+    onsave={({ content }: { content: string }) =>
+      !!edit &&
+      stage({
+        id: edit.id ?? generateRandomSlugId(6),
+        original: edit.original,
+        mine: content,
+      })}
     onclose={() => {
       edit = undefined;
     }}
     returnFocus={restoreFocus}
   />
-{:else if edit}
-  <EditorDialog
-    bind:open={
-      () => !!edit,
-      (next) => {
-        if (!next) edit = undefined;
-      }
-    }
-    dirty={false}
-    {busy}
-    {dir}
-    title={m.authoring_delete_statement()}
-    closeLabel={m.workspace_dialog_close()}
-    contentProps={{
-      onCloseAutoFocus(event: Event) {
-        event.preventDefault();
-        restoreFocus();
-      },
-    }}
-  >
-    <p>{m.authoring_delete_statement_confirm()}</p>
-    <PrioritizationItemContent content={edit.content} />
-    {#snippet footer(close: () => void)}
-      <Button variant="neutral" disabled={busy} onclick={close}
-        >{m.project_create_cancel()}</Button
-      >
-      <Button
-        variant="solid"
-        disabled={busy || !setup.canManageSeedItems}
-        onclick={() => {
-          if (stage()) close();
-        }}>{m.authoring_done()}</Button
-      >
-    {/snippet}
-  </EditorDialog>
 {/if}

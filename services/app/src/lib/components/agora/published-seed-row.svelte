@@ -11,7 +11,6 @@
     removeLabel = m.authoring_delete_statement(),
     editDisabled = false,
     removeDisabled = false,
-    confirmRemoval = false,
     busy = false,
     onedit,
     onremove,
@@ -23,7 +22,6 @@
     removeLabel?: string;
     editDisabled?: boolean;
     removeDisabled?: boolean;
-    confirmRemoval?: boolean;
     busy?: boolean;
     onedit?: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     onremove?: (event: MouseEvent) => void;
@@ -90,7 +88,6 @@
       aria-label={removeLabel}
       title={removeLabel}
       aria-describedby={contentId}
-      aria-haspopup={confirmRemoval ? "dialog" : undefined}
       disabled={busy || removeDisabled}
       onclick={onremove}
     >

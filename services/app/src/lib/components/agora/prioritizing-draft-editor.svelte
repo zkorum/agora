@@ -11,7 +11,6 @@
   import { refreshDraftOverview } from "#lib/api/draft-cache.js";
   import {
     linkedDraftCanPublish,
-    linkedPrioritizingStatements,
     linkedReviewForPreview,
     linkedReviewOptions,
   } from "#lib/api/linked-draft.js";
@@ -28,6 +27,10 @@
   import { navigating, page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { qvDraftVisibility } from "$logic/agora/draft-edit-review.js";
+  import type {
+    LinkedContributionReviewChange,
+    LinkedStatementRow,
+  } from "$logic/agora/linked-conversation.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import {
     formatCharacterCount,
@@ -84,9 +87,14 @@
     qvSettings,
     reviewPrioritizingEdit,
   } from "./prioritizing-draft-review.js";
-  import { createPrioritizingDraftSave } from "./prioritizing-draft-save.svelte.js";
+  import {
+    createPrioritizingDraftSave,
+    type PrioritizingStatementEdit,
+    type StatementRemoval,
+  } from "./prioritizing-draft-save.svelte.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import SeedContentPanel from "./seed-content-panel.svelte";
+  import StatementRemovalReview from "./statement-removal-review.svelte";
   import VotingDraftSettings from "./voting-draft-settings.svelte";
 
   let {
@@ -177,7 +185,13 @@
       });
   }
   $effect(resolveDestination);
-  let linkedEditor = $state<{ blocksPublication(): boolean }>();
+  let linkedEditor = $state<{
+    blocksPublication(): boolean;
+    changeSelection(): void;
+  }>();
+  let removalReview = $state<{
+    confirm(rows: readonly StatementRemoval[]): Promise<boolean>;
+  }>();
   const linked = createQuery(() => ({
     ...linkedReviewOptions({
       projectSlugId: draft?.projectSlugId,
@@ -191,8 +205,41 @@
     enabled: draft !== undefined,
   }));
   const previewReview = $derived(linkedReviewForPreview(linked));
-  const linkedStatements = $derived(
-    linkedPrioritizingStatements(previewReview),
+  const edit = $derived<PrioritizingStatementEdit | undefined>(
+    scope?.edits.get(draftSlugId),
+  );
+  type LinkedEdit = NonNullable<PrioritizingStatementEdit["linked"]>;
+  const selected = $derived(
+    previewReview?.kind === "selected" &&
+      linked.data?.draftSlugId === draftSlugId &&
+      linked.data.revision === draft?.revision
+      ? previewReview
+      : undefined,
+  );
+  const staleLinked = $derived(
+    !!edit?.linked && (!selected || edit.linked.revision !== draft?.revision),
+  );
+  const linkedRows = $derived<LinkedEdit["rows"]>(
+    edit?.linked?.rows ??
+      selected?.linkedItems?.map(({ sourceVersion, content, originKind }) => ({
+        id: sourceVersion,
+        content,
+        original: content,
+        adaptation: originKind === "adaptation",
+        removed: false,
+      })) ??
+      [],
+  );
+  const linkedStatements = $derived<LinkedStatementRow[]>(
+    linkedRows
+      .filter((row) => !row.removed)
+      .map((row) => ({
+        id: row.id,
+        content: row.content,
+        accepted: true,
+        originalContent: row.adaptation ? undefined : row.original,
+        latestContent: row.original,
+      })),
   );
   const linkedSourceId = $derived(
     linked.data?.review.kind === "selected" &&
@@ -214,7 +261,6 @@
   const publishedHref = $derived(
     published && managementConversationHref(published.conversationSlugId),
   );
-  const edit = $derived(scope?.edits.get(draftSlugId));
   function followPublishedBookmark() {
     const href = publishedHref;
     if (href && !edit && !keptSettings)
@@ -278,12 +324,17 @@
   let modalBase = $state.raw<{
     original: PrioritizingDraftEdit["original"];
     statements: AuthoringContent["statements"];
+    linkedRevision: number | undefined;
   }>();
   const content = $derived<AuthoringContent>({
     statements:
       modalBase?.statements ?? edit?.patch.statements ?? savedStatements,
     format: [],
   });
+  const removedManual = $derived(edit?.removedManual ?? []);
+  const removalCount = $derived(
+    removedManual.length + linkedRows.filter((row) => row.removed).length,
+  );
   const participation = $derived(
     draftParticipation({ change: opening?.change, patch: edit?.patch }),
   );
@@ -324,6 +375,8 @@
         ? { ...scope, key: draftSlugId, settingsKey }
         : undefined,
     getResult: () => draftResult,
+    confirmRemovals: async (rows) =>
+      removalReview ? await removalReview.confirm(rows) : false,
     read: async () => {
       const { data } = await query.refetch({
         throwOnError: true,
@@ -333,6 +386,7 @@
     },
     disabled: () =>
       discardOpen ||
+      staleLinked ||
       editing ||
       page.params.section === "settings" ||
       (!!edit && !title.trim()),
@@ -340,7 +394,7 @@
   const pending = $derived(saver.locked || discardBusy);
   const recovery = $derived(saver.recovery);
   const previewDisabled = $derived(
-    !previewReview || pending || editing || !saver.preview,
+    !previewReview || staleLinked || pending || editing || !saver.preview,
   );
 
   onDestroy(
@@ -395,7 +449,10 @@
       }),
       content: {
         ...content,
-        statements: [...linkedStatements, ...statements],
+        statements: [
+          ...linkedStatements.map(({ id, content }) => ({ id, content })),
+          ...statements,
+        ],
       },
       linkedSource: undefined,
       linkedGathering: linkedSourceId !== undefined,
@@ -414,6 +471,7 @@
         ? {
             original: opening,
             statements: content.statements,
+            linkedRevision: selected ? linked.data?.revision : undefined,
           }
         : undefined;
   }
@@ -429,23 +487,28 @@
   function stageChanges({
     original,
     patch,
+    linked = edit?.linked,
+    removedManual = edit?.removedManual,
   }: {
     original: PrioritizingDraftEdit["original"] | undefined;
     patch: PrioritizingDraftPatch;
+    linked?: LinkedEdit | null;
+    removedManual?: PrioritizingStatementEdit["removedManual"];
   }) {
     const owner = scope;
     if (!owner || !userFor(owner) || !draft || !original || pending)
       return false;
-    const next = {
+    const next: PrioritizingStatementEdit = {
       original,
       patch: { ...edit?.patch, ...patch },
+      linked: linked ?? undefined,
+      removedManual,
     };
-    // Returning to the saved method or switch value should also restore Publish.
     const review = reviewPrioritizingEdit({
       edit: next,
       current: { draft: next.original },
     });
-    if (review.kind === "satisfied") {
+    if (review.kind === "satisfied" && !next.linked && !removedManual?.length) {
       owner.edits.delete(draftSlugId);
       if (
         "allowOpposition" in next.original.change &&
@@ -458,6 +521,70 @@
     } else owner.edits.set(draftSlugId, next);
     saver.edited();
     return true;
+  }
+
+  function stageLinked(rows: LinkedEdit["rows"]) {
+    if (
+      !selected ||
+      !draft ||
+      staleLinked ||
+      (modalBase && modalBase.linkedRevision !== draft.revision)
+    )
+      return false;
+    return stageChanges({
+      original: opening,
+      patch: {},
+      linked: rows.some((row) => row.removed || row.content !== row.original)
+        ? { revision: draft.revision, rows }
+        : null,
+    });
+  }
+
+  function changeLinked(change: LinkedContributionReviewChange) {
+    if (!linkedRows.some((row) => row.id === change.id)) return false;
+    return stageLinked(
+      linkedRows.map((row) =>
+        row.id !== change.id
+          ? row
+          : change.accepted
+            ? { ...row, content: change.content }
+            : { ...row, removed: true },
+      ),
+    );
+  }
+
+  function removeManual(ids: string[]) {
+    if (!scope || !opening) return;
+    const removing = new Set(ids);
+    const rows = [...removedManual];
+    const statements: AuthoringContent["statements"] = [];
+    for (const row of content.statements) {
+      if (removing.has(row.id)) rows.push({ ...row, index: statements.length });
+      else statements.push(row);
+    }
+    stageChanges({
+      original: opening,
+      patch: { statements },
+      removedManual: rows,
+    });
+  }
+
+  function undoRemovals() {
+    const statements = [...content.statements];
+    for (const { id, content, index } of removedManual.toReversed())
+      statements.splice(index, 0, { id, content });
+    const linked = edit?.linked;
+    stageChanges({
+      original: opening,
+      patch: removedManual.length ? { statements } : {},
+      removedManual: [],
+      linked: linked?.rows.some((row) => row.content !== row.original)
+        ? {
+            ...linked,
+            rows: linked.rows.map((row) => ({ ...row, removed: false })),
+          }
+        : null,
+    });
   }
 
   function stageVisibility({ original, patch }: PrioritizingDraftEdit) {
@@ -760,6 +887,16 @@
     targetType="prioritizing"
     onsaved={() => void query.refetch()}
   />
+  {#if staleLinked && !linked.isFetching && !recovery}
+    <p role="status">{m.mapping_draft_conflict()}</p>
+    <Button
+      variant="neutral"
+      disabled={pending}
+      onclick={() =>
+        stageChanges({ original: opening, patch: {}, linked: null })}
+      >{m.mapping_draft_use_saved()}</Button
+    >
+  {/if}
   <SeedContentPanel
     {content}
     {participation}
@@ -767,9 +904,26 @@
     createStatementId={() => generateRandomSlugId(16)}
     oneditingchange={trackModal}
     {linkedSourceId}
+    linkedItems={selected
+      ? {
+          sourceId: selected.selection.sourceConversationSlugId,
+          rows: linkedStatements,
+          onchange: changeLinked,
+        }
+      : undefined}
+    onremovealllinked={() =>
+      stageLinked(linkedRows.map((row) => ({ ...row, removed: true })))}
+    onchangeSelection={!edit &&
+    !linked.isError &&
+    !linkedEditor?.blocksPublication()
+      ? () => linkedEditor?.changeSelection()
+      : undefined}
+    onremovemanual={removeManual}
     comparisonSubmissionsLocked={linkedSourceId !== undefined || !previewReview}
     preparingMappingStatements={false}
-    {pending}
+    pending={pending ||
+      staleLinked ||
+      linkedEditor?.blocksPublication() === true}
     status="draft"
     {dir}
     onchange={(next: AuthoringContent) =>
@@ -782,6 +936,22 @@
           : { allowParticipantStatements: next.allowParticipantStatements },
       )}
   />
+  {#if removalCount}
+    <div class="flex flex-wrap items-center gap-2">
+      <p role="status"
+        >{m.statement_removals()} ({formatExactAmount(removalCount)})</p
+      >
+      <Button
+        variant="neutral"
+        size="control"
+        disabled={pending || editing}
+        onclick={undoRemovals}>{m.published_activity_review_undo()}</Button
+      >
+    </div>
+  {/if}
+  {#key settingsKey}
+    <StatementRemovalReview bind:this={removalReview} />
+  {/key}
   {#if issue}
     <p role="status"
       >{issue === "qv"

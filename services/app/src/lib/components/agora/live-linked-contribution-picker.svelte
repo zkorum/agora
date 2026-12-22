@@ -103,7 +103,6 @@
         selectedIds: choice.selectedIds ?? [],
         closeSourceOnPublish: selection?.closeSourceOnPublish ?? false,
         previous: selection,
-        targetType,
         hasMore: query.hasNextPage,
       }),
     );

@@ -507,13 +507,32 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
     picker.getByText(messages.polis_analysis_lower_ranked),
   ).toBeVisible();
   await search.clear();
-  await picker
+  const selection = picker.getByRole("button", {
+    name: messages.linked_selection_menu,
+    exact: true,
+  });
+  const menu = page.getByRole("dialog", {
+    name: messages.linked_selection_menu,
+    exact: true,
+  });
+  await selection.click();
+  await menu
     .getByRole("button", { name: messages.linked_picker_deselect_all })
     .click();
   await expect(picker.getByText("0 selected")).toBeVisible();
-  await picker
+  await selection.click();
+  await menu
+    .getByRole("button", {
+      name: messages.linked_mapping_select_all,
+      exact: true,
+    })
+    .click();
+  await expect(picker.getByText("102 selected")).toBeVisible();
+  await selection.click();
+  await menu
     .getByRole("button", { name: messages.linked_picker_select_recommended })
     .click();
+  await expect(picker.getByText("2 selected")).toBeVisible();
   await picker
     .getByRole("combobox", { name: messages.polis_filter_title })
     .click();
@@ -554,6 +573,34 @@ test("a Mapping follow-up recommends only approved statements and keeps choices 
       },
     },
   });
+});
+
+test("a Gathering card opens linked creation with its draft and target selected", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto(projectPath);
+  const draft = page.getByRole("article").filter({ hasText: "Ideas" });
+  await draft.getByRole("button", { name: /Ideas/ }).click();
+  const menu = page.getByRole("dialog", { name: /Ideas/ });
+  const linked = (activity: string) =>
+    menu.getByRole("button", {
+      name: messages.linked_create_target.replace("{activity}", activity),
+    });
+  await expect(
+    menu.getByRole("button", {
+      name: messages.linked_conversation_project_create_amendment,
+    }),
+  ).toBeVisible();
+  await expect(linked(messages.project_detail_prioritization)).toBeVisible();
+  await linked(messages.project_detail_polis).click();
+  const picker = page.getByRole("dialog", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(picker.getByRole("combobox")).toContainText("Ideas");
+  await expect(
+    picker.getByRole("radio", { name: messages.project_detail_polis }),
+  ).toBeChecked();
 });
 
 test("a pending shortcut keeps keyboard focus and submits only once", async ({

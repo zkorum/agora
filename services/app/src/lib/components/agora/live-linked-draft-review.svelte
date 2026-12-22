@@ -26,21 +26,20 @@
     showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { page } from "$app/state";
   import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
-  import {
-    encodePlainText,
-    prioritizationItemText,
-  } from "$logic/agora/prioritization-item.js";
+  import { formatExactAmount } from "$logic/shared/format-amount.js";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
   import Button from "$ui/shared/button.svelte";
-  import Field from "$ui/shared/field.svelte";
+  import Disclosure from "$ui/shared/disclosure.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
 
   import { aiUsageHref, showAiNotice } from "./ai-allowance-notice.js";
+  import EditorDialog from "./editor-dialog.svelte";
   import LinkedDraftSourceDialog from "./linked-draft-source-dialog.svelte";
   import LiveLinkedContributionPicker from "./live-linked-contribution-picker.svelte";
   import {
@@ -64,6 +63,7 @@
     projectSlugId: string;
     targetType: "polis" | "prioritizing" | "gathering";
     gathering?: {
+      mode: Snippet;
       controls: Snippet;
     };
     onsaved: () => void;
@@ -121,16 +121,17 @@
   );
   let pickerButton: Element | null;
   let notice = $state<"failed" | "conflict" | "limited">();
-  let edit = $state<{ id: string; text: string }>();
+  let replacement = $state.raw<PublishedSelection>();
   let confirming = $state.raw<(next: LinkedDraftReview) => boolean>();
-  type ReviewAction = "selection" | "wording" | "setting";
+  type ReviewAction = "selection" | "setting";
   let operation = $state<ReviewAction | "generation">();
   const busy = $derived(operation !== undefined);
-  const canChoose = $derived(
-    !disabled && !busy && !confirming && !edit && !!review,
-  );
+  const canChoose = $derived(!disabled && !busy && !confirming && !!review);
   export function blocksPublication() {
-    return busy || !!picking || !!edit || !!confirming || staleEditor;
+    return busy || !!picking || !!confirming || staleEditor;
+  }
+  export function changeSelection() {
+    if (source && targetType !== "gathering") openPicker("contributions");
   }
   export function selectGatheringMode(mode: "new" | "amend") {
     openPicker(mode === "new" ? "clear" : "choose");
@@ -156,12 +157,55 @@
   function closePicker() {
     if (!picking) return;
     picking = undefined;
+    replacement = undefined;
     void focusOpener();
   }
 
   async function refresh() {
     const result = await query.refetch();
     return result.isSuccess ? result.data : undefined;
+  }
+
+  function versions(selection: PublishedSelection) {
+    return (
+      selection.sourceType === "polis"
+        ? selection.selectedOpinions
+        : (selection.selectedResponses ?? [])
+    ).map((pin) => pin.sourceVersion);
+  }
+
+  function retainedVersions(selection: PublishedSelection | undefined) {
+    return new Set(
+      selection && selection.sourceConversationSlugId === source?.id
+        ? versions(selection)
+        : [],
+    );
+  }
+
+  async function reviewSelection(selection: PublishedSelection) {
+    if (staleSelection || !canChoose) return;
+    if (review?.kind === "selected") {
+      const retained = retainedVersions(selection);
+      const previous = versions(review.selection);
+      if (
+        selection.sourceConversationSlugId !== source?.id ||
+        previous.some((id) => !retained.has(id)) ||
+        (targetType === "polis" &&
+          (previous.length !== retained.size ||
+            review.mappingGeneration?.status === "needs_refresh"))
+      ) {
+        replacement = selection;
+        return;
+      }
+    } else if (
+      review?.kind === "source_unavailable" ||
+      (review?.kind === "planned" &&
+        selection.sourceConversationSlugId !== source?.id)
+    ) {
+      replacement = selection;
+      return;
+    }
+    return confirmSelection(selection);
   }
 
   async function confirmSelection(selection: PublishedSelection | null) {
@@ -197,7 +241,6 @@
       confirming = undefined;
       notice = undefined;
       closePicker();
-      edit = undefined;
       refreshSource();
     } else {
       notice = "conflict";
@@ -267,14 +310,7 @@
                   row.accepted === change.review.accepted,
               ) === true
             );
-          if (change.kind === "item")
-            return (
-              saved.linkedItems?.some(
-                (row) =>
-                  row.sourceVersion === change.edit.sourceVersion &&
-                  row.content === change.edit.content,
-              ) === true
-            );
+          if (change.kind !== "selection") return false;
           return hashKey([saved.selection]) === hashKey([change.selection]);
         };
         return await check();
@@ -379,21 +415,34 @@
   />
 {/snippet}
 
-{#if !picking && !confirming && !waitingForSource && showReadRetry(query)}
-  {@render reviewRetry()}
-{:else if !picking && !busy && !confirming && staleEditor}
-  <ReadRetry
-    message={m.linked_picker_conflict()}
-    loading={query.isFetching}
-    retry={onsaved}
-  />
-{/if}
-{#if review && (targetType !== "gathering" || review.kind !== "none")}
-  <section
-    aria-labelledby={headingId}
-    class="grid gap-3 rounded-xl border border-sky-lighter p-4"
-  >
-    <h2 id={headingId} class="font-semibold">{m.linked_picker_title()}</h2>
+{#snippet selectionFeedback()}
+  {#if picking && failed}
+    {@render reviewRetry()}
+  {:else if staleSelection || notice === "conflict"}
+    <p role="status">{m.linked_picker_conflict()}</p>
+  {:else if notice === "failed"}
+    <p role="status">{m.authoring_action_failed()}</p>
+  {/if}
+{/snippet}
+
+<section
+  aria-labelledby={headingId}
+  class="grid gap-3 rounded-xl border border-sky-lighter p-4"
+>
+  <h2 id={headingId} class="font-semibold">{m.linked_picker_title()}</h2>
+  {@render gathering?.mode()}
+  {#if query.isPending}
+    <LoadingStatus label={m.selector_loading()} />
+  {:else if !picking && !confirming && !waitingForSource && showReadRetry(query)}
+    {@render reviewRetry()}
+  {:else if !picking && !busy && !confirming && staleEditor}
+    <ReadRetry
+      message={m.linked_picker_conflict()}
+      loading={query.isFetching}
+      retry={onsaved}
+    />
+  {/if}
+  {#if review && (targetType !== "gathering" || review.kind !== "none")}
     {#if review.kind === "source_unavailable" || (review.kind === "planned" && review.unavailable)}
       <p role="status">{m.linked_conversation_project_unavailable()}</p>
     {:else if review.kind !== "none" && review.sourceTitle}
@@ -437,9 +486,7 @@
           variant="neutral"
           aria-haspopup="dialog"
           disabled={!canChoose}
-          onclick={() => {
-            openPicker("contributions");
-          }}
+          onclick={changeSelection}
           >{review.kind === "planned" && source.type === "gathering"
             ? m.linked_mapping_choose_responses()
             : m.linked_picker_change()}</Button
@@ -546,72 +593,100 @@
           >
         {/if}
       {/if}
-      {#each review.mappingSuggestions ?? [] as suggestion (suggestion.suggestionId)}
-        <div class="grid gap-2 border-t border-sky-lighter pt-3">
-          <RichTextDisplay html={suggestion.content} />
-          <SettingRow
-            title={m.linked_picker_apply()}
-            icon="check"
-            checked={suggestion.accepted}
-            disabled={disabled || busy || !!confirming}
-            switchProps={{
-              onCheckedChange: (accepted: boolean) =>
-                void update({
-                  action: "setting",
-                  change: {
-                    kind: "suggestion",
-                    review: { ...suggestion, accepted },
-                  },
-                }),
-            }}
-          />
-          {@render wording({
-            id: suggestion.suggestionId,
-            content: suggestion.content,
-            suggestion,
-          })}
-        </div>
-      {/each}
-      {#each review.linkedItems ?? [] as item (item.sourceVersion)}
-        <div class="grid gap-2 border-t border-sky-lighter pt-3">
-          <PrioritizationItemContent content={item.content} />
-          {@render wording({ id: item.sourceVersion, content: item.content })}
-        </div>
-      {/each}
+      {@const excluded = review.mappingSuggestions?.filter(
+        (row) => !row.accepted,
+      )}
+      {#if excluded?.length}
+        <Disclosure
+          label={`${m.statement_excluded()} (${formatExactAmount(excluded.length)})`}
+        >
+          {#each excluded as suggestion (suggestion.suggestionId)}
+            <div class="grid gap-2 border-t border-sky-lighter py-3">
+              <RichTextDisplay html={suggestion.content} />
+              <Button
+                class="justify-self-start"
+                variant="quiet"
+                disabled={!canChoose || review.needsRefresh}
+                onclick={() =>
+                  update({
+                    action: "setting",
+                    change: {
+                      kind: "suggestion",
+                      review: { ...suggestion, accepted: true },
+                    },
+                  })}>{m.statement_restore()}</Button
+              >
+            </div>
+          {/each}
+        </Disclosure>
+      {/if}
     {/if}
-  </section>
-{/if}
-{#snippet selectionFeedback()}
-  {#if picking && failed}
-    {@render reviewRetry()}
-  {:else if staleSelection || notice === "conflict"}
-    <p role="status">{m.linked_picker_conflict()}</p>
-  {:else if notice === "failed"}
-    <p role="status">{m.authoring_action_failed()}</p>
   {/if}
-{/snippet}
-{#if !picking && !staleEditor}
-  {@render selectionFeedback()}
-{/if}
-{#if operation === "setting"}
-  <LoadingStatus
-    label={confirming
-      ? m.mapping_publish_check_pending()
-      : m.project_workspace_settings_saving()}
-    delayMs={200}
-  />
-{:else if confirming && operation === "selection"}
-  <LoadingStatus label={m.mapping_publish_check_pending()} />
-{:else if confirming && !busy}
-  <ReadRetry
-    message={m.mapping_draft_unconfirmed()}
-    label={m.project_create_check_again()}
-    loading={query.isFetching}
-    retry={check}
-  />
-{/if}
+  {#if !picking && !staleEditor}
+    {@render selectionFeedback()}
+  {/if}
+  {#if operation === "setting"}
+    <LoadingStatus
+      label={confirming
+        ? m.mapping_publish_check_pending()
+        : m.project_workspace_settings_saving()}
+      delayMs={200}
+    />
+  {:else if confirming && operation === "selection"}
+    <LoadingStatus label={m.mapping_publish_check_pending()} />
+  {:else if confirming && !busy}
+    <ReadRetry
+      message={m.mapping_draft_unconfirmed()}
+      label={m.project_create_check_again()}
+      loading={query.isFetching}
+      retry={check}
+    />
+  {/if}
+</section>
 
-{#if picking?.kind === "contributions" && source}
+{#if replacement}
+  {@const selection = replacement}
+  {@const cancelVerification = generationCheck?.getCancel()}
+  <EditorDialog
+    bind:open={
+      () => true,
+      (open) => {
+        if (!open) closePicker();
+      }
+    }
+    dir={getTextDirection()}
+    dirty={false}
+    {busy}
+    title={m.linked_picker_change()}
+    closeLabel={m.workspace_dialog_close()}
+  >
+    <div class="grid gap-3">
+      {@render removals()}
+      {@render selectionFeedback()}
+      {#if notice === "limited"}
+        <p role="alert">{m.linked_mapping_generation_rate_limit()}</p>
+      {/if}
+      {#if targetType === "polis"}
+        <MappingGenerationCheck bind:this={generationCheck} />
+      {/if}
+    </div>
+    {#snippet footer(requestClose: () => void)}
+      <Button
+        variant="neutral"
+        disabled={busy && !cancelVerification}
+        onclick={cancelVerification ?? requestClose}
+      >
+        {m.project_create_cancel()}
+      </Button>
+      <Button
+        variant="solid"
+        loading={busy}
+        disabled={disabled || staleSelection}
+        onclick={() => confirmSelection(selection)}>{m.auth_confirm()}</Button
+      >
+    {/snippet}
+  </EditorDialog>
+{:else if picking?.kind === "contributions" && source}
   {@render contributionPicker(
     {
       id: source.id,
@@ -641,6 +716,7 @@
     onconfirm={confirmSelection}
     oncancel={closePicker}
     feedback={selectionFeedback}
+    {removals}
     picker={contributionPicker}
   />
 {/if}
@@ -663,7 +739,7 @@
       requireChange={current?.mappingGeneration?.status === "failed"}
       pending={busy || !!confirming}
       cancelVerification={generationCheck?.getCancel()}
-      onconfirm={disabled || staleSelection ? undefined : confirmSelection}
+      onconfirm={disabled || staleSelection ? undefined : reviewSelection}
       {oncancel}
     >
       {@render selectionFeedback()}
@@ -680,64 +756,49 @@
   {/if}
 {/snippet}
 
-{#snippet wording({
-  id,
-  content,
-  suggestion,
-}: {
-  id: string;
-  content: string;
-  suggestion?: { suggestionId: string; accepted: boolean };
-})}
-  {#if edit?.id === id}
-    <Field
-      label={m.authoring_edit_statement()}
-      bind:value={edit.text}
-      readonly={busy || !!confirming}
-    />
-    <div class="flex gap-2">
-      <Button
-        variant="neutral"
-        disabled={busy || !!confirming}
-        onclick={() => {
-          edit = undefined;
-        }}>{m.project_create_cancel()}</Button
-      >
-      <Button
-        variant="solid"
-        loading={operation === "wording"}
-        disabled={operation !== "wording" &&
-          (disabled || busy || !!confirming || !edit.text.trim())}
-        onclick={async () => {
-          if (edit?.id !== id) return;
-          const content = encodePlainText(edit.text.trim());
-          if (
-            await update({
-              action: "wording",
-              change: suggestion
-                ? {
-                    kind: "suggestion",
-                    review: {
-                      suggestionId: id,
-                      accepted: suggestion.accepted,
-                      content,
-                    },
-                  }
-                : { kind: "item", edit: { sourceVersion: id, content } },
-            })
-          )
-            edit = undefined;
-        }}>{m.conversation_settings_save()}</Button
-      >
-    </div>
-  {:else}
-    <Button
-      variant="quiet"
-      class="justify-self-start"
-      disabled={disabled || busy || !!confirming}
-      onclick={() => {
-        edit = { id, text: prioritizationItemText(content) };
-      }}>{m.authoring_edit_statement()}</Button
-    >
+{#snippet removals()}
+  {#if targetType !== "gathering"}
+    {#if !replacement || replacement.sourceConversationSlugId !== source?.id}
+      <p>{m.statement_link_removed()}</p>
+    {:else if targetType === "polis"}
+      <p>{m.linked_mapping_replace_review()}</p>
+    {/if}
+    {#if review?.kind === "selected"}
+      {@const retained = retainedVersions(replacement)}
+      {@const items =
+        review.linkedItems?.filter(
+          (item) => !retained.has(item.sourceVersion),
+        ) ?? []}
+      {@const suggestions = review.mappingSuggestions ?? []}
+      {@const count = items.length + suggestions.length}
+      {@const removedVersions = versions(review.selection).filter(
+        (id) => !retained.has(id),
+      )}
+      {#if count}
+        <Disclosure
+          label={`${m.statement_removals()} (${formatExactAmount(count)})`}
+        >
+          <ul class="grid gap-3 pt-3">
+            {#each items as item (item.sourceVersion)}
+              <li><PrioritizationItemContent content={item.content} /></li>
+            {/each}
+            {#each suggestions as suggestion (suggestion.suggestionId)}
+              <li><RichTextDisplay html={suggestion.content} /></li>
+            {/each}
+          </ul>
+        </Disclosure>
+      {:else if targetType === "prioritizing" && removedVersions.length}
+        <p
+          >{m.statement_removals()} ({formatExactAmount(
+            removedVersions.length,
+          )})</p
+        >
+      {/if}
+      {#if suggestions.length || items.some((item) => item.originKind === "adaptation") || review.needsRefresh}
+        <p>{m.statement_edits_lost()}</p>
+      {/if}
+    {:else if review?.kind === "source_unavailable"}
+      <p>{m.statement_edits_lost()}</p>
+    {/if}
   {/if}
 {/snippet}

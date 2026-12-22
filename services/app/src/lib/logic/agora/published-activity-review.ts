@@ -6,6 +6,17 @@ type Save = ReturnType<typeof Dto.savePublishedActivity.parse>;
 export type PublishedChange = Pick<Save, "setup" | "participation" | "survey">;
 export type PublishedMethod = Save["method"];
 
+export function removesPublishedStatements({ setup }: PublishedChange) {
+  if (!setup) return false;
+  if ("seedOpinionChanges" in setup && setup.seedOpinionChanges)
+    return setup.seedOpinionChanges.some(({ action }) => action === "delete");
+  if ("changes" in setup && setup.changes)
+    return setup.changes.some(({ action }) => action === "remove");
+  if ("itemSet" in setup && setup.itemSet)
+    return setup.itemSet.changes.some(({ action }) => action === "delete");
+  return false;
+}
+
 export interface PublishedSummary {
   key: string;
   section?: PublishedContributor["section"];

@@ -15153,6 +15153,11 @@ export type PostApiV1ConversationDraftQvSaveData = {
             conversationTitle?: string;
             conversationBody?: string | null;
             allowOpposition?: boolean;
+            linkedPrioritizingItemEdits?: Array<{
+                sourceVersion: string;
+                content: string;
+            }>;
+            removedLinkedVersions?: Array<string>;
             items?: Array<{
                 kind: 'save';
                 draftSeedItemSlugId: string;
@@ -15500,6 +15505,11 @@ export type PostApiV1ConversationDraftComparisonsSaveData = {
             conversationBody?: string | null;
             comparisonMethod?: 'bws' | 'pairwise';
             allowParticipantStatements?: boolean;
+            linkedPrioritizingItemEdits?: Array<{
+                sourceVersion: string;
+                content: string;
+            }>;
+            removedLinkedVersions?: Array<string>;
             items?: Array<{
                 kind: 'save';
                 draftSeedItemSlugId: string;
@@ -16336,6 +16346,11 @@ export type PostApiV1ConversationDraftMappingSaveData = {
             aiLabelingEnabled?: boolean;
             preferredOpinionGroupCount?: number | null;
             communityResultsVisibility?: 'everyone' | 'while_closed' | 'facilitators_only';
+            mappingSuggestionReviews?: Array<{
+                suggestionId: string;
+                content: string;
+                accepted: boolean;
+            }>;
             conversationTitle?: string;
             conversationBody?: string | null;
             seeds?: Array<{

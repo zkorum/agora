@@ -5201,6 +5201,11 @@ export class Dto {
         }),
     ]);
     private static draftSeedItemChanges = z.strictObject({
+        linkedPrioritizingItemEdits: z
+            .array(Dto.draftLinkedPrioritizingItemEdit)
+            .min(1)
+            .optional(),
+        removedLinkedVersions: z.array(z.uuid()).min(1).optional(),
         items: z.array(Dto.draftSeedItemChange).optional(),
         itemOrder: z.array(Dto.draftSeedSlugId).optional(),
     });
@@ -6040,6 +6045,10 @@ export class Dto {
                     .strictObject({
                         kind: z.literal("batch"),
                         ...Dto.mappingDraftOptions.partial().shape,
+                        mappingSuggestionReviews: z
+                            .array(Dto.draftMappingSuggestion)
+                            .min(1)
+                            .optional(),
                         conversationTitle:
                             Dto.draftBase.shape.conversationTitle,
                         conversationBody:

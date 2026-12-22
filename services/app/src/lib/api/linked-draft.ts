@@ -512,17 +512,6 @@ export function linkedReviewForPreview({
   return review;
 }
 
-export function linkedPrioritizingStatements(
-  review: LinkedDraftReview["review"] | undefined,
-) {
-  return review?.kind === "selected"
-    ? (review.linkedItems?.map(({ sourceVersion, content }) => ({
-        id: sourceVersion,
-        content,
-      })) ?? [])
-    : [];
-}
-
 export interface LinkedMappingAnalysis {
   readonly outcomes: Readonly<
     Record<
@@ -627,7 +616,6 @@ export function unloadedResponsePins({
 
 export function pinLinkedSelection({
   source,
-  targetType,
   pages,
   selectedIds,
   closeSourceOnPublish,
@@ -635,7 +623,6 @@ export function pinLinkedSelection({
   hasMore,
 }: {
   source: LinkedConversationSource;
-  targetType: "polis" | "prioritizing";
   pages: readonly Page[];
   selectedIds: readonly string[];
   closeSourceOnPublish: boolean;
@@ -672,7 +659,7 @@ export function pinLinkedSelection({
     ),
   );
   const remaining = unloadedResponsePins({ pages, previous, hasMore }).filter(
-    ({ sourceVersion }) => targetType !== "polis" || ids.has(sourceVersion),
+    ({ sourceVersion }) => ids.has(sourceVersion),
   );
   return {
     ...link,

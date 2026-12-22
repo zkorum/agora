@@ -169,13 +169,12 @@ export function editMappingDraftDocument({
     edit: z.infer<typeof Dto.saveMappingDraftRequest>["change"];
     seeds: readonly string[];
 }) {
-    // Keep every field outside this edit, including linked-source pins and
-    // language settings written by another editor.
     const updated = draftDocument.parse(document);
     if (edit.kind === "batch") {
         const {
             kind: _kind,
             seeds: _seeds,
+            mappingSuggestionReviews: _reviews,
             conversationTitle: _title,
             conversationBody: _body,
             ...options

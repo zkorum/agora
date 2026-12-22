@@ -38,6 +38,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import LinkedContributionList from "./linked-contribution-list.svelte";
   import LinkedMappingStatements from "./linked-mapping-statements.svelte";
+  import LinkedSelectionMenu from "./linked-selection-menu.svelte";
   import type { LinkedContributionPager } from "./view-types.js";
 
   let {
@@ -163,7 +164,9 @@
       outputLanguageCode !== opening.link?.mappingOutputLanguageCode
     )
       return true;
-    if (prioritizingResponses) return statementToggles.size > 0;
+    if (useStatementToggles) return statementToggles.size > 0;
+    if (opening.scope === "all" && prioritizingResponses)
+      return checkedIds.size !== availableIds.size;
     const savedIds = opening.ids;
     return (
       scope !== opening.scope ||
@@ -206,6 +209,9 @@
     targetType === "prioritizing" &&
       draftSource?.conversationType === "gathering",
   );
+  const useStatementToggles = $derived(
+    prioritizingResponses && (!live || scope === "all"),
+  );
   const recommendedIds = $derived(
     live?.analysis?.outcomes.approved.qualified.map((row) => row.id) ?? [],
   );
@@ -243,9 +249,7 @@
     previous ? new Set(selected.map((row) => row.id)) : availableIds,
   );
   const checkedIds = $derived.by(() => {
-    // Keep previously selected, not-yet-loaded responses in the count and
-    // let Clear remove them too. Saving must reflect the displayed selection.
-    if (!prioritizingResponses)
+    if (!useStatementToggles)
       return scope === "specific"
         ? new Set(
             ids.filter(
@@ -280,8 +284,13 @@
     failure = undefined;
     if (targetType === "prioritizing") {
       statementToggles.clear();
-      scope = "specific";
-      ids = previous ? selected.map((row) => row.id) : recommendedIds;
+      scope = live && prioritizingResponses && !previous ? "all" : "specific";
+      ids = previous
+        ? [
+            ...selected.map((row) => row.id),
+            ...(live?.unloadedResponseIds ?? []),
+          ]
+        : recommendedIds;
       return;
     }
     if (targetType === "polis") {
@@ -355,12 +364,11 @@
     if (pending || published || conflict || !draftSource) return false;
     let selection = scope;
     let retained = previous;
-    if (prioritizingResponses) {
+    if (prioritizingResponses && !live) {
       const changes = [...statementToggles].filter((id) =>
         availableIds.has(id),
       );
-      if (previous && !changes.length && !live) return true;
-      // Restoring exclusions doesn't pin a live source. Choosing a subset does.
+      if (previous && !changes.length) return true;
       selection =
         previous?.selection === "specific" ||
         changes.some((id) => statementBaseline.has(id))
@@ -465,10 +473,17 @@
       action: "remove",
     });
   }
+  function replaceSelection(next: string[]) {
+    if (pending || applying || conflict) return;
+    failure = undefined;
+    scope = "specific";
+    statementToggles.clear();
+    ids = next;
+  }
   function toggle(id: string) {
     if (pending || conflict) return;
     failure = undefined;
-    if (prioritizingResponses) {
+    if (useStatementToggles) {
       if (!statementToggles.delete(id)) statementToggles.add(id);
       return;
     }
@@ -769,44 +784,15 @@
                   count: formatExactAmount(count),
                 })}</p
               >
-              {#if draftSource.conversationType === "polis"}
-                {#if count || recommendedIds.length}
-                  <Button
-                    variant="quiet"
-                    size="control"
-                    class="min-h-11 text-sm"
-                    onclick={() => {
-                      ids = count ? [] : recommendedIds;
-                      failure = undefined;
-                    }}
-                    >{count
-                      ? m.linked_picker_deselect_all()
-                      : m.linked_picker_select_recommended()}</Button
-                  >
-                {/if}
-              {:else if targetType === "polis"}
-                <div class="flex flex-wrap items-center gap-1">
-                  <Button
-                    variant="quiet"
-                    size="control"
-                    disabled={pending ||
-                      conflict ||
-                      [...availableIds].every((id) => checkedIds.has(id))}
-                    onclick={() => {
-                      ids = [...new Set([...checkedIds, ...availableIds])];
-                      failure = undefined;
-                    }}>{m.linked_mapping_select_all()}</Button
-                  >
-                  <Button
-                    variant="quiet"
-                    size="control"
-                    disabled={pending || conflict || count === 0}
-                    onclick={() => {
-                      ids = [];
-                      failure = undefined;
-                    }}>{m.selector_clear()}</Button
-                  >
-                </div>
+              {#if (availableIds.size || count) && (draftSource.conversationType === "polis" || targetType === "polis" || (live && prioritizingResponses))}
+                <LinkedSelectionMenu
+                  disabled={pending || applying || conflict}
+                  more={live?.more ?? false}
+                  {availableIds}
+                  {checkedIds}
+                  {recommendedIds}
+                  onreplace={replaceSelection}
+                />
               {/if}
             </div>
           {/if}
@@ -819,7 +805,6 @@
                 ontoggle={toggle}
               />
             {:else}
-              <!-- When new responses are selected by default, loading more must be deliberate. -->
               <LinkedContributionList
                 source={draftSource}
                 contributions={draftSource.contributions}
@@ -829,7 +814,7 @@
                 autoLoad={!pending &&
                   !conflict &&
                   !live?.retryRefresh &&
-                  (prioritizingResponses ? !!previous : scope === "specific")}
+                  scope === "specific"}
               />
             {/if}
           {/key}
@@ -852,10 +837,12 @@
     </fieldset>
   {/snippet}
   {#snippet footer(requestClose: () => void)}
-    <div class="
-      flex w-full flex-col items-end
-      [&>p]:mb-2.5
-    ">
+    <div
+      class="
+        flex w-full flex-col items-end
+        [&>p]:mb-2.5
+      "
+    >
       {@render live?.generationCheck?.()}
       <div class="flex w-full flex-wrap justify-end gap-2.5">
         <Button

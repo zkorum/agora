@@ -4490,6 +4490,8 @@ export interface ApiV1ConversationDraftComparisonsSavePostRequestChange {
     'conversationBody'?: string | null;
     'comparisonMethod'?: ApiV1ConversationDraftComparisonsSavePostRequestChangeComparisonMethodEnum;
     'allowParticipantStatements'?: boolean;
+    'linkedPrioritizingItemEdits'?: Array<ApiV1ConversationDraftLinkedSavePostRequestChangeOneOf2Edit>;
+    'removedLinkedVersions'?: Array<string>;
     'items'?: Array<ApiV1ConversationDraftQvSavePostRequestChangeItemsInner>;
     'itemOrder'?: Array<string>;
     'switchTo'?: ApiV1ConversationDraftComparisonsSavePostRequestChangeSwitchToEnum;
@@ -5956,6 +5958,7 @@ export interface ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3 {
     'aiLabelingEnabled'?: boolean;
     'preferredOpinionGroupCount'?: number | null;
     'communityResultsVisibility'?: ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3CommunityResultsVisibilityEnum;
+    'mappingSuggestionReviews'?: Array<ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1MappingSuggestionsInner>;
     'conversationTitle'?: string;
     'conversationBody'?: string | null;
     'seeds'?: Array<ApiV1ConversationDraftMappingSavePostRequestChangeOneOf3SeedsInner>;
@@ -6372,6 +6375,8 @@ export interface ApiV1ConversationDraftQvSavePostRequestChange {
     'conversationTitle'?: string;
     'conversationBody'?: string | null;
     'allowOpposition'?: boolean;
+    'linkedPrioritizingItemEdits'?: Array<ApiV1ConversationDraftLinkedSavePostRequestChangeOneOf2Edit>;
+    'removedLinkedVersions'?: Array<string>;
     'items'?: Array<ApiV1ConversationDraftQvSavePostRequestChangeItemsInner>;
     'itemOrder'?: Array<string>;
     'switchTo'?: ApiV1ConversationDraftQvSavePostRequestChangeSwitchToEnum;

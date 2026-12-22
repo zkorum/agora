@@ -88408,6 +88408,38 @@
                                             "allowOpposition": {
                                                 "type": "boolean"
                                             },
+                                            "linkedPrioritizingItemEdits": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "sourceVersion": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                        },
+                                                        "content": {
+                                                            "type": "string",
+                                                            "maxLength": 60000
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "sourceVersion",
+                                                        "content"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            },
+                                            "removedLinkedVersions": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                }
+                                            },
                                             "items": {
                                                 "type": "array",
                                                 "items": {
@@ -90055,6 +90087,38 @@
                                             },
                                             "allowParticipantStatements": {
                                                 "type": "boolean"
+                                            },
+                                            "linkedPrioritizingItemEdits": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "sourceVersion": {
+                                                            "type": "string",
+                                                            "format": "uuid",
+                                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                        },
+                                                        "content": {
+                                                            "type": "string",
+                                                            "maxLength": 60000
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "sourceVersion",
+                                                        "content"
+                                                    ],
+                                                    "additionalProperties": false
+                                                }
+                                            },
+                                            "removedLinkedVersions": {
+                                                "minItems": 1,
+                                                "type": "array",
+                                                "items": {
+                                                    "type": "string",
+                                                    "format": "uuid",
+                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                }
                                             },
                                             "items": {
                                                 "type": "array",
@@ -94148,6 +94212,33 @@
                                                             "while_closed",
                                                             "facilitators_only"
                                                         ]
+                                                    },
+                                                    "mappingSuggestionReviews": {
+                                                        "minItems": 1,
+                                                        "type": "array",
+                                                        "items": {
+                                                            "type": "object",
+                                                            "properties": {
+                                                                "suggestionId": {
+                                                                    "type": "string",
+                                                                    "format": "uuid",
+                                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                                                },
+                                                                "content": {
+                                                                    "type": "string",
+                                                                    "maxLength": 16384
+                                                                },
+                                                                "accepted": {
+                                                                    "type": "boolean"
+                                                                }
+                                                            },
+                                                            "required": [
+                                                                "suggestionId",
+                                                                "content",
+                                                                "accepted"
+                                                            ],
+                                                            "additionalProperties": false
+                                                        }
                                                     },
                                                     "conversationTitle": {
                                                         "type": "string",

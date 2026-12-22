@@ -1049,22 +1049,24 @@
       {/snippet}
     </EditorDialog>
   {/if}
-  <DraftMethodGuide
-    kind="gathering"
-    selected={result.amendmentSource || unresolvedAmendment
-      ? "amend"
-      : previewReview?.kind === "none"
-        ? "new"
-        : undefined}
-    disabled={sourceDisabled ||
-      pending ||
-      linked.isError ||
-      linked.data?.revision !== draft.revision}
-    onselect={(mode: "new" | "amend") => {
-      linkedEditor?.selectGatheringMode(mode);
-    }}
-    {dir}
-  />
+  {#snippet gatheringMode()}
+    <DraftMethodGuide
+      kind="gathering"
+      selected={result.amendmentSource || unresolvedAmendment
+        ? "amend"
+        : previewReview?.kind === "none"
+          ? "new"
+          : undefined}
+      disabled={sourceDisabled ||
+        pending ||
+        linked.isError ||
+        linked.data?.revision !== draft.revision}
+      onselect={(mode: "new" | "amend") => {
+        linkedEditor?.selectGatheringMode(mode);
+      }}
+      {dir}
+    />
+  {/snippet}
   {#snippet amendmentControls()}
     {#if result.amendmentSource}
       <p>{m.linked_picker_all_help()}</p>
@@ -1088,6 +1090,7 @@
     {projectSlugId}
     targetType="gathering"
     gathering={{
+      mode: gatheringMode,
       controls: amendmentControls,
     }}
     onsaved={() => void query.refetch()}

@@ -1118,12 +1118,45 @@ describe("project conversation drafts", () => {
             role: "moderator",
         });
         expect((await set(target.id, 7, null, manager)).statusCode).toBe(404);
-        expect((await set(target.id, 7, null)).json()).not.toHaveProperty(
+        const removeLinked = (version: string) => post({
+            action: "qv/save",
+            userId,
+            payload: {
+                ...linkedBookmark,
+                saveId: randomUUID(),
+                expectedRevision: 7,
+                change: { removedLinkedVersions: [version] },
+            },
+        });
+        expect((await removeLinked(randomUUID())).statusCode).toBe(409);
+        expect((await removeLinked(sourceVersion)).statusCode).toBe(200);
+        expect(await get()).toMatchObject({
+            revision: 8,
+            linkedConversation: { ...mapping, selectedOpinions: [] },
+            linkedPrioritizingItems: [],
+            content: manual,
+        });
+        expect((await set(target.id, 8, null)).json()).not.toHaveProperty(
             "linkedConversation",
         );
         const unlinked = await get();
         expect(unlinked.content).toMatchObject(manual);
         expect(unlinked.linkedPrioritizingItems).toBeUndefined();
+        const relinked = await post({
+            action: "save",
+            userId,
+            payload: {
+                draftId: target.id,
+                expectedRevision: 9,
+                content: manual,
+                linkedConversation: mapping,
+                linkedPrioritizingItemEdits: [{ sourceVersion, content: "Reworded" }],
+            },
+        });
+        expect(relinked.json()).toMatchObject({
+            linkedConversation: mapping,
+            linkedPrioritizingItems: [{ sourceVersion, content: "Reworded", originKind: "adaptation" }],
+        });
         // A selection saved by the previous API has pins but no draft documents yet.
         const older = await createDraft("prioritizing");
         await db
@@ -1190,7 +1223,7 @@ describe("project conversation drafts", () => {
                     gathering.sourceConversationSlugId,
                 ),
             );
-        expect((await set(target.id, 8, gathering)).statusCode).toBe(404);
+        expect((await set(target.id, 10, gathering)).statusCode).toBe(404);
     });
 
     function duplicate({
@@ -2040,7 +2073,7 @@ describe("project conversation drafts", () => {
             content: { seedOpinionList: ["Later manual"] },
         });
         expect(ready.mappingSuggestions).toHaveLength(2);
-        expect(ready.mappingSuggestions?.[0].accepted).toBe(false);
+        expect(ready.mappingSuggestions?.[0].accepted).toBe(true);
     });
 
     it("does not spend another writing call on duplicate omissions and deduplicates the final visible wording", async () => {
@@ -2062,7 +2095,7 @@ describe("project conversation drafts", () => {
         );
         const { mappingSuggestions } = await get();
         expect(mappingSuggestions).toMatchObject([
-            { content: "Fund heating first", accepted: false },
+            { content: "Fund heating first", accepted: true },
         ]);
         expect(mappingSuggestions?.[0].suggestionId).toBeTypeOf("string");
     });
@@ -2822,7 +2855,7 @@ describe("project conversation drafts", () => {
         )
             throw new Error("Missing review");
         expect(initial.mappingSuggestions).toHaveLength(3);
-        expect(initial.mappingSuggestions?.every((row) => !row.accepted)).toBe(
+        expect(initial.mappingSuggestions?.every((row) => row.accepted)).toBe(
             true,
         );
         expect(initial.mappingSuggestions?.map((row) => row.content)).toContain(
@@ -2830,7 +2863,10 @@ describe("project conversation drafts", () => {
         );
         const accepted = { ...suggestion, content: "Old edit", accepted: true };
         expect(
-            (await save(1, { mappingSuggestionReviews: [accepted] }))
+            (await save(1, { mappingSuggestionReviews: [
+                accepted,
+                ...(initial.mappingSuggestions ?? []).slice(1).map(row => ({ ...row, accepted: false })),
+            ] }))
                 .statusCode,
         ).toBe(200);
         expect(
@@ -2913,21 +2949,28 @@ describe("project conversation drafts", () => {
         expect(
             changed.mappingSuggestions?.some(
                 (row) =>
-                    row.accepted || row.suggestionId === accepted.suggestionId,
+                    !row.accepted || row.suggestionId === accepted.suggestionId,
             ),
         ).toBe(false);
         const fresh = changed.mappingSuggestions?.at(0);
         if (!fresh) throw new Error("Missing replacement suggestion");
         expect(
             (
-                await save(4, {
-                    mappingSuggestionReviews: [
-                        {
-                            ...fresh,
-                            content: "Run buses until midnight",
-                            accepted: true,
+                await post({
+                    action: "mapping/save",
+                    userId,
+                    payload: {
+                        draftSlugId,
+                        expectedRevision: 4,
+                        saveId: randomUUID(),
+                        change: {
+                            kind: "batch",
+                            mappingSuggestionReviews: [
+                                { ...fresh, content: "Run buses until midnight" },
+                                ...(changed.mappingSuggestions ?? []).slice(1).map(row => ({ ...row, accepted: false })),
+                            ],
                         },
-                    ],
+                    },
                 })
             ).statusCode,
         ).toBe(200);
