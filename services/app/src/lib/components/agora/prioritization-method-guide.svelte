@@ -166,9 +166,13 @@
           <Icon name={method.icon} size={20} />
           <span class="min-w-0 flex-1 wrap-anywhere">
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span id={labelId} class="font-semibold text-ink-dark"
-                >{method.label}</span
-              >
+              <span id={labelId} class="font-semibold text-ink-dark">
+                {method.value === "pairwise"
+                  ? m.authoring_pair_short()
+                  : method.value === "bws"
+                    ? m.authoring_best_short()
+                    : method.label}
+              </span>
               {#if current}
                 <span
                   id={`${labelId}-status`}
@@ -187,7 +191,7 @@
                 ? m.authoring_pair_help()
                 : method.value === "bws"
                   ? m.authoring_best_help()
-                  : method.description}
+                  : m.authoring_qv_guide()}
             </span>
           </span>
           <Icon name="chevronForward" size={16} />
