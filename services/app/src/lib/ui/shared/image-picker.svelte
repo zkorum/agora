@@ -13,6 +13,7 @@
   let {
     id = generatedId,
     label,
+    hideLabel = false,
     value,
     onValueChange,
     disabled = false,
@@ -27,6 +28,7 @@
   }: {
     id?: string;
     label: string;
+    hideLabel?: boolean;
     value: File | undefined;
     onValueChange: (file: File | undefined) => void;
     disabled?: boolean;
@@ -209,7 +211,9 @@
 
 {#snippet controls()}
   <div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
-    <Label.Root for={id}><FieldLabel text={label} /></Label.Root>
+    <Label.Root for={id} class={hideLabel ? "sr-only" : undefined}>
+      <FieldLabel text={label} />
+    </Label.Root>
     {#snippet hintText(text: string)}
       <small class="text-xs wrap-anywhere text-ink-light" id={`${id}-hint`}
         >{text}</small

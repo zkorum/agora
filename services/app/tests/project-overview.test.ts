@@ -1,11 +1,13 @@
 import { expect, type Page, test } from "@playwright/test";
 import { z } from "zod";
 
+import ar from "../messages/ar.json" with { type: "json" };
 import messages from "../messages/en.json" with { type: "json" };
 import fr from "../messages/fr.json" with { type: "json" };
 import type { PostApiV1ProjectManagementOverviewResponse } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockAutomaticProjectBanner,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -108,11 +110,7 @@ async function setup(page: Page) {
       },
     }),
   );
-  await page.route("**/api/v1/project/management/banner/read", (route) =>
-    route.fulfill({
-      json: { revision, uploadsEnabled: false, automaticGradient: "sky" },
-    }),
-  );
+  await mockAutomaticProjectBanner(page);
   await page.route("**/api/v1/project/management/ownership/read", (route) =>
     route.fulfill({
       json: {
@@ -672,6 +670,77 @@ test("Back from a loaded activity restores the project and its cards", async ({
   expect(errors).toEqual([]);
 });
 
+test("Done directs a pending banner edit to Save and Escape protects it", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.setViewportSize({ width: 340, height: 720 });
+  await page.goto(`/ar${projectPath}/settings`);
+  const save = page.getByRole("button", { name: ar.project_banner_save });
+  const mint = page.getByRole("radio", { name: ar.project_banner_mint });
+  await mint.click();
+  await page
+    .getByRole("button", { name: ar.authoring_done, exact: true })
+    .click();
+  await expect(save).toBeFocused();
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  const discard = page.getByRole("dialog", { name: ar.editor_discard_title });
+  await discard.getByRole("button", { name: ar.editor_keep_editing }).click();
+  await expect(mint).toBeChecked();
+  await expect(save).toBeEnabled();
+});
+
+test("Project details stays editable while the inline banner recovers", async ({
+  page,
+}) => {
+  await setup(page);
+  const image = "https://images.example.test/garden.svg";
+  await page.route(image, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20"><rect width="100" height="20" fill="green"/></svg>',
+    }),
+  );
+  let unavailable = true;
+  await page.route("**/api/v1/project/management/banner/read", (route) =>
+    unavailable
+      ? route.fulfill({ status: 503 })
+      : route.fulfill({
+          json: {
+            revision: "0".repeat(64),
+            uploadsEnabled: true,
+            automaticGradient: "sky",
+            banner: { url: image },
+          },
+        }),
+  );
+  await page.goto(projectPath);
+  await page
+    .getByRole("link", {
+      name: `Edit: ${messages.project_create_name}`,
+      exact: true,
+    })
+    .click();
+  const dialog = page.getByRole("dialog");
+  const name = dialog.getByRole("textbox", {
+    name: messages.project_create_name,
+    exact: true,
+  });
+  await name.fill("Garden draft");
+  await expect(
+    dialog.getByText(messages.project_banner_read_failed),
+  ).toBeVisible();
+  unavailable = false;
+  await dialog.getByRole("button", { name: messages.auth_retry }).click();
+  const preview = dialog.getByRole("img", {
+    name: messages.project_header_background_preview,
+  });
+  await expect(preview).toHaveAttribute("src", image);
+  await expect(preview).toBeVisible();
+  await expect(name).toHaveValue("Garden draft");
+});
+
 test("a lost banner save checks the exact gradient and keeps the edit on conflict", async ({
   page,
 }) => {
@@ -702,13 +771,10 @@ test("a lost banner save checks the exact gradient and keeps the edit on conflic
       exact: true,
     })
     .click();
-  const opener = page.getByRole("button", {
-    name: messages.project_banner_title,
-  });
-  await opener.click();
   const mint = page.getByRole("radio", { name: messages.project_banner_mint });
   const save = page.getByRole("button", { name: messages.project_banner_save });
-  await expect(save).toBeDisabled();
+  await expect(mint).toBeVisible();
+  await expect(save).toHaveCount(0);
   await mint.press("Space");
   await expect(mint).toBeChecked();
   await save.click();
@@ -719,8 +785,9 @@ test("a lost banner save checks the exact gradient and keeps the edit on conflic
     .click();
   await expect(mint).toBeFocused();
   await save.click();
-  await expect(page.getByText(messages.project_banner_saved)).toBeAttached();
-  await expect(opener).toBeFocused();
+  await expect(page.getByText(messages.project_banner_saved)).toBeFocused();
+  await expect(mint).toBeChecked();
+  await expect(save).toHaveCount(0);
   expect(writes).toEqual(
     [initial, concurrent].map((expectedRevision) => ({
       projectSlugId,
@@ -881,7 +948,7 @@ test("summary targets original Settings controls and restores the opener through
     }),
   ).toBeAttached();
   await expect(
-    dialog.getByRole("button", { name: messages.project_banner_title }),
+    dialog.getByRole("heading", { name: messages.project_banner_title }),
   ).toBeAttached();
   await page.goBack();
   await expect(

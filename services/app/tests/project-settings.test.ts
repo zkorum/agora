@@ -14,6 +14,7 @@ import type {
 } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockAutomaticProjectBanner,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -82,6 +83,7 @@ async function setupProject(page: Page) {
     expect(route.request().postDataJSON()).toEqual({ projectSlugId });
     return route.fulfill({ json: settings });
   });
+  await mockAutomaticProjectBanner(page);
   return (patch: Partial<PostApiV1ProjectManagementSettingsGetResponse>) => {
     settings = { ...settings, ...patch };
     return settings;

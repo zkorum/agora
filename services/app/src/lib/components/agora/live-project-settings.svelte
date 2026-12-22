@@ -181,6 +181,13 @@
   let closeFailed = $state(false);
   let operation = $state<"save" | "leave" | "check">();
   const busy = $derived(operation !== undefined);
+  let banner = $state<{
+    isDirty(): boolean;
+    isBusy(): boolean;
+    clearDraft(): void;
+  }>();
+  const bannerDirty = $derived(!!banner?.isDirty());
+  const settingsBusy = $derived(busy || !!banner?.isBusy());
   type NavigationSection =
     | "details"
     | "organizations"
@@ -551,7 +558,18 @@
   }
   async function done(event: SubmitEvent) {
     event.preventDefault();
-    if (busy || !editor) return;
+    if (settingsBusy || !editor) return;
+    if (bannerDirty) {
+      const form = document.getElementById(formId);
+      const target =
+        form?.querySelector<HTMLElement>("[data-banner-action]:enabled") ??
+        form?.querySelector<HTMLElement>(
+          "[data-banner-recovery] button:enabled",
+        ) ??
+        form?.querySelector<HTMLElement>("[data-project-banner]");
+      if (target) revealField(target);
+      return;
+    }
     editor.attempted = true;
     const firstError = Object.keys(errors)[0];
     if (firstError) {
@@ -625,6 +643,8 @@
       !client ||
       !editing ||
       !active() ||
+      (bannerDirty && !surveyEdit) ||
+      settingsBusy ||
       fieldsDisabled ||
       saveBlockedByRead ||
       emailIssue
@@ -814,25 +834,25 @@
   function registerOverview() {
     return register?.({
       skipWhenClean: true,
-      // Opening the editor or returning with Done keeps this same staged copy.
       needsDecision: () =>
-        busy ||
+        settingsBusy ||
         !!leaving ||
+        (bannerDirty && open) ||
         (dirty && !openingSettings && (!settingsOpen || open)),
       requestClose(resume) {
         if (impactReview) {
           impactReview.resolve(false);
           return;
         }
-        if (!resume || busy || leaving) return;
-        if (dirty) leaving = { resume };
+        if (!resume || settingsBusy || leaving) return;
+        if (dirty || bannerDirty) leaving = { resume };
         else resume();
       },
     });
   }
   async function resolveOverviewLeave(action: "save" | "discard") {
     const request = leaving;
-    if (!request || busy) return;
+    if (!request || settingsBusy) return;
     if (action === "save") {
       const saved = await save({ exit: true });
       if (leaving !== request || !active()) return;
@@ -841,7 +861,10 @@
         if (issue) await focusIssue();
         return;
       }
-    } else discard();
+    } else {
+      banner?.clearDraft();
+      discard();
+    }
     leaving = undefined;
     request.resume();
   }
@@ -1029,9 +1052,9 @@
 {#snippet decisions()}
   {#if leaving}
     <EditorDecisionDialog
-      mode="save-changes"
+      mode={bannerDirty ? "discard" : "save-changes"}
       dir={getTextDirection()}
-      pending={busy}
+      pending={settingsBusy}
       {saveDisabled}
       saveDescription={m.project_settings_leave_description()}
       saveConfirmation={projectImpactConfirmation}
@@ -1144,9 +1167,9 @@
 {#if settingsOpen}
   <EditorDialog
     bind:open
-    dirty={false}
+    dirty={bannerDirty}
     guardNavigation={false}
-    {busy}
+    busy={settingsBusy}
     onLocalClose={close}
     title={m.project_detail_settings()}
     description={m.project_settings_editor_description()}
@@ -1174,7 +1197,7 @@
           max-sm:flex-col max-sm:gap-3
         "
         onsubmit={done}
-        aria-busy={busy}
+        aria-busy={settingsBusy}
       >
         <ProjectSectionNavigation
           {id}
@@ -1199,7 +1222,9 @@
           {@attach scroller.attach}
         >
           {#if showRetry && issue?.kind !== "checking" && !busy}
-            {@render settingsReadIssue()}
+            <div data-banner-recovery>
+              {@render settingsReadIssue()}
+            </div>
           {/if}
           <section
             id={`${id}-details`}
@@ -1245,12 +1270,10 @@
               {...getProjectBodyEditorFeedback({ status: bodyStatus })}
             />
             <LiveProjectBanner
+              bind:this={banner}
               {userId}
               {projectSlugId}
-              disabled={fieldsDisabled}
-              settingsReadIssue={saveBlockedByRead
-                ? settingsReadIssue
-                : undefined}
+              disabled={fieldsDisabled || saveBlockedByRead}
             />
             {#if !saveBlockedByRead}
               {@render linkSettings()}
@@ -1370,7 +1393,10 @@
               <LiveDeletionSection
                 {userId}
                 target={{ kind: "project", projectSlugId }}
-                disabled={fieldsDisabled || dirty}
+                disabled={fieldsDisabled ||
+                  dirty ||
+                  bannerDirty ||
+                  settingsBusy}
               />
             </div>
           {/if}
@@ -1399,7 +1425,7 @@
               size="control"
               type="submit"
               form={formId}
-              disabled={busy}
+              disabled={settingsBusy}
             >
               {m.authoring_done()}
             </Button>

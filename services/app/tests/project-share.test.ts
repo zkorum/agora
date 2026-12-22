@@ -9,6 +9,7 @@ import type {
 } from "../src/lib/api/generated/types.gen.js";
 import {
   expectBearerToken,
+  mockAutomaticProjectBanner,
   mockQuietWorkspace,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
@@ -106,6 +107,7 @@ test("project sharing can undo listing changes, confirms renames and checks lost
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const share = await prepareProject({ page, directoryVisibility: "unlisted" });
+  await mockAutomaticProjectBanner(page);
   await page.route("**/api/v1/project/management/settings/get", (route) =>
     route.fulfill({
       json: {
