@@ -58,6 +58,7 @@ import {
     lockConversationCreateTarget,
     readConversationCreateTarget,
     resolveConversationCreateTarget,
+    resolveConversationCreateTargetResult,
 } from "@/service/projectAccess.js";
 import { recordEmailDependencyChange } from "./projectEmailContact.js";
 import {
@@ -242,7 +243,6 @@ export async function createNewPost({
     const {
         conversationTitle,
         postAsOrganization,
-        projectSlug,
         participationMode,
         conversationType,
         isIndexed,
@@ -253,27 +253,31 @@ export async function createNewPost({
     const bodyPlainText = normalizedRichText.body?.plainText ?? "";
     const normalizedSeedOpinions = normalizedRichText.seedOpinions;
 
-    const target =
-        createTarget ??
-        (await resolveConversationCreateTarget({
-            db,
-            userId: authorId,
-            postAsOrganizationSlug: postAsOrganization,
-            projectSlug,
-            autoProvisionedDefaultLanguage,
-        }));
+    const preparedTarget = request.createListedPersonalProject
+        ? undefined
+        : (createTarget ??
+          (await resolveConversationCreateTarget({
+              db,
+              userId: authorId,
+              postAsOrganizationSlug: postAsOrganization,
+              projectSlug: request.projectSlug,
+              autoProvisionedDefaultLanguage,
+          })));
     const conversationSlugId = generateRandomSlugId();
 
     const surveyLanguageDetectionCorpus = buildSurveyLanguageDetectionCorpus({
         surveyConfig,
     });
     const useGoogleLanguageDetection =
+        preparedTarget !== undefined &&
         googleCloudCredentials !== undefined &&
-        (preparedProjectLanguageSettings ??
+        (
+            preparedProjectLanguageSettings ??
             (await getProjectLanguageSettings({
                 db,
-                projectId: target.projectId,
-            }))).dynamicTranslationEnabled;
+                projectId: preparedTarget.projectId,
+            }))
+        ).dynamicTranslationEnabled;
     const conversationSourceLanguageMetadata =
         await resolveContentLanguageMetadata({
             text: buildContentBlockLanguageDetectionCorpus({
@@ -328,6 +332,22 @@ export async function createNewPost({
 
     const result = await getPrimaryDatabase(db).transaction(async (tx) => {
         const now = new Date();
+        let target = preparedTarget;
+        let projectSlug = request.projectSlug;
+        if (!target) {
+            const created = await resolveConversationCreateTargetResult({
+                db: tx,
+                userId: authorId,
+                postAsOrganizationSlug: postAsOrganization,
+                projectSlug,
+                createListedPersonalProject: true,
+                autoProvisionedDefaultLanguage,
+            });
+            if (!created.success)
+                return { kind: "unavailable" as const, reason: created.reason };
+            target = created.target;
+            projectSlug = created.target.createdProjectSlug;
+        }
         if (conversationType === "gathering" && isImporting)
             throw httpErrors.badRequest("Gathering imports are not supported");
         const lockedSourceUserIds =
@@ -705,6 +725,12 @@ export async function createNewPost({
         };
     });
 
+    if (result.kind === "unavailable") {
+        return {
+            success: false,
+            failure: { target: "project", reason: result.reason },
+        };
+    }
     if (result.kind === "already_published") {
         return {
             success: true,

@@ -7,4 +7,5 @@ export type ConversationProjectSelectOption =
     }
   | {
       target: Extract<ConversationProjectTarget, { kind: "no_project" }>;
+      title?: string;
     };

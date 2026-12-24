@@ -1,3 +1,4 @@
+import { conversationProjectEditTranslations } from "src/components/newConversation/conversationProjectEdit.i18n";
 import type { ConversationDraft } from "src/composables/conversation/draft/conversationDraft.types";
 import { resolveDraftPublicationIdentityAtBoundary } from "src/composables/conversation/draft/conversationDraft.utils";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
@@ -7,7 +8,6 @@ import {
 } from "src/pages/conversation/new/create/index.i18n";
 import {
   type CreateNewConversationRequest,
-  type CreateNewConversationResponse,
   Dto,
 } from "src/shared/types/dto";
 import type { SurveyConfig } from "src/shared/types/zod";
@@ -31,15 +31,6 @@ interface PublishConversationDraftParams {
   onInvalidSurvey: () => void;
   beforeSuccessNavigation: () => void;
 }
-
-type CreateConversationFailure = Extract<
-  CreateNewConversationResponse,
-  { success: false }
->["failure"];
-type ProjectCreateFailureReason = Extract<
-  CreateConversationFailure,
-  { target: "project" }
->["reason"];
 
 type BuildCreateConversationRequestResult =
   | {
@@ -65,6 +56,7 @@ function buildBaseCreateConversationRequest({
     conversationBody:
       conversationDraft.content === "" ? undefined : conversationDraft.content,
     projectSlug: conversationDraft.selectedProjectSlug,
+    createListedPersonalProject: conversationDraft.createListedPersonalProject,
     postAsOrganization: postAsOrganizationSlug ?? "",
     isIndexed: !conversationDraft.isPrivate,
     participationMode: conversationDraft.participationMode,
@@ -127,6 +119,7 @@ export function usePublishConversationDraft() {
   const newConversationDraftsStore = useNewPostDraftsStore();
   const userStore = useUserStore();
   const { showNotifyMessage } = useNotify();
+  const { t: tProject } = useComponentI18n(conversationProjectEditTranslations);
   const { t } = useComponentI18n<CreateConversationTranslations>(
     createConversationTranslations
   );
@@ -184,7 +177,13 @@ export function usePublishConversationDraft() {
             break;
           }
           case "project": {
-            showProjectTargetFailure(failure.reason);
+            showNotifyMessage(
+              failure.reason === "missing_conversation_create_capability"
+                ? t("missingProjectCreateCapability")
+                : conversationDraft.postAs.postAsOrganization
+                  ? t("organizationUnavailable")
+                  : tProject("projectUnavailableError")
+            );
             break;
           }
         }
@@ -216,17 +215,6 @@ export function usePublishConversationDraft() {
       console.error("Failed to publish conversation draft", error);
       showNotifyMessage(defaultErrorMessage);
       return false;
-    }
-  }
-
-  function showProjectTargetFailure(reason: ProjectCreateFailureReason): void {
-    if (reason === "organization_not_available") {
-      showNotifyMessage(t("organizationUnavailable"));
-      return;
-    }
-
-    if (reason === "missing_conversation_create_capability") {
-      showNotifyMessage(t("missingProjectCreateCapability"));
     }
   }
 

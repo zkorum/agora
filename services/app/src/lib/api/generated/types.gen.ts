@@ -19110,6 +19110,7 @@ export type PostApiV1ConversationCreateData = {
     body: {
         conversationTitle: string;
         conversationBody?: string;
+        createListedPersonalProject?: true;
         projectSlug?: string;
         postAsOrganization: string;
         isIndexed: boolean;
@@ -19182,6 +19183,7 @@ export type PostApiV1ConversationCreateData = {
     } | {
         conversationTitle: string;
         conversationBody?: string;
+        createListedPersonalProject?: true;
         projectSlug?: string;
         postAsOrganization: string;
         isIndexed: boolean;
@@ -19238,6 +19240,7 @@ export type PostApiV1ConversationCreateData = {
     } | {
         conversationTitle: string;
         conversationBody?: string;
+        createListedPersonalProject?: true;
         projectSlug?: string;
         postAsOrganization: string;
         isIndexed: boolean;
@@ -19298,6 +19301,7 @@ export type PostApiV1ConversationCreateData = {
     } | {
         conversationTitle: string;
         conversationBody?: string;
+        createListedPersonalProject?: true;
         projectSlug?: string;
         postAsOrganization: string;
         isIndexed: boolean;
@@ -20099,6 +20103,7 @@ export type PostApiV1ConversationManagementActivityOutcomeResponse = PostApiV1Co
 export type PostApiV1ConversationImportData = {
     body: {
         polisUrl: string;
+        createListedPersonalProject?: true;
         projectSlug?: string;
         postAsOrganization: string;
         isIndexed: boolean;

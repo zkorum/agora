@@ -199,9 +199,11 @@ the delivery limit across project boundaries.
 
 V0141 separates Vue routing from project origin. V0141.2 retires draft
 language fields and marks existing activities as project-managed. V0142
-sets the same default for new activities. Verify that Vue “No project” still
-routes new activities to the original collection and preserves existing
-assignments on edit. Check the new projects in Svelte. Confirm that authored
+sets the same default for new activities. Deploy the API before Vue. Verify
+that Vue offers the original collection by name, preserves existing assignments
+on edit and keeps older “No project” requests on the original collection.
+With an unlisted personal project, verify that publishing into “+ Listed
+activities” leaves the original unlisted. Check both projects in Svelte. Confirm that authored
 translations use only project languages and that Mapping descriptions still
 load on demand. Resume workers from the matching release before accepting imports.
 

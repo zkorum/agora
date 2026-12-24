@@ -17,7 +17,7 @@
 
     <div v-if="session !== undefined" class="container">
       <ConversationTitle
-        :is-private="session.form.isPrivate"
+        :is-private="editConversationVisibility(session).isPrivate"
         :title="session.form.title"
         size="large"
         :conversation-type-config="session.form.conversationTypeConfig"
@@ -137,6 +137,7 @@ import { useAuthenticationStore } from "src/stores/authentication";
 import {
   buildEditConversationRequest,
   buildSeedOpinionChanges,
+  editConversationVisibility,
   type ExistingSeedOpinionDraft,
   useEditConversationStore,
 } from "src/stores/editConversation";

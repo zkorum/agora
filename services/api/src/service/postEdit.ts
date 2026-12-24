@@ -144,6 +144,7 @@ interface GetConversationForEditProps {
     userId: string;
     includeSeedRemovalPermission?: boolean;
     includeSourceVersion?: boolean;
+    includeProjectVisibility?: boolean;
 }
 
 export async function getConversationForEdit({
@@ -152,6 +153,7 @@ export async function getConversationForEdit({
     userId,
     includeSeedRemovalPermission,
     includeSourceVersion,
+    includeProjectVisibility,
 }: GetConversationForEditProps): Promise<GetConversationForEditResponse> {
     const primaryDb = getPrimaryDatabase(db);
     const results = await primaryDb
@@ -161,6 +163,7 @@ export async function getConversationForEdit({
             projectId: conversationTable.projectId,
             projectSlug: projectTable.slug,
             projectTitle: projectTable.title,
+            directoryVisibility: projectTable.directoryVisibility,
             legacyVueDefaultForOrganizationId:
                 projectTable.legacyVueDefaultForOrganizationId,
             conversationTitle: conversationContentTable.title,
@@ -319,6 +322,7 @@ export async function getConversationForEdit({
     const projectOptions = await getConversationProjectOptions({
         db: primaryDb,
         userId,
+        includeProjectVisibility,
     });
 
     const editPermissions = legacyConversationEditPermissions({
@@ -365,6 +369,9 @@ export async function getConversationForEdit({
                 sourceLanguageConfidence: conversation.sourceLanguageConfidence,
             }),
         currentProjectTitle: conversation.projectTitle,
+        ...(includeProjectVisibility && {
+            currentProjectVisibility: conversation.directoryVisibility,
+        }),
         currentProjectSlug: conversation.projectSlug,
         projectTarget,
         projectOptions,

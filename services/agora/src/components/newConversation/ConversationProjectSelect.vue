@@ -7,7 +7,7 @@
   <q-dialog v-model="showDialog" position="bottom">
     <ZKBottomDialogContainer :title="t('projectLabel')">
       <ZKSelect
-        :model-value="getConversationProjectTargetKey(props.modelValue)"
+        :model-value="selectedKey"
         :options="selectOptions"
         :label="t('projectLabel')"
         searchable
@@ -31,7 +31,7 @@ import type { ConversationProjectSelectOption } from "./conversationProjectSelec
 
 const props = defineProps<{
   options: readonly ConversationProjectSelectOption[];
-  modelValue: ConversationProjectTarget;
+  modelValue: ConversationProjectTarget | undefined;
   fallbackLabel: string | undefined;
 }>();
 const emit = defineEmits<{
@@ -42,19 +42,22 @@ const showDialog = ref(false);
 const selectOptions = computed(() =>
   props.options.map((option) => ({
     value: getConversationProjectTargetKey(option.target),
-    label: "title" in option ? option.title : t("noProjectLabel"),
+    label: option.title ?? t("noProjectLabel"),
   }))
 );
-const controlLabel = computed(() =>
-  props.modelValue.kind === "no_project"
-    ? t("noProjectLabel")
-    : (selectOptions.value.find(
-        (option) =>
-          option.value === getConversationProjectTargetKey(props.modelValue)
-      )?.label ??
-      props.fallbackLabel ??
-      props.modelValue.projectSlug)
+const selectedKey = computed(() =>
+  props.modelValue ? getConversationProjectTargetKey(props.modelValue) : null
 );
+const controlLabel = computed(() => {
+  if (!props.modelValue) return t("projectLabel");
+  return (
+    selectOptions.value.find((option) => option.value === selectedKey.value)
+      ?.label ??
+    (props.modelValue.kind === "no_project"
+      ? t("noProjectLabel")
+      : (props.fallbackLabel ?? props.modelValue.projectSlug))
+  );
+});
 
 function selectTarget(value: string | string[] | null): void {
   if (typeof value !== "string") return;

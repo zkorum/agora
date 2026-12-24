@@ -34,8 +34,11 @@ type ProjectOption = Extract<
     { success: true }
 >["projectOptions"][number];
 
-function createUnprovisionedPersonalOption(): ProjectOption {
+function createUnprovisionedPersonalOption(
+    includeProjectVisibility: boolean,
+): ProjectOption {
     return {
+        ...(includeProjectVisibility && { directoryVisibility: "unlisted" }),
         target: { kind: "no_project", organizationSlug: undefined },
         premiumFeatures: legacyPremiumFeatures(),
         emailUpdates: {
@@ -110,19 +113,22 @@ async function getDestinationOrganizations({
 export async function getConversationProjectOptions({
     db,
     userId,
+    includeProjectVisibility = false,
 }: {
     db: PostgresJsDatabase;
     userId: string;
+    includeProjectVisibility?: boolean;
 }): Promise<ProjectOption[]> {
     const organizations = await getDestinationOrganizations({ db, userId });
     const organizationIds = [...organizations.keys()];
     if (organizationIds.length === 0)
-        return [createUnprovisionedPersonalOption()];
+        return [createUnprovisionedPersonalOption(includeProjectVisibility)];
     const projects = await db
         .select({
             id: projectTable.id,
             slug: projectTable.slug,
             title: projectTable.title,
+            directoryVisibility: projectTable.directoryVisibility,
             participationMode: projectTable.participationMode,
             defaultOrganizationId:
                 projectTable.legacyVueDefaultForOrganizationId,
@@ -204,6 +210,9 @@ export async function getConversationProjectOptions({
         const scopeProject =
             scope === undefined ? undefined : projectsById.get(scope.id);
         options.push({
+            ...(includeProjectVisibility && {
+                directoryVisibility: scope?.directoryVisibility ?? "unlisted",
+            }),
             target: {
                 kind: "no_project",
                 organizationSlug:
@@ -226,11 +235,16 @@ export async function getConversationProjectOptions({
             (organization) => organization.autoProvisionedForUserId === userId,
         )
     ) {
-        options.unshift(createUnprovisionedPersonalOption());
+        options.unshift(
+            createUnprovisionedPersonalOption(includeProjectVisibility),
+        );
     }
     for (const { project, capabilities, organizationSlugs } of destinations) {
         options.push({
             target: { kind: "project", projectSlug: project.slug },
+            ...(includeProjectVisibility && {
+                directoryVisibility: project.directoryVisibility,
+            }),
             title: project.title,
             participationMode: project.participationMode,
             organizationSlugs: [...organizationSlugs],

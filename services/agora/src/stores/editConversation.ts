@@ -103,6 +103,27 @@ export function createEditConversationForm(
   };
 }
 
+export function editConversationVisibility({
+  original,
+  form,
+  projectTarget,
+}: EditConversationDetails) {
+  const key = getConversationProjectTargetKey(projectTarget);
+  const moving =
+    key !== getConversationProjectTargetKey(original.projectTarget);
+  const visibility = moving
+    ? original.projectOptions.find(
+        (option) => getConversationProjectTargetKey(option.target) === key
+      )?.directoryVisibility
+    : original.currentProjectVisibility;
+  const locked = visibility === "unlisted";
+  return {
+    isPrivate: locked || form.isPrivate,
+    isIndexed: locked ? !moving && original.isIndexed : !form.isPrivate,
+    moving,
+  };
+}
+
 export function buildEditConversationRequest(
   details: EditConversationDetails
 ): UpdateConversationRequest {
@@ -115,11 +136,12 @@ export function buildEditConversationRequest(
   } = details;
   const participationChanged =
     form.participationMode !== original.participationMode;
+  const { isIndexed, moving } = editConversationVisibility(details);
   return {
     conversationSlugId: original.conversationSlugId,
     expectedSourceVersion: original.sourceVersion,
     editIntent: {
-      isIndexed: !form.isPrivate !== original.isIndexed,
+      isIndexed: isIndexed !== original.isIndexed,
       title: form.title !== original.conversationTitle,
       body: form.content !== (original.conversationBody ?? ""),
       participationMode: participationChanged,
@@ -134,20 +156,18 @@ export function buildEditConversationRequest(
             enabled: form.participantStatements.enabled,
           }
         : undefined,
-    projectChange:
-      getConversationProjectTargetKey(projectTarget) ===
-      getConversationProjectTargetKey(original.projectTarget)
-        ? undefined
-        : {
-            expectedProjectSlug: original.currentProjectSlug,
-            target: projectTarget,
-          },
+    projectChange: moving
+      ? {
+          expectedProjectSlug: original.currentProjectSlug,
+          target: projectTarget,
+        }
+      : undefined,
     conversationTitle: form.title,
     conversationBody:
       form.content === "" && original.conversationBody === undefined
         ? undefined
         : form.content,
-    isIndexed: !form.isPrivate,
+    isIndexed,
     participationMode: form.participationMode,
     participationModeSettingsSource: participationChanged
       ? "conversation_override"

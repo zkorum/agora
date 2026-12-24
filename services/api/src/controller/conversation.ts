@@ -100,6 +100,7 @@ export const conversationRoutes: FastifyPluginCallbackZod<
                 conversationSlugId,
                 includeSeedRemovalPermission: request.body.includeSeedRemovalPermission,
                 includeSourceVersion: request.body.includeSourceVersion,
+                includeProjectVisibility: request.body.includeProjectVisibility,
                 userId,
             });
             if (

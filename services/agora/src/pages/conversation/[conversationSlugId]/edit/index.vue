@@ -28,6 +28,11 @@
         v-model:conversation-type-config="conversationTypeConfig"
         v-model:ai-labeling-enabled="aiLabelingEnabled"
         v-model:preferred-opinion-group-count="preferredOpinionGroupCount"
+        :project-visibility="
+          hasProjectChange
+            ? selectedProjectOption?.directoryVisibility
+            : loadedConversation?.currentProjectVisibility
+        "
         :post-as="postAs"
         :allowed-post-as="allowedPostAs"
         :participation-mode="participationMode"

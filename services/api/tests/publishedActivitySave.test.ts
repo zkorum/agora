@@ -12,6 +12,8 @@ import {
 import { Pool } from "pg";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { conversationRoutes } from "../src/controller/conversation.js";
+import { createImportRecord } from "../src/service/conversationImport/database.js";
+import { createConversationImportService } from "../src/service/conversationImport/request.js";
 import { createConversationWriteService } from "../src/service/conversationWrite.js";
 import {
     readPublishedComparisonSetup,
@@ -106,6 +108,71 @@ describe("published activity save", () => {
     afterAll(async () => {
         await server.close();
         await pg.stop();
+    });
+
+    it("rolls back a new listed project when another import is active", async () => {
+        const author = randomUUID();
+        await db.insert(schema.userTable).values({ id: author, username: "importer" });
+        await createImportRecord({ db, userId: author });
+        const submit = createConversationImportService({
+            db,
+            access: { isOrgOnly: false, allowedOrgs: "", allowedUsers: "" },
+            importBuffer: { addImport: vi.fn(), shutdown: vi.fn() },
+            realtimeSSEManager: new RealtimeSSEManager(),
+        });
+        await expect(submit({
+            userId: author,
+            displayLanguage: "en",
+            didWrite: "did:test:import",
+            input: {
+                polisUrl: "https://pol.is/123",
+                createListedPersonalProject: true,
+                participationMode: "guest",
+                isIndexed: true,
+                aiLabelingEnabled: true,
+                preferredOpinionGroupCount: null,
+            },
+        })).rejects.toMatchObject({ statusCode: 409 });
+        expect(await db.select().from(schema.organizationTable)
+            .where(eq(schema.organizationTable.autoProvisionedForUserId, author))).toHaveLength(0);
+    });
+
+    it("publishes into a new listed personal project without relisting the signup project", async () => {
+        const author = randomUUID();
+        await db.insert(schema.userTable).values({ id: author, username: "personal" });
+        const existing = await resolveConversationCreateTarget({
+            db, userId: author, postAsOrganizationSlug: undefined, autoProvisionedDefaultLanguage: "en",
+        });
+        const response = await server.inject({
+            method: "POST",
+            url: "/api/v1/conversation/create",
+            headers: { "x-test-user": author },
+            payload: {
+                conversationType: "polis",
+                conversationTitle: "Public consultation",
+                seedOpinionList: [],
+                participationMode: "guest",
+                isIndexed: true,
+                createListedPersonalProject: true,
+            },
+        });
+        const result = Dto.createNewConversationResponse.parse(response.json());
+        if (!result.success) throw new Error("Publication failed");
+        const projects = await db.select({
+            id: schema.projectTable.id,
+            visibility: schema.projectTable.directoryVisibility,
+        }).from(schema.projectTable)
+            .where(eq(schema.projectTable.autoProvisionedForOrganizationId, existing.organizationId));
+        const [published] = await db.select({
+            projectId: schema.conversationTable.projectId,
+            isIndexed: schema.conversationTable.isIndexed,
+        }).from(schema.conversationTable)
+            .where(eq(schema.conversationTable.slugId, result.conversationSlugId));
+        expect(published.isIndexed).toBe(true);
+        expect(projects).toEqual(expect.arrayContaining([
+            {id: existing.projectId, visibility: "unlisted"},
+            {id: published.projectId, visibility: "listed"},
+        ]));
     });
 
     async function create(config: object) {

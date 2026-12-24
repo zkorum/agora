@@ -190,10 +190,11 @@ export function useBackendPostApi() {
   async function fetchConversationCreateProjectOptions({
     postAsOrganizationSlug,
   }: {
-    postAsOrganizationSlug: string;
+    postAsOrganizationSlug: string | undefined;
   }): Promise<GetConversationCreateProjectOptionsResponse> {
     const url = "/api/v1/project/create-options/list";
     const params = Dto.getConversationCreateProjectOptionsRequest.parse({
+      includeProjectVisibility: true,
       postAsOrganization: postAsOrganizationSlug,
     } satisfies z.input<typeof Dto.getConversationCreateProjectOptionsRequest>);
     const encodedUcan = await buildEncodedUcan(url, { method: "POST" });
@@ -213,6 +214,7 @@ export function useBackendPostApi() {
 
   interface ImportConversationProps {
     polisUrl: string;
+    createListedPersonalProject?: true;
     projectSlug?: string;
     postAsOrganizationSlug: string;
     isIndexed: boolean;
@@ -226,6 +228,7 @@ export function useBackendPostApi() {
     | AxiosErrorResponse;
 
   interface ImportConversationFromCsvParams {
+    createListedPersonalProject?: true;
     summaryFile: File;
     commentsFile: File;
     votesFile: File;
@@ -248,6 +251,8 @@ export function useBackendPostApi() {
     formData.append(CSV_UPLOAD_FIELD_NAMES.VOTES_FILE, params.votesFile);
 
     formData.append("projectSlug", params.projectSlug ?? "");
+    if (params.createListedPersonalProject)
+      formData.append("createListedPersonalProject", "true");
     formData.append("postAsOrganization", params.postAsOrganizationSlug);
     formData.append("isIndexed", String(params.isIndexed));
     formData.append("participationMode", params.participationMode);
@@ -288,6 +293,7 @@ export function useBackendPostApi() {
 
   async function importConversation({
     polisUrl,
+    createListedPersonalProject,
     projectSlug,
     postAsOrganizationSlug,
     isIndexed,
@@ -298,6 +304,7 @@ export function useBackendPostApi() {
     try {
       const params = Dto.importConversationRequest.parse({
         polisUrl,
+        createListedPersonalProject,
         projectSlug,
         postAsOrganization: postAsOrganizationSlug,
         isIndexed,

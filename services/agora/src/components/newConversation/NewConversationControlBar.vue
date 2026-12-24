@@ -67,6 +67,7 @@
   />
 
   <VisibilityOptionsDialog
+    v-if="!visibilityLocked"
     v-model:show-dialog="showVisibilityDialog"
     v-model:is-private="isPrivate"
   />
@@ -106,6 +107,7 @@ import {
   type PostAsSettings,
 } from "src/composables/conversation/draft";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import type { ProjectDirectoryVisibility } from "src/shared/types/dto";
 import type {
   ConversationTypeConfig,
   ExternalSourceConfig,
@@ -145,6 +147,7 @@ interface ControlButton {
 }
 
 interface Props {
+  projectVisibility: ProjectDirectoryVisibility | undefined;
   allowedPostAs: readonly PostAsSettings[] | undefined;
   isEditMode: boolean;
   canUseAnalysisVariantsPreference?: boolean;
@@ -165,8 +168,8 @@ const { t: tVotingPresentation } =
 const { isLoggedIn, userId } = storeToRefs(useAuthenticationStore());
 const { profileData } = storeToRefs(useUserStore());
 
-// Define models for two-way binding
 const isPrivate = defineModel<boolean>("isPrivate", { required: true });
+const visibilityLocked = computed(() => props.projectVisibility === "unlisted");
 const participationMode = defineModel<ParticipationMode>("participationMode", {
   required: true,
 });
@@ -245,6 +248,9 @@ const showPostAsDialogVisible = ref(false);
 const showPostTypeDialog = ref(false);
 const showVotingPresentationDialog = ref(false);
 const showVisibilityDialog = ref(false);
+watch(visibilityLocked, (locked) => {
+  if (locked) showVisibilityDialog.value = false;
+});
 const showAiLabelingDialog = ref(false);
 const showAnalysisPreferenceDialog = ref(false);
 const showLoginRequirementDialog = ref(false);
@@ -498,9 +504,9 @@ const controlButtons = computed((): ControlButton[] => [
       : canChangePostAs.value
         ? "pi pi-chevron-down"
         : "",
-    isVisible: isLoggedIn.value,
+    isVisible: isLoggedIn.value && canChangePostAs.value,
     clickHandler: showAsDialog,
-    clickable: canChangePostAs.value,
+    clickable: true,
   },
   {
     id: "post-type",
@@ -517,19 +523,22 @@ const controlButtons = computed((): ControlButton[] => [
       : showPostTypeDialog.value
         ? "pi pi-chevron-up"
         : "pi pi-chevron-down",
-    isVisible: true,
+    isVisible: !props.isEditMode,
     clickHandler: togglePostTypeDialog,
-    clickable: !props.isEditMode,
+    clickable: true,
   },
   {
     id: "visibility",
-    label: isPrivate.value ? t("private") : t("public"),
-    icon: showVisibilityDialog.value
-      ? "pi pi-chevron-up"
-      : "pi pi-chevron-down",
+    label:
+      visibilityLocked.value || isPrivate.value ? t("private") : t("public"),
+    icon: visibilityLocked.value
+      ? ""
+      : showVisibilityDialog.value
+        ? "pi pi-chevron-up"
+        : "pi pi-chevron-down",
     isVisible: true,
     clickHandler: toggleVisibility,
-    clickable: true,
+    clickable: !visibilityLocked.value,
   },
   {
     id: "voting-presentation",
@@ -587,7 +596,7 @@ const controlButtons = computed((): ControlButton[] => [
 ]);
 
 const visibleControlButtons = computed(() =>
-  controlButtons.value.filter((button) => button.isVisible && button.clickable)
+  controlButtons.value.filter((button) => button.isVisible)
 );
 
 const extraControlsInsertionIndex = computed(() => {

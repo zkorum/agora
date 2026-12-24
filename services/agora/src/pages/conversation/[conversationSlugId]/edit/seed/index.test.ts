@@ -302,6 +302,7 @@ async function mountFlow({
     projectOptions: [
       {
         target: { kind: "no_project" },
+        directoryVisibility: "unlisted",
         premiumFeatures: [],
         emailUpdates: {
           canConfigure: false,
@@ -759,7 +760,7 @@ describe("edit conversation statement step", () => {
     ).toBe("/conversation/seedtest/edit?returnTo=/");
   });
 
-  it("detaches a project without submitting language overrides", async () => {
+  it("moves to an unlisted default as private without submitting language overrides", async () => {
     const { router, container } = await mountFlow({
       newSeeds: [],
       detailsChanged: false,
@@ -780,6 +781,8 @@ describe("edit conversation statement step", () => {
     await vi.waitUntil(() => mocks.save.mock.calls.length === 1);
     const request = mocks.save.mock.calls.at(0)?.at(0);
     expect(request).toMatchObject({
+      isIndexed: false,
+      editIntent: { isIndexed: true },
       projectChange: {
         expectedProjectSlug: "seed-project",
         target: { kind: "no_project" },

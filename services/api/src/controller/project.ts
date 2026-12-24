@@ -42,6 +42,8 @@ export const projectRoutes: FastifyPluginCallbackZod<ProjectOptions> = (
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 postAsOrganizationSlug: request.body.postAsOrganization,
+                includeProjectVisibility: request.body.includeProjectVisibility,
+                displayLanguage: getRequestDisplayLanguage(request),
             }),
     );
 
