@@ -88,9 +88,6 @@ Review [database upgrades](services/api/database/flyway/README.md) before
 restarting the API and workers. For the hosted deployment, see
 [manual releases](scripts/infra/CONFIGURATION.md#manual-releases).
 
-From the repository root, use `make db-info` to inspect Flyway history and
-`make geography-prepare` to download and verify a [reviewed survey geography edition](services/api/README.md#deploy-a-published-directory).
-
 ### Building worker images
 
 From the repository root, set `SERVICE` to the directory name under `services/`
