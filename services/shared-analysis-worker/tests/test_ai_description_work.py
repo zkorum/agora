@@ -977,6 +977,40 @@ def test_translation_retry_claims_only_the_demanded_locale(
         assert unrequested.attempt_count == 1
 
 
+def test_translation_batch_preserves_independent_leases_and_attempt_counts(
+    lineage_scan_engine: Engine,
+) -> None:
+    with Session(lineage_scan_engine) as session:
+        _seed_translation_locale_correlation_case(session, eager=False)
+        session.add(
+            OpinionGroupCandidateDescriptionLocaleRequest(
+                id=102, candidate_id=401, locale="es", created_at=NOW, updated_at=NOW
+            )
+        )
+        session.commit()
+
+    claims = claim_ai_description_locale_work_items_batch(
+        lineage_scan_engine,
+        worker_id="batch-worker",
+        conversation_ids=[10],
+        lease_ttl_seconds=120,
+        limit=2,
+        ai_description_epoch=1,
+        translation_enabled=True,
+        claim_lineage_descriptions=False,
+        require_activated_view_snapshot=True,
+    )
+    assert [(claim.locale, claim.attempt_count) for claim in claims] == [("es", 2), ("fr", 1)]
+    assert len({claim.lease_token for claim in claims}) == 2
+    with Session(lineage_scan_engine) as session:
+        for claim in claims:
+            row = session.get(OpinionGroupDescriptionTranslationWork, claim.id)
+            assert row is not None
+            assert row.lease_token == claim.lease_token
+            assert row.attempt_count == claim.attempt_count
+            assert row.locale == claim.locale
+
+
 def test_translation_first_pass_claims_only_the_eager_target_locale(
     lineage_scan_engine: Engine,
 ) -> None:
