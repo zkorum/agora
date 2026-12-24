@@ -134,23 +134,20 @@
 {#snippet backLink()}
   {#if back}
     <Button
-      variant={participant ? "quiet" : "neutral"}
+      variant="quiet"
       size={compactBack ? "icon" : "control"}
       class={[
         `
           min-h-[44px] min-w-[44px]
           md:min-h-9.5 md:min-w-9.5
+          [&&]:gap-1 [&&]:px-2 [&&]:py-0
         `,
         compactBack
-          ? participant
-            ? "size-11"
-            : "size-9.5"
+          ? ["size-11", !participant && "md:h-9.5"]
           : `
             w-fit max-w-full text-start
             max-md:[--conversation-icon-padding:3px]
             md:max-w-89.5
-            [&&]:gap-1 [&&]:px-2
-            max-md:[&&]:py-0
           `,
       ]}
       href={back.href}
@@ -366,7 +363,7 @@
           <div
             class={[
               `
-                me-auto flex max-w-full min-w-0 items-center
+                me-auto flex max-w-full min-w-0 items-center gap-1
                 @max-2xs/participant-shell:col-span-full
               `,
               !compactPage && "max-md:@2xs/participant-shell:-ms-2",
