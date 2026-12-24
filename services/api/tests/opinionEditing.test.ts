@@ -970,6 +970,57 @@ describe("statement editing and seed deletion", () => {
         }
     });
 
+    it("queues the newly activated snapshot counts without exposing restricted votes", async () => {
+        const snapshots = await vi.importActual<
+            typeof import("../src/service/conversationViewSnapshot.js")
+        >("../src/service/conversationViewSnapshot.js");
+        await createOpinionGroupSpec();
+        const { opinion, content } = await statement(true);
+        await vote({
+            opinionId: opinion.id,
+            contentId: content.id,
+            userId: voterId,
+        });
+        await db.transaction(async (tx) => {
+            await tx
+                .update(conversationTable)
+                .set({ communityResultsVisibility: "while_closed" })
+                .where(eq(conversationTable.id, conversationId));
+            const created =
+                await snapshots.createConversationViewSnapshotsFromCurrentState(
+                    {
+                        db: tx,
+                        conversationId,
+                        viewReason: "conversation_content_updated",
+                        emitCommentStatsRealtimeEvent: true,
+                        changedOpinionIds: [opinion.id, opinion.id],
+                    },
+                );
+            expect(created).toBeGreaterThan(0);
+            const events = await tx.select().from(realtimeEventOutboxTable);
+            expect(events).toHaveLength(created);
+            const views = await tx
+                .select()
+                .from(conversationViewSnapshotTable)
+                .orderBy(desc(conversationViewSnapshotTable.id))
+                .limit(created);
+            for (const view of views) {
+                expect(events).toContainEqual(
+                    expect.objectContaining({
+                        eventType: "conversation_comment_stats_updated",
+                        payload: expect.objectContaining({
+                            conversationSlugId: "editconv",
+                            conversationViewSnapshotId: view.id,
+                            isClosed: false,
+                            voteCount: 1,
+                            opinionVoteCounts: [],
+                        }),
+                    }),
+                );
+            }
+        });
+    });
+
     it("scopes batched snapshot events to each conversation, including repeated snapshots", async () => {
         const { otherConversation, otherContent } = await secondConversation();
         const own = await statement(true);
@@ -1123,8 +1174,8 @@ describe("statement editing and seed deletion", () => {
         }
     });
 
-    it("advances analysis generations without waiting for worker execution locks", async () => {
-        const spec = first(
+    async function createOpinionGroupSpec() {
+        return first(
             await db
                 .insert(opinionGroupSpecTable)
                 .values({
@@ -1140,6 +1191,10 @@ describe("statement editing and seed deletion", () => {
                 })
                 .returning(),
         );
+    }
+
+    it("advances analysis generations without waiting for worker execution locks", async () => {
+        const spec = await createOpinionGroupSpec();
         const logger = { info: vi.fn(), error: vi.fn() };
         const initial = await scheduleAnalysisUpdate({
             db,

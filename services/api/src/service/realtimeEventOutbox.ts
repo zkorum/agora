@@ -888,6 +888,26 @@ export async function queueConversationCommentStatsUpdatedEventsForViewSnapshots
             ),
         );
 
+    await queueConversationCommentStatsUpdatedEvents({
+        db: primaryDb,
+        rows,
+        changedOpinionIds,
+    });
+}
+
+export async function queueConversationCommentStatsUpdatedEvents({
+    db,
+    rows,
+    changedOpinionIds,
+}: {
+    db: PostgresJsDatabase;
+    rows: readonly Omit<
+        SSEEventDataByType["conversation_comment_stats_updated"],
+        "opinionVoteCounts" | "timestamp"
+    >[];
+    changedOpinionIds: number[];
+}): Promise<void> {
+    const primaryDb = getPrimaryDatabase(db);
     const timestamp = Date.now();
     const values: (typeof realtimeEventOutboxTable.$inferInsert)[] = [];
     const countsByConversation = new Map<string, LiveOpinionVoteCount[]>();

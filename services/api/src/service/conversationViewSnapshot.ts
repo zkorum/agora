@@ -1,7 +1,10 @@
 import { asc, and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import {
+    getPrimaryDatabase,
+    type PostgresTransaction,
+} from "@/shared-backend/db.js";
 import {
     conversationTable,
     conversationViewSnapshotCheckpointReasonTable,
@@ -15,7 +18,8 @@ import {
     polisCheckpointReplacement,
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
-import { queueConversationCommentStatsUpdatedEventsForViewSnapshots } from "./realtimeEventOutbox.js";
+import { snapshotCountFields } from "./conversationDisplayCounts.js";
+import { queueConversationCommentStatsUpdatedEvents } from "./realtimeEventOutbox.js";
 
 export async function fetchAnalysisCheckpointsByConversationSlugId({
     db,
@@ -160,14 +164,16 @@ export async function createConversationViewSnapshotsFromCurrentState({
     emitCommentStatsRealtimeEvent = false,
     changedOpinionIds = [],
 }: {
-    db: PostgresJsDatabase;
     conversationId: number;
     viewReason: "conversation_content_updated" | "survey_refreshed";
-    emitCommentStatsRealtimeEvent?: boolean;
     changedOpinionIds?: number[];
-}): Promise<number> {
+} & (
+    | { db: PostgresTransaction; emitCommentStatsRealtimeEvent: boolean }
+    | { db: PostgresJsDatabase; emitCommentStatsRealtimeEvent?: false }
+)): Promise<number> {
     const conversationRows = await db
         .select({
+            conversationSlugId: conversationTable.slugId,
             currentContentId: conversationTable.currentContentId,
             isClosed: conversationTable.isClosed,
             preferredOpinionGroupCount:
@@ -227,33 +233,38 @@ export async function createConversationViewSnapshotsFromCurrentState({
     });
 
     const activatedAt = new Date();
-    const insertedRows = await db
-        .insert(conversationViewSnapshotTable)
-        .values(
-            currentOpinionGroupSpecIds.map((opinionGroupSpecId) => ({
-                conversationId,
-                opinionGroupSpecId,
-                conversationContentId: conversation.currentContentId,
-                viewReason,
-                preferredOpinionGroupCount:
-                    conversation.preferredOpinionGroupCount,
-                isClosed: conversation.isClosed,
-                ...counters,
-                activatedAt,
-            })),
-        )
-        .returning({
-            id: conversationViewSnapshotTable.id,
-            opinionGroupSpecId:
-                conversationViewSnapshotTable.opinionGroupSpecId,
-        });
+    const insert = db.insert(conversationViewSnapshotTable).values(
+        currentOpinionGroupSpecIds.map((opinionGroupSpecId) => ({
+            conversationId,
+            opinionGroupSpecId,
+            conversationContentId: conversation.currentContentId,
+            viewReason,
+            preferredOpinionGroupCount: conversation.preferredOpinionGroupCount,
+            isClosed: conversation.isClosed,
+            ...counters,
+            activatedAt,
+        })),
+    );
 
     if (emitCommentStatsRealtimeEvent) {
-        await queueConversationCommentStatsUpdatedEventsForViewSnapshots({
+        const insertedRows = await insert.returning({
+            ...snapshotCountFields,
+            activatedAt: view.activatedAt,
+        });
+        await queueConversationCommentStatsUpdatedEvents({
             db,
-            conversationViewSnapshotIds: insertedRows.map((row) => row.id),
+            rows: insertedRows.flatMap(({ activatedAt, ...counts }) => {
+                if (activatedAt === null) return [];
+                return {
+                    ...counts,
+                    conversationSlugId: conversation.conversationSlugId,
+                    isClosed: conversation.isClosed,
+                };
+            }),
             changedOpinionIds,
         });
+    } else {
+        await insert;
     }
 
     return currentOpinionGroupSpecIds.length;
