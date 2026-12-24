@@ -4127,6 +4127,7 @@ export type ApiV1ConversationCreatePostRequest = ApiV1ConversationCreatePostRequ
 export interface ApiV1ConversationCreatePostRequestOneOf {
     'conversationTitle': string;
     'conversationBody'?: string;
+    'createListedPersonalProject'?: boolean;
     'projectSlug'?: string;
     'postAsOrganization': string;
     'isIndexed': boolean;
@@ -4163,6 +4164,7 @@ export type ApiV1ConversationCreatePostRequestOneOfConversationTypeEnum = typeof
 export interface ApiV1ConversationCreatePostRequestOneOf1 {
     'conversationTitle': string;
     'conversationBody'?: string;
+    'createListedPersonalProject'?: boolean;
     'projectSlug'?: string;
     'postAsOrganization': string;
     'isIndexed': boolean;
@@ -4213,6 +4215,7 @@ export type ApiV1ConversationCreatePostRequestOneOf2 = ApiV1ConversationCreatePo
 export interface ApiV1ConversationCreatePostRequestOneOf2OneOf {
     'conversationTitle': string;
     'conversationBody'?: string;
+    'createListedPersonalProject'?: boolean;
     'projectSlug'?: string;
     'postAsOrganization': string;
     'isIndexed': boolean;
@@ -4263,6 +4266,7 @@ export type ApiV1ConversationCreatePostRequestOneOf2OneOfComparisonMethodEnum = 
 export interface ApiV1ConversationCreatePostRequestOneOf2OneOf1 {
     'conversationTitle': string;
     'conversationBody'?: string;
+    'createListedPersonalProject'?: boolean;
     'projectSlug'?: string;
     'postAsOrganization': string;
     'isIndexed': boolean;
@@ -8606,6 +8610,7 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
     'languageSetting': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfLanguageSetting;
     'currentProjectTitle': string;
+    'currentProjectVisibility'?: ApiV1ConversationGetForEditPost200ResponseOneOfCurrentProjectVisibilityEnum;
     'currentProjectSlug': string;
     'projectTarget': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTarget;
     'projectOptions': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInner>;
@@ -8629,6 +8634,12 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOf {
     'externalSourceConfig': ApiV1UserConversationFetchPost200ResponseInnerMetadataOneOfExternalSourceConfig | null;
 }
 
+export const ApiV1ConversationGetForEditPost200ResponseOneOfCurrentProjectVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ConversationGetForEditPost200ResponseOneOfCurrentProjectVisibilityEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfCurrentProjectVisibilityEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfCurrentProjectVisibilityEnum];
 export const ApiV1ConversationGetForEditPost200ResponseOneOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -8685,6 +8696,7 @@ export type ApiV1ConversationGetForEditPost200ResponseOneOfEditPermissionsRestri
 
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInner {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf1;
+    'directoryVisibility'?: ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDirectoryVisibilityEnum;
     'title': string;
     'participationMode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerParticipationModeEnum;
     'organizationSlugs': Array<string | null>;
@@ -8692,6 +8704,12 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsIn
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
+export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDirectoryVisibilityEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDirectoryVisibilityEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerDirectoryVisibilityEnum];
 export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -8711,6 +8729,7 @@ export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerPr
 
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf;
+    'directoryVisibility'?: ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDirectoryVisibilityEnum;
     'title': string;
     'participationMode': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfParticipationModeEnum;
     'organizationSlugs': Array<string | null>;
@@ -8718,6 +8737,12 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsIn
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
+export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDirectoryVisibilityEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDirectoryVisibilityEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfDirectoryVisibilityEnum];
 export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -8737,10 +8762,17 @@ export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAn
 
 export interface ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1 {
     'target': ApiV1ConversationGetForEditPost200ResponseOneOfProjectTargetOneOf1;
+    'directoryVisibility'?: ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1DirectoryVisibilityEnum;
     'premiumFeatures': Array<ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1PremiumFeaturesEnum>;
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
+export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1DirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1DirectoryVisibilityEnum = typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1DirectoryVisibilityEnum[keyof typeof ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1DirectoryVisibilityEnum];
 export const ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOf1PremiumFeaturesEnum = {
     Survey: 'survey',
     AnalysisVariants: 'analysis_variants',
@@ -8818,6 +8850,7 @@ export interface ApiV1ConversationGetForEditPost200ResponseOneOfSeedOpinionsInne
 }
 export interface ApiV1ConversationGetForEditPostRequest {
     'conversationSlugId': string;
+    'includeProjectVisibility'?: boolean;
     'includeSeedRemovalPermission'?: boolean;
     'includeSourceVersion'?: boolean;
 }
@@ -8892,6 +8925,7 @@ export type ApiV1ConversationImportPost200ResponseOneOf1ReasonEnum = typeof ApiV
 
 export interface ApiV1ConversationImportPostRequest {
     'polisUrl': string;
+    'createListedPersonalProject'?: boolean;
     'projectSlug'?: string;
     'postAsOrganization': string;
     'isIndexed': boolean;
@@ -16266,15 +16300,36 @@ export type ApiV1ProjectCreateOptionsListPost200Response = ApiV1ConversationImpo
 export interface ApiV1ProjectCreateOptionsListPost200ResponseOneOf {
     'success': boolean;
     'projectList': Array<ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInner>;
+    'suggestedProjectSlug'?: string;
+    'newProject'?: ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProject;
     'noProjectEmailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
+export interface ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProject {
+    'title': string;
+    'directoryVisibility': ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProjectDirectoryVisibilityEnum;
+}
+
+export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProjectDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProjectDirectoryVisibilityEnum = typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProjectDirectoryVisibilityEnum[keyof typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfNewProjectDirectoryVisibilityEnum];
+
 export interface ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInner {
     'projectSlug': string;
     'projectTitle': string;
+    'directoryVisibility'?: ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDirectoryVisibilityEnum;
     'participationMode': ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum;
     'emailUpdates': ApiV1ConversationGetForEditPost200ResponseOneOfProjectOptionsInnerAnyOfEmailUpdates;
 }
 
+export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDirectoryVisibilityEnum = {
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+} as const;
+
+export type ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDirectoryVisibilityEnum = typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDirectoryVisibilityEnum[keyof typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerDirectoryVisibilityEnum];
 export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum = {
     AccountRequired: 'account_required',
     StrongVerification: 'strong_verification',
@@ -16285,6 +16340,7 @@ export const ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerPa
 export type ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum = typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum[keyof typeof ApiV1ProjectCreateOptionsListPost200ResponseOneOfProjectListInnerParticipationModeEnum];
 
 export interface ApiV1ProjectCreateOptionsListPostRequest {
+    'includeProjectVisibility'?: boolean;
     'postAsOrganization': string;
 }
 export interface ApiV1ProjectDocumentAccessPost200Response {

@@ -34,7 +34,7 @@ const {
 } = importDatabase;
 const { MAX_CONVERSATION_IMPORT_DURATION_MS } =
     await import("../src/shared/shared.js");
-const { requestUrlImport } = importService;
+const { enqueueImport } = importService;
 const { RealtimeSSEManager } = realtimeModule;
 type ImportBuffer = import("../src/service/importBuffer.js").ImportBuffer;
 
@@ -180,12 +180,15 @@ describe("Admission guards", () => {
             shutdown: async () => {},
         };
 
+        const record = await createImportRecord({ db, userId });
+        if (record.status !== "created") throw new Error("Import unavailable");
         await expect(
-            requestUrlImport({
+            enqueueImport({
+                record,
                 db,
                 userId,
                 projectId: 1,
-                polisUrl: "https://pol.is/123",
+                source: { type: "url", polisUrl: "https://pol.is/123" },
                 formData: {
                     participationMode: "guest",
                     isIndexed: true,

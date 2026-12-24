@@ -115,6 +115,7 @@ vi.mock(
   })
 );
 vi.mock("./dialog/ComparisonSourceDialog.vue", () => ({ default: () => null }));
+vi.mock("./dialog/VotingPresentationDialog.vue", () => ({ default: () => null }));
 vi.mock("./dialog/PostTypeDialog.vue", () => ({
   default: defineComponent({
     emits: ["modeChangeRequested"],
@@ -181,6 +182,7 @@ describe("NewConversationControlBar", () => {
               "onUpdate:importSettings": (value) => {
                 importSettings.value = value;
               },
+              projectVisibility: undefined,
               isPrivate: false,
               participationMode: "account_required",
               postAs: { postAsOrganization: false, organizationName: "" },
@@ -228,6 +230,7 @@ describe("NewConversationControlBar", () => {
             isEditMode: true,
             allowedPostAs: undefined,
             canUseAnalysisVariantsPreference: false,
+            projectVisibility: undefined,
             isPrivate: false,
             participationMode: "account_required",
             postAs: { postAsOrganization: false, organizationName: "" },
@@ -264,7 +267,8 @@ describe("NewConversationControlBar", () => {
     ).toBe(false);
   });
 
-  it("only shows opinion-group controls for Polis conversations", async () => {
+  function mountCreateControls() {
+    const projectVisibility = ref<"listed" | "unlisted">();
     const conversationTypeConfig = ref<ConversationTypeConfig>({
       conversationType: "polis",
       votingPresentation: "list",
@@ -275,6 +279,7 @@ describe("NewConversationControlBar", () => {
           h(NewConversationControlBar, {
             isEditMode: false,
             allowedPostAs: undefined,
+            projectVisibility: projectVisibility.value,
             isPrivate: false,
             participationMode: "account_required",
             postAs: {
@@ -304,6 +309,27 @@ describe("NewConversationControlBar", () => {
     const app = createApp(TestRoot);
     mountedApps.push(app);
     app.mount(container);
+    return { container, conversationTypeConfig, projectVisibility };
+  }
+
+  it("locks Private only while the selected project is unlisted", async () => {
+    const { container, projectVisibility } = mountCreateControls();
+    const pill = [...container.querySelectorAll("button")].find(
+      (button) => button.textContent === "public"
+    );
+    if (!pill) throw new Error("Missing visibility control");
+    projectVisibility.value = "unlisted";
+    await nextTick();
+    expect(pill.textContent).toBe("private");
+    expect(pill.disabled).toBe(true);
+    projectVisibility.value = "listed";
+    await nextTick();
+    expect(pill.textContent).toBe("public");
+    expect(pill.disabled).toBe(false);
+  });
+
+  it("only shows opinion-group controls for Polis conversations", async () => {
+    const { container, conversationTypeConfig } = mountCreateControls();
 
     expect(container.textContent).toContain("aiOn");
     expect(container.textContent).toContain("recommendedDefault");

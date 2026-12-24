@@ -569,10 +569,13 @@ const zodConversationCreateEmailUpdateConfiguration = z
         scopeDefaultEnabled: z.boolean(),
     })
     .strict();
+const zodProjectDirectoryVisibility = z.enum(["listed", "unlisted"]);
+export type ProjectDirectoryVisibility = z.infer<typeof zodProjectDirectoryVisibility>;
 const zodConversationCreateProjectOption = z
     .object({
         projectSlug: zodProjectSlug,
         projectTitle: zodProjectTitle,
+        directoryVisibility: zodProjectDirectoryVisibility.optional(),
         participationMode: zodParticipationMode,
         emailUpdates: zodConversationCreateEmailUpdateConfiguration,
     })
@@ -582,6 +585,7 @@ const zodConversationProjectOption = z.union([
     z
         .object({
             target: zodConversationProjectTarget.options[0],
+            directoryVisibility: zodProjectDirectoryVisibility.optional(),
             title: zodProjectTitle,
             participationMode: zodParticipationMode,
             organizationSlugs: z.array(zodOrganizationSlug.nullable()).min(1),
@@ -592,6 +596,7 @@ const zodConversationProjectOption = z.union([
     z
         .object({
             target: zodConversationProjectTarget.options[1],
+            directoryVisibility: zodProjectDirectoryVisibility.optional(),
             premiumFeatures: z.array(zodPremiumFeature),
             emailUpdates: zodConversationCreateEmailUpdateConfiguration,
         })
@@ -631,7 +636,6 @@ const zodProjectContentLocalizationOutputs = z
             ).size === localizations.length,
         "Project content localizations must use unique languages",
     );
-const zodProjectDirectoryVisibility = z.enum(["listed", "unlisted"]);
 const zodAdminProject = z
     .object({
         projectSlug: zodProjectSlug,
@@ -2015,6 +2019,7 @@ export class Dto {
         .object({
             conversationTitle: zodConversationTitle.trim().min(1),
             conversationBody: zodConversationBodyInput,
+            createListedPersonalProject: z.literal(true).optional(),
             projectSlug: zodProjectSlug.optional(),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
@@ -2183,7 +2188,7 @@ export class Dto {
         });
     // Shape/bounds for work in progress; the create schema still decides publishability.
     private static draftBase = Dto.createNewConversationBaseRequest
-        .omit({ projectSlug: true, postAsOrganization: true })
+        .omit({ projectSlug: true, postAsOrganization: true, createListedPersonalProject: true })
         .partial()
         .extend({
             preModerationEnabledOverride: z.boolean().nullable().optional(),
@@ -2227,7 +2232,7 @@ export class Dto {
                     .optional(),
             }),
             Dto.createPolisConversation
-                .omit({ projectSlug: true, postAsOrganization: true })
+                .omit({ projectSlug: true, postAsOrganization: true, createListedPersonalProject: true })
                 .partial()
                 .extend(Dto.draftBase.shape)
                 .extend({ conversationType: z.literal("polis") }),
@@ -2237,7 +2242,7 @@ export class Dto {
                     prioritizationType: z.null().optional(),
                 }),
                 Dto.createComparisonConversation
-                    .omit({ projectSlug: true, postAsOrganization: true })
+                    .omit({ projectSlug: true, postAsOrganization: true, createListedPersonalProject: true })
                     .partial()
                     .extend(Dto.draftBase.shape)
                     .extend({
@@ -2250,6 +2255,7 @@ export class Dto {
                 Dto.createQvConversation
                     .omit({
                         projectSlug: true,
+                        createListedPersonalProject: true,
                         postAsOrganization: true,
                         seedOpinionList: true,
                     })
@@ -2726,6 +2732,7 @@ export class Dto {
     static importConversationRequest = z
         .object({
             polisUrl: zodPolisUrl,
+            createListedPersonalProject: z.literal(true).optional(),
             projectSlug: zodProjectSlug.optional(),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
@@ -2754,6 +2761,10 @@ export class Dto {
     ]);
     static importCsvConversationFormRequest = z
         .object({
+            createListedPersonalProject: z.preprocess(
+                (value) => value === "true" ? true : value,
+                z.literal(true).optional(),
+            ),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
                 zodOrganizationSlug.optional(),
@@ -2948,8 +2959,8 @@ export class Dto {
             conversationSlugId: zodSlugId,
         })
         .strict();
-    // Existing Vue tabs strictly parse the response and reject unknown fields.
     static getConversationEditorRequest = Dto.getConversationForEditRequest.extend({
+        includeProjectVisibility: z.literal(true).optional(),
         includeSeedRemovalPermission: z.literal(true).optional(),
         includeSourceVersion: z.literal(true).optional(),
     });
@@ -2978,6 +2989,7 @@ export class Dto {
                 participantStatements: zodParticipantStatements,
                 languageSetting: zodConversationLanguageSettingOutput,
                 currentProjectTitle: zodProjectTitle,
+                currentProjectVisibility: zodProjectDirectoryVisibility.optional(),
                 currentProjectSlug: zodProjectSlug,
                 projectTarget: zodConversationProjectTarget,
                 projectOptions: z.array(zodConversationProjectOption),
@@ -6064,6 +6076,7 @@ export class Dto {
         .strict();
     static getConversationCreateProjectOptionsRequest = z
         .object({
+            includeProjectVisibility: z.literal(true).optional(),
             postAsOrganization: z.preprocess(
                 (val) => (val === "" || val === undefined ? undefined : val),
                 zodOrganizationSlug.optional(),
@@ -6080,6 +6093,11 @@ export class Dto {
                 .object({
                     success: z.literal(true),
                     projectList: z.array(zodConversationCreateProjectOption),
+                    suggestedProjectSlug: zodProjectSlug.optional(),
+                    newProject: z.strictObject({
+                        title: zodProjectTitle,
+                        directoryVisibility: zodProjectDirectoryVisibility,
+                    }).optional(),
                     noProjectEmailUpdates:
                         zodConversationCreateEmailUpdateConfiguration,
                 })

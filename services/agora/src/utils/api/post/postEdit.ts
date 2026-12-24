@@ -21,6 +21,7 @@ export function useBackendPostEditApi() {
     const params = {
       conversationSlugId,
       includeSeedRemovalPermission: true,
+      includeProjectVisibility: true,
       includeSourceVersion: true,
     } satisfies z.input<typeof Dto.getConversationEditorRequest>;
     const { url, options } =

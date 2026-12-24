@@ -109796,6 +109796,12 @@
                                             "conversationBody": {
                                                 "type": "string"
                                             },
+                                            "createListedPersonalProject": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                    true
+                                                ]
+                                            },
                                             "projectSlug": {
                                                 "type": "string",
                                                 "maxLength": 65,
@@ -110221,6 +110227,12 @@
                                             "conversationBody": {
                                                 "type": "string"
                                             },
+                                            "createListedPersonalProject": {
+                                                "type": "boolean",
+                                                "enum": [
+                                                    true
+                                                ]
+                                            },
                                             "projectSlug": {
                                                 "type": "string",
                                                 "maxLength": 65,
@@ -110543,6 +110555,12 @@
                                                     },
                                                     "conversationBody": {
                                                         "type": "string"
+                                                    },
+                                                    "createListedPersonalProject": {
+                                                        "type": "boolean",
+                                                        "enum": [
+                                                            true
+                                                        ]
                                                     },
                                                     "projectSlug": {
                                                         "type": "string",
@@ -110886,6 +110904,12 @@
                                                     },
                                                     "conversationBody": {
                                                         "type": "string"
+                                                    },
+                                                    "createListedPersonalProject": {
+                                                        "type": "boolean",
+                                                        "enum": [
+                                                            true
+                                                        ]
                                                     },
                                                     "projectSlug": {
                                                         "type": "string",
@@ -111384,6 +111408,12 @@
                                     "conversationSlugId": {
                                         "type": "string",
                                         "maxLength": 10
+                                    },
+                                    "includeProjectVisibility": {
+                                        "type": "boolean",
+                                        "enum": [
+                                            true
+                                        ]
                                     },
                                     "includeSeedRemovalPermission": {
                                         "type": "boolean",
@@ -112003,6 +112033,13 @@
                                                     "minLength": 1,
                                                     "maxLength": 150
                                                 },
+                                                "currentProjectVisibility": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "listed",
+                                                        "unlisted"
+                                                    ]
+                                                },
                                                 "currentProjectSlug": {
                                                     "type": "string",
                                                     "maxLength": 65,
@@ -112080,6 +112117,13 @@
                                                                             "projectSlug"
                                                                         ],
                                                                         "additionalProperties": false
+                                                                    },
+                                                                    "directoryVisibility": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "listed",
+                                                                            "unlisted"
+                                                                        ]
                                                                     },
                                                                     "title": {
                                                                         "type": "string",
@@ -112170,6 +112214,13 @@
                                                                             "kind"
                                                                         ],
                                                                         "additionalProperties": false
+                                                                    },
+                                                                    "directoryVisibility": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "listed",
+                                                                            "unlisted"
+                                                                        ]
                                                                     },
                                                                     "premiumFeatures": {
                                                                         "type": "array",
@@ -118622,6 +118673,12 @@
                                         "type": "string",
                                         "format": "uri"
                                     },
+                                    "createListedPersonalProject": {
+                                        "type": "boolean",
+                                        "enum": [
+                                            true
+                                        ]
+                                    },
                                     "projectSlug": {
                                         "type": "string",
                                         "maxLength": 65,
@@ -120494,6 +120551,12 @@
                             "schema": {
                                 "type": "object",
                                 "properties": {
+                                    "includeProjectVisibility": {
+                                        "type": "boolean",
+                                        "enum": [
+                                            true
+                                        ]
+                                    },
                                     "postAsOrganization": {
                                         "type": "string",
                                         "maxLength": 65,
@@ -120539,6 +120602,13 @@
                                                                 "minLength": 1,
                                                                 "maxLength": 150
                                                             },
+                                                            "directoryVisibility": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "listed",
+                                                                    "unlisted"
+                                                                ]
+                                                            },
                                                             "participationMode": {
                                                                 "type": "string",
                                                                 "enum": [
@@ -120577,6 +120647,33 @@
                                                         ],
                                                         "additionalProperties": false
                                                     }
+                                                },
+                                                "suggestedProjectSlug": {
+                                                    "type": "string",
+                                                    "maxLength": 65,
+                                                    "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                                                },
+                                                "newProject": {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "title": {
+                                                            "type": "string",
+                                                            "minLength": 1,
+                                                            "maxLength": 150
+                                                        },
+                                                        "directoryVisibility": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "listed",
+                                                                "unlisted"
+                                                            ]
+                                                        }
+                                                    },
+                                                    "required": [
+                                                        "title",
+                                                        "directoryVisibility"
+                                                    ],
+                                                    "additionalProperties": false
                                                 },
                                                 "noProjectEmailUpdates": {
                                                     "type": "object",

@@ -56,8 +56,8 @@ export interface ConversationDraftBase {
   title: string;
   /** The main content/body text of the conversation post */
   content: string;
-  /** Listed project selected for this conversation; undefined means the hidden default project. */
   selectedProjectSlug?: string;
+  createListedPersonalProject?: true;
   /** Per-conversation Email Updates setting; undefined inherits the scope default. */
   conversationEmailUpdateEnabledOverride?: boolean;
   /** Initial opinion responses to seed the conversation */

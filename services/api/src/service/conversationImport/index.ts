@@ -8,12 +8,12 @@ import type {
 import type { RealtimeSSEManager } from "../realtimeSSE.js";
 import * as database from "./database.js";
 import { createImportStartedNotification } from "./notifications.js";
-import { parseImportCsvFiles, type CsvFiles } from "../csvImport.js";
-import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
 
 interface ImportParams {
+    record: Extract<database.CreateImportRecordResult, { status: "created" }>;
+    source: ImportSource;
     db: PostgresDatabase;
     userId: string;
     projectId: number;
@@ -27,29 +27,8 @@ interface RequestConversationImportResult {
     importSlugId: string;
 }
 
-export async function requestConversationImport({
-    files,
-    ...params
-}: ImportParams & {
-    files: CsvFiles;
-}): Promise<RequestConversationImportResult> {
-    const checked = await parseImportCsvFiles(files);
-    return enqueueImport({
-        ...params,
-        source: { type: "csv", files: checked },
-    });
-}
-
-export function requestUrlImport({
-    polisUrl,
-    ...params
-}: ImportParams & {
-    polisUrl: string;
-}): Promise<RequestConversationImportResult> {
-    return enqueueImport({ ...params, source: { type: "url", polisUrl } });
-}
-
-async function enqueueImport({
+export async function enqueueImport({
+    record,
     db,
     userId,
     projectId,
@@ -58,17 +37,7 @@ async function enqueueImport({
     didWrite,
     importBuffer,
     realtimeSSEManager,
-}: ImportParams & {
-    source: ImportSource;
-}): Promise<RequestConversationImportResult> {
-    const record = await database.createImportRecord({ db, userId });
-
-    if (record.status === "active_import_exists") {
-        throw httpErrors.conflict(
-            "You already have an import in progress. Please wait for it to complete before starting a new one.",
-        );
-    }
-
+}: ImportParams): Promise<RequestConversationImportResult> {
     const { importId, importSlugId } = record;
     try {
         await importBuffer.addImport({

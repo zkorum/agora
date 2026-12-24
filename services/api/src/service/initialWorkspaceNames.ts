@@ -1,6 +1,21 @@
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 
-// These are saved once, like the names entered in the project creation dialog.
+export const listedActivitiesTitles = {
+    en: "Listed activities",
+    ar: "الأنشطة المُدرجة",
+    de: "Gelistete Aktivitäten",
+    es: "Actividades listadas",
+    fa: "فعالیت‌های فهرست‌شده",
+    fr: "Activités référencées",
+    he: "פעילויות שמופיעות ברשימה",
+    hi: "सूचीबद्ध गतिविधियाँ",
+    ja: "一覧に掲載されたアクティビティ",
+    ky: "Тизмеге киргизилген иш-чаралар",
+    ru: "Активности в каталоге",
+    "zh-Hans": "已列出的活动",
+    "zh-Hant": "已列出的活動",
+} satisfies Record<SupportedDisplayLanguageCodes, string>;
+
 export const initialWorkspaceNames = {
     en: {
         organizationName: (username) => `${username}'s organization`,

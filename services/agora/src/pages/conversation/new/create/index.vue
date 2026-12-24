@@ -17,6 +17,8 @@
             :loading="isSubmitButtonLoading"
             :disabled="
               isSubmitButtonLoading ||
+              ((projectSelectOptions.length > 0 || isLoadingProjectOptions) &&
+                selectedProjectVisibility === undefined) ||
               hasActiveImport ||
               isTitleOverLimit ||
               isBodyOverLimit ||
@@ -40,16 +42,14 @@
         v-model:ai-labeling-enabled="aiLabelingEnabled"
         v-model:preferred-opinion-group-count="preferredOpinionGroupCount"
         :is-edit-mode="false"
+        :project-visibility="selectedProjectVisibility"
         :participation-mode="participationMode"
         :allowed-post-as="undefined"
         @update:participation-mode="updateParticipationModeWithReachWarning"
       >
         <template #extra-controls>
           <ConversationProjectSelect
-            v-if="
-              conversationCreateProjectOptions.length > 0 ||
-              selectedProjectSlug !== undefined
-            "
+            v-if="projectSelectOptions.length > 0"
             :options="projectSelectOptions"
             :model-value="selectedProjectTarget"
             :fallback-label="undefined"
@@ -61,10 +61,10 @@
               selectedEmailUpdatesConfiguration !== undefined
             "
             :model-value="conversationEmailUpdateEnabledOverride"
-            :scope-kind="
-              selectedProjectSlug === undefined ? 'no-project' : 'project'
+            scope-kind="project"
+            :project-title="
+              selectedProjectOption?.projectTitle ?? newProject?.title
             "
-            :project-title="selectedProjectOption?.projectTitle"
             :scope-default-enabled="
               selectedEmailUpdatesConfiguration.scopeDefaultEnabled
             "
@@ -205,6 +205,7 @@ import PreParticipationIntentionDialog from "src/components/authentication/inten
 import ActiveImportBanner from "src/components/conversation/import/ActiveImportBanner.vue";
 import BackButton from "src/components/navigation/buttons/BackButton.vue";
 import DefaultMenuBar from "src/components/navigation/header/DefaultMenuBar.vue";
+import { conversationProjectEditTranslations } from "src/components/newConversation/conversationProjectEdit.i18n";
 import type { ConversationProjectSelectOption } from "src/components/newConversation/conversationProjectSelect";
 import ConversationProjectSelect from "src/components/newConversation/ConversationProjectSelect.vue";
 import ConversationUpdatesPartialEmailReachDialog from "src/components/newConversation/ConversationUpdatesPartialEmailReachDialog.vue";
@@ -276,6 +277,7 @@ type ProjectTargetFailureReason = Extract<
   { success: false }
 >["reason"];
 
+const { t: tProject } = useComponentI18n(conversationProjectEditTranslations);
 const { t } = useComponentI18n<CreateConversationTranslations>(
   createConversationTranslations
 );
@@ -286,6 +288,7 @@ const {
   title,
   content,
   selectedProjectSlug,
+  createListedPersonalProject,
   conversationEmailUpdateEnabledOverride,
   conversationTypeConfig,
   isPrivate,
@@ -347,40 +350,63 @@ const conversationCreateProjectOptions = ref<ConversationCreateProjectOption[]>(
   []
 );
 const noProjectEmailUpdates = ref<ConversationCreateEmailUpdates>();
-const selectedProjectTarget = computed<ConversationProjectTarget>(() =>
-  selectedProjectSlug.value === undefined
-    ? {
+const newProject = ref<ConversationCreateProjectOptionsSuccess["newProject"]>();
+const suggestedProjectSlug = ref<string>();
+const destinationSlug = computed(() =>
+  createListedPersonalProject.value
+    ? undefined
+    : (selectedProjectSlug.value ?? suggestedProjectSlug.value)
+);
+const projectSelectOptions = computed(() => {
+  const projects = conversationCreateProjectOptions.value;
+  const titles = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const { projectTitle } of projects) {
+    if (titles.has(projectTitle)) duplicates.add(projectTitle);
+    titles.add(projectTitle);
+  }
+  const options = projects.map<ConversationProjectSelectOption>((project) => ({
+    target: { kind: "project", projectSlug: project.projectSlug },
+    title: duplicates.has(project.projectTitle)
+      ? `${project.projectTitle} · ${project.projectSlug}`
+      : project.projectTitle,
+  }));
+  if (newProject.value) {
+    options.unshift({
+      target: {
         kind: "no_project",
         organizationSlug: postAs.value.postAsOrganization
           ? postAs.value.organizationName
           : undefined,
-      }
-    : { kind: "project", projectSlug: selectedProjectSlug.value }
+      },
+      title: `+ ${newProject.value.title}`,
+    });
+  }
+  return options;
+});
+const selectedProjectTarget = computed<ConversationProjectTarget | undefined>(
+  () =>
+    projectSelectOptions.value.find(({ target }) =>
+      target.kind === "project"
+        ? target.projectSlug === destinationSlug.value
+        : destinationSlug.value === undefined
+    )?.target
 );
-const projectSelectOptions = computed<ConversationProjectSelectOption[]>(() => [
-  {
-    target: {
-      kind: "no_project",
-      organizationSlug: postAs.value.postAsOrganization
-        ? postAs.value.organizationName
-        : undefined,
-    },
-  },
-  ...conversationCreateProjectOptions.value.map<ConversationProjectSelectOption>(
-    (project) => ({
-      target: { kind: "project", projectSlug: project.projectSlug },
-      title: project.projectTitle,
-    })
-  ),
-]);
 const selectedProjectOption = computed(() =>
   conversationCreateProjectOptions.value.find(
-    (project) => project.projectSlug === selectedProjectSlug.value
+    (project) => project.projectSlug === destinationSlug.value
   )
 );
+const selectedProjectVisibility = computed(() =>
+  destinationSlug.value === undefined
+    ? newProject.value?.directoryVisibility
+    : selectedProjectOption.value?.directoryVisibility
+);
 const selectedEmailUpdatesConfiguration = computed(() =>
-  selectedProjectSlug.value === undefined
-    ? noProjectEmailUpdates.value
+  destinationSlug.value === undefined
+    ? newProject.value
+      ? noProjectEmailUpdates.value
+      : undefined
     : selectedProjectOption.value?.emailUpdates
 );
 const partialEmailReachWarningMode = ref<
@@ -390,6 +416,8 @@ const acknowledgedPartialEmailReachState = ref<
   ConversationUpdatesReachState | undefined
 >(undefined);
 let projectOptionsRequestId = 0;
+const isLoadingProjectOptions = ref(false);
+const projectOptionsRetry = ref(0);
 let applyContextEmailVerificationDefault = !hasForwardSeedEntry();
 
 function getCreateConversationUpdatesReachState({
@@ -505,6 +533,10 @@ function updateProjectWithReachWarning(projectSlug: string | undefined): void {
       : conversationCreateProjectOptions.value.find(
           (project) => project.projectSlug === projectSlug
         )?.emailUpdates;
+  createListedPersonalProject.value =
+    projectSlug === undefined && !postAs.value.postAsOrganization
+      ? true
+      : undefined;
   selectedProjectSlug.value = projectSlug;
   conversationEmailUpdateEnabledOverride.value = undefined;
   applyEmailVerificationDefault(configuration);
@@ -554,7 +586,7 @@ const titleInputRef = ref<HTMLDivElement | null>(null);
 const { conversationDraft } = storeToRefs(useNewPostDraftsStore());
 const { profileData } = storeToRefs(useUserStore());
 
-const { isLoggedIn } = storeToRefs(useAuthenticationStore());
+const { isLoggedIn, userId } = storeToRefs(useAuthenticationStore());
 const { handleAxiosErrorStatusCodes } = useCommonApi();
 const { showNotifyMessage } = useNotify();
 
@@ -568,14 +600,21 @@ const { activeImportQuery, hasActiveImport } = useImportAdmission({
 watch(
   () => ({
     isLoggedIn: isLoggedIn.value,
+    retry: projectOptionsRetry.value,
+    account: userId.value,
     postAsOrganization: postAs.value.postAsOrganization,
     organizationName: postAs.value.organizationName,
-    profileDataLoaded: profileData.value.dataLoaded,
-    organizationList: profileData.value.organizationList,
+    profileDataLoaded:
+      postAs.value.postAsOrganization && profileData.value.dataLoaded,
+    organizationList: postAs.value.postAsOrganization
+      ? profileData.value.organizationList
+      : undefined,
   }),
   async (
     {
       isLoggedIn,
+      retry,
+      account,
       postAsOrganization,
       organizationName,
       profileDataLoaded,
@@ -596,67 +635,86 @@ watch(
       configuration: selectedEmailUpdatesConfiguration.value,
     });
     const requestId = ++projectOptionsRequestId;
+    isLoadingProjectOptions.value = false;
     if (
       previousContext !== undefined &&
       (isLoggedIn !== previousContext.isLoggedIn ||
+        account !== previousContext.account ||
         postAsOrganization !== previousContext.postAsOrganization ||
         organizationName !== previousContext.organizationName)
     ) {
-      conversationCreateProjectOptions.value = [];
-      noProjectEmailUpdates.value = undefined;
+      clearProjectOptions();
+      createListedPersonalProject.value = undefined;
       selectedProjectSlug.value = undefined;
       conversationEmailUpdateEnabledOverride.value = undefined;
     }
 
-    if (
-      !isLoggedIn ||
-      !postAsOrganization ||
-      organizationName === "" ||
-      !profileDataLoaded
-    ) {
-      return;
-    }
-
-    const organizationSlug = resolveSelectedOrganizationSlug({
-      organizationIdentifier: organizationName,
-      organizationList,
-    });
-    if (organizationSlug === undefined) {
-      return;
-    }
-
-    if (organizationSlug !== organizationName) {
-      postAs.value = {
-        postAsOrganization: true,
-        organizationName: organizationSlug,
-      };
-      return;
+    if (!isLoggedIn) return;
+    let organizationSlug: string | undefined;
+    if (postAsOrganization) {
+      if (!organizationName || !profileDataLoaded || !organizationList) {
+        if (retry > 0) showNotifyMessage(t("organizationUnavailable"));
+        return;
+      }
+      organizationSlug = resolveSelectedOrganizationSlug({
+        organizationIdentifier: organizationName,
+        organizationList,
+      });
+      if (organizationSlug === undefined) {
+        clearProjectOptions();
+        showNotifyMessage(t("organizationUnavailable"));
+        return;
+      }
+      if (organizationSlug !== organizationName) {
+        postAs.value = {
+          postAsOrganization: true,
+          organizationName: organizationSlug,
+        };
+        return;
+      }
     }
 
     let response: GetConversationCreateProjectOptionsResponse;
+    isLoadingProjectOptions.value = true;
     try {
       response = await fetchConversationCreateProjectOptions({
         postAsOrganizationSlug: organizationSlug,
       });
     } catch (error) {
-      if (requestId === projectOptionsRequestId) {
+      if (
+        (postAsOrganization || retry > 0) &&
+        requestId === projectOptionsRequestId
+      ) {
         handleAxiosErrorStatusCodes({
           axiosErrorCode: classifyApiError(error).code,
           defaultMessage: t("organizationUnavailable"),
         });
       }
       return;
+    } finally {
+      if (requestId === projectOptionsRequestId)
+        isLoadingProjectOptions.value = false;
     }
     if (requestId !== projectOptionsRequestId) {
       return;
     }
 
     if (!response.success) {
+      clearProjectOptions();
       showProjectTargetFailure(response.reason);
       return;
     }
 
+    newProject.value = response.newProject;
+    suggestedProjectSlug.value = response.suggestedProjectSlug;
     conversationCreateProjectOptions.value = response.projectList;
+    if (
+      (selectedProjectSlug.value !== undefined &&
+        !selectedProjectOption.value) ||
+      (createListedPersonalProject.value && !newProject.value)
+    ) {
+      showNotifyMessage(tProject("projectUnavailableError"));
+    }
     noProjectEmailUpdates.value = response.noProjectEmailUpdates;
     applyEmailVerificationDefault(selectedEmailUpdatesConfiguration.value);
     showReachWarningForTransition({
@@ -671,11 +729,18 @@ watch(
   { immediate: true }
 );
 
+function clearProjectOptions(): void {
+  conversationCreateProjectOptions.value = [];
+  noProjectEmailUpdates.value = undefined;
+  newProject.value = undefined;
+  suggestedProjectSlug.value = undefined;
+}
+
 watch(
   [
     () => postAs.value.postAsOrganization,
     () => postAs.value.organizationName,
-    selectedProjectSlug,
+    destinationSlug,
   ],
   () => {
     conversationEmailUpdateEnabledOverride.value = undefined;
@@ -684,7 +749,11 @@ watch(
 
 function showProjectTargetFailure(reason: ProjectTargetFailureReason): void {
   if (reason === "organization_not_available") {
-    showNotifyMessage(t("organizationUnavailable"));
+    showNotifyMessage(
+      postAs.value.postAsOrganization
+        ? t("organizationUnavailable")
+        : tProject("projectUnavailableError")
+    );
     return;
   }
 
@@ -788,9 +857,8 @@ function scrollToCsvUpload() {
   }, 100);
 }
 
-async function handleImportSubmission(): Promise<void> {
+async function handleImportSubmission(isIndexed: boolean): Promise<void> {
   if (conversationDraft.value.importSettings.importType === "csv-import") {
-    // CSV Import - use the CSV endpoint
     const files = polisCsvUploadRef.value?.getFiles();
     if (!files?.summary || !files?.comments || !files?.votes) {
       handleAxiosErrorStatusCodes({
@@ -805,9 +873,10 @@ async function handleImportSubmission(): Promise<void> {
         summaryFile: files.summary,
         commentsFile: files.comments,
         votesFile: files.votes,
-        projectSlug: conversationDraft.value.selectedProjectSlug,
+        projectSlug: destinationSlug.value,
+        createListedPersonalProject: createListedPersonalProject.value,
         postAsOrganizationSlug: conversationDraft.value.postAs.organizationName,
-        isIndexed: !conversationDraft.value.isPrivate,
+        isIndexed,
         participationMode: conversationDraft.value.participationMode,
         aiLabelingEnabled: conversationDraft.value.aiLabelingEnabled,
         preferredOpinionGroupCount:
@@ -820,28 +889,25 @@ async function handleImportSubmission(): Promise<void> {
       }
 
       resetDraft();
-      // CSV import is async - redirect to import status page to poll for completion
       isNavigatingAway.value = true;
       await router.replace({
         name: "/conversation/import/[importSlugId]",
         params: { importSlugId: response.importSlugId },
       });
     } catch (error: unknown) {
-      // Handle backend errors (org restriction, validation failures, etc.)
       const axiosError = classifyApiError(error);
       handleAxiosErrorStatusCodes({
         axiosErrorCode: axiosError.code,
         defaultMessage: t("csvImportError"),
       });
-      // Don't clear the draft on error - let user fix and retry
     }
   } else {
-    // URL Import - use the URL endpoint
     const response = await importConversation({
       polisUrl: conversationDraft.value.importSettings.polisUrl,
-      projectSlug: conversationDraft.value.selectedProjectSlug,
+      projectSlug: destinationSlug.value,
+      createListedPersonalProject: createListedPersonalProject.value,
       postAsOrganizationSlug: conversationDraft.value.postAs.organizationName,
-      isIndexed: !conversationDraft.value.isPrivate,
+      isIndexed,
       participationMode: conversationDraft.value.participationMode,
       aiLabelingEnabled: conversationDraft.value.aiLabelingEnabled,
       preferredOpinionGroupCount:
@@ -855,7 +921,6 @@ async function handleImportSubmission(): Promise<void> {
       }
 
       resetDraft();
-      // URL import is now async - redirect to import status page to poll for completion
       isNavigatingAway.value = true;
       await router.replace({
         name: "/conversation/import/[importSlugId]",
@@ -882,6 +947,10 @@ async function handleRegularSubmission(): Promise<void> {
 async function onSubmit(): Promise<void> {
   if (!isLoggedIn.value) {
     showLoginDialog.value = true;
+    return;
+  }
+  if (selectedProjectVisibility.value === undefined) {
+    projectOptionsRetry.value++;
     return;
   }
 
@@ -916,9 +985,18 @@ async function onSubmit(): Promise<void> {
 
   isSubmitButtonLoading.value = true;
   try {
+    const isIndexed =
+      selectedProjectVisibility.value === "listed" && !isPrivate.value;
+    createListedPersonalProject.value =
+      destinationSlug.value === undefined && !postAs.value.postAsOrganization
+        ? true
+        : undefined;
     if (conversationDraft.value.importSettings.importType !== null) {
-      await handleImportSubmission();
+      await handleImportSubmission(isIndexed);
+      if (!isNavigatingAway.value) projectOptionsRetry.value++;
     } else {
+      selectedProjectSlug.value = destinationSlug.value;
+      isPrivate.value = !isIndexed;
       await handleRegularSubmission();
     }
   } finally {

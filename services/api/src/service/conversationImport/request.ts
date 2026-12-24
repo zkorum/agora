@@ -4,12 +4,14 @@ import type { z } from "zod";
 import { checkFeatureAccess } from "@/shared-app-api/featureAccess.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { Dto, ImportConversationResponse } from "@/shared/types/dto.js";
-import type { CsvFiles } from "../csvImport.js";
-import type { ImportBuffer } from "../importBuffer.js";
+import { parseImportCsvFiles, type CsvFiles } from "../csvImport.js";
+import type { ImportBuffer, ImportSource } from "../importBuffer.js";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { resolveConversationCreateTargetResult } from "../projectAccess.js";
 import { getAutoProvisionedDefaultLanguage } from "../projectLanguage.js";
 import type { RealtimeSSEManager } from "../realtimeSSE.js";
-import { requestConversationImport, requestUrlImport } from "./index.js";
+import { createImportRecord } from "./database.js";
+import { enqueueImport } from "./index.js";
 
 type ImportInput =
     | z.infer<typeof Dto.importConversationRequest>
@@ -59,20 +61,37 @@ export function createConversationImportService({
             );
         }
 
-        const result = await resolveConversationCreateTargetResult({
-            db,
-            userId,
-            postAsOrganizationSlug: input.postAsOrganization,
-            projectSlug: input.projectSlug,
-            autoProvisionedDefaultLanguage: getAutoProvisionedDefaultLanguage({
-                storedUserDisplayLanguage: undefined,
-                currentDisplayLanguage: displayLanguage,
-            }),
+        const source: ImportSource =
+            "files" in input
+                ? { type: "csv", files: await parseImportCsvFiles(input.files) }
+                : { type: "url", polisUrl: input.polisUrl };
+        const result = await getPrimaryDatabase(db).transaction(async (tx) => {
+            const destination = await resolveConversationCreateTargetResult({
+                db: tx,
+                userId,
+                postAsOrganizationSlug: input.postAsOrganization,
+                projectSlug: input.projectSlug,
+                createListedPersonalProject: input.createListedPersonalProject,
+                autoProvisionedDefaultLanguage:
+                    getAutoProvisionedDefaultLanguage({
+                        storedUserDisplayLanguage: undefined,
+                        currentDisplayLanguage: displayLanguage,
+                    }),
+            });
+            if (!destination.success) return destination;
+            const record = await createImportRecord({ db: tx, userId });
+            if (record.status === "active_import_exists")
+                throw httpErrors.conflict(
+                    "You already have an import in progress. Please wait for it to complete before starting a new one.",
+                );
+            return { ...destination, record };
         });
         if (!result.success) return result;
 
         const { projectId } = result.target;
-        const params = {
+        const { importSlugId } = await enqueueImport({
+            record: result.record,
+            source,
             db,
             userId,
             didWrite,
@@ -85,17 +104,7 @@ export function createConversationImportService({
                 aiLabelingEnabled: input.aiLabelingEnabled,
                 preferredOpinionGroupCount: input.preferredOpinionGroupCount,
             },
-        };
-        const { importSlugId } =
-            "files" in input
-                ? await requestConversationImport({
-                      ...params,
-                      files: input.files,
-                  })
-                : await requestUrlImport({
-                      ...params,
-                      polisUrl: input.polisUrl,
-                  });
+        });
         return { success: true, importSlugId };
     };
 }

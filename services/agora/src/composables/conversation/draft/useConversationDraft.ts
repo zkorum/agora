@@ -58,6 +58,7 @@ export interface UseConversationDraftReturn {
   participantStatements: Ref<ParticipantStatements>;
   content: Ref<string>;
   selectedProjectSlug: Ref<string | undefined>;
+  createListedPersonalProject: Ref<true | undefined>;
   conversationEmailUpdateEnabledOverride: Ref<boolean | undefined>;
   seedOpinions: Ref<string[]>;
   conversationTypeConfig: Ref<Readonly<ConversationTypeConfig>>;
@@ -152,6 +153,9 @@ export function useConversationDraft(
   const selectedProjectSlug = ref<string | undefined>(
     initialDraft.selectedProjectSlug
   );
+  const createListedPersonalProject = ref(
+    initialDraft.createListedPersonalProject
+  );
   const conversationEmailUpdateEnabledOverride = ref<boolean | undefined>(
     initialDraft.conversationEmailUpdateEnabledOverride
   );
@@ -209,6 +213,7 @@ export function useConversationDraft(
       title: title.value,
       content: content.value,
       selectedProjectSlug: selectedProjectSlug.value,
+      createListedPersonalProject: createListedPersonalProject.value,
       conversationEmailUpdateEnabledOverride:
         conversationEmailUpdateEnabledOverride.value,
       seedOpinions: [...seedOpinions.value],
@@ -508,6 +513,7 @@ export function useConversationDraft(
     title.value = emptyDraft.title;
     content.value = emptyDraft.content;
     selectedProjectSlug.value = emptyDraft.selectedProjectSlug;
+    createListedPersonalProject.value = undefined;
     conversationEmailUpdateEnabledOverride.value =
       emptyDraft.conversationEmailUpdateEnabledOverride;
     seedOpinions.value = [];
@@ -600,6 +606,7 @@ export function useConversationDraft(
     title,
     content,
     selectedProjectSlug,
+    createListedPersonalProject,
     conversationEmailUpdateEnabledOverride,
     seedOpinions,
     conversationTypeConfig,

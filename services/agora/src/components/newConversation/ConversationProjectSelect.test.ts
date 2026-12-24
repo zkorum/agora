@@ -1,3 +1,4 @@
+import type { ConversationProjectTarget } from "src/shared/types/zod";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { type App, createApp, defineComponent, h, nextTick, ref } from "vue";
 import { z } from "zod";
@@ -65,6 +66,32 @@ afterEach(() => {
 });
 
 describe("ConversationProjectSelect", () => {
+  it("distinguishes a required choice from a proposed new project", async () => {
+    const host = document.createElement("div");
+    const selected = ref<ConversationProjectTarget>();
+    const options: ConversationProjectSelectOption[] = [
+      { target: { kind: "no_project" }, title: "+ Listed activities" },
+      {
+        target: { kind: "project", projectSlug: "existing" },
+        title: "Existing",
+      },
+    ];
+    app = createApp(() =>
+      h(ConversationProjectSelect, {
+        options,
+        modelValue: selected.value,
+        fallbackLabel: undefined,
+      })
+    );
+    app.mount(host);
+    expect(host.querySelector("button")?.textContent).toBe("projectLabel");
+    selected.value = { kind: "no_project" };
+    await nextTick();
+    expect(host.querySelector("button")?.textContent).toBe(
+      "+ Listed activities"
+    );
+  });
+
   it("labels an organization default simply No project", () => {
     const host = document.createElement("div");
     document.body.append(host);

@@ -53,7 +53,12 @@ import { createContentTranslationAvailabilityService } from "../src/service/cont
 import { createComparisonGitHubAccess } from "../src/service/comparisonGitHubAccess.js";
 import { createConversationWriteService } from "../src/service/conversationWrite.js";
 import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
-import { getOrCreatePersonalOrganization } from "../src/service/projectAccess.js";
+import {
+    getConversationCreateProjectOptions,
+    getOrCreatePersonalOrganization,
+    getOrCreateInitialWorkspace,
+    resolveConversationCreateTargetResult,
+} from "../src/service/projectAccess.js";
 import {
     getConversationForEdit,
     updateConversation,
@@ -264,6 +269,137 @@ describe("conversation project editing", () => {
         return data;
     }
 
+    it("previews the Vue default without creating a personal workspace or changing older responses", async () => {
+        const personal = { db, userId, postAsOrganizationSlug: undefined };
+        await expect(
+            getConversationCreateProjectOptions({
+                ...personal,
+                includeProjectVisibility: true,
+            }),
+        ).resolves.toMatchObject({
+            success: true,
+            newProject: {
+                title: "Listed activities",
+                directoryVisibility: "listed",
+            },
+        });
+        expect(await db.select().from(organizationTable)).toHaveLength(1);
+        await db
+            .update(projectTable)
+            .set({
+                autoProvisionedForOrganizationId: 1,
+                legacyVueDefaultForOrganizationId: 1,
+            })
+            .where(eq(projectTable.id, sourceProjectId));
+        const owner = { db, userId, postAsOrganizationSlug: "owner" };
+        const legacy = await getConversationCreateProjectOptions(owner);
+        if (!legacy.success) throw new Error(legacy.reason);
+        expect(legacy).not.toHaveProperty("newProject");
+        expect(legacy.projectList[0]).not.toHaveProperty("directoryVisibility");
+        const options = await getConversationCreateProjectOptions({
+            ...owner,
+            includeProjectVisibility: true,
+        });
+        if (!options.success) throw new Error(options.reason);
+        expect(options.suggestedProjectSlug).toBeUndefined();
+        expect(options.newProject).toBeUndefined();
+        expect(options.projectList).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    projectSlug: "source",
+                    directoryVisibility: "listed",
+                }),
+                expect.objectContaining({
+                    projectSlug: "destination",
+                    directoryVisibility: "listed",
+                }),
+            ]),
+        );
+    });
+
+    it("keeps a personal signup project unlisted and creates one listed destination only on submission", async () => {
+        const workspace = await db.transaction((tx) =>
+            getOrCreateInitialWorkspace({
+                tx,
+                userId,
+                displayLanguage: "fr",
+            }),
+        );
+        const personal = { db, userId, postAsOrganizationSlug: undefined };
+        const options = () =>
+            getConversationCreateProjectOptions({
+                ...personal,
+                includeProjectVisibility: true,
+                displayLanguage: "fr",
+            });
+        const before = await options();
+        if (!before.success) throw new Error(before.reason);
+        expect(before.newProject).toEqual({
+            title: "Activités référencées",
+            directoryVisibility: "listed",
+        });
+        expect(before.projectList).toMatchObject([
+            { directoryVisibility: "unlisted" },
+        ]);
+        const submit = () =>
+            resolveConversationCreateTargetResult({
+                ...personal,
+                autoProvisionedDefaultLanguage: "fr",
+                createListedPersonalProject: true,
+            });
+        const results = await Promise.all([submit(), submit()]);
+        expect(results.filter((result) => result.success)).toHaveLength(1);
+        const after = await options();
+        if (!after.success) throw new Error(after.reason);
+        expect(after.newProject).toBeUndefined();
+        expect(after.projectList).toHaveLength(2);
+        expect(after.suggestedProjectSlug).toBeTruthy();
+        expect(after.projectList).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    projectSlug: after.suggestedProjectSlug,
+                    directoryVisibility: "listed",
+                }),
+                expect.objectContaining({
+                    projectSlug: before.projectList[0].projectSlug,
+                    directoryVisibility: "unlisted",
+                }),
+            ]),
+        );
+        await expect(
+            resolveConversationCreateTargetResult({
+                ...personal,
+                autoProvisionedDefaultLanguage: "fr",
+                projectSlug: before.projectList[0].projectSlug,
+            }),
+        ).resolves.toMatchObject({ success: true, target: workspace });
+    });
+
+    it("suggests the sole eligible unlisted organization project without offering public provisioning", async () => {
+        await db
+            .update(projectTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(projectTable.id, sourceProjectId));
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(projectTable.id, destinationProjectId));
+        const options = await getConversationCreateProjectOptions({
+            db,
+            userId,
+            postAsOrganizationSlug: "owner",
+            includeProjectVisibility: true,
+        });
+        if (!options.success) throw new Error(options.reason);
+        expect(options.newProject).toBeUndefined();
+        expect(options).toMatchObject({
+            suggestedProjectSlug: "destination",
+            projectList: [
+                { projectSlug: "destination", directoryVisibility: "unlisted" },
+            ],
+        });
+    });
+
     it.each([true, false])(
         "round-trips indexing intent %s when editing under an unlisted project",
         async (isIndexed) => {
@@ -282,9 +418,11 @@ describe("conversation project editing", () => {
             const edit = await getConversationForEdit({
                 db,
                 userId,
+                includeProjectVisibility: true,
                 conversationSlugId: "conv1234",
             });
             if (!edit.success) throw new Error("Conversation is not editable");
+            expect(edit.currentProjectVisibility).toBe("unlisted");
             expect(edit.isIndexed).toBe(isIndexed);
             expect(edit.projectTarget).toEqual({
                 kind: "project",
@@ -294,6 +432,7 @@ describe("conversation project editing", () => {
                 expect.objectContaining({
                     target: edit.projectTarget,
                     title: "Source",
+                    directoryVisibility: "unlisted",
                 }),
             );
             const data = Dto.updateConversationRequest.parse({
@@ -1057,7 +1196,8 @@ describe("conversation project editing", () => {
 
     it("stops scheduling translations when moving to a project with translation disabled", async () => {
         const data = request();
-        await db.update(projectTable)
+        await db
+            .update(projectTable)
             .set({ dynamicTranslationEnabled: true })
             .where(eq(projectTable.id, sourceProjectId));
         await db.insert(projectTranslationTargetLanguageTable).values({
@@ -1075,14 +1215,16 @@ describe("conversation project editing", () => {
     });
 
     it("keeps project targets independent of the detected source language on edit", async () => {
-        await db.update(projectTable)
+        await db
+            .update(projectTable)
             .set({ dynamicTranslationEnabled: true })
             .where(eq(projectTable.id, sourceProjectId));
         await db.insert(projectTranslationTargetLanguageTable).values({
             projectId: sourceProjectId,
             languageCode: "fr",
         });
-        await db.update(conversationContentTable)
+        await db
+            .update(conversationContentTable)
             .set({ sourceLanguageCode: "es" })
             .where(eq(conversationContentTable.conversationId, conversationId));
         const data = request();
@@ -1092,10 +1234,13 @@ describe("conversation project editing", () => {
             success: true,
         });
         expect(
-            vi.mocked(createEagerContentTranslationWorkForKnownConversation).mock.lastCall?.[0],
+            vi.mocked(createEagerContentTranslationWorkForKnownConversation)
+                .mock.lastCall?.[0],
         ).toMatchObject({
             conversationSource: { sourceLanguageCode: "es" },
-            targetLanguagePolicy: { effectiveTargetLanguageCodes: ["en", "fr"] },
+            targetLanguagePolicy: {
+                effectiveTargetLanguageCodes: ["en", "fr"],
+            },
         });
     });
 

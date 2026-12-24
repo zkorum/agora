@@ -93,6 +93,7 @@ const zodConversationDraftBase = z.object({
   title: z.string().max(MAX_LENGTH_CONVERSATION_TITLE),
   content: z.string(), // Body length validation happens in validateHtmlStringCharacterCount
   selectedProjectSlug: zodProjectSlug.optional(),
+  createListedPersonalProject: z.literal(true).optional(),
   conversationEmailUpdateEnabledOverride: z.boolean().optional(),
   seedOpinions: z.array(z.string()),
   aiSuggestionDraftId: z.uuid().default(uid),

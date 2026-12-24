@@ -30,7 +30,10 @@ import {
     type AllProjectCapability,
     getConversationCreateEmailUpdateConfiguration,
 } from "@/service/projectAccessLogic.js";
-import { initialWorkspaceNames } from "./initialWorkspaceNames.js";
+import {
+    initialWorkspaceNames,
+    listedActivitiesTitles,
+} from "./initialWorkspaceNames.js";
 import { eligibleOwners } from "./draftManagementAccess.js";
 import { legacyVueNoProject } from "./organizationProvisioning.js";
 import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
@@ -46,6 +49,7 @@ type ConversationCreateProjectTargetFailureReason = Extract<
 interface ConversationCreateTarget {
     projectId: number;
     organizationId: number;
+    createdProjectSlug?: string;
 }
 
 type ResolveConversationCreateTargetResult =
@@ -543,14 +547,99 @@ export async function resolveConversationCreateTargetResult({
     userId,
     postAsOrganizationSlug,
     projectSlug,
+    createListedPersonalProject,
     autoProvisionedDefaultLanguage,
 }: {
     db: PostgresDatabase;
     userId: string;
     postAsOrganizationSlug: string | undefined;
     projectSlug?: string;
+    createListedPersonalProject?: boolean;
     autoProvisionedDefaultLanguage: SupportedDisplayLanguageCodes;
 }): Promise<ResolveConversationCreateTargetResult> {
+    if (createListedPersonalProject) {
+        if (postAsOrganizationSlug || projectSlug !== undefined)
+            throw httpErrors.badRequest("Choose one project destination");
+        return await getPrimaryDatabase(db).transaction(async (tx) => {
+            const { organizationId } = await getOrCreatePersonalOrganization({
+                db: tx,
+                userId,
+                autoProvisionedDefaultLanguage,
+            });
+            const membership = await tx
+                .select({ role: organizationMembershipTable.role })
+                .from(organizationMembershipTable)
+                .where(
+                    and(
+                        eq(
+                            organizationMembershipTable.organizationId,
+                            organizationId,
+                        ),
+                        eq(organizationMembershipTable.userId, userId),
+                        isNull(organizationMembershipTable.deletedAt),
+                        inArray(
+                            organizationMembershipTable.role,
+                            organizationRolesWithCapability("project_create"),
+                        ),
+                    ),
+                )
+                .for("share");
+            if (!membership.length)
+                return {
+                    success: false,
+                    reason: "missing_conversation_create_capability",
+                };
+            const owned = await tx
+                .select({ visibility: projectTable.directoryVisibility })
+                .from(projectTable)
+                .innerJoin(
+                    projectOrganizationOwnershipTable,
+                    eq(
+                        projectOrganizationOwnershipTable.projectId,
+                        projectTable.id,
+                    ),
+                )
+                .where(
+                    and(
+                        eq(
+                            projectOrganizationOwnershipTable.organizationId,
+                            organizationId,
+                        ),
+                        isNull(projectOrganizationOwnershipTable.deletedAt),
+                        isNull(projectTable.deletedAt),
+                    ),
+                );
+            if (owned.some((project) => project.visibility === "listed"))
+                return { success: false, reason: "organization_not_available" };
+            const slug = `project-${randomUUID()}`;
+            const { insertedProject } = await insertOwnedProject({
+                tx,
+                ownerOrganizationIds: [organizationId],
+                project: {
+                    slug,
+                    title: listedActivitiesTitles[
+                        autoProvisionedDefaultLanguage
+                    ],
+                    directoryVisibility: "listed",
+                    autoProvisionedForOrganizationId: organizationId,
+                    legacyVueDefaultForOrganizationId:
+                        owned.length === 0 ? organizationId : undefined,
+                },
+                content: {
+                    bodyPlainText: "",
+                    sourceLanguageCode: autoProvisionedDefaultLanguage,
+                },
+            });
+            return {
+                success: true,
+                target: {
+                    organizationId,
+                    projectId: insertedProject.projectId,
+                    createdProjectSlug: slug,
+                },
+            };
+        });
+    }
     if (projectSlug !== undefined) {
         return await readConversationCreateTarget({
             db,
@@ -654,15 +743,9 @@ export async function readConversationCreateTarget({
                       )
                     : and(
                           eq(projectTable.slug, projectSlug),
-                          selectableConversationProject(),
+                          isNull(projectTable.deletedAt),
                       ),
                 postingOrganization({ userId, postAsOrganizationSlug }),
-                projectSlug !== undefined && !postAsOrganizationSlug
-                    ? eq(
-                          projectTable.autoProvisionedForOrganizationId,
-                          organizationTable.id,
-                      )
-                    : undefined,
                 isNull(organizationTable.deletedAt),
                 eq(organizationMembershipTable.userId, userId),
                 isNull(organizationMembershipTable.deletedAt),
@@ -697,16 +780,21 @@ export async function getConversationCreateProjectOptions({
     db,
     userId,
     postAsOrganizationSlug,
+    includeProjectVisibility = false,
+    displayLanguage = "en",
 }: {
     db: PostgresDatabase;
     userId: string;
     postAsOrganizationSlug: string | undefined;
+    includeProjectVisibility?: boolean;
+    displayLanguage?: SupportedDisplayLanguageCodes;
 }): Promise<GetConversationCreateProjectOptionsResponse> {
     const primary = getPrimaryDatabase(db);
     const organizationRows = await primary
         .select({
             organizationId: organizationTable.id,
             role: organizationMembershipTable.role,
+            defaultLanguageCode: organizationTable.defaultLanguageCode,
         })
         .from(organizationTable)
         .innerJoin(
@@ -736,6 +824,12 @@ export async function getConversationCreateProjectOptions({
             return {
                 success: true,
                 projectList: [],
+                ...(includeProjectVisibility && {
+                    newProject: {
+                        title: listedActivitiesTitles[displayLanguage],
+                        directoryVisibility: "listed",
+                    },
+                }),
                 noProjectEmailUpdates:
                     getConversationCreateEmailUpdateConfiguration({
                         canConfigure: false,
@@ -762,6 +856,9 @@ export async function getConversationCreateProjectOptions({
                     projectId: projectTable.id,
                     projectSlug: projectTable.slug,
                     projectTitle: projectTable.title,
+                    defaultOrganizationId:
+                        projectTable.legacyVueDefaultForOrganizationId,
+                    directoryVisibility: projectTable.directoryVisibility,
                     participationMode: projectTable.participationMode,
                     conversationEmailUpdateDefaultEnabled:
                         projectTable.conversationEmailUpdateDefaultEnabled,
@@ -796,8 +893,10 @@ export async function getConversationCreateProjectOptions({
                     and(
                         eq(organizationTable.id, organization.organizationId),
                         isNull(organizationTable.deletedAt),
-                        selectableConversationProject(),
-                        !postAsOrganizationSlug
+                        includeProjectVisibility
+                            ? isNull(projectTable.deletedAt)
+                            : selectableConversationProject(),
+                        !includeProjectVisibility && !postAsOrganizationSlug
                             ? eq(
                                   projectTable.autoProvisionedForOrganizationId,
                                   organizationTable.id,
@@ -805,7 +904,7 @@ export async function getConversationCreateProjectOptions({
                             : undefined,
                     ),
                 ),
-            !postAsOrganizationSlug
+            !postAsOrganizationSlug || includeProjectVisibility
                 ? []
                 : primary
                       .select({
@@ -864,8 +963,52 @@ export async function getConversationCreateProjectOptions({
     }
 
     const noProject = noProjectRows.at(0);
+    const listed = availableProjectRows.filter(
+        (project) => project.directoryVisibility === "listed",
+    );
+    const suggested = postAsOrganizationSlug
+        ? availableProjectRows.length === 1
+            ? availableProjectRows[0]
+            : undefined
+        : (listed.find(
+              (project) =>
+                  project.defaultOrganizationId === organization.organizationId,
+          ) ?? (listed.length === 1 ? listed[0] : undefined));
+    const needsProject = postAsOrganizationSlug
+        ? !availableProjectRows.length
+        : !listed.length;
+    const canCreateProject = organizationRoleHasCapability({
+        role: organization.role,
+        capability: "project_create",
+    });
+    if (
+        includeProjectVisibility &&
+        !availableProjectRows.length &&
+        !canCreateProject
+    )
+        return {
+            success: false,
+            reason: "missing_conversation_create_capability",
+        };
     return {
         success: true,
+        ...(includeProjectVisibility &&
+            suggested && { suggestedProjectSlug: suggested.projectSlug }),
+        ...(includeProjectVisibility &&
+            canCreateProject &&
+            needsProject && {
+                newProject: postAsOrganizationSlug
+                    ? {
+                          title: initialWorkspaceNames[
+                              organization.defaultLanguageCode
+                          ].projectTitle,
+                          directoryVisibility: "unlisted",
+                      }
+                    : {
+                          title: listedActivitiesTitles[displayLanguage],
+                          directoryVisibility: "listed",
+                      },
+            }),
         noProjectEmailUpdates: getConversationCreateEmailUpdateConfiguration({
             canConfigure:
                 Boolean(postAsOrganizationSlug) && canConfigureEmailUpdates,
@@ -876,6 +1019,9 @@ export async function getConversationCreateProjectOptions({
         projectList: availableProjectRows.map((project) => ({
             projectSlug: project.projectSlug,
             projectTitle: project.projectTitle,
+            ...(includeProjectVisibility && {
+                directoryVisibility: project.directoryVisibility,
+            }),
             participationMode: project.participationMode,
             emailUpdates: getConversationCreateEmailUpdateConfiguration({
                 canConfigure: canConfigureEmailUpdates,

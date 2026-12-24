@@ -89,7 +89,7 @@ export function createConversationWriteService({
             });
         }
         const createTargetResult =
-            draft === undefined
+            draft === undefined && !request.createListedPersonalProject
                 ? await resolveConversationCreateTargetResult({
                       db,
                       userId,
@@ -97,7 +97,7 @@ export function createConversationWriteService({
                       projectSlug: request.projectSlug,
                       autoProvisionedDefaultLanguage: displayLanguage,
                   })
-                : { success: true as const, target: draft.target };
+                : { success: true as const, target: draft?.target };
         if (!createTargetResult.success) {
             return {
                 success: false,
@@ -110,20 +110,24 @@ export function createConversationWriteService({
         const { target } = createTargetResult;
         const projectLanguageSettings =
             draft?.projectLanguageSettings ??
-            (await getProjectLanguageSettings({
-                db: getPrimaryDatabase(db),
-                projectId: target.projectId,
-            }));
+            (target &&
+                (await getProjectLanguageSettings({
+                    db: getPrimaryDatabase(db),
+                    projectId: target.projectId,
+                })));
         async function requireConfigurationAccess(
             reader: PostgresJsDatabase,
         ): Promise<void> {
             if (
                 request.conversationEmailUpdateEnabledOverride !== undefined &&
-                !(await canConfigureConversationEmailUpdatesForOrganization({
-                    db: reader,
-                    userId,
-                    organizationId: target.organizationId,
-                }))
+                (!target ||
+                    !(await canConfigureConversationEmailUpdatesForOrganization(
+                        {
+                            db: reader,
+                            userId,
+                            organizationId: target.organizationId,
+                        },
+                    )))
             ) {
                 throw httpErrors.forbidden(
                     "Missing conversation_email_update access",
@@ -138,7 +142,7 @@ export function createConversationWriteService({
                 .where(
                     and(
                         eq(conversationTable.slugId, draft.polisSourceSlugId),
-                        eq(conversationTable.projectId, target.projectId),
+                        eq(conversationTable.projectId, draft.target.projectId),
                         eq(conversationTable.conversationType, "polis"),
                     ),
                 );
