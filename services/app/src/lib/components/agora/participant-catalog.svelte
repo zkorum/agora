@@ -33,9 +33,9 @@
   } from "$logic/agora/participant-paths.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
-  import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Tabs from "$ui/shared/tabs.svelte";
 
@@ -318,16 +318,16 @@
     {:else if !organizationsFailed}
       <p role="status" class="text-ink-light">{m.explore_no_organizations()}</p>
     {/if}
-    {#if organizationsFailed}
-      <p role="status">{m.authoring_action_failed()}</p>
-    {/if}
     {#if organizationsFailed && (!searching || !organizations.isFetchNextPageError)}
-      <Button
-        variant="neutral"
+      <ReadRetry
+        message={m.authoring_action_failed()}
         loading={organizations.isFetching}
-        onclick={() => void organizations.refetch()}>{m.auth_retry()}</Button
-      >
+        retry={() => void organizations.refetch()}
+      />
     {:else if searching}
+      {#if organizationsFailed}
+        <p role="status">{m.authoring_action_failed()}</p>
+      {/if}
       <InfiniteScroll
         more={organizations.hasNextPage}
         busy={organizations.isFetching}

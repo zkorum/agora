@@ -399,8 +399,11 @@
   >
 {:else if failed}
   <p role="status">{m.submission_changed()}</p>
-  <Button variant="neutral" disabled={busy} onclick={retryCheck}
-    >{m.project_create_retry()}</Button
+  <Button
+    class="justify-self-start"
+    variant="neutral"
+    disabled={busy}
+    onclick={retryCheck}>{m.project_create_retry()}</Button
   >
 {/if}
 {#if !facilitator && editing && editing.body.kind !== "gatheringResponse"}

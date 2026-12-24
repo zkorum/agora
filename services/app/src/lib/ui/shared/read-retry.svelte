@@ -7,11 +7,13 @@
     message,
     label = m.auth_retry(),
     loading,
+    disabled = false,
     retry,
   }: {
     message: string;
     label?: string;
     loading: boolean;
+    disabled?: boolean;
     retry: () => void;
   } = $props();
   const messageId = $props.id();
@@ -24,6 +26,7 @@
     size="control"
     aria-describedby={messageId}
     {loading}
+    {disabled}
     onclick={retry}
   >
     {label}

@@ -35,6 +35,7 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import type { SurveyQuestionLabels } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ParticipantSurveyActions from "./participant-survey-actions.svelte";
@@ -526,13 +527,12 @@
     <p role="status">{m.participant_survey_changed()}</p>
   {/if}
   {#if readFailed}
-    <p role="status">{m.participant_conversation_load_error()}</p>
-    <Button
-      variant="neutral"
+    <ReadRetry
+      message={m.participant_conversation_load_error()}
       loading={query.isFetching || state.operation === "retry"}
       disabled={working && state.operation !== "retry"}
-      onclick={() => void retryForm()}>{m.auth_retry()}</Button
-    >
+      retry={() => void retryForm()}
+    />
   {/if}
   {#if question && field && response && form?.canEdit}
     {#key `${viewerId ?? ""}:${conversationSlugId}:${field.id}:${question.currentSemanticVersion}`}
@@ -618,6 +618,7 @@
     <ActivitySkeleton view="form" />
   {:else if !readFailed}
     <Button
+      class="justify-self-start"
       variant="neutral"
       loading={state.operation === "retry"}
       disabled={working && state.operation !== "retry"}

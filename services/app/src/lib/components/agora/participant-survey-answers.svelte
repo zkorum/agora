@@ -352,6 +352,7 @@
 {#snippet retry()}
   <Button
     id={`${id}-retry`}
+    class="justify-self-start"
     variant="neutral"
     loading={query.isFetching}
     onclick={() => void query.refetch()}>{m.auth_retry()}</Button

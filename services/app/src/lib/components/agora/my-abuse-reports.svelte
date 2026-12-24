@@ -148,6 +148,7 @@
 {/if}
 {#if showRetry || history.hasNextPage || focusPending}
   <Button
+    class="justify-self-center"
     variant={showRetry ? "neutral" : "quiet"}
     loading={showRetry ? history.isFetching : history.isFetchingNextPage}
     disabled={!showRetry && history.isRefetching}

@@ -31,8 +31,8 @@
   import GatheringAnswerList from "$ui/agora/gathering-answer-list.svelte";
   import PrioritizationItemContent from "$ui/agora/prioritization-item-content.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
-  import Button from "$ui/shared/button.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import AbuseMenu from "./abuse-menu.svelte";
@@ -347,10 +347,11 @@
     {/if}
   {/each}
   {#if showReadRetry(query) && (!query.isFetchNextPageError || !cards.size)}
-    <p role="status">{m.participant_conversation_load_error()}</p>
-    <Button variant="neutral" loading={query.isFetching} onclick={refresh}
-      >{m.auth_retry()}</Button
-    >
+    <ReadRetry
+      message={m.participant_conversation_load_error()}
+      loading={query.isFetching}
+      retry={refresh}
+    />
   {:else if query.isPending}
     <ActivitySkeleton view={statement ? "statements" : "responses"} />
   {:else if !displayed.length}

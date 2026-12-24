@@ -1893,14 +1893,11 @@
             {/key}
           {/if}
           {#if showReadRetry(target.query)}
-            <p role="status">{m.participant_statement_load_error()}</p>
-            <Button
-              variant="neutral"
-              size="control"
+            <ReadRetry
+              message={m.participant_statement_load_error()}
               loading={target.query.isFetching}
-              onclick={() => void target.query.refetch()}
-              >{m.auth_retry()}</Button
-            >
+              retry={() => void target.query.refetch()}
+            />
           {:else if target.unavailable}
             <p role="status" tabindex="-1" {@attach target.reveal}>
               {m.participant_statement_unavailable()}

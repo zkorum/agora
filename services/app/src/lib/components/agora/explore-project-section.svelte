@@ -6,9 +6,9 @@
   import { isSameTabClick } from "$components/agora/organization-navigation.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
-  import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import CollectionReading from "./collection-reading.svelte";
@@ -53,16 +53,10 @@
     autoLoad?: boolean;
   } = $props();
 
-  async function loadWithFocus({
-    event,
-    load,
-  }: {
-    event: MouseEvent;
-    load: () => Promise<string | undefined>;
-  }) {
-    const button = event.currentTarget;
-    const section =
-      button instanceof HTMLElement ? button.closest("section") : null;
+  let section: HTMLElement | undefined;
+
+  async function loadWithFocus(load: () => Promise<string | undefined>) {
+    const button = document.activeElement;
     const href = await load();
     if (!href) return;
     await tick();
@@ -78,6 +72,7 @@
 </script>
 
 <section
+  bind:this={section}
   class="grid min-w-0 gap-3"
   aria-label={title}
   aria-busy={pending || loadingMore}
@@ -142,14 +137,12 @@
     >
   {/if}
   {#if failed}
-    <p role="status">{m.authoring_action_failed()}</p>
-    <Button
-      variant="neutral"
+    <ReadRetry
+      message={m.authoring_action_failed()}
       loading={busy}
       disabled={!interactive}
-      onclick={(event: MouseEvent) => loadWithFocus({ event, load: retry })}
-      >{m.auth_retry()}</Button
-    >
+      retry={() => void loadWithFocus(retry)}
+    />
   {:else if interactive && loadMore}
     <InfiniteScroll
       more
@@ -158,8 +151,7 @@
       {failed}
       auto={autoLoad && !navigating.to}
       loadMore={() => void loadMore()}
-      onmanual={(event: MouseEvent) =>
-        void loadWithFocus({ event, load: loadMore })}
+      onmanual={() => void loadWithFocus(loadMore)}
     />
   {/if}
 </section>
