@@ -768,6 +768,7 @@
         <p role="status">{m.moderation_submissions_closed()}</p>
         {#if !isClosed && !failure}
           <Button
+            class="justify-self-start"
             variant="neutral"
             disabled={working}
             onclick={() => void check(current)}>{m.auth_retry()}</Button
@@ -804,6 +805,7 @@
       {#if !isClosed && failure && !surveyFailure}
         <p role="status">{m.participant_conversation_load_error()}</p>
         <Button
+          class="justify-self-start"
           variant="neutral"
           disabled={working}
           onclick={() => void check(current)}>{m.auth_retry()}</Button
@@ -853,8 +855,10 @@
             }}
           />
         {:else if phonePolicy.isError}
-          <Button variant="neutral" onclick={() => void phonePolicy.refetch()}
-            >{m.auth_retry()}</Button
+          <Button
+            class="justify-self-start"
+            variant="neutral"
+            onclick={() => void phonePolicy.refetch()}>{m.auth_retry()}</Button
           >
         {:else}
           <p role="status"

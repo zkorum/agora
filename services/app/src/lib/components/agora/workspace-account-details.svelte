@@ -9,6 +9,7 @@
   import type { AccountAction } from "$logic/agora/account-settings-url.js";
   import Button from "$ui/shared/button.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import AccountCredentialForm from "./account-credential-form.svelte";
   import AccountUsernameForm from "./account-username-form.svelte";
@@ -178,23 +179,18 @@
     <LoadingStatus label={m.selector_loading()} />
   {/if}
   {#if !contactDetails?.maskedPhone && retryPolicy}
-    <p role="status">{m.auth_request_error()}</p>
-    <Button
-      variant="neutral"
-      size="control"
+    <ReadRetry
+      message={m.auth_request_error()}
       loading={policy.isFetching}
-      onclick={() => void policy.refetch()}>{m.auth_retry()}</Button
-    >
+      retry={() => void policy.refetch()}
+    />
   {/if}
   {#if retryContacts}
-    <p role="status">{m.auth_request_error()}</p>
-    <Button
-      variant="neutral"
-      size="control"
-      class="self-start"
+    <ReadRetry
+      message={m.auth_request_error()}
       loading={contacts.isFetching}
-      onclick={() => void contacts.refetch()}>{m.auth_retry()}</Button
-    >
+      retry={() => void contacts.refetch()}
+    />
   {/if}
   {#if !account.username}
     {#if account.retryUsername}

@@ -264,6 +264,7 @@
   {/if}
   {#if notice}<p role="status">{notice}</p>{/if}
   {#if pending}<Button
+      class="justify-self-start"
       variant="neutral"
       loading={saving === "check"}
       disabled={busy && saving !== "check"}
