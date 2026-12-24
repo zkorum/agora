@@ -68,7 +68,9 @@
         limit: projectTargetLanguageLimit,
       })
     : m.project_create_translation_off_hint()}
-  placeholder={m.project_create_additional_languages()}
+  placeholder={m.language_search()}
+  noResultsLabel={m.language_search_empty()}
+  triggerProps={{ "aria-label": m.language_search() }}
   bind:value={targetLanguageCodes}
   rootProps={{ name: "targetLanguageCodes" }}
   clearable

@@ -130,7 +130,12 @@
   {value}
   pinLast={!!outside}
   clearable={!inputProps["aria-required"]}
-  placeholder={loading || pending ? m.selector_loading() : m.selector_search()}
+  placeholder={loading || pending
+    ? m.survey_geo_loading()
+    : m.survey_geo_search()}
+  noResultsLabel={m.survey_geo_search_empty()}
+  loadingLabel={m.survey_geo_loading()}
+  triggerProps={{ "aria-label": m.survey_geo_search() }}
   inputProps={{
     ...inputProps,
     maxlength: 80,

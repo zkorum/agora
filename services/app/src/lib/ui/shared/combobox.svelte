@@ -47,6 +47,7 @@
   const variant = $derived(props.variant ?? "field");
   const disabled = $derived(props.disabled ?? false);
   const selectionDisabled = $derived(disabled || props.status !== undefined);
+  const loadingLabel = $derived(props.loadingLabel ?? m.selector_loading());
   const inputProps = $derived(props.inputProps ?? {});
   const triggerProps = $derived(props.triggerProps ?? {});
   const contentProps = $derived(props.contentProps ?? {});
@@ -390,7 +391,7 @@
     >
       {#if props.status?.kind === "loading"}
         <p class={selectionClasses.status} role="status">
-          {m.selector_loading()}
+          {loadingLabel}
         </p>
       {:else if props.status?.kind === "error"}
         <p class={selectionClasses.status} role="alert">
@@ -421,6 +422,7 @@
         <SearchableOptionList
           items={searchable}
           mode="external"
+          noResultsLabel={props.noResultsLabel}
           query={query ?? ""}
           {option}
         >
@@ -435,7 +437,7 @@
                 {#if props.paging}
                   {@const paging = props.paging}
                   {@const label = paging.busy
-                    ? m.selector_loading()
+                    ? loadingLabel
                     : paging.error
                       ? m.auth_retry()
                       : m.selector_load_more()}

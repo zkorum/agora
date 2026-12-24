@@ -13,6 +13,7 @@
 
   type Props = {
     items: readonly Item[];
+    noResultsLabel?: string;
     option: Snippet<[Item]>;
   } & (
     | { mode: "inline"; label: string; viewport?: never; query?: never }
@@ -66,7 +67,7 @@
   {:else}
     <p class={selectionClasses.status} role="status">
       {props.items.length || queryText.trim()
-        ? m.selector_no_results()
+        ? (props.noResultsLabel ?? m.selector_no_results())
         : m.selector_empty()}
     </p>
   {/each}

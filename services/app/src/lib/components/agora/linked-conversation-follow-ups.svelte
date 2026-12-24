@@ -126,6 +126,7 @@
         {items}
         mode="inline"
         label={m.participant_project_search()}
+        noResultsLabel={m.participant_project_search_empty()}
       >
         {#snippet option(item: Item)}
           {@render link(item, false)}

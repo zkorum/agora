@@ -98,7 +98,12 @@
       </span>
       <Icon name="chevron" size={16} />
     {/snippet}
-    <SearchableOptionList {items} mode="inline" label={m.selector_search()}>
+    <SearchableOptionList
+      {items}
+      mode="inline"
+      label={m.language_search()}
+      noResultsLabel={m.language_search_empty()}
+    >
       {#snippet option(item: SelectItem<Locale>)}
         {@const selected = item.value === value}
         <Button
