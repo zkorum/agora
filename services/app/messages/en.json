@@ -1404,7 +1404,7 @@
   "participant_survey_activity_questions": "Activity survey",
   "survey_response_privacy": "Response privacy",
   "participant_survey_withdraw": "Withdraw response",
-  "participant_survey_export_notice": "If a Mapping report counts your vote, organizers with owner access can download your username alongside your answers and any text you add.",
+  "participant_survey_export_notice": "If a Mapping report counts your vote, anyone with owner access can download your username, answers and added text together.",
   "participant_survey_withdraw_project_help": "Withdraw your project answers? Your votes across this project will stop counting in live results. Your activity answers and saved results will stay.",
   "participant_survey_withdraw_activity_help": "Withdraw your answers for this activity? Your votes here will stop counting in live results. Your project answers and saved results will stay.",
   "participant_survey_withdraw_gathering_help": "Withdraw your answers for this activity only? Your project answers and answers for other activities will stay.",

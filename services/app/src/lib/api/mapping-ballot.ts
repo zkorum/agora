@@ -185,6 +185,11 @@ export function createMappingBallot({
 
   async function send(intent: Intent) {
     const { opinionSlugId, sourceVersion, choice } = intent;
+    function reject(reason: { denial: Denial } | { error: unknown }) {
+      const superseded = pending.has(opinionSlugId);
+      if (superseded) update(opinionSlugId, receipts.get(opinionSlugId));
+      intent.reject({ superseded, ...reason });
+    }
     let accepted = false;
     try {
       const { data } = await boundedBallotRequest({
@@ -205,7 +210,7 @@ export function createMappingBallot({
       });
       if (signal.aborted || retired.has(opinionSlugId)) return;
       if (!data.success) {
-        intent.reject({ superseded: pending.has(opinionSlugId), denial: data });
+        reject({ denial: data });
         return;
       }
       accepted = true;
@@ -213,7 +218,7 @@ export function createMappingBallot({
       if (signal.aborted || retired.has(opinionSlugId)) return;
       reportError(error);
       if (!isUncertainWrite(error)) {
-        intent.reject({ superseded: pending.has(opinionSlugId), error });
+        reject({ error });
         return;
       }
     }
@@ -249,7 +254,6 @@ export function createMappingBallot({
       let ready = false;
       try {
         ready = await intent.admit(() => {
-          // Hide the optimistic choice while the gate owns the interaction.
           if (stopped() || retired.has(slug) || pending.has(slug)) return false;
           update(slug, receipts.get(slug));
           return true;
@@ -325,12 +329,13 @@ export function createMappingBallot({
     choose(intent: Intent) {
       const { opinionSlugId, sourceVersion, choice } = intent;
       pending.set(opinionSlugId, intent);
-      update(opinionSlugId, {
-        opinionSlugId,
-        sourceVersion,
-        choice,
-        phase: "admitting",
-      });
+      if (!choice || running.has(opinionSlugId))
+        update(opinionSlugId, {
+          opinionSlugId,
+          sourceVersion,
+          choice,
+          phase: "admitting",
+        });
       void drain();
     },
     check(slug: string) {

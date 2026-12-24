@@ -1,8 +1,18 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
   import Popover from "$ui/shared/popover.svelte";
+
+  let {
+    showAggregatePrivacy,
+    privacyDisclosure,
+  }: {
+    showAggregatePrivacy: boolean;
+    privacyDisclosure?: Snippet;
+  } = $props();
 
   const label = $derived(m.survey_response_privacy());
 </script>
@@ -35,7 +45,10 @@
       ></span>
     </Button>
   {/snippet}
-  <p class="max-w-60 text-sm wrap-anywhere"
-    >{m.project_survey_privacy_participant()}</p
-  >
+  <div class="grid max-w-60 gap-1.5 text-sm/5 wrap-anywhere">
+    {#if showAggregatePrivacy}
+      <p>{m.project_survey_privacy_participant()}</p>
+    {/if}
+    {@render privacyDisclosure?.()}
+  </div>
 </Popover>

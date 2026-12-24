@@ -1462,7 +1462,7 @@
   "participant_survey_activity_questions": "活动问卷",
   "survey_response_privacy": "回答隐私",
   "participant_survey_withdraw": "撤回回答",
-  "participant_survey_export_notice": "如果观点映射报告计入了你的投票，具有所有者权限的组织者可以一并下载你的用户名、问卷回答和你填写的所有文字。",
+  "participant_survey_export_notice": "如果你的投票被计入观点映射报告，所有者可一并下载你的用户名、问卷回答和补充文字。",
   "participant_survey_withdraw_project_help": "要撤回项目问卷回答吗？你在本项目所有活动中的投票将不再计入实时结果。活动问卷回答和已保存的结果会保留。",
   "participant_survey_withdraw_activity_help": "要撤回本次活动的问卷回答吗？你在本次活动中的投票将不再计入实时结果。项目问卷回答和已保存的结果会保留。",
   "participant_survey_withdraw_exports": "如果导出时已读取你的回答，文件中仍可能包含这些回答。已下载的副本无法收回。",

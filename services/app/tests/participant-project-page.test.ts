@@ -2745,6 +2745,7 @@ async function openFirstVote({
   projectApi.conversationType = "polis";
   projectApi.allowSignedRead = true;
   const admission = Promise.withResolvers<undefined>();
+  const checking = page.waitForRequest("**/participant/onboarding/status");
   const cast = Promise.withResolvers<undefined>();
   let accepted = false;
   await page.route("**/auth/session", (route) =>
@@ -2780,10 +2781,13 @@ async function openFirstVote({
   });
   const tally = page.getByRole("img", { name: /Agree: 73%/ });
   try {
+    await checking;
     await agree.click();
-    await expect(agree).toBeChecked();
-    await expect(agree).not.toHaveAttribute("aria-busy", "true");
-    await expect(tally).toBeVisible();
+    await expect(
+      page.getByText(en.participant_mapping_votes_checking),
+    ).toBeVisible();
+    await expect(agree).not.toBeChecked();
+    await expect(tally).toBeHidden();
     const casting = page.waitForRequest("**/vote/cast");
     admission.resolve(undefined);
     await casting;
@@ -3692,6 +3696,9 @@ test("a queued vote correction rechecks participation after the first vote is re
   await expect(
     page.getByRole("button", { name: en.participant_email_updates_decline }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("radio", { checked: true, includeHidden: true }),
+  ).toHaveCount(0);
   expect(casts).toBe(1);
 });
 
@@ -4154,6 +4161,7 @@ test("QV onboarding submits the visitor's allocation against the signed ballot",
     }),
   );
   await page.route("**/prioritization/qv/save", (route) => {
+    if (writes.length === 2) return route.fallback();
     writes.push(route.request().postDataJSON());
     return route.fulfill({
       json: {
@@ -4182,6 +4190,14 @@ test("QV onboarding submits the visitor's allocation against the signed ballot",
   await expect(page.getByText(en.authoring_action_failed)).toBeVisible();
   await expect(edit).toBeEnabled();
   expect(writes).toHaveLength(2);
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  response.revision = 2;
+  response.saved.creditsSpent = 4;
+  response.saved.allocations = [{ ...allocation, votes: 2 }];
+  await edit.click();
+  await expect.poll(() => writes.length).toBe(3);
 });
 
 test("QV keeps edits separate from a guest's confirmed ranking and hides facilitator-only results", async ({
@@ -6055,10 +6071,19 @@ test("a superseded optional survey answer can be revisited or withdrawn without 
     .getByRole("button", { name: en.participant_survey_manage_answer_question })
     .click();
   await expect(dialog.getByRole("radio", { name: "North" })).not.toBeChecked();
-  await expect(dialog).toContainText(en.participant_survey_export_notice);
+  await expect(dialog).not.toContainText(en.participant_survey_export_notice);
+  await dialog
+    .getByRole("button", { name: en.survey_response_privacy })
+    .click();
+  const privacy = page.getByRole("dialog", {
+    name: en.survey_response_privacy,
+  });
+  await expect(privacy).toContainText(en.participant_survey_export_notice);
   await expect(
-    dialog.getByRole("link", { name: en.settings_privacy_policy }),
+    privacy.getByRole("link", { name: en.settings_privacy_policy }),
   ).toHaveAttribute("href", /\/legal\/privacy\//);
+  await page.keyboard.press("Escape");
+  await expect(privacy).toBeHidden();
   await dialog.getByRole("radio", { name: "South" }).check();
   await expect(
     dialog.getByRole("button", {

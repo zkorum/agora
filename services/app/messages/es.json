@@ -1427,7 +1427,7 @@
   "participant_survey_activity_questions": "Encuesta de la actividad",
   "survey_response_privacy": "Privacidad de las respuestas",
   "participant_survey_withdraw": "Retirar mi respuesta",
-  "participant_survey_export_notice": "Si un informe de Mapeo cuenta tu voto, los organizadores con permisos de propietario pueden descargar tu nombre de usuario junto con tus respuestas y cualquier texto que añadas.",
+  "participant_survey_export_notice": "Si tu voto cuenta en un informe de Mapeo, los propietarios pueden descargar tu nombre de usuario junto con tus respuestas y el texto que añadas.",
   "participant_survey_withdraw_project_help": "¿Retirar tus respuestas del proyecto? En todo el proyecto, tus votos dejarán de contar en los resultados calculados con datos actuales. Se conservarán tus respuestas de cada actividad y los resultados guardados.",
   "participant_survey_withdraw_activity_help": "¿Retirar tus respuestas de esta actividad? En esta actividad, tus votos dejarán de contar en los resultados calculados con datos actuales. Se conservarán tus respuestas del proyecto y los resultados guardados.",
   "participant_survey_withdraw_exports": "Las exportaciones que hayan registrado tus respuestas antes de que las retires podrían seguir incluyéndolas. No se pueden retirar las copias ya descargadas.",

@@ -1462,7 +1462,7 @@
   "participant_survey_activity_questions": "活動問卷",
   "survey_response_privacy": "回答隱私",
   "participant_survey_withdraw": "撤回回答",
-  "participant_survey_export_notice": "若觀點映射報告計入你的投票，具有擁有者權限的主辦者就能一併下載你的使用者名稱、問卷回答及你填寫的任何文字。",
+  "participant_survey_export_notice": "若觀點映射報告計入你的投票，擁有者可一併下載你的使用者名稱、問卷回答和補充文字。",
   "participant_survey_withdraw_project_help": "要撤回專案問卷回答嗎？本專案所有活動的即時結果將不再計入你的投票。活動問卷回答和已儲存的結果會保留。",
   "participant_survey_withdraw_activity_help": "要撤回這項活動的問卷回答嗎？這項活動的即時結果將不再計入你的投票。專案問卷回答和已儲存的結果會保留。",
   "participant_survey_withdraw_exports": "若匯出時已讀取你的回答，檔案仍可能包含這些回答。已下載的副本無法收回。",

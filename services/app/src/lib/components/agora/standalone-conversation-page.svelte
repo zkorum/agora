@@ -2,6 +2,7 @@
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { tick } from "svelte";
 
+  import { activeSessionOptions } from "#lib/api/active-session.js";
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { participantReportScope } from "#lib/api/activity-report-scope.js";
   import {
@@ -15,6 +16,7 @@
   import {
     forgetParticipationStatus,
     type ParticipationEntry,
+    participationStatusOptions,
   } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
@@ -277,6 +279,33 @@
     forgetParticipationStatus({ cache, conversationSlugId });
   }
   $effect(observeRestriction);
+  async function preloadParticipationStatus() {
+    const client = session.client;
+    if (!client || analysis || !ballotReady || conversation?.isClosed !== false)
+      return;
+    const active = cache.getQueryData(
+      activeSessionOptions({ client }).queryKey,
+    );
+    if (!active || ("userId" in active ? active.userId : undefined) !== userId)
+      return;
+    const statusOptions = participationStatusOptions({
+      client,
+      conversationSlugId,
+      viewerId: userId,
+      locale,
+      sessionKind: active.kind,
+      allowRecentStatus: true,
+    });
+    try {
+      await cache.query(statusOptions);
+    } catch {
+      return;
+    }
+  }
+  function observeParticipationScope() {
+    void preloadParticipationStatus();
+  }
+  $effect(observeParticipationScope);
   const access = setParticipationAccess({
     get restriction() {
       return restriction;

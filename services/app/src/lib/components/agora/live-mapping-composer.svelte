@@ -153,7 +153,7 @@
       if (!opinion && !resume && entry) {
         const result = await entry.requestParticipation({
           action: "contribute",
-          allowRecentReady: true,
+          allowRecentStatus: true,
           oncheckingchange: (checking) => {
             opening = checking ? "checking" : "pending";
           },

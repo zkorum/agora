@@ -456,17 +456,19 @@
   }
 </script>
 
-{#snippet disclosure()}
+{#snippet projectReuse()}
   <p
     class="
       rounded-xl bg-sky-lightest px-3 py-2 text-sm/5 wrap-anywhere text-ink-dark
     "
   >
-    {#if question?.scope === "project"}
-      <span class="font-medium"
-        >{m.participant_survey_manage_project_help()}</span
-      >
-    {/if}
+    <span class="font-medium">{m.participant_survey_manage_project_help()}</span
+    >
+  </p>
+{/snippet}
+
+{#snippet privacyDisclosure()}
+  <p>
     {#if !isGathering || question?.scope === "project"}
       {m.participant_survey_export_notice()}
     {/if}
@@ -603,7 +605,10 @@
                 })),
               }}
               translation={control}
-              {disclosure}
+              disclosure={question.scope === "project"
+                ? projectReuse
+                : undefined}
+              {privacyDisclosure}
               displays={{ [field.id]: question.choiceDisplay }}
               {page}
               {response}

@@ -1471,7 +1471,7 @@
   "participant_survey_activity_questions": "Questionnaire de l’activité",
   "survey_response_privacy": "Confidentialité des réponses",
   "participant_survey_withdraw": "Retirer ma réponse",
-  "participant_survey_export_notice": "Si un rapport de cartographie comptabilise votre vote, les organisateurs disposant des droits de propriétaire peuvent télécharger votre nom d’utilisateur avec vos réponses et tout texte ajouté.",
+  "participant_survey_export_notice": "Si votre vote compte dans un rapport de cartographie, les propriétaires peuvent télécharger votre nom d’utilisateur avec vos réponses et tout texte ajouté.",
   "participant_survey_withdraw_project_help": "Retirer vos réponses au questionnaire du projet ? Dans tout le projet, vos votes ne compteront plus dans les résultats en direct. Vos réponses aux questionnaires des activités et les résultats enregistrés seront conservés.",
   "participant_survey_withdraw_activity_help": "Retirer vos réponses pour cette activité ? Vos votes ne compteront plus dans les résultats en direct de cette activité. Vos réponses au questionnaire du projet et les résultats enregistrés seront conservés.",
   "participant_survey_withdraw_exports": "Les exports ayant enregistré vos réponses avant leur retrait peuvent encore les contenir. Il est impossible de supprimer à distance les copies déjà téléchargées.",

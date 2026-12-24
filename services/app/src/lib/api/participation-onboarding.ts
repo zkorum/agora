@@ -29,8 +29,7 @@ export interface ParticipationEntry {
   requestParticipation: (input: {
     action: "vote" | "contribute" | "survey";
     opener: HTMLElement;
-    /** Only for opening a new statement or casting a Mapping/comparison vote. */
-    allowRecentReady?: boolean;
+    allowRecentStatus?: boolean;
     oncheckingchange?: (checking: boolean) => void;
     focusFallback?: () => HTMLElement | null;
     /** Suspend the caller before the first dialog, including a read error. */
@@ -68,10 +67,10 @@ export function participationStatusOptions({
   locale,
   viewerId,
   sessionKind,
-  allowRecentReady,
+  allowRecentStatus,
 }: ParticipationRead & {
   sessionKind: PostApiV1AuthSessionResponse["kind"];
-  allowRecentReady: boolean;
+  allowRecentStatus: boolean;
 }) {
   const headers = apiLanguageHeaders(locale);
   return queryOptions<ParticipationStatus>({
@@ -83,10 +82,9 @@ export function participationStatusOptions({
       headers["Accept-Language"],
     ],
     staleTime: ({ state }) =>
-      allowRecentReady &&
+      allowRecentStatus &&
       state.status === "success" &&
-      state.fetchStatus === "idle" &&
-      state.data?.status === "ready"
+      state.fetchStatus === "idle"
         ? 30_000
         : 0,
     queryFn: async ({ signal }) => {

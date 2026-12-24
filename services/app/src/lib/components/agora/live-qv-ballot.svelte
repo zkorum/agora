@@ -8,7 +8,10 @@
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { withdrawalStatusOptions } from "#lib/api/closed-vote-withdrawal.js";
   import type { Client } from "#lib/api/generated/client/index.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import { qvResultsOptions } from "#lib/api/published-qv.js";
   import {
     qvDraft,
@@ -342,6 +345,7 @@
         const admission = await entry.requestParticipation({
           action: "vote",
           opener,
+          allowRecentStatus: true,
         });
         if (
           signal.aborted ||
@@ -441,14 +445,12 @@
       });
       if (!current() || !confirmedWrite) return;
       if (reply && !reply.success) {
+        forgetParticipationStatus({ cache, conversationSlugId });
         activeStore.set(conversationSlugId, { draft: input });
         refresh();
         void query.refetch();
-        // A close can beat the settings event. Reconcile it in place instead
-        // of holding the write open behind another onboarding dialog.
         if (reply.reason === "conversation_closed") return;
         if (action === "save" && "participationStatus" in reply) {
-          // Resolve the current step without exposing legacy project links.
           const admission = await entry.requestParticipation({
             action: "vote",
             opener,
@@ -508,6 +510,8 @@
       if (!current()) return;
       session.reportSessionError(error);
       if (!checkOnly && !outcome) {
+        if (action === "save")
+          forgetParticipationStatus({ cache, conversationSlugId });
         activeStore.set(conversationSlugId, { draft: input });
         if (access.reportRestriction(error)) return;
         notice = ballotNotice(m.authoring_action_failed());

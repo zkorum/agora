@@ -1471,7 +1471,7 @@
   "participant_survey_activity_questions": "Umfrage zur Aktivität",
   "survey_response_privacy": "Datenschutz bei Antworten",
   "participant_survey_withdraw": "Antwort zurückziehen",
-  "participant_survey_export_notice": "Wenn Ihre Stimme in einem Bericht zum Meinungsbild zählt, können Organisatoren mit Eigentümerrechten Ihren Benutzernamen zusammen mit Ihren Antworten und allen eingegebenen Texten herunterladen.",
+  "participant_survey_export_notice": "Zählt Ihre Stimme in einem Bericht zum Meinungsbild, können die Eigentümer Ihren Benutzernamen, Ihre Antworten und Ihre Zusatztexte zusammen herunterladen.",
   "participant_survey_withdraw_project_help": "Projektantworten zurückziehen? Ihre Stimmen zählen dann im gesamten Projekt nicht mehr für die Live-Ergebnisse. Ihre Antworten zu einzelnen Aktivitäten und gespeicherte Ergebnisse bleiben erhalten.",
   "participant_survey_withdraw_activity_help": "Antworten zu dieser Aktivität zurückziehen? Ihre Stimmen zählen dann hier nicht mehr für die Live-Ergebnisse. Ihre Projektantworten und gespeicherte Ergebnisse bleiben erhalten.",
   "participant_survey_withdraw_exports": "Exporte können bereits ausgelesene Antworten weiterhin enthalten. Heruntergeladene Kopien lassen sich nicht zurückholen.",

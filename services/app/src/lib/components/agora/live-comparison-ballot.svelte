@@ -727,7 +727,7 @@
         const choice = local.selection;
         const admission = await entry.requestParticipation({
           action: "vote",
-          allowRecentReady: true,
+          allowRecentStatus: true,
           opener,
         });
         if (!stillEditing()) return;

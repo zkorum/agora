@@ -39,6 +39,7 @@
     displays,
     translation,
     disclosure,
+    privacyDisclosure,
   }: {
     question: ProjectSurveyQuestion | undefined;
     page: number;
@@ -51,6 +52,7 @@
     displays?: ChoiceDisplays;
     translation?: Snippet;
     disclosure?: Snippet;
+    privacyDisclosure?: Snippet;
   } = $props();
 
   const previewAnswers = new SvelteMap<string, ParticipantSurveyAnswer>();
@@ -247,8 +249,11 @@
       {@render translation?.()}
       <div class="flex items-center gap-1 text-ink-light">
         <p id={describedBy}>{instruction}</p>
-        {#if question.isPublicAggregateSuppressionEnabled}
-          <SurveyPrivacyHint />
+        {#if question.isPublicAggregateSuppressionEnabled || privacyDisclosure}
+          <SurveyPrivacyHint
+            showAggregatePrivacy={question.isPublicAggregateSuppressionEnabled}
+            {privacyDisclosure}
+          />
         {/if}
       </div>
       {#if disclosure}

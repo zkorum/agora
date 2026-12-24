@@ -453,7 +453,7 @@
         locale,
         viewerId: current.viewerId,
         sessionKind: active.kind,
-        allowRecentReady: initial?.allowRecentReady === true,
+        allowRecentStatus: initial?.allowRecentStatus === true,
       });
       let next: ParticipationStatus;
       try {
@@ -625,6 +625,7 @@
     working = true;
     failure = undefined;
     try {
+      forgetParticipationStatus({ cache, conversationSlugId });
       const { data } =
         await postApiV1ConversationParticipantOnboardingConsentSave({
           client,

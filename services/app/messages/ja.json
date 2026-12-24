@@ -1462,7 +1462,7 @@
   "participant_survey_activity_questions": "アクティビティのアンケート",
   "survey_response_privacy": "回答のプライバシー",
   "participant_survey_withdraw": "回答を取り下げる",
-  "participant_survey_export_notice": "マッピングのレポートであなたの票が集計されると、所有者権限を持つ主催者は、ユーザー名を回答や追記した文章と一緒にダウンロードできます。",
+  "participant_survey_export_notice": "マッピングのレポートであなたの票が集計されると、所有者はユーザー名・回答・追記をまとめてダウンロードできます。",
   "participant_survey_withdraw_project_help": "プロジェクト共通の回答を取り下げますか？ このプロジェクト全体で、あなたの票がライブ結果に反映されなくなります。各アクティビティの回答と保存済みの結果は残ります。",
   "participant_survey_withdraw_activity_help": "このアクティビティの回答を取り下げますか？ ここでのあなたの票がライブ結果に反映されなくなります。プロジェクト共通の回答と保存済みの結果は残ります。",
   "participant_survey_withdraw_exports": "エクスポート処理ですでに読み込まれた回答は、ファイルに含まれる場合があります。ダウンロード済みのコピーは回収できません。",

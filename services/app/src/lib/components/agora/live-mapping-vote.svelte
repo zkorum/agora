@@ -1073,12 +1073,13 @@
   function voteLocked(slug: string) {
     const change = changes.get(slug);
     return (
+      checkingVote !== undefined ||
       onboarding?.request.item.opinionSlugId === slug ||
       handingOff ||
       !readable ||
       !admitted ||
       (change?.phase === "unconfirmed" && change.choice !== undefined) ||
-      (!viewerId && changes.size > 0)
+      (!viewerId && (guestCard !== undefined || changes.size > 0))
     );
   }
   // The first guest read replaces the public card with a new object, often
@@ -1125,7 +1126,10 @@
     onboarding?.checking ? onboarding.request.item.opinionSlugId : undefined,
   );
   beforeNavigate(({ from, to }) => {
-    if (from?.url.href !== to?.url.href) onboarding = undefined;
+    if (from?.url.href !== to?.url.href) {
+      ++revision;
+      onboarding = undefined;
+    }
   });
   let proposal = $state.raw<{
     slug: string;
@@ -1388,18 +1392,25 @@
             canAdmit()
           );
         }
-        const admission =
-          request.admission ??
-          (await participation.requestParticipation({
-            action: "vote",
-            allowRecentReady: true,
-            opener,
-            focusFallback: heading,
-            onpresent() {
-              if (onpresent()) onboarding = { request, checking: false };
-            },
-          }));
+        if (!request.admission) onboarding = { request, checking: true };
         try {
+          const admission =
+            request.admission ??
+            (await participation.requestParticipation({
+              action: "vote",
+              allowRecentStatus: true,
+              opener,
+              focusFallback: heading,
+              onpresent() {
+                if (onboarding?.request === request && onpresent())
+                  onboarding = { request, checking: false };
+              },
+            }));
+          if (
+            source !== revision ||
+            (!request.admission && onboarding?.request !== request)
+          )
+            return false;
           if (admission.kind !== "ready") {
             if (
               active &&
@@ -1414,7 +1425,6 @@
           if (admission.viewerId !== viewerId) return false;
           if (request.admission && persisted.has(slug)) return false;
           if (admission.onboarded && !request.admission) {
-            if (onboarding?.request !== request) return false;
             const resumed = { request, checking: true };
             onboarding = resumed;
             if (reader && reader === viewerId && votes.isFetching) {

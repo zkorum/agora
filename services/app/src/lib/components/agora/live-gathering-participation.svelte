@@ -22,7 +22,10 @@
     postApiV1GatheringResponsesDelete,
   } from "#lib/api/generated/sdk.gen.js";
   import type { PostApiV1ConversationParticipantGatheringReadResponse } from "#lib/api/generated/types.gen.js";
-  import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
+  import {
+    forgetParticipationStatus,
+    type ParticipationEntry,
+  } from "#lib/api/participation-onboarding.js";
   import {
     isTransientReadFailure,
     safeReadRetry,
@@ -510,6 +513,8 @@
       showSuccessToast({ id, message });
     } catch (error) {
       if (current()) {
+        if (write && (outcome.kind === "save" || outcome.kind === "review"))
+          forgetParticipationStatus({ cache, conversationSlugId });
         form.uncertain = undefined;
         editor.remember();
         session.reportSessionError(error);
@@ -545,6 +550,7 @@
       const result = await entry.requestParticipation({
         action: "contribute",
         opener: event.submitter,
+        allowRecentStatus: true,
       });
       if (
         !isActive() ||
