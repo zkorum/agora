@@ -3508,9 +3508,8 @@ test("participant onboarding keeps survey history through a lost save reply and 
   const { add } = await openMappingOnboarding({ page, projectApi });
   const dialog = page.getByRole("dialog");
   const yes = dialog.getByRole("radio", { name: "yes" });
-  const progress = dialog.getByRole("progressbar", {
-    name: en.participant_survey_progress,
-  });
+  const firstPosition = dialog.getByText("1 of 3", { exact: true });
+  const lastPosition = dialog.getByText("3 of 3", { exact: true });
   const next = dialog.getByRole("button", {
     name: en.authoring_next,
     exact: true,
@@ -3518,16 +3517,11 @@ test("participant onboarding keeps survey history through a lost save reply and 
   const back = dialog.getByRole("button", {
     name: en.participant_activity_back,
   });
-  await expect(progress).toHaveJSProperty("max", 3);
+  await expect(firstPosition).toBeVisible();
   await expect(next).toBeDisabled();
   await expect(back).toBeEnabled();
-  await expect(dialog).toHaveAccessibleName(
-    en.participant_survey_welcome_title,
-  );
-  await expect(
-    dialog.getByText(en.participant_survey_welcome_intro),
-  ).toBeVisible();
-  await expect(dialog.getByText("33%")).toBeVisible();
+  await expect(dialog).toHaveAccessibleName(/^Continuer \?/);
+  await expect(dialog.getByRole("progressbar")).toHaveCount(0);
   const oui = dialog.getByRole("radio", { name: "Oui" });
   await oui.check();
   const detail = dialog.getByRole("textbox");
@@ -3541,13 +3535,13 @@ test("participant onboarding keeps survey history through a lost save reply and 
   await translate.click();
   await expect(yes).toBeChecked();
   await expect(detail).toHaveValue("By train");
-  await expect(dialog).toContainText("Continue?");
+  await expect(dialog).toHaveAccessibleName(/^Continue\?/);
   await dialog
     .getByRole("button", { name: en.participant_translation_show_original })
     .click();
   await expect(oui).toBeChecked();
   expect(reads).toBe(2);
-  await expect(progress).toHaveJSProperty("value", 1);
+  await expect(dialog).toHaveAccessibleName(/^Continuer \?/);
   await page.setViewportSize({ width: 320, height: 480 });
   await next.click();
   const retry = dialog.getByRole("button", { name: en.auth_retry });
@@ -3555,11 +3549,8 @@ test("participant onboarding keeps survey history through a lost save reply and 
   await expect(retry).toBeFocused();
   statusUnavailable = false;
   await retry.press("Enter");
-  await expect(dialog.getByText("Question last")).toBeVisible();
-  await expect(dialog.getByText("67%")).toBeVisible();
-  await expect(
-    dialog.getByText(en.participant_survey_welcome_intro),
-  ).toHaveCount(0);
+  await expect(dialog).toHaveAccessibleName("Question last");
+  await expect(lastPosition).toBeInViewport({ ratio: 1 });
   await expect(
     dialog.getByText(en.participant_survey_activity_questions),
   ).toHaveCount(0);
@@ -3567,12 +3558,12 @@ test("participant onboarding keeps survey history through a lost save reply and 
   await expect(dialog.getByRole("button", { name: en.auth_skip })).toHaveCount(
     0,
   );
-  await expect(progress).toHaveJSProperty("value", 2);
   await page.goBack();
+  await expect(firstPosition).toBeVisible();
   await expect(oui).toBeChecked();
   await expect(detail).toHaveValue("By train");
   await page.goForward();
-  await expect(dialog.getByText("Question last")).toBeVisible();
+  await expect(lastPosition).toBeVisible();
   await back.click();
   await expect(oui).toBeChecked();
   await next.click();

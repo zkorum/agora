@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "भाग लेने से पहले…",
   "participant_survey_complete": "सर्वेक्षण भरें",
   "participant_survey_progress": "सर्वेक्षण की प्रगति",
+  "participant_survey_position": "{total} में से {current}",
   "participant_survey_review": "समीक्षा करें",
   "participant_survey_my_answers": "मेरे उत्तर",
   "participant_survey_stale": "प्रश्न बदल गया है · फिर से उत्तर दें",

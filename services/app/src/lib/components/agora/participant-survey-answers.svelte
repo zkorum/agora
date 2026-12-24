@@ -385,7 +385,8 @@
   <Dialog
     open
     variant={editScreen ? "survey-question" : "survey"}
-    headingRole={editScreen?.headingRole ?? "compact"}
+    headingRole="compact"
+    questionHeading={editScreen?.questionHeading}
     title={editScreen?.title ?? m.participant_survey_my_answers()}
     backAction={action?.kind === "edit" ? summaryBack : undefined}
     footer={editScreen?.footer}

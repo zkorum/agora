@@ -1439,6 +1439,7 @@
   "participant_survey_welcome_title": "參與之前……",
   "participant_survey_complete": "填寫問卷",
   "participant_survey_progress": "問卷進度",
+  "participant_survey_position": "第 {current} 題，共 {total} 題",
   "participant_survey_review": "查看",
   "participant_survey_my_answers": "我的回答",
   "participant_survey_stale": "問題已變更 · 請重新回答",

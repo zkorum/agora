@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "Катышуудан мурун…",
   "participant_survey_complete": "Жооп берүү",
   "participant_survey_progress": "Сурамжылоонун жүрүшү",
+  "participant_survey_position": "{current} / {total}",
   "participant_survey_review": "Көрүү",
   "participant_survey_my_answers": "Менин жоопторум",
   "participant_survey_stale": "Суроо өзгөрдү · Кайра жооп бериңиз",

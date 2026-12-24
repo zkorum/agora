@@ -885,17 +885,15 @@
       : consent
         ? "survey"
         : "participant-action"}
-    headingRole={step?.kind === "survey"
-      ? (surveyScreen?.headingRole ?? "hidden")
+    headingRole={step?.kind === "survey" && !surveyScreen
+      ? "hidden"
       : "compact"}
     {title}
     backAction={hasPreviousQuestion && (!surveyScreen || surveyFailure)
       ? back
       : undefined}
-    description={consent
-      ? emailUpdateDescription(consent.scope)
-      : surveyScreen?.description}
-    progress={surveyScreen?.progress}
+    description={consent ? emailUpdateDescription(consent.scope) : undefined}
+    questionHeading={surveyScreen?.questionHeading}
     children={consent && !uncertainConsent ? undefined : body}
     footer={consent && !uncertainConsent
       ? emailUpdateActions

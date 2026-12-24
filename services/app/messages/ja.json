@@ -1439,6 +1439,7 @@
   "participant_survey_welcome_title": "参加する前に…",
   "participant_survey_complete": "回答する",
   "participant_survey_progress": "回答の進捗",
+  "participant_survey_position": "全{total}問中{current}問目",
   "participant_survey_review": "確認",
   "participant_survey_my_answers": "自分の回答",
   "participant_survey_stale": "質問が変更されました · もう一度回答してください",

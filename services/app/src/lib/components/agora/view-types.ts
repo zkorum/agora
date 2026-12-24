@@ -26,7 +26,7 @@ import type {
   WorkspaceAccountControls,
   WorkspaceUser,
 } from "$ui/agora/view-types.js";
-import type { DialogProps, SelectItem } from "$ui/shared/view-types.js";
+import type { SelectItem } from "$ui/shared/view-types.js";
 
 import type { NormalizedUserRichText } from "../../../../../shared/src/richText.js";
 import type { ReportSelection } from "./abuse-report.js";
@@ -169,13 +169,18 @@ export type BeginParticipantSurvey = (options: {
   resume?: () => void;
 }) => Promise<void>;
 
-type LiveSurveyScreen = Pick<
-  DialogProps,
-  "title" | "description" | "headingRole" | "progress"
-> & { footer: Snippet };
-
 export interface LiveSurveyQuestion {
-  screen: () => LiveSurveyScreen | undefined;
+  screen: () =>
+    | {
+        title: string;
+        questionHeading: {
+          id: string;
+          required: boolean;
+          describedBy?: string;
+        };
+        footer: Snippet;
+      }
+    | undefined;
 }
 
 export interface QvAllocationEditorProps {

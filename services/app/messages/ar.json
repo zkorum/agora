@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "قبل المشاركة…",
   "participant_survey_complete": "الإجابة عن الاستبيان",
   "participant_survey_progress": "نسبة إكمال الاستبيان",
+  "participant_survey_position": "{current} من {total}",
   "participant_survey_review": "مراجعة",
   "participant_survey_my_answers": "إجاباتي",
   "participant_survey_stale": "تغيّر السؤال · أجب مجددًا",

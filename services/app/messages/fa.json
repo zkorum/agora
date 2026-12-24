@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "پیش از شرکت…",
   "participant_survey_complete": "پاسخ به نظرسنجی",
   "participant_survey_progress": "پیشرفت نظرسنجی",
+  "participant_survey_position": "{current} از {total}",
   "participant_survey_review": "مرور",
   "participant_survey_my_answers": "پاسخ‌های من",
   "participant_survey_stale": "پرسش تغییر کرده است · دوباره پاسخ دهید",

@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "Antes de participar…",
   "participant_survey_complete": "Responder encuesta",
   "participant_survey_progress": "Progreso de la encuesta",
+  "participant_survey_position": "{current} de {total}",
   "participant_survey_review": "Revisar",
   "participant_survey_my_answers": "Mis respuestas",
   "participant_survey_stale": "Pregunta modificada · Vuelve a responder",

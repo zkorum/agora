@@ -1381,6 +1381,7 @@
   "participant_survey_welcome_title": "Before you participate…",
   "participant_survey_complete": "Answer survey",
   "participant_survey_progress": "Survey progress",
+  "participant_survey_position": "{current} of {total}",
   "participant_survey_review": "Review",
   "participant_survey_my_answers": "My answers",
   "participant_survey_stale": "Question changed · Answer again",

@@ -1404,6 +1404,7 @@
   "participant_survey_welcome_title": "לפני ההשתתפות…",
   "participant_survey_complete": "מילוי הסקר",
   "participant_survey_progress": "התקדמות במילוי הסקר",
+  "participant_survey_position": "{current} מתוך {total}",
   "participant_survey_review": "עיון",
   "participant_survey_my_answers": "התשובות שלי",
   "participant_survey_stale": "השאלה השתנתה · יש לענות שוב",

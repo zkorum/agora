@@ -1,6 +1,6 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import { getAbortSignal, type Snippet } from "svelte";
+  import { getAbortSignal, type Snippet, tick } from "svelte";
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { apiLanguageHeaders } from "#lib/api/create-api-client.js";
@@ -39,11 +39,9 @@
 
   import type { ProjectSurveyQuestion } from "../../../../../shared/src/projectSurvey.js";
   import ParticipantSurveyActions from "./participant-survey-actions.svelte";
-  import { participantSurveyHeading } from "./participant-survey-heading.js";
   import { getParticipationAccess } from "./participation-access.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
-  import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import { needsSurveyAnswerConfirmation } from "./survey-answer-confirmation.js";
   import SurveyQuestionTranslation from "./survey-question-translation.svelte";
 
@@ -112,6 +110,7 @@
   const activity = $derived(conversationSlugId);
   const visit = $derived.by(() => {
     const state = $state<{
+      displayedPrompt?: string;
       draft?: {
         version: number;
         reviewToken: string;
@@ -229,6 +228,7 @@
       answer &&
       surveyAnswerIssue({ question: field, answer }) === undefined,
   );
+  const headingId = $derived(`${fieldId}-page-${page}`);
   export function screen() {
     if (
       !question ||
@@ -238,11 +238,13 @@
     )
       return;
     return {
-      ...participantSurveyHeading({
-        number: page + 1,
-        isFirstQuestion: !reviewing && page === 0,
-      }),
-      progress: reviewing ? undefined : progress,
+      title: state.displayedPrompt ?? question.questionText,
+      questionHeading: {
+        id: headingId,
+        required: question.isRequired,
+        describedBy:
+          question.scope === "project" ? `${fieldId}-disclosure` : undefined,
+      },
       footer: actions,
     };
   }
@@ -290,8 +292,14 @@
   }
 
   function focusQuestion(container: HTMLElement) {
+    void focusHeading(container);
+  }
+
+  async function focusHeading(container: HTMLElement) {
+    await tick();
+    if (!container.isConnected) return;
     container.closest("[data-dialog-scroll-body]")?.scrollTo({ top: 0 });
-    container.querySelector("legend")?.focus({ preventScroll: true });
+    document.getElementById(headingId)?.focus({ preventScroll: true });
   }
 
   function matches({
@@ -488,17 +496,6 @@
   </p>
 {/snippet}
 
-{#snippet progress()}
-  {#if form}
-    <ProjectSurveyProgress
-      completed={form.questions.filter(
-        (q) => q.isCurrentAnswerValid || q.isPassed,
-      ).length}
-      total={form.questions.length}
-    />
-  {/if}
-{/snippet}
-
 {#snippet actions()}
   {#if form}
     {#if state.failed}
@@ -507,6 +504,8 @@
     <ParticipantSurveyActions
       form={`${fieldId}-preview-form`}
       editing={reviewing}
+      current={page + 1}
+      total={form.questions.length}
       pending={state.operation === "save"}
       disabled={pending || !canSave}
       {onprevious}
@@ -594,6 +593,9 @@
               </div>
             {/if}
             <ProjectSurveyPreview
+              onprompt={({ id, prompt }: { id: string; prompt: string }) => {
+                if (id === questionId) state.displayedPrompt = prompt;
+              }}
               id={fieldId}
               dir={getTextDirection()}
               question={{

@@ -26,11 +26,9 @@
   import type { ChoiceDisplays } from "./activity-survey-config.js";
   import ParticipantOnboardingVerification from "./participant-onboarding-verification.svelte";
   import ParticipantSurveyActions from "./participant-survey-actions.svelte";
-  import { participantSurveyHeading } from "./participant-survey-heading.js";
   import type { ParticipantSurveyNavigation } from "./participant-survey-navigation.js";
   import ParticipantSurveySummary from "./participant-survey-summary.svelte";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
-  import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import type { BeginParticipantSurvey } from "./view-types.js";
 
   let {
@@ -116,7 +114,7 @@
 
   type SurveyScreen = Pick<
     DialogProps,
-    "title" | "description" | "headingRole" | "progress" | "children" | "footer"
+    "title" | "description" | "headingRole" | "children" | "footer"
   > & {
     variant?: "survey-question";
     back?: { label: string; onclick: () => void };
@@ -208,18 +206,19 @@
         focus: () => focusFirst([`${id}-cancel`]),
       };
     if (stage) {
-      const editing = flow.editingQuestion;
       return {
-        ...participantSurveyHeading({
-          number: stage.pageOffset + stage.page + 1,
-          isFirstQuestion: stage.isFirstQuestion && !editing,
-        }),
+        title: stage.question.prompt,
         variant: "survey-question",
-        progress: editing ? undefined : questionProgress,
         back: report ? summaryBack : undefined,
         children: questionBody,
         footer: questionActions,
-        focus: () => focusFirst([`${id}-page-${stage.page}`]),
+        focus: () => {
+          document
+            .getElementById(`${id}-preview-form`)
+            ?.closest("[data-dialog-scroll-body]")
+            ?.scrollTo({ top: 0 });
+          return focusFirst([`${id}-page-${stage.page}`]);
+        },
       };
     }
     return undefined;
@@ -516,12 +515,6 @@
   </div>
 {/snippet}
 
-{#snippet questionProgress()}
-  {#if stage}
-    <ProjectSurveyProgress completed={stage.page} total={stage.total} />
-  {/if}
-{/snippet}
-
 {#snippet questionBody()}
   {#if stage}
     {#key stage.scope}
@@ -534,7 +527,6 @@
           {dir}
           question={stage.question}
           page={stage.page}
-          pageOffset={stage.pageOffset}
           response={stage}
           onadvance={() => void navigate("next")}
         />
@@ -548,6 +540,8 @@
     <ParticipantSurveyActions
       form={`${id}-preview-form`}
       editing={flow.editingQuestion}
+      current={stage.page + 1}
+      total={stage.total}
       disabled={surveyAnswerIssue({
         question: stage.question,
         answer: stage,
@@ -573,7 +567,9 @@
   headingRole={screen?.headingRole ?? "compact"}
   title={screen?.title ?? ""}
   description={screen?.description}
-  progress={screen?.progress}
+  questionHeading={screen?.variant === "survey-question" && stage
+    ? { id: `${id}-page-${stage.page}`, required: stage.question.required }
+    : undefined}
   closeLabel={m.participant_activity_close_survey()}
   {dir}
   contentProps={{
