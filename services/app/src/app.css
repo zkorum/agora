@@ -12,6 +12,20 @@
   }
 }
 
+@custom-variant card-engaged {
+  @media (prefers-reduced-motion: no-preference) {
+    .group\/card:is(:focus-visible, :has(:focus-visible)) & {
+      @slot;
+    }
+
+    @media (hover: hover) {
+      .group\/card:hover:not(:disabled, :has(:disabled)) & {
+        @slot;
+      }
+    }
+  }
+}
+
 @theme {
   --color-checkpoint-live: #24966d;
   --animate-checkpoint-beat: checkpoint-beat 2s ease-in-out infinite;
