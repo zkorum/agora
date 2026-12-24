@@ -94,6 +94,7 @@ services:
       - "8080"
     restart: unless-stopped
   organization-invitation-email-worker:
+    container_name: agora_organization_invitation_email_worker
     image: quay.io/zkorum/agora-api:${ORGANIZATION_INVITATION_EMAIL_WORKER_IMAGE_TAG:-${RELEASE_TAG:?Set RELEASE_TAG}}
     command: ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/organization-invitation-email-worker/index.js"]
     environment:
@@ -149,6 +150,7 @@ services:
         <<: *aws-logging-options
         awslogs-stream: conversation-email-update-worker
   export-worker:
+    container_name: agora_export_worker
     image: quay.io/zkorum/agora-export-worker:${EXPORT_WORKER_IMAGE_TAG:-${RELEASE_TAG:?Set RELEASE_TAG}}
     environment:
       CONNECTION_STRING: *writer-connection
@@ -167,6 +169,7 @@ services:
         <<: *aws-logging-options
         awslogs-stream: export-worker
   credit-voting-worker:
+    container_name: agora_credit_voting_worker
     image: quay.io/zkorum/agora-credit-voting-worker:${CREDIT_VOTING_WORKER_IMAGE_TAG:-${RELEASE_TAG:?Set RELEASE_TAG}}
     environment:
       CREDIT_VOTING_WORKER_CONNECTION_STRING: *writer-connection
@@ -178,6 +181,7 @@ services:
         <<: *aws-logging-options
         awslogs-stream: credit-voting-worker
   gathering-to-polis-worker:
+    container_name: agora_gathering_to_polis_worker
     image: quay.io/zkorum/agora-api:${GATHERING_TO_POLIS_WORKER_IMAGE_TAG:-${RELEASE_TAG:?Set RELEASE_TAG}}
     command: ["node", "--loader", "esm-module-alias/loader", "--no-warnings", "dist/gathering-to-polis-worker/index.js"]
     environment:
