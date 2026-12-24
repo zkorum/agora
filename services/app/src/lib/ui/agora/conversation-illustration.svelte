@@ -6,6 +6,8 @@
   };
   const pop =
     "origin-center [transform-box:fill-box] motion-safe:animate-activity-pop";
+  const engagement =
+    "ease-out motion-safe:transition-transform motion-safe:duration-200";
   const clusters = [
     { position: "translate(80 34)", color: "fill-primary-base", delay: "" },
     {
@@ -58,15 +60,7 @@
     backgrounds[kind],
   ]}
 >
-  <svg
-    viewBox="0 0 160 128"
-    class="
-      size-full max-w-40
-      motion-safe:transition-transform
-      motion-safe:group-focus-within/card:-translate-y-0.5
-      motion-safe:group-hover/card:-translate-y-0.5
-    "
-  >
+  <svg viewBox="0 0 160 128" class="size-full max-w-40">
     {#if kind === "gathering"}
       {#snippet sheet(front = false)}
         <rect
@@ -87,14 +81,26 @@
         />
       {/snippet}
       <g transform="translate(14 40) rotate(-13 34 28)">
-        <g class="motion-safe:animate-activity-arrive">{@render sheet()}</g>
+        <g
+          class={[
+            engagement,
+            "motion-safe:animate-activity-arrive",
+            "card-engaged:translate-x-[-5px] card-engaged:translate-y-[-4px]",
+          ]}
+        >
+          {@render sheet()}
+        </g>
       </g>
       <g transform="translate(76 31) rotate(12 34 28)">
         <g
-          class="
-            motion-safe:animate-activity-arrive
-            motion-safe:[animation-delay:65ms]
-          "
+          class={[
+            engagement,
+            `
+              motion-safe:animate-activity-arrive
+              motion-safe:[animation-delay:65ms]
+            `,
+            "card-engaged:translate-x-[5px] card-engaged:translate-y-[-4px]",
+          ]}
         >
           {@render sheet()}
         </g>
@@ -133,7 +139,7 @@
       />
       {#each clusters as cluster (cluster.position)}
         <g transform={cluster.position} class={cluster.color}>
-          <g class={[pop, cluster.delay]}>
+          <g class={[pop, cluster.delay, engagement, "card-engaged:scale-110"]}>
             <circle r="26" fill-opacity="0.14" />
             <circle r="5" />
             <circle cx="-10" cy="-9" r="4" />
@@ -174,7 +180,13 @@
               width={row.width}
               height="4"
               rx="2"
-              class="fill-sky-light"
+              class={[
+                engagement,
+                `
+                  origin-left fill-sky-light transform-fill
+                  card-engaged:scale-x-115
+                `,
+              ]}
             />
           </g>
         </g>

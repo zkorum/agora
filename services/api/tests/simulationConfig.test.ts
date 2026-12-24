@@ -65,8 +65,8 @@ describe("environment isolation", () => {
                 NODE_ENV: "production",
             }),
         ).toMatchObject({
-            AI_SUGGESTIONS_BEDROCK_REGION: "us-east-1",
-            GATHERING_TO_POLIS_CHECK_REGION: "eu-west-1",
+            GATHERING_TO_POLIS_REGION: "us-east-1",
+            GATHERING_TO_POLIS_CHECK_REGION: "us-east-1",
         });
     });
 

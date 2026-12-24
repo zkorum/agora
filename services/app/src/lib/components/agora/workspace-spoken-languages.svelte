@@ -95,7 +95,9 @@
     type="multiple"
     {dir}
     label={m.settings_spoken_languages()}
-    placeholder={m.selector_search()}
+    placeholder={m.language_search()}
+    noResultsLabel={m.language_search_empty()}
+    triggerProps={{ "aria-label": m.language_search() }}
     hint={m.auth_languages_hint()}
     items={getSpokenLanguageItems(locale)}
     value={selection}

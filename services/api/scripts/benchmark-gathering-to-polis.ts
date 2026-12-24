@@ -103,8 +103,8 @@ async function runQualityBenchmark() {
     const live = bedrock
         ? z
               .object({
-                  AI_SUGGESTIONS_BEDROCK_REGION: z.string().trim().min(1),
-                  AI_SUGGESTIONS_BEDROCK_MODEL_ID: z.string().trim().min(1),
+                  GATHERING_TO_POLIS_REGION: z.string().trim().min(1),
+                  GATHERING_TO_POLIS_MODEL: z.string().trim().min(1),
                   GATHERING_TO_POLIS_CHECK_MODEL: z.string().trim().min(1),
                   GATHERING_TO_POLIS_CHECK_REGION: z.string().trim().min(1),
               })
@@ -118,7 +118,7 @@ async function runQualityBenchmark() {
     const remote = live
         ? createBedrockProvider({
               regions: {
-                  writer: live.AI_SUGGESTIONS_BEDROCK_REGION,
+                  writer: live.GATHERING_TO_POLIS_REGION,
                   checker: live.GATHERING_TO_POLIS_CHECK_REGION,
               },
               onUsage: (row) => usage.push({ ...row, stage }),
@@ -128,7 +128,7 @@ async function runQualityBenchmark() {
     const context: Context = {
         protocol: 1,
         provider: live ? "bedrock" : "simulated",
-        model: live?.AI_SUGGESTIONS_BEDROCK_MODEL_ID ?? "simulated",
+        model: live?.GATHERING_TO_POLIS_MODEL ?? "simulated",
         checkModel: live?.GATHERING_TO_POLIS_CHECK_MODEL ?? "simulated",
         sourceTitle: library
             ? "Library opening hours"

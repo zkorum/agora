@@ -6,6 +6,8 @@ import {
     groupsWithinBudget,
     createBatchSizer,
     GenerationError,
+    InvalidGenerationOutput,
+    parseModelOutput,
     shortlist,
     type Candidate,
     type BatchCheckpoint,
@@ -83,19 +85,21 @@ async function extractResponses(io: GenerationIO) {
         }
         plan?.start?.();
         try {
-            const result = extraction.parse(
-                await io.generate({ stage: "extract", responses }),
-            );
+            const result = parseModelOutput({
+                schema: extraction,
+                value: await io.generate({ stage: "extract", responses }),
+            });
             const byRef = new Map(responses.map((r) => [r.ref, r]));
             for (const row of result) {
                 const source = byRef.get(row.ref);
-                if (
-                    !source ||
-                    row.findings.some(
-                        (f) => !source.fields[f.field]?.value.includes(f.quote),
-                    )
-                )
-                    throw new GenerationError("invalid");
+                if (!source) throw new InvalidGenerationOutput("response_ref");
+                for (const finding of row.findings) {
+                    const field = source.fields.at(finding.field);
+                    if (!field)
+                        throw new InvalidGenerationOutput("field_index");
+                    if (!field.value.includes(finding.quote))
+                        throw new InvalidGenerationOutput("quote");
+                }
                 byRef.delete(row.ref);
             }
             if (byRef.size) throw new GenerationError("too_large");
@@ -159,19 +163,21 @@ async function checkCandidates({
         const refs = new Set(group.flatMap((c) => c.refs));
         const responses = sources.filter((row) => refs.has(row.ref));
         try {
-            const results = checks.parse(
-                await io.generate({
+            const results = parseModelOutput({
+                schema: checks,
+                value: await io.generate({
                     stage: "check",
                     candidates: group,
                     responses,
                 }),
-            );
+            });
             const byIndex = new Map(results.map((row) => [row.index, row]));
             if (results.length !== group.length)
-                throw new GenerationError("invalid");
+                throw new InvalidGenerationOutput("verdict_index");
             for (const [index, candidate] of group.entries()) {
                 const verdict = byIndex.get(index);
-                if (!verdict) throw new GenerationError("invalid");
+                if (!verdict)
+                    throw new InvalidGenerationOutput("verdict_index");
                 verified.push({ candidate, verdict });
             }
         } catch (error) {
@@ -210,9 +216,9 @@ async function checkCandidates({
 export async function generateSeedSuggestions(io: GenerationIO) {
     const { evidence, sourceBatches } = await extractResponses(io);
     function candidates(raw: unknown, refs: Set<number>) {
-        const result = shortlist.parse(raw);
+        const result = parseModelOutput({ schema: shortlist, value: raw });
         if (result.some((c) => c.refs.some((ref) => !refs.has(ref))))
-            throw new GenerationError("invalid");
+            throw new InvalidGenerationOutput("response_ref");
         return result;
     }
     const manualKeys = new Set(io.manual.map(getSeedOpinionComparisonKey));

@@ -8,12 +8,29 @@ import { z } from "zod";
 import { meteredConverse } from "../service/aiBudget.js";
 import {
     GenerationError,
+    InvalidGenerationOutput,
+    parseModelOutput,
     generationRole,
+    generationRegions,
     type GenerationProvider,
     type GenerationRegions,
     type ModelTurn,
 } from "./protocol.js";
 import { buildConverseInput, rereadToolName } from "./converseInput.js";
+
+function parseModelArray(text: string): unknown {
+    const array = /^[^{}"[\]]*(\[.*\])[^{}"[\]]*$/su.exec(text);
+    if (!array) throw new InvalidGenerationOutput("json");
+    const json = array[1].replace(
+        /("(?:[^"\\]|\\.)*"|[}\]\d])(?:\s*,\s*(?=[}\]]))?/gu,
+        "$1",
+    );
+    try {
+        return JSON.parse(json);
+    } catch {
+        throw new InvalidGenerationOutput("json");
+    }
+}
 
 const rereads = z
     .array(
@@ -37,17 +54,18 @@ async function readToolResults({
     allowedRefs: ReadonlySet<number>;
     read: ModelTurn["read"];
 }) {
-    const calls = rereads.parse(
-        message.content?.flatMap((block) =>
+    const calls = parseModelOutput({
+        schema: rereads,
+        value: message.content?.flatMap((block) =>
             block.toolUse ? [block.toolUse] : [],
         ),
-    );
+    });
     const refs = [...new Set(calls.flatMap((call) => call.input.refs))];
     if (
         new Set(calls.map((call) => call.toolUseId)).size !== calls.length ||
         refs.some((ref) => !allowedRefs.has(ref))
     )
-        throw new GenerationError("invalid");
+        throw new InvalidGenerationOutput("tool_request");
     const responses = await read(refs);
     const byRef = new Map(responses.map((row) => [row.ref, row]));
     return calls.map(({ toolUseId, input }) => {
@@ -79,13 +97,14 @@ export function createBedrockProvider({
     onFailure?: (error: unknown) => void;
     onUsage?: (usage: BedrockUsage) => void;
 }) {
-    // Retries reserve budget durably; don't hide extra attempts inside the SDK.
-    const client = (region: string) =>
-        new BedrockRuntimeClient({ region, maxAttempts: 1 });
-    const clients = {
-        writer: client(regions.writer),
-        checker: client(regions.checker),
-    };
+    const clients = new Map<string, BedrockRuntimeClient>();
+    function client(region: string) {
+        const existing = clients.get(region);
+        if (existing) return existing;
+        const created = new BedrockRuntimeClient({ region, maxAttempts: 1 });
+        clients.set(region, created);
+        return created;
+    }
     const generate: GenerationProvider = async ({
         context,
         request,
@@ -95,7 +114,9 @@ export function createBedrockProvider({
     }) => {
         const input = buildConverseInput({ context, request });
         const role = generationRole(request.stage);
-        const region = regions[role];
+        const region = generationRegions({ context, configured: regions })[
+            role
+        ];
         const allowedRefs =
             request.stage === "write"
                 ? new Set(
@@ -110,7 +131,7 @@ export function createBedrockProvider({
             const output = await meteredConverse({
                 region,
                 purpose: "mapping_generation",
-                client: clients[role],
+                client: client(region),
                 command,
                 settle,
                 signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
@@ -139,9 +160,10 @@ export function createBedrockProvider({
                 output.stopReason === "model_context_window_exceeded"
             )
                 throw new GenerationError("too_large");
-            if (!message) throw new GenerationError("invalid");
+            if (!message) throw new InvalidGenerationOutput("message");
             if (output.stopReason === "tool_use" && allowedRefs) {
-                if (turn === 4) throw new GenerationError("invalid");
+                if (turn === 4)
+                    throw new InvalidGenerationOutput("tool_request");
                 const results = await readToolResults({
                     message,
                     allowedRefs,
@@ -154,35 +176,29 @@ export function createBedrockProvider({
                 continue;
             }
             if (output.stopReason !== "end_turn")
-                throw new GenerationError("invalid");
+                throw new InvalidGenerationOutput("stop_reason");
             const text =
                 message.content
                     ?.map((block) => {
-                        if (role === "checker" && block.reasoningContent)
-                            return "";
+                        if (block.reasoningContent) return "";
                         if (block.text === undefined)
-                            throw new GenerationError("invalid");
+                            throw new InvalidGenerationOutput("content_block");
                         return block.text;
                     })
                     .join("")
                     .trim() ?? "";
-            const fenced = /^```(?:json)?([\s\S]*?)```$/i.exec(text);
-            const result: unknown = JSON.parse(fenced?.[1] ?? text);
-            return result;
+            return parseModelArray(text);
         }
     };
     return {
         generate,
         regions,
         async checkCredentials() {
-            await Promise.all([
-                clients.writer.config.credentials(),
-                clients.checker.config.credentials(),
-            ]);
+            await client(regions.writer).config.credentials();
         },
         close: () => {
-            clients.writer.destroy();
-            clients.checker.destroy();
+            for (const instance of clients.values()) instance.destroy();
+            clients.clear();
         },
     };
 }

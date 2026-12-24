@@ -309,7 +309,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Providers process information needed for their services, including network addresses. Their notices explain their processing: ",
+              " Providers process necessary data, including network addresses: ",
             ],
           },
           {
@@ -367,7 +367,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " provides hosting, storage, email and diagnostics, generally in Ireland. Email requires recipient addresses and messages. On Bedrock, Mistral generates suggestions and summaries in the US. In the EU, Qwen checks suggested statements against selected responses. Both models can process responses restricted to facilitators. Full Bedrock input/output logging is disabled. ",
+                  " provides hosting, storage, email (addresses and messages) and diagnostics, generally in Ireland. Both Bedrock models run in the US. Amazon Ergo drafts and checks statements using selected Gathering responses, including facilitator-only responses. Mistral Large suggests initial statements on request. Organizers can disable Mistral Large’s opinion group names and summaries. Full Bedrock input/output logging is disabled. ",
                 ],
               },
               {
@@ -379,7 +379,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " processes text in the United States for optional translation and fallback language detection. Automatic detection cannot be disabled, including when translation is off. ",
+                  " handles optional translation and fallback language detection in the United States. Mistral Large translates group descriptions first, with Google as backup. Automatic detection cannot be disabled. ",
                 ],
               },
               {
@@ -411,7 +411,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Our self-hosted Reacher checks email validity using your full address and may contact mail servers or validation providers. AI/translation requests omit accompanying account and contact identifiers, but do not remove identifying information within text. ",
+              " Self-hosted Reacher checks your full email address and may contact mail servers or validators. AI/translation requests omit separate account and contact identifiers but do not remove identifying information within text. ",
             ],
           },
           {
@@ -1759,7 +1759,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " bietet Hosting, Speicher, E-Mail und Diagnose in der Regel in Irland an. Für den E-Mail-Versand sind Empfängeradressen und Nachrichteninhalte erforderlich. In den USA erstellt Mistral auf Bedrock Vorschläge und Zusammenfassungen. In der EU prüft Qwen, ob die vorgeschlagenen Aussagen die ausgewählten Antworten korrekt wiedergeben. Beide Modelle können auch Antworten verarbeiten, die nur für Moderierende sichtbar sind. Die vollständige Protokollierung der Ein- und Ausgaben von Bedrock ist deaktiviert. ",
+                  " bietet Hosting, Speicher, E-Mail und Diagnose in der Regel in Irland an. Für den E-Mail-Versand sind Empfängeradressen und Nachrichteninhalte erforderlich. In den USA erstellt und prüft Amazon Ergo auf Bedrock anhand ausgewählter Antworten Vorschläge für Aussagen. Dazu können auch Antworten gehören, die nur für Moderierende sichtbar sind. Mistral Large schlägt in den USA auf Anfrage erste Aussagen vor. Wenn die Organisatoren die KI-Beschreibungen für Meinungsgruppen aktiviert haben, erstellt und übersetzt Mistral Large auch deren Namen und Zusammenfassungen. Die vollständige Protokollierung der Ein- und Ausgaben von Bedrock ist deaktiviert. ",
                 ],
               },
               {
@@ -1771,7 +1771,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " verarbeitet Text in den USA für optionale Übersetzungen und als Ausweichdienst für die Spracherkennung. Die automatische Spracherkennung lässt sich auch bei ausgeschalteter Übersetzung nicht deaktivieren. ",
+                  " verarbeitet Text in den USA für optionale Übersetzungen und als Ausweichdienst für die Spracherkennung. Gruppenbeschreibungen übersetzt zunächst Mistral Large. Bei Bedarf springt Google ein. Die automatische Spracherkennung lässt sich auch bei ausgeschalteter Übersetzung nicht deaktivieren. ",
                 ],
               },
               {
@@ -3185,7 +3185,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " आम तौर पर आयरलैंड में होस्टिंग, डेटा भंडारण, ईमेल और तकनीकी जाँच की सेवाएँ देता है। ईमेल भेजने के लिए प्राप्तकर्ताओं के पते और संदेश ज़रूरी हैं। अमेरिका में Mistral, Bedrock पर सुझाव और सारांश तैयार करता है। यूरोपीय संघ में Qwen सुझाए गए कथनों का चुने गए जवाबों से मिलान करता है। दोनों मॉडल उन जवाबों को भी संसाधित कर सकते हैं जो केवल संचालकों को दिखाई देते हैं। Bedrock के पूरे इनपुट और आउटपुट की लॉगिंग बंद है। ",
+                  " आम तौर पर आयरलैंड में होस्टिंग, डेटा भंडारण, ईमेल और तकनीकी जाँच की सेवाएँ देता है। ईमेल भेजने के लिए प्राप्तकर्ताओं के पते और संदेश ज़रूरी हैं। अमेरिका में Bedrock पर Amazon Ergo चुने गए जवाबों के आधार पर कथनों के मसौदे तैयार करता है और उनकी जाँच करता है। इनमें ऐसे जवाब भी शामिल हो सकते हैं जो केवल संचालकों को दिखाई देते हैं। अमेरिका में Mistral Large अनुरोध पर शुरुआती कथन सुझाता है। अगर आयोजकों ने मत समूहों के लिए एआई से विवरण तैयार करने का विकल्प चालू रखा है, तो यह उनके नाम और सारांश भी तैयार करता है और उनका अनुवाद करता है। Bedrock के पूरे इनपुट और आउटपुट की लॉगिंग बंद है। ",
                 ],
               },
               {
@@ -3197,7 +3197,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " वैकल्पिक अनुवाद और ज़रूरत पड़ने पर भाषा पहचान के लिए अमेरिका में पाठ संसाधित करता है। अनुवाद बंद होने पर भी स्वतः भाषा पहचान बंद नहीं की जा सकती। ",
+                  " वैकल्पिक अनुवाद और ज़रूरत पड़ने पर भाषा पहचान के लिए अमेरिका में पाठ संसाधित करता है। समूहों के विवरण का अनुवाद पहले Mistral Large करता है। ज़रूरत पड़ने पर Google इसका अनुवाद करता है। अनुवाद बंद होने पर भी स्वतः भाषा पहचान बंद नहीं की जा सकती। ",
                 ],
               },
               {
@@ -4576,7 +4576,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " توفّر خدمات الاستضافة والتخزين والبريد الإلكتروني والتشخيص، عادةً في أيرلندا. يتطلب إرسال البريد الإلكتروني عناوين المستلمين ومحتوى الرسائل. في الولايات المتحدة، يُعدّ نموذج Mistral اقتراحات وملخصات على منصة Bedrock. وفي الاتحاد الأوروبي، يتحقق نموذج Qwen من مدى تعبير العبارات المقترحة عن الردود المختارة. يمكن لكلا النموذجين معالجة الردود التي لا يطّلع عليها سوى الميسّرين. خاصية تسجيل مدخلات Bedrock ومخرجاته بالكامل معطّلة. ",
+                  " توفّر خدمات الاستضافة والتخزين والبريد الإلكتروني والتشخيص، عادةً في أيرلندا. يتطلب إرسال البريد الإلكتروني عناوين المستلمين ومحتوى الرسائل. في الولايات المتحدة، يستخدم نموذج Amazon Ergo على منصة Bedrock الردود المختارة لصياغة العبارات المقترحة ومراجعتها، بما في ذلك الردود التي لا يطّلع عليها سوى الميسّرين. وفي الولايات المتحدة أيضًا، يقترح نموذج Mistral Large عبارات أولية عند الطلب. وإذا كان خيار وصف مجموعات الرأي بالذكاء الاصطناعي مفعّلًا في إعدادات المنظّمين، فإنه يُعدّ أسماء المجموعات وملخصاتها ويترجمها. خاصية تسجيل مدخلات Bedrock ومخرجاته بالكامل معطّلة. ",
                 ],
               },
               {
@@ -4588,7 +4588,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " تعالج النص في الولايات المتحدة للترجمة الاختيارية وكشف اللغة الاحتياطي. ولا يمكن تعطيل الكشف الآلي، حتى عند إيقاف الترجمة. ",
+                  " تعالج النص في الولايات المتحدة للترجمة الاختيارية وكشف اللغة الاحتياطي. يُترجم نموذج Mistral Large أوصاف المجموعات أولًا، ويُستعان بخدمة Google عند الحاجة. ولا يمكن تعطيل الكشف الآلي، حتى عند إيقاف الترجمة. ",
                 ],
               },
               {
@@ -5960,7 +5960,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " ofrece servicios de alojamiento, almacenamiento, correo electrónico y diagnóstico, generalmente en Irlanda. El envío de correo requiere las direcciones de los destinatarios y el contenido de los mensajes. En Estados Unidos, Mistral genera sugerencias y resúmenes en Bedrock. En la UE, Qwen comprueba si las afirmaciones propuestas reflejan las respuestas seleccionadas. Ambos modelos pueden procesar respuestas visibles solo para los facilitadores. El registro completo de entradas y salidas de Bedrock está desactivado. ",
+                  " ofrece servicios de alojamiento, almacenamiento, correo electrónico y diagnóstico, generalmente en Irlanda. El envío de correo requiere las direcciones de los destinatarios y el contenido de los mensajes. En Estados Unidos, Amazon Ergo utiliza en Bedrock las respuestas seleccionadas, incluidas las que solo pueden ver los facilitadores, para redactar y comprobar las afirmaciones propuestas. También en Estados Unidos, Mistral Large sugiere afirmaciones iniciales a petición del usuario. Si los organizadores tienen activadas las descripciones con IA, genera y traduce los nombres y resúmenes de los grupos de opinión. El registro completo de entradas y salidas de Bedrock está desactivado. ",
                 ],
               },
               {
@@ -5972,7 +5972,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " trata texto en Estados Unidos para la traducción opcional y como alternativa para detectar el idioma. La detección automática no puede desactivarse, ni siquiera cuando la traducción está desactivada. ",
+                  " trata texto en Estados Unidos para la traducción opcional y como alternativa para detectar el idioma. Para traducir las descripciones de los grupos se recurre primero a Mistral Large y, si hace falta, a Google. La detección automática no puede desactivarse, ni siquiera cuando la traducción está desactivada. ",
                 ],
               },
               {
@@ -7387,7 +7387,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " خدمات میزبانی، ذخیره‌سازی، ایمیل و عیب‌یابی را عموماً در ایرلند ارائه می‌کند. ارسال ایمیل به نشانی گیرندگان و متن پیام‌ها نیاز دارد. در ایالات متحده، مدل Mistral روی پلتفرم Bedrock پیشنهادها و خلاصه‌ها را تهیه می‌کند. در اتحادیهٔ اروپا، مدل Qwen بررسی می‌کند که آیا گزاره‌های پیشنهادی پاسخ‌های انتخاب‌شده را به‌درستی بازتاب می‌دهند. هر دو مدل می‌توانند پاسخ‌هایی را که فقط برای تسهیل‌گران قابل مشاهده‌اند پردازش کنند. ثبت کامل ورودی‌ها و خروجی‌های Bedrock غیرفعال است. ",
+                  " خدمات میزبانی، ذخیره‌سازی، ایمیل و عیب‌یابی را عموماً در ایرلند ارائه می‌کند. ارسال ایمیل به نشانی گیرندگان و متن پیام‌ها نیاز دارد. در ایالات متحده، مدل Amazon Ergo روی پلتفرم Bedrock برای تهیه و بررسی گزاره‌های پیشنهادی از پاسخ‌های انتخاب‌شده استفاده می‌کند، از جمله پاسخ‌هایی که فقط برای تسهیل‌گران قابل مشاهده‌اند. مدل Mistral Large نیز در ایالات متحده بنا به درخواست، گزاره‌های اولیه را پیشنهاد می‌دهد. اگر گزینهٔ توصیف گروه‌های دیدگاهی با هوش مصنوعی در تنظیمات برگزارکنندگان فعال باشد، این مدل نام و خلاصهٔ دیدگاه‌های هر گروه را نیز تهیه و ترجمه می‌کند. ثبت کامل ورودی‌ها و خروجی‌های Bedrock غیرفعال است. ",
                 ],
               },
               {
@@ -7399,7 +7399,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " متن را برای ترجمهٔ اختیاری و تشخیص جایگزین زبان در ایالات متحده پردازش می‌کند. تشخیص خودکار را نمی‌توان غیرفعال کرد، حتی وقتی ترجمه خاموش است. ",
+                  " متن را برای ترجمهٔ اختیاری و تشخیص جایگزین زبان در ایالات متحده پردازش می‌کند. برای ترجمهٔ توضیحات گروه‌ها ابتدا از Mistral Large و در صورت نیاز از Google استفاده می‌شود. تشخیص خودکار را نمی‌توان غیرفعال کرد، حتی وقتی ترجمه خاموش است. ",
                 ],
               },
               {
@@ -8784,7 +8784,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " assure l’hébergement, le stockage, la messagerie et les diagnostics, généralement en Irlande. L’envoi de courriels nécessite les adresses des destinataires et le contenu des messages. Aux États-Unis, Mistral produit des suggestions et des résumés sur Bedrock. Dans l’UE, Qwen vérifie si les propositions reflètent fidèlement les réponses sélectionnées. Les deux modèles peuvent traiter des réponses visibles uniquement par les facilitateurs. La journalisation intégrale des entrées et sorties de Bedrock est désactivée. ",
+                  " assure l’hébergement, le stockage, la messagerie et les diagnostics, généralement en Irlande. L’envoi de courriels nécessite les adresses des destinataires et le contenu des messages. Aux États-Unis, Amazon Ergo utilise sur Bedrock les réponses sélectionnées, y compris celles visibles uniquement par les facilitateurs, pour rédiger et vérifier les propositions. Aux États-Unis également, Mistral Large suggère des propositions initiales sur demande. Si les organisateurs laissent activée la description des groupes d’opinion par IA, ce modèle nomme les groupes, résume leurs points de vue et traduit ces noms et résumés. La journalisation intégrale des entrées et sorties de Bedrock est désactivée. ",
                 ],
               },
               {
@@ -8796,7 +8796,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " traite les textes aux États-Unis pour la traduction facultative et la détection de langue de secours. La détection automatique ne peut pas être désactivée, même lorsque la traduction l’est. ",
+                  " traite les textes aux États-Unis pour la traduction facultative et la détection de langue de secours. Pour traduire les descriptions des groupes, Agora fait d’abord appel à Mistral Large, puis à Google si nécessaire. La détection automatique ne peut pas être désactivée, même lorsque la traduction l’est. ",
                 ],
               },
               {
@@ -10219,7 +10219,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " מספקת שירותי אירוח, אחסון, דואר אלקטרוני ואבחון, בדרך כלל באירלנד. לשליחת דואר אלקטרוני נדרשים כתובות הנמענים ותוכן ההודעות. בארצות הברית, מודל Mistral מפיק הצעות וסיכומים באמצעות Bedrock. באיחוד האירופי, מודל Qwen בודק אם ההיגדים המוצעים משקפים את התשובות שנבחרו. שני המודלים יכולים לעבד גם תשובות שרק המנחים יכולים לראות. רישום מלא של הקלט והפלט של Bedrock מושבת. ",
+                  " מספקת שירותי אירוח, אחסון, דואר אלקטרוני ואבחון, בדרך כלל באירלנד. לשליחת דואר אלקטרוני נדרשים כתובות הנמענים ותוכן ההודעות. בארצות הברית, מודל Amazon Ergo ב־Bedrock משתמש בתשובות שנבחרו, כולל תשובות שרק המנחים יכולים לראות, כדי לנסח ולבדוק את ההיגדים המוצעים. גם מודל Mistral Large פועל בארצות הברית ומציע היגדים ראשוניים לפי בקשה. אם האפשרות לתיאור קבוצות הדעה באמצעות בינה מלאכותית פעילה בהגדרות המארגנים, המודל גם יוצר ומתרגם את שמות הקבוצות ואת סיכומי עמדותיהן. רישום מלא של הקלט והפלט של Bedrock מושבת. ",
                 ],
               },
               {
@@ -10231,7 +10231,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " מעבדת טקסט בארצות הברית לתרגום אופציונלי ולזיהוי שפה כחלופה. לא ניתן להשבית זיהוי אוטומטי, גם כשהתרגום כבוי. ",
+                  " מעבדת טקסט בארצות הברית לתרגום אופציונלי ולזיהוי שפה כחלופה. לתרגום תיאורי הקבוצות פונים תחילה ל־Mistral Large ובמידת הצורך ל־Google. לא ניתן להשבית זיהוי אוטומטי, גם כשהתרגום כבוי. ",
                 ],
               },
               {
@@ -11602,7 +11602,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " は主にアイルランドでホスティング、ストレージ、メール、診断の各サービスを提供します。メールの送信には宛先アドレスと本文が必要です。米国では、Bedrock上のMistralが提案や要約を作成します。EUでは、Qwenが、提案された意見に選択された回答の内容が正確に反映されているかを確認します。どちらのモデルも、ファシリテーターだけが閲覧できる回答を処理することがあります。Bedrockの入出力をすべて記録する機能は無効です。 ",
+                  " は主にアイルランドでホスティング、ストレージ、メール、診断の各サービスを提供します。メールの送信には宛先アドレスと本文が必要です。米国では、Bedrock上のAmazon Ergoが、選択された回答をもとに意見の草案を作成し、内容を確認します。これにはファシリテーターだけが閲覧できる回答も含まれます。Mistral Largeも米国で、リクエストに応じて議論の出発点となる意見を提案します。主催者の設定でAIによる意見グループの説明が有効な場合は、グループ名と要約の作成・翻訳も行います。Bedrockの入出力をすべて記録する機能は無効です。 ",
                 ],
               },
               {
@@ -11614,7 +11614,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " は任意の翻訳と、代替手段としての言語検出のため、米国でテキストを処理します。翻訳が無効の場合も含め、自動言語検出は無効にできません。 ",
+                  " は任意の翻訳と、代替手段としての言語検出のため、米国でテキストを処理します。グループの説明の翻訳にはまずMistral Largeを使い、必要に応じてGoogleを使います。翻訳が無効の場合も含め、自動言語検出は無効にできません。 ",
                 ],
               },
               {
@@ -12989,7 +12989,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " хостинг, маалымат сактоо, электрондук почта жана диагностика кызматтарын адатта Ирландияда көрсөтөт. Кат жөнөтүү үчүн алуучулардын даректери жана каттын тексти керек. АКШда Mistral модели Bedrock платформасында сунуштарды жана кыскача баяндарды даярдайт. Европа Биримдигинде Qwen модели сунушталган пикирлер тандалган жоопторду туура чагылдырарын текшерет. Эки модель тең алып баруучуларга гана көрүнгөн жоопторду иштете алат. Bedrock системасына кирген жана андан чыккан маалыматтарды толук журналга жазуу өчүрүлгөн. ",
+                  " хостинг, маалымат сактоо, электрондук почта жана диагностика кызматтарын адатта Ирландияда көрсөтөт. Кат жөнөтүү үчүн алуучулардын даректери жана каттын тексти керек. АКШда Amazon Ergo модели Bedrock платформасында тандалган жооптордун негизинде пикирлердин долбоорлорун даярдап, текшерет. Бул жооптордун арасында алып баруучуларга гана көрүнгөн жооптор да болушу мүмкүн. Mistral Large модели да АКШда суроо-талап боюнча баштапкы пикирлерди сунуштайт. Уюштуруучулардын жөндөөлөрүндө пикир топторун жасалма интеллект аркылуу сүрөттөө функциясы иштетилген болсо, модель топтордун аталыштарын жана кыскача баяндарын да түзөт жана которот. Bedrock системасына кирген жана андан чыккан маалыматтарды толук журналга жазуу өчүрүлгөн. ",
                 ],
               },
               {
@@ -13001,7 +13001,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " кошумча котормо жана тилди аныктоонун резервдик ыкмасы үчүн текстти АКШда иштетет. Автоматтык аныктоону, анын ичинде котормо өчүрүлгөндө да, өчүрүүгө болбойт. ",
+                  " кошумча котормо жана тилди аныктоонун резервдик ыкмасы үчүн текстти АКШда иштетет. Топтордун сүрөттөмөлөрүн которуу үчүн адегенде Mistral Large, зарыл болсо Google колдонулат. Автоматтык аныктоону, анын ичинде котормо өчүрүлгөндө да, өчүрүүгө болбойт. ",
                 ],
               },
               {
@@ -14399,7 +14399,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " предоставляет услуги хостинга, хранения данных, электронной почты и диагностики, как правило, в Ирландии. Для отправки писем нужны адреса получателей и тексты сообщений. В США модель Mistral на платформе Bedrock готовит предложения и сводки. В ЕС модель Qwen проверяет, точно ли предложенные высказывания передают смысл выбранных ответов. Обе модели могут обрабатывать ответы, доступные только ведущим. Полное журналирование входных и выходных данных Bedrock отключено. ",
+                  " предоставляет услуги хостинга, хранения данных, электронной почты и диагностики, как правило, в Ирландии. Для отправки писем нужны адреса получателей и тексты сообщений. В США модель Amazon Ergo на платформе Bedrock составляет и проверяет высказывания на основе выбранных ответов, в том числе тех, которые видны только ведущим. Модель Mistral Large также работает в США и по запросу предлагает начальные высказывания. Если в настройках организаторов включено описание групп мнений с помощью ИИ, модель даёт группам названия, обобщает их взгляды и переводит названия и сводки. Полное журналирование входных и выходных данных Bedrock отключено. ",
                 ],
               },
               {
@@ -14411,7 +14411,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " обрабатывает текст в США для необязательного перевода и резервного определения языка. Автоматическое определение нельзя отключить, даже если перевод выключен. ",
+                  " обрабатывает текст в США для необязательного перевода и резервного определения языка. Для перевода описаний групп Agora сначала обращается к Mistral Large, а при необходимости — к Google. Автоматическое определение нельзя отключить, даже если перевод выключен. ",
                 ],
               },
               {
@@ -15803,7 +15803,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " 通常在爱尔兰提供托管、存储、电子邮件和诊断服务。发送电子邮件需要收件人地址和邮件内容。在美国，Mistral 通过 Bedrock 生成建议和摘要。在欧盟，Qwen 检查拟议的陈述是否准确反映了选定的回复。两种模型都可以处理仅主持人可见的回复。Bedrock 的完整输入和输出日志记录功能已停用。 ",
+                  " 通常在爱尔兰提供托管、存储、电子邮件和诊断服务。发送电子邮件需要收件人地址和邮件内容。在美国，Bedrock 上的 Amazon Ergo 根据选定的回复起草和核对陈述，其中可能包括仅主持人可见的回复。Mistral Large 也在美国运行，应请求推荐初始陈述。如果组织者的设置启用了 AI 意见群组描述功能，该模型还会生成和翻译群组名称和摘要。Bedrock 的完整输入和输出日志记录功能已停用。 ",
                 ],
               },
               {
@@ -15815,7 +15815,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " 在美国处理文本，用于可选翻译和备用语言检测。自动检测无法禁用，即使关闭翻译也是如此。 ",
+                  " 在美国处理文本，用于可选翻译和备用语言检测。翻译群组描述时，Agora 优先使用 Mistral Large，必要时改用 Google。自动检测无法禁用，即使关闭翻译也是如此。 ",
                 ],
               },
               {
@@ -17156,7 +17156,7 @@ export const privacyPolicyContent = {
                     href: "https://aws.amazon.com/privacy/",
                     external: true,
                   },
-                  " 通常在愛爾蘭提供託管、儲存、電子郵件及診斷服務。寄送電子郵件需要收件人地址及郵件內容。在美國，Mistral 透過 Bedrock 產生建議和摘要。在歐盟，Qwen 檢查陳述草稿是否準確反映所選的回覆。兩種模型都可以處理僅主持人可見的回覆。Bedrock 的完整輸入及輸出記錄功能已停用。 ",
+                  " 通常在愛爾蘭提供託管、儲存、電子郵件及診斷服務。寄送電子郵件需要收件人地址及郵件內容。在美國，Bedrock 上的 Amazon Ergo 根據選定的回覆起草並核對陳述，其中可能包括僅主持人可見的回覆。Mistral Large 也在美國運作，依請求推薦初始陳述。如果主辦方的設定啟用了 AI 意見群組說明功能，該模型也會產生及翻譯群組名稱和摘要。Bedrock 的完整輸入及輸出記錄功能已停用。 ",
                 ],
               },
               {
@@ -17168,7 +17168,7 @@ export const privacyPolicyContent = {
                     href: "https://cloud.google.com/terms/cloud-privacy-notice",
                     external: true,
                   },
-                  " 在美國處理文字，用於選用翻譯及備援語言偵測。即使關閉翻譯，自動偵測仍無法停用。 ",
+                  " 在美國處理文字，用於選用翻譯及備援語言偵測。翻譯群組說明時，Agora 優先使用 Mistral Large，必要時改用 Google。即使關閉翻譯，自動偵測仍無法停用。 ",
                 ],
               },
               {

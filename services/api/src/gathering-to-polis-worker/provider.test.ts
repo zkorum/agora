@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createBedrockProvider } from "./provider.js";
 import type { ModelTurn } from "./protocol.js";
 import { tokenReservation } from "./converseInput.js";
+import { amazonErgo, aiPrice, usageMicros } from "../service/aiPricing.js";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -29,9 +30,14 @@ const context: ModelTurn["context"] = {
 it.each(["json", ""])(
     "reads fenced extraction results with language tag '%s'",
     async (tag) => {
-        const responses = ["Fund buses", "Add bike lanes", "Repair roads"].map(
-            (value, ref) => ({ ref, fields: [{ label: "Proposal", value }] }),
-        );
+        const responses = [
+            'Fund buses ["weekends",]',
+            "Add bike lanes",
+            "Repair roads",
+        ].map((value, ref) => ({
+            ref,
+            fields: [{ label: "Proposal", value }],
+        }));
         const extraction = responses.map(({ ref, fields }) => ({
             ref,
             findings: [
@@ -50,9 +56,14 @@ it.each(["json", ""])(
                 },
             },
         });
-        vi.spyOn(converseClient, "send")
-            .mockResolvedValueOnce(reply(JSON.stringify(extraction)))
-            .mockResolvedValueOnce(reply("[broken]"));
+        const wrapped = reply(JSON.stringify(extraction));
+        wrapped.output?.message?.content?.unshift({
+            text: "Here are the findings:\n",
+        });
+        wrapped.output?.message?.content?.push({ text: "\nEnd of results." });
+        const send = vi
+            .spyOn(converseClient, "send")
+            .mockResolvedValueOnce(wrapped);
         const provider = createBedrockProvider({ regions });
         const turn: ModelTurn = {
             context,
@@ -64,14 +75,30 @@ it.each(["json", ""])(
         };
         try {
             await expect(provider.generate(turn)).resolves.toEqual(extraction);
-            await expect(provider.generate(turn)).rejects.toThrow(SyntaxError);
+            const trailing = JSON.stringify(extraction).replace(/}\]$/, ",},]");
+            send.mockResolvedValueOnce(reply(trailing));
+            await expect(provider.generate(turn)).resolves.toEqual(extraction);
+            for (const invalid of [
+                "[]\n[]",
+                '{"unrelated":[]}',
+                "[broken]",
+                "[,]",
+                "[{},,]",
+                '"[]"',
+            ]) {
+                send.mockResolvedValueOnce(reply(invalid));
+                await expect(provider.generate(turn)).rejects.toMatchObject({
+                    reason: "invalid",
+                    detail: "json",
+                });
+            }
         } finally {
             provider.close();
         }
     },
 );
 
-it("sends only checks to Ireland and reads the Qwen verdict, not reasoning", async () => {
+it("routes queued Qwen checks to Ireland after the switch to US inference", async () => {
     const verdict = [{ index: 0, support: "contradicted", judgments: "one" }];
     const send = vi
         .spyOn(converseClient, "send")
@@ -98,7 +125,9 @@ it("sends only checks to Ireland and reads the Qwen verdict, not reasoning", asy
                 },
             },
         });
-    const provider = createBedrockProvider({ regions });
+    const provider = createBedrockProvider({
+        regions: { writer: "us-east-1", checker: "us-east-1" },
+    });
     const turn = {
         context,
         attempt: 1,
@@ -137,6 +166,75 @@ it("sends only checks to Ireland and reads the Qwen verdict, not reasoning", asy
             [context.model, "us-east-1"],
             [context.checkModel, "eu-west-1"],
         ]);
+    } finally {
+        provider.close();
+    }
+});
+
+it("reads only the final Ergo output and accounts for the full US inference profile", async () => {
+    const send = vi.spyOn(converseClient, "send").mockResolvedValue({
+        stopReason: "end_turn",
+        usage: undefined,
+        output: {
+            message: {
+                role: "assistant",
+                content: [
+                    {
+                        reasoningContent: {
+                            reasoningText: { text: "private reasoning [1]" },
+                        },
+                    },
+                    { text: "[]" },
+                ],
+            },
+        },
+    });
+    const provider = createBedrockProvider({
+        regions: { writer: amazonErgo.region, checker: amazonErgo.region },
+    });
+    const turn = {
+        context: {
+            ...context,
+            model: amazonErgo.model,
+            checkModel: amazonErgo.model,
+        },
+        attempt: 1,
+        signal: new AbortController().signal,
+        read: vi.fn(),
+        reserve: vi.fn().mockResolvedValue(undefined),
+    };
+    try {
+        await expect(
+            provider.generate({
+                ...turn,
+                request: { stage: "extract", responses: [] },
+            }),
+        ).resolves.toEqual([]);
+        await expect(
+            provider.generate({
+                ...turn,
+                request: { stage: "check", responses: [], candidates: [] },
+            }),
+        ).resolves.toEqual([]);
+        for (const [command] of send.mock.calls) {
+            expect(command.input.modelId).toBe("us.amazon.ergo-1.0");
+            expect(command.input.outputConfig?.textFormat?.type).toBe(
+                "json_schema",
+            );
+            expect(command.input.inferenceConfig).toEqual({ maxTokens: 8192 });
+        }
+        const price = aiPrice({ ...amazonErgo, simulated: false });
+        if (!price) throw new Error("Missing Ergo price");
+        expect(
+            usageMicros({
+                price,
+                usage: {
+                    inputTokens: 1000,
+                    outputTokens: 1000,
+                    totalTokens: 2000,
+                },
+            }),
+        ).toBe(4400);
     } finally {
         provider.close();
     }

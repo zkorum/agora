@@ -201,7 +201,7 @@
 {/if}
 {#if !ready || (restoring && !restored)}
   {#if savedLabel}<p>{savedLabel}</p>{/if}
-  {#if !retry}<p role="status">{m.selector_loading()}</p>{/if}
+  {#if !retry}<p role="status">{m.survey_geo_loading()}</p>{/if}
 {/if}
 {#if retry}
   <ReadRetry

@@ -58,6 +58,13 @@ At the client stage, apply `app` for Vue and run `./update-agora.sh frontend`
 for SvelteKit after confirming Netlify `main` matches the images.
 [Deletion jobs](../../services/deletion-worker/README.md) deploy separately.
 
+Before switching Gathering → Mapping to Amazon Ergo, verify worker access
+to the [US inference profile and its destination Regions](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html).
+Remove previous Mapping model and region overrides to use the
+[defaults](../../services/api/env.example). The API saves model IDs when
+queuing work. Update the worker before the API and retain access to previous
+models until queued jobs finish.
+
 Disabling Gathering → Mapping in the API stops new jobs. Queued work can
 still incur charges. Drain it before rollback or stop `gathering-to-polis-worker`
 to pause processing.

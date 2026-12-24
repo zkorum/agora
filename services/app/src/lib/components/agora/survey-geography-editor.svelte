@@ -250,6 +250,9 @@
       disabled={disabled || roots.length !== coverage.length}
       label={m.survey_geo_scope()}
       placeholder={m.survey_geo_world()}
+      noResultsLabel={m.survey_geo_search_empty()}
+      loadingLabel={m.survey_geo_loading()}
+      triggerProps={{ "aria-label": m.survey_geo_search() }}
       value={coverage}
       onValueChange={chooseCoverage}
       onOpenChange={(visible) => {

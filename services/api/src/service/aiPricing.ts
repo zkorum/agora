@@ -1,5 +1,6 @@
 import type { TokenUsage } from "@aws-sdk/client-bedrock-runtime";
 
+export const amazonErgo = { model: "us.amazon.ergo-1.0", region: "us-east-1" };
 export const mistralLarge3 = {
     model: "mistral.mistral-large-3-675b-instruct",
     region: "us-east-1",
@@ -14,6 +15,10 @@ const nova = { input: 0.035, output: 0.14, cacheRead: 0.00875, cacheWrite: 0 };
 export type AiPrice = typeof mistral;
 
 const prices = [
+    {
+        ...amazonErgo,
+        price: { input: 1.1, output: 3.3, cacheRead: 0.033, cacheWrite: 1.375 },
+    },
     { ...mistralLarge3, price: mistral },
     { ...qwen3, price: qwen },
     { model: "amazon.nova-micro-v1:0", region: "us-east-1", price: nova },
@@ -76,8 +81,6 @@ function costMicros({
     return Math.ceil(amount / scale);
 }
 
-// Mistral Large 3 doesn't support CountTokens. Reserve conservative UTF-8
-// input + framing and the full output cap for the *next* dispatch only.
 export function dispatchMicros({
     price,
     bytes,

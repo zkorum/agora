@@ -1291,6 +1291,8 @@
           current={currentProjectLink}
           {dir}
           heading={m.app_nav_projects()}
+          searchLabel={m.project_create_search()}
+          noResultsLabel={m.project_create_search_empty()}
           triggerLabel={m.project_workspace_switch_project({
             title: currentProjectLink.label,
           })}

@@ -728,7 +728,14 @@ def legacy_survey_groups(
 def geographic_reference(option_id: SQLColumnExpression[int | None]):
     choice = m.SurveyGeographicChoice
     return (
-        select(array([choice.edition, case((choice.outside, "OUTSIDE"), else_=choice.code)]))
+        select(
+            array(
+                [
+                    func.coalesce(choice.survey_edition, choice.edition),
+                    case((choice.outside, "OUTSIDE"), else_=choice.code),
+                ]
+            )
+        )
         .where(choice.option_id == option_id)
         .order_by(choice.question_content_id.desc())
         .limit(1)
@@ -742,17 +749,27 @@ def capture_geography(session: Session, *, out: Capture) -> None:
     out.include("survey-geography")
     area = m.GeographicArea
     parent = aliased(area)
+    dataset = m.GeographicDataset
+
+    def in_edition(place: type[m.GeographicArea]):
+        return or_(
+            and_(dataset.revision.is_(None), place.edition == dataset.edition),
+            and_(
+                place.valid_from <= dataset.revision,
+                or_(place.valid_until.is_(None), place.valid_until > dataset.revision),
+            ),
+        )
+
     keys = {(edition, code) for (_, _, code), edition in out.places.items() if code != "OUTSIDE"}
     labels: dict[tuple[str, str], str] = {}
     paths: dict[tuple[str, str], dict[str, str]] = {}
     for batch in batched(keys, 2000, strict=False):
         query = (
-            select(area.edition, area.code, area.name, area.level, parent.code, parent.level)
-            .select_from(area)
-            .outerjoin(
-                parent, and_(parent.edition == area.edition, parent.code == any_(area.ancestors))
-            )
-            .where(tuple_(area.edition, area.code).in_(batch))
+            select(dataset.edition, area.code, area.name, area.level, parent.code, parent.level)
+            .select_from(dataset)
+            .join(area, in_edition(area))
+            .outerjoin(parent, and_(in_edition(parent), parent.code == any_(area.ancestors)))
+            .where(dataset.published_at.is_not(None), tuple_(dataset.edition, area.code).in_(batch))
         )
         for edition, code, name, level, ancestor, ancestor_level in session.execute(query):
             key = edition, code

@@ -6,6 +6,88 @@ import {
     type GenerationRequest,
 } from "./protocol.js";
 
+it.each([
+    { ref: "0", field: 0, quote: "Fund buses", detail: "schema" },
+    { ref: 3, field: 0, quote: "Fund buses", detail: "response_ref" },
+    { ref: 0, field: 1, quote: "Fund buses", detail: "field_index" },
+    { ref: 0, field: 0, quote: "Fund trains", detail: "quote" },
+])(
+    "rejects invalid evidence before saving: $detail",
+    async ({ ref, field, quote, detail }) => {
+        const checkpoint = vi.fn();
+        await expect(
+            generateSeedSuggestions({
+                responseCount: 1,
+                manual: [],
+                read: () =>
+                    Promise.resolve([
+                        {
+                            ref: 0,
+                            fields: [
+                                { label: "Proposal", value: "Fund buses" },
+                            ],
+                        },
+                    ]),
+                generate: () =>
+                    Promise.resolve([
+                        {
+                            ref,
+                            findings: [{ field, quote, choice: "Fund buses" }],
+                        },
+                    ]),
+                checkpoints: new Map(),
+                checkpoint,
+            }),
+        ).rejects.toMatchObject({ reason: "invalid", detail });
+        expect(checkpoint).not.toHaveBeenCalled();
+    },
+);
+
+it.each([
+    { indexes: [1, 0], accepted: true },
+    { indexes: [0], accepted: false },
+    { indexes: [0, 0], accepted: false },
+    { indexes: [0, 2], accepted: false },
+    { indexes: [0, 1, 2], accepted: false },
+])(
+    "matches verdicts by candidate index: $indexes",
+    async ({ indexes, accepted }) => {
+        const texts = ["Fund buses", "Repair roads"];
+        const replies = {
+            extract: texts.map((quote, ref) => ({
+                ref,
+                findings: [{ field: 0, quote, choice: quote }],
+            })),
+            write: texts.map((text, ref) => ({ text, refs: [ref] })),
+            omissions: [],
+            check: indexes.map((index) => ({
+                index,
+                support: "supported",
+                judgments: "one",
+            })),
+        };
+        const result = generateSeedSuggestions({
+            responseCount: texts.length,
+            manual: [],
+            read: (refs) =>
+                Promise.resolve(
+                    refs.map((ref) => ({
+                        ref,
+                        fields: [{ label: "Proposal", value: texts[ref] }],
+                    })),
+                ),
+            checkpoints: new Map(),
+            checkpoint: vi.fn(),
+            generate: ({ stage }) => Promise.resolve(replies[stage]),
+        });
+        if (accepted) await expect(result).resolves.toMatchObject({ texts });
+        else
+            await expect(result).rejects.toMatchObject({
+                detail: "verdict_index",
+            });
+    },
+);
+
 it("reads long responses whole and checks originals for choices missed during extraction", async () => {
     // Each response fits the 5,000-code-point limit; together they exceed one 48 KB batch.
     const background = "🚍".repeat(4500);

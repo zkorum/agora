@@ -59,7 +59,7 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. From `services/api`, run `pnpm db:info`. Expect successful history through
    V0136 and only V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2, V0142 and V0143 pending. Run
+   V0141.1, V0141.2, V0142, V0143, V0144 and V0145 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -79,7 +79,7 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through V0143. Old writers are incompatible.
+   Keep them offline through V0145. Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become

@@ -12,6 +12,7 @@ export interface DialogView extends DialogVisit {
   back?: DialogProps["backAction"];
   footer?: Snippet;
   headingRole?: DialogProps["headingRole"];
+  narrowView?: boolean;
   navigation?: "decision" | "routed";
   disabled?: boolean;
   attach?: Attachment<HTMLDivElement>;

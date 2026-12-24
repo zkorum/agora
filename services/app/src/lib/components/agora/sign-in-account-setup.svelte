@@ -233,7 +233,9 @@
     <Combobox
       type="multiple"
       label={m.auth_languages()}
-      placeholder={m.auth_languages()}
+      placeholder={m.language_search()}
+      noResultsLabel={m.language_search_empty()}
+      triggerProps={{ "aria-label": m.language_search() }}
       {dir}
       items={languageItems}
       bind:value={spokenLanguages}

@@ -160,6 +160,8 @@
     {dir}
     heading={project.title}
     popupLabel={m.project_create_conversations()}
+    searchLabel={m.participant_project_search()}
+    noResultsLabel={m.participant_project_search_empty()}
     triggerLabel={m.project_workspace_switch_conversation({
       title: current.label,
     })}

@@ -25,6 +25,7 @@
         "accounts:restore-fence": "tsx src/cli/accountRestoreFence.ts",
         "geography:prepare": "node --max-old-space-size=96 --import tsx scripts/geography.ts prepare",
         "geography:check": "node --max-old-space-size=96 --import tsx scripts/geography.ts check",
+        "geography:preview": "node --max-old-space-size=96 --import tsx scripts/geography.ts preview",
         "geography:import": "node --max-old-space-size=96 --import tsx scripts/geography.ts import",
         "geography:status": "node --max-old-space-size=96 --import tsx scripts/geography.ts status",
         "lint": "pnpm check:soft-deletes && eslint .",

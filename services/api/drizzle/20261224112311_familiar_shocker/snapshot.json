@@ -1,0 +1,38 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "d49f854b-2e10-40aa-8cfd-ecb47ddb25a4",
+  "prevIds": [
+    "d616f26e-06e8-4169-9fef-d8073cebe2c0"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "geographic_dataset",
+        "published_at"
+      ],
+      "writes": [
+        "s|colprop|public.geographic_dataset.published_at.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.geographic_dataset",
+        "n|sch|public",
+        "n|col|public.geographic_dataset.published_at"
+      ],
+      "sqlHash": "c23620d5bf530b95"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"geographic_dataset\",\"published_at\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

@@ -5,7 +5,6 @@
   import { DropdownMenu, Popover } from "bits-ui";
   import type { Snippet } from "svelte";
 
-  import * as m from "#lib/paraglide/messages.js";
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { preserveModifiedLink } from "$ui/shared/menu-link.js";
@@ -19,6 +18,8 @@
     dir,
     heading,
     popupLabel = heading,
+    searchLabel,
+    noResultsLabel,
     triggerLabel,
     items,
     icon,
@@ -28,6 +29,8 @@
     dir: "ltr" | "rtl";
     heading: string;
     popupLabel?: string;
+    searchLabel: string;
+    noResultsLabel: string;
     triggerLabel: string;
     items: readonly Item[];
     icon: Snippet<[Item]>;
@@ -142,7 +145,8 @@
           <SearchableOptionList
             {items}
             mode="inline"
-            label={m.selector_search()}
+            label={searchLabel}
+            {noResultsLabel}
           >
             {#snippet option(item: Item)}
               {#if item.value === current.value}

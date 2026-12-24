@@ -5,6 +5,7 @@ import { generateRandomSlugId } from "@/crypto.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     geographicAreaTable as area,
+    geographicDatasetTable as dataset,
     surveyGeographicChoiceTable as choice,
     surveyQuestionOptionContentTable as label,
     surveyQuestionOptionTable as option,
@@ -16,7 +17,7 @@ import {
 } from "@/shared/surveyGeography.js";
 import type { SurveyAnswerSubmission } from "@/shared/types/zod.js";
 import type { ActiveSurveyQuestionRecord } from "../surveyParticipation.js";
-import { answerScope } from "./geography.js";
+import { answerScope, areaInDataset, choiceEdition } from "./geography.js";
 import { returnedRow } from "./returnedRow.js";
 
 export async function resolveGeographicAnswer({
@@ -43,20 +44,25 @@ export async function resolveGeographicAnswer({
         throw httpErrors.badRequest("Invalid geographic answer");
     const outside = geographicId === outsideGeographicId;
     const code = geographicId.slice(4);
-    const optionText = outside
-        ? spec.outside && spec.outsideLabel
+    const selected = outside
+        ? undefined
         : (
               await db
-                  .select({ name: area.name })
-                  .from(area)
+                  .select({ name: area.name, edition: area.edition })
+                  .from(dataset)
+                  .innerJoin(area, areaInDataset)
                   .where(
                       and(
-                          eq(area.edition, spec.edition),
+                          eq(dataset.edition, spec.edition),
+                          isNotNull(dataset.publishedAt),
                           eq(area.code, code),
                           answerScope(spec),
                       ),
                   )
-          ).at(0)?.name;
+          ).at(0);
+    const optionText = outside
+        ? spec.outside && spec.outsideLabel
+        : selected?.name;
     if (!optionText)
         throw httpErrors.badRequest(
             "Geographic answer outside survey coverage",
@@ -94,7 +100,7 @@ export async function resolveGeographicAnswer({
             .where(
                 and(
                     active,
-                    eq(choice.edition, spec.edition),
+                    eq(choiceEdition, spec.edition),
                     outside ? isNull(choice.code) : eq(choice.code, code),
                 ),
             )
@@ -145,7 +151,8 @@ export async function resolveGeographicAnswer({
             optionId: stored.id,
             questionContentId: locked.contentId,
             displayOrder,
-            edition: spec.edition,
+            edition: selected?.edition ?? spec.edition,
+            surveyEdition: spec.edition,
             code: outside ? undefined : code,
             outside,
         });

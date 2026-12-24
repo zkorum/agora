@@ -370,7 +370,9 @@
     type="single"
     {dir}
     label={m.settings_display_language()}
-    placeholder={m.selector_search()}
+    placeholder={m.language_search()}
+    noResultsLabel={m.language_search_empty()}
+    triggerProps={{ "aria-label": m.language_search() }}
     items={getDisplayLanguageItems({ displayLocale: locale, codes: locales })}
     value={locale}
     onValueChange={(next: Locale | undefined) => {

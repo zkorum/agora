@@ -2,15 +2,45 @@ import type {
     ConverseCommandInput,
     Message,
 } from "@aws-sdk/client-bedrock-runtime";
+import { z } from "zod";
+import { amazonErgo, mistralLarge3, qwen3 } from "../service/aiPricing.js";
 import {
+    checks,
+    extraction,
     GenerationError,
     inputBudgetBytes,
     prompts,
+    shortlist,
     type Context,
     type GenerationRequest,
 } from "./protocol.js";
 
-const maxOutputTokens = 4096;
+function outputFormat({ name, schema }: { name: string; schema: z.ZodType }) {
+    const shape = z.toJSONSchema(schema, {
+        override({ jsonSchema }) {
+            delete jsonSchema.minimum;
+            delete jsonSchema.maximum;
+            delete jsonSchema.minLength;
+            delete jsonSchema.maxLength;
+            delete jsonSchema.maxItems;
+        },
+    });
+    delete shape.$schema;
+    return {
+        textFormat: {
+            type: "json_schema",
+            structure: { jsonSchema: { name, schema: JSON.stringify(shape) } },
+        },
+    } satisfies ConverseCommandInput["outputConfig"];
+}
+
+const statements = outputFormat({ name: "statements", schema: shortlist });
+const formats = {
+    extract: outputFormat({ name: "gathering_extraction", schema: extraction }),
+    write: statements,
+    omissions: statements,
+    check: outputFormat({ name: "verdicts", schema: checks }),
+};
 export const rereadToolName = "readGatheringResponses";
 const rereadTool = {
     toolSpec: {
@@ -42,6 +72,23 @@ export function buildConverseInput({
     request: GenerationRequest;
 }) {
     const { sourceTitle, sourceBody, language } = context;
+    const modelId =
+        request.stage === "check" ? context.checkModel : context.model;
+    const payload =
+        request.stage === "check"
+            ? {
+                  stage: request.stage,
+                  candidates: request.candidates.map(
+                      ({ text, refs }, index) => ({
+                          index,
+                          text,
+                          sources: request.responses.filter((row) =>
+                              refs.includes(row.ref),
+                          ),
+                      }),
+                  ),
+              }
+            : request;
     const messages: Message[] = [
         {
             role: "user",
@@ -52,14 +99,19 @@ export function buildConverseInput({
                             sourceTitle,
                             sourceBody,
                         },
-                        ...request,
+                        ...payload,
                     }),
                 },
             ],
         },
     ];
     return {
-        modelId: request.stage === "check" ? context.checkModel : context.model,
+        modelId,
+        ...((modelId === amazonErgo.model ||
+            modelId === mistralLarge3.model ||
+            modelId === qwen3.model) && {
+            outputConfig: formats[request.stage],
+        }),
         messages,
         system: [
             {
@@ -70,7 +122,10 @@ export function buildConverseInput({
                         : prompts[request.stage],
             },
         ],
-        inferenceConfig: { maxTokens: maxOutputTokens, temperature: 0 },
+        inferenceConfig:
+            modelId === amazonErgo.model
+                ? { maxTokens: 8192 }
+                : { maxTokens: 4096, temperature: 0 },
         ...(request.stage === "write" && {
             toolConfig: { tools: [rereadTool] },
         }),

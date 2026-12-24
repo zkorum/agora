@@ -12,6 +12,12 @@ import {
 } from "../scripts/geography/archive.js";
 import { importDirectory } from "../scripts/geography/database.js";
 import {
+    lockImporter,
+    waitForCapacity,
+} from "../scripts/geography/pressure.js";
+import { preview } from "../scripts/geography/changes.js";
+import { readGeography } from "../src/service/survey/geography.js";
+import {
     geographicAreaTable,
     geographicDatasetTable,
 } from "../src/shared-backend/schema.js";
@@ -45,18 +51,20 @@ it("keeps the cached edition when its replacement is truncated", async () => {
     }
 });
 
-it("rolls back a changed archive and accepts the original edition exactly once", async () => {
+it("resumes verified batches and publishes only a complete edition once", async () => {
     const directory = await mkdtemp(join(tmpdir(), "geography-"));
     const pg = createTestPostgres();
     try {
-        const { client } = await pg.start();
+        const { client } = await pg.start({ max: 1 });
         const db = drizzle({ client });
+        const pid = await lockImporter(client);
+        const capacity = () => waitForCapacity({ client, pid });
         await db.execute(sql`CREATE EXTENSION IF NOT EXISTS pg_trgm`);
         await db.execute(sql.raw(readDbFixtureSql("project-survey.sql")));
         const path = join(directory, "edition.ndjson.gz");
         const rows = Array.from({ length: 501 }, (_, index) =>
             JSON.stringify({
-                code: String(index),
+                code: String(index).padStart(3, "0"),
                 name: `São Paulo ${String(index)}`,
                 ancestors: [],
                 level: "municipality",
@@ -70,30 +78,115 @@ it("rolls back a changed archive and accepts the original edition exactly once",
         const header = JSON.stringify({ edition, areaCount: rows.length });
         const contents = [header, ...rows].join("\n");
         await writeFile(path, gzipSync(contents));
-        const areaCount = await readGeographyArchive({ path, edition });
-        const archive = { path, edition, areaCount };
+        const archive = await readGeographyArchive({ path, edition });
+        const previous = "a".repeat(64);
+        await db
+            .insert(geographicDatasetTable)
+            .values({ edition: previous, areaCount: 1 });
 
         await writeFile(
             path,
-            gzipSync(contents.replace("São Paulo 500", "Changed")),
+            gzipSync(contents.replace("São Paulo 300", "Changed")),
         );
-        await expect(importDirectory({ db, archive })).rejects.toThrow(
-            "checksum",
-        );
-        expect(await db.select().from(geographicDatasetTable)).toEqual([]);
-        expect(await db.select().from(geographicAreaTable)).toEqual([]);
+        const options = { db, archive, capacity, directory };
+        await expect(importDirectory(options)).rejects.toThrow("checksum");
+        expect(await db.$count(geographicAreaTable)).toBe(250);
+        await expect(
+            readGeography({
+                db,
+                input: { edition, coverage: [], search: "sao" },
+            }),
+        ).rejects.toThrow("Geographic dataset unavailable");
+        expect(
+            (
+                await readGeography({
+                    db,
+                    input: { coverage: [], search: "sao" },
+                })
+            ).edition,
+        ).toBe(previous);
 
         await writeFile(path, gzipSync(contents).subarray(0, -8));
         await expect(readGeographyArchive({ path, edition })).rejects.toThrow();
         await writeFile(path, gzipSync(`${contents}\n`));
-        await importDirectory({ db, archive });
-        await importDirectory({ db, archive });
+        await expect(importDirectory(options)).resolves.toBe("imported");
+        await expect(importDirectory(options)).resolves.toBe(
+            "already imported",
+        );
         expect(
             await db.select({ count: count() }).from(geographicAreaTable),
         ).toEqual([{ count: rows.length }]);
-        expect(await db.select().from(geographicDatasetTable)).toMatchObject([
-            { edition, areaCount: rows.length },
-        ]);
+        expect(
+            (
+                await readGeography({
+                    db,
+                    input: { coverage: [], search: "sao" },
+                })
+            ).edition,
+        ).toBe(edition);
+        await writeFile(
+            join(directory, `geography-${edition}.ndjson.gz`),
+            gzipSync(contents),
+        );
+        const nextRows = rows.slice(5);
+        nextRows[0] = nextRows[0].replace("São Paulo 5", "Renamed");
+        nextRows.push(rows[0].replace("000", "999"));
+        const nextEdition = createHash("sha256")
+            .update(nextRows.join(""))
+            .digest("hex");
+        const nextPath = join(directory, "updated.gz");
+        await writeFile(
+            nextPath,
+            gzipSync(
+                [
+                    JSON.stringify({
+                        edition: nextEdition,
+                        areaCount: nextRows.length,
+                    }),
+                    ...nextRows,
+                ].join("\n"),
+            ),
+        );
+        const next = await readGeographyArchive({
+            path: nextPath,
+            edition: nextEdition,
+        });
+        expect(await preview({ previous: archive, archive: next })).toEqual({
+            added: 1,
+            removed: 5,
+            modified: 1,
+            unchanged: 495,
+        });
+        const update = { ...options, archive: next };
+        await expect(
+            importDirectory({
+                ...update,
+                approvedUpdate: `${edition}:${previous}`,
+            }),
+        ).rejects.toThrow("Over 1%");
+        await expect(
+            importDirectory({
+                ...update,
+                approvedUpdate: `${edition}:${nextEdition}`,
+                async capacity() {
+                    if ((await db.$count(geographicAreaTable)) > rows.length)
+                        throw new Error("Interrupted before publication");
+                },
+            }),
+        ).rejects.toThrow("Interrupted before publication");
+        const names = async (version?: string) =>
+            (
+                await readGeography({
+                    db,
+                    input: { edition: version, coverage: [], selected: "005" },
+                })
+            ).areas.map((row) => row.name);
+        expect(await names()).toContain("São Paulo 5");
+        await expect(names(nextEdition)).rejects.toThrow("unavailable");
+        await expect(importDirectory(update)).resolves.toBe("imported");
+        expect(await db.$count(geographicAreaTable)).toBe(503);
+        expect(await names(edition)).toContain("São Paulo 5");
+        expect(await names(nextEdition)).toContain("Renamed");
     } finally {
         await rm(directory, { recursive: true });
         await pg.stop();

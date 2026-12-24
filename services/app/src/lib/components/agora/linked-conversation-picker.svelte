@@ -746,7 +746,9 @@
               {dir}
               disabled={pending || conflict}
               label={m.linked_mapping_language()}
-              placeholder={m.selector_search()}
+              placeholder={m.language_search()}
+              noResultsLabel={m.language_search_empty()}
+              triggerProps={{ "aria-label": m.language_search() }}
               bind:value={
                 () => outputLanguageCode ?? defaultLanguage,
                 (value: LanguageOption | undefined) => {

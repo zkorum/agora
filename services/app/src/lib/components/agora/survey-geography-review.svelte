@@ -78,7 +78,7 @@
 
 <Dialog internal {dir} title={m.survey_geo_review()} bind:open>
   <div class="grid min-w-0 gap-3 [--search-field-width:100%]">
-    <SearchField label={m.selector_search()} bind:value={search} />
+    <SearchField label={m.survey_geo_search()} bind:value={search} />
     <SurveyGeographyAttribution />
     <div class="grid min-w-0 divide-y divide-sky-lighter">
       {#each visible as { area, levels, level, adapted } (area.code)}
@@ -112,7 +112,7 @@
           {/if}
         </div>
       {:else}
-        <p role="status">{m.selector_no_results()}</p>
+        <p role="status">{m.survey_geo_search_empty()}</p>
       {/each}
     </div>
   </div>

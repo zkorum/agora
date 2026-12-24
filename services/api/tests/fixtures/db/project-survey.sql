@@ -137,18 +137,23 @@ CREATE TABLE "conversation" (
 CREATE TABLE "geographic_area" (
 	"edition" varchar(64),
 	"code" varchar(64),
+	"valid_from" integer,
+	"valid_until" integer,
 	"name" varchar(200) NOT NULL,
 	"level" text NOT NULL,
 	"ancestors" text[] NOT NULL,
 	"localized_names" jsonb DEFAULT '{}' NOT NULL,
 	"search" text NOT NULL,
-	CONSTRAINT "geographic_area_pkey" PRIMARY KEY("edition","code")
+	CONSTRAINT "geographic_area_pkey" PRIMARY KEY("edition","code"),
+	CONSTRAINT "geographic_area_valid_range" CHECK (((("valid_until" is null)) or (((("valid_from" is not null)) and ("valid_until" > "valid_from")))))
 );
 
 CREATE TABLE "geographic_dataset" (
 	"edition" varchar(64) PRIMARY KEY,
-	"published_at" timestamp with time zone DEFAULT now() NOT NULL,
-	"area_count" integer NOT NULL
+	"published_at" timestamp with time zone DEFAULT now(),
+	"area_count" integer NOT NULL,
+	"revision" integer UNIQUE,
+	"committed_changes" integer DEFAULT 0 NOT NULL
 );
 
 CREATE TABLE "organization_membership" (
@@ -309,6 +314,7 @@ CREATE TABLE "survey_geographic_choice" (
 	"question_content_id" integer,
 	"display_order" integer,
 	"edition" varchar(64) NOT NULL,
+	"survey_edition" varchar(64),
 	"code" varchar(64),
 	"outside" boolean NOT NULL,
 	CONSTRAINT "survey_geographic_choice_pkey" PRIMARY KEY("question_content_id","display_order"),
@@ -480,6 +486,10 @@ CREATE INDEX "conversation_vote_buffer_drain_idx" ON "conversation" ("id") WHERE
 CREATE INDEX "conversation_project_id_idx" ON "conversation" ("project_id");
 
 CREATE INDEX "conversation_project_timeline_idx" ON "conversation" ("project_id","is_importing","created_at" DESC,"id" DESC) WHERE ("current_content_id" is not null);
+
+CREATE INDEX "geographic_area_code_idx" ON "geographic_area" ("code");
+
+CREATE UNIQUE INDEX "geographic_area_current_idx" ON "geographic_area" ("code") WHERE ((("valid_from" is not null)) and (("valid_until" is null)));
 
 CREATE INDEX "geographic_area_level_idx" ON "geographic_area" ("edition","level","name");
 

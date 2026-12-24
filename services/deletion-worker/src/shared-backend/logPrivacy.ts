@@ -237,16 +237,35 @@ const generationTotals = z.object({
     reservedTokens: counter.nullable(),
     ageMs: counter,
 });
+const invalidGenerationOutput = z.enum([
+    "message",
+    "stop_reason",
+    "content_block",
+    "json",
+    "schema",
+    "response_ref",
+    "verdict_index",
+    "tool_request",
+    "field_index",
+    "quote",
+]);
+export type InvalidGenerationOutputReason = z.infer<typeof invalidGenerationOutput>;
 const gatheringToPolisLogEvent = z.discriminatedUnion("outcome", [
     z.object({
         outcome: z.enum(["claimed", "reclaimed"]),
         attemptCount: counter,
         queueWaitMs: counter,
     }),
-    generationTotals.extend({ outcome: z.literal("ready") }),
+    generationTotals.extend({
+        outcome: z.literal("ready"),
+        suggestionCount: counter,
+        omittedCandidates: counter,
+    }),
     generationTotals.extend({
         outcome: z.enum(["retry", "failed", "needs_refresh"]),
         reason: z.enum(gatheringToPolisGenerationFailures),
+        invalidOutput: invalidGenerationOutput.optional(),
+        stage: z.enum(["extract", "write", "omissions", "check"]).optional(),
     }),
     z.object({ outcome: z.literal("expired"), count: counter }),
 ]);
@@ -379,6 +398,7 @@ export const logContextSchema = z.object({
             "sns_confirmed",
             "seed_suggestion",
             "seed_suggestion_failed",
+            "mapping_generation_failed",
             "database_query",
             "vote_buffer",
             "analysis_schedule",
