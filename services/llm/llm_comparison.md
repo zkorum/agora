@@ -5,11 +5,11 @@ During early testing, we compared model outputs across a series of prompts to id
 
 ## Table of Contents
 - [Prompt 1](#prompt-1)
-  - [DeepSeek-R1-Distill-Qwen-1.5B Response to Prompt 1 + Input JSON 1](#deepseek-r1-distill-qwen-1.5b-response-to-prompt-1--input-json-1)
+  - [DeepSeek-R1-Distill-Qwen-1.5B Response to Prompt 1 + Input JSON 1](#deepseek-r1-distill-qwen-15b-response-to-prompt-1--input-json-1)
   - [Mistral-Small-24B-Instruct-2501 Response to Prompt 1 + Input JSON 1](#mistral-small-24b-instruct-2501-response-to-prompt-1--input-json-1)
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 1 + Input JSON 1](#deepseek-r1-distill-llama-8b-response-to-prompt-1--input-json-1)
 - [Prompt 2](#prompt-2)
-  - [DeepSeek-R1-Distill-Qwen-1.5B Response to Prompt 2 + Input JSON 1](#deepseek-r1-distill-qwen-1.5b-response-to-prompt-2--input-json-1)
+  - [DeepSeek-R1-Distill-Qwen-1.5B Response to Prompt 2 + Input JSON 1](#deepseek-r1-distill-qwen-15b-response-to-prompt-2--input-json-1)
   - [Mistral-Small-24B-Instruct-2501 Response to Prompt 2 + Input JSON 1](#mistral-small-24b-instruct-2501-response-to-prompt-2--input-json-1)
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 2 + Input JSON 1](#deepseek-r1-distill-llama-8b-response-to-prompt-2--input-json-1)
 - [Prompt 3](#prompt-3)
@@ -29,7 +29,7 @@ During early testing, we compared model outputs across a series of prompts to id
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 8 + Input JSON 2](#deepseek-r1-distill-llama-8b-response-to-prompt-8--input-json-2)
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 8 + Input JSON 3](#deepseek-r1-distill-llama-8b-response-to-prompt-8--input-json-3)
   - [Mistral-Small-24B-Instruct-2501 Response to Prompt 8 + Input JSON 3](#mistral-small-24b-instruct-2501-response-to-prompt-8--input-json-3)
-  - [Mistral Small 25.01 Response to Prompt 8 + Input JSON 3](#mistral-small-25.01-response-to-prompt-8--input-json-3)
+  - [Mistral Small 25.01 Response to Prompt 8 + Input JSON 3](#mistral-small-2501-response-to-prompt-8--input-json-3)
 - [Prompt 9](#prompt-9-with-json-schema--avoid-value-laden-labels)
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 9 + Input JSON 2](#deepseek-r1-distill-llama-8b-response-to-prompt-9--input-json-2)
   - [DeepSeek-R1-Distill-Llama-8B Response to Prompt 9 + Input JSON 3](#deepseek-r1-distill-llama-8b-response-to-prompt-9--input-json-3)
