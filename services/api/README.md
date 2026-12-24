@@ -44,23 +44,42 @@ generated files before migrating.
 
 ## Survey geography
 
-From the repository root after API setup and migrations, use `uv` and `curl`.
-Set `CONNECTION_STRING` to the writer for import and status only.
+### Import an edition
+
+From `services/api`, download and verify the [reviewed edition](scripts/geography/ATTRIBUTION.md#download-an-edition)
+before downtime. If `geography:prepare` is missing, update the checkout first.
+Older scripts rebuild the entire directory in memory.
 
 ```bash
-make geography-check
+export GEOGRAPHY_EDITION='<reviewed-sha256>'
+pnpm geography:prepare
+```
+
+After [Flyway](database/flyway/README.md#upgrade-from-v0136), set `CONNECTION_STRING`
+to the PostgreSQL writer in the same shell:
+
+```bash
+pnpm geography:import
+pnpm geography:status
+```
+
+Confirm the edition and area count before using geographic surveys.
+You can safely retry the import.
+
+### Publish an edition
+
+Use a build machine with `uv`, `curl` and enough RAM for the full Overture
+directory. From the root of a clean checkout:
+
+```bash
+make geography-source-check
 export GEOGRAPHY_RELEASE='<reviewed-release>' GEOGRAPHY_EDITION='<reviewed-sha256>'
 make geography-package
 ```
 
-Package from a clean checkout. Before public use, publish the manifest and
-archive from `.local/geography` with the [required credits and edition tag](scripts/geography/ATTRIBUTION.md#download-an-edition).
-Verify anonymous downloads and keep historical editions available.
-
-```bash
-make geography-import
-make geography-status
-```
+Publish the manifest and archive from `.local/geography` with the
+[required credits and edition tag](scripts/geography/ATTRIBUTION.md#download-an-edition).
+Verify public downloads and keep older editions available.
 
 ## Running the API
 
