@@ -13,6 +13,40 @@ import type { gatheringAnswers } from "@/shared/gathering.js";
 
 type Answers = z.infer<typeof gatheringAnswers>;
 type Response = typeof gatheringResponseTable.$inferSelect;
+export interface KnownGatheringVersion {
+    content: typeof gatheringResponseContentTable.$inferSelect;
+    answers: Answers;
+}
+
+export async function loadGatheringVersions({
+    tx,
+    contentIds,
+    knownVersion,
+}: {
+    tx: PostgresTransaction;
+    contentIds: Set<number>;
+    knownVersion?: KnownGatheringVersion;
+}) {
+    const missingIds = [...contentIds].filter(
+        (id) => id !== knownVersion?.content.id,
+    );
+    const contents =
+        missingIds.length === 0
+            ? []
+            : await tx
+                  .select()
+                  .from(gatheringResponseContentTable)
+                  .where(inArray(gatheringResponseContentTable.id, missingIds));
+    const answersByContent = await readGatheringAnswersByContentId({
+        tx,
+        contentIds: missingIds,
+    });
+    if (knownVersion !== undefined) {
+        contents.push(knownVersion.content);
+        answersByContent.set(knownVersion.content.id, knownVersion.answers);
+    }
+    return { contents, answersByContent };
+}
 
 export async function readGatheringAnswersByContentId({
     tx,
@@ -20,7 +54,7 @@ export async function readGatheringAnswersByContentId({
 }: {
     tx: PostgresTransaction;
     contentIds: number[];
-}): Promise<ReadonlyMap<number, Answers>> {
+}): Promise<Map<number, Answers>> {
     const byContent = new Map<number, Answers>();
     if (contentIds.length === 0) return byContent;
     const answers = await tx
