@@ -44,11 +44,37 @@ generated files before migrating.
 
 ## Survey geography
 
-From the repository root after API setup and migrations, use `uv` and `curl`.
-Set `CONNECTION_STRING` to the writer for import and status only.
+### Deploy a published directory
+
+From `services/api` after [installation](#installation), use the reviewed
+[edition](scripts/geography/ATTRIBUTION.md#download-an-edition). `prepare` downloads
+and verifies the archive before downtime. Use this same checkout and user for
+import. If `prepare` is unavailable, update the checkout first: older versions
+of `check` and `import` rebuild the entire directory in memory.
 
 ```bash
-make geography-check
+export GEOGRAPHY_EDITION='<reviewed-sha256>'
+node --max-old-space-size=96 --import tsx scripts/geography.ts prepare
+```
+
+After [Flyway](database/flyway/README.md#upgrade-from-v0136), set `CONNECTION_STRING`
+to the writer in the same shell. Import verifies the archive before connecting
+and streams batches in one transaction. A failed import can be retried; an
+existing edition is skipped. Confirm the edition and area count before using
+geographic surveys. Keep older editions for existing answers.
+
+```bash
+node --max-old-space-size=96 --import tsx scripts/geography.ts import
+node --max-old-space-size=96 --import tsx scripts/geography.ts status
+```
+
+### Publish a new directory
+
+Run only on a build machine with ample free memory. Both commands materialize
+the Overture directory in memory. From the repository root, use `uv` and `curl`:
+
+```bash
+make geography-source-check
 export GEOGRAPHY_RELEASE='<reviewed-release>' GEOGRAPHY_EDITION='<reviewed-sha256>'
 make geography-package
 ```
@@ -56,11 +82,6 @@ make geography-package
 Package from a clean checkout. Before public use, publish the manifest and
 archive from `.local/geography` with the [required credits and edition tag](scripts/geography/ATTRIBUTION.md#download-an-edition).
 Verify anonymous downloads and keep historical editions available.
-
-```bash
-make geography-import
-make geography-status
-```
 
 ## Running the API
 
