@@ -56,7 +56,9 @@ pnpm geography:prepare
 ```
 
 After [Flyway](database/flyway/README.md#upgrade-from-v0136), set `CONNECTION_STRING`
-to the PostgreSQL writer in the same shell:
+to the PostgreSQL writer in the same shell. For writers that require TLS,
+include `sslmode=require` in the URL or use a stricter verification mode.
+On small databases, import during low traffic to limit the impact on queries.
 
 ```bash
 pnpm geography:import
@@ -64,7 +66,7 @@ pnpm geography:status
 ```
 
 Confirm the edition and area count before using geographic surveys.
-You can safely retry the import.
+An interrupted import rolls back. Retry from the start using the cached archive.
 
 ### Publish an edition
 

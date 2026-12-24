@@ -1,4 +1,4 @@
-import { desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import {
@@ -22,6 +22,7 @@ export async function importDirectory({
             .onConflictDoNothing()
             .returning({ edition: geographicDatasetTable.edition });
         if (!inserted.length) return "already imported";
+        await tx.execute(sql`SET LOCAL gin_pending_list_limit = '16MB'`);
         let progress = 0;
         await readGeographyArchive({
             ...archive,
