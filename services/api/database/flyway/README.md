@@ -57,8 +57,7 @@ Confirm approval for retained Closing choices and survey exports. Build the
 API, workers and clients from the same revision. Verify the writer defaults
 to READ COMMITTED. Never run old and new writers together.
 
-1. Use Flyway `info` with the same configuration and SQL directory as
-   `pnpm db:migrate`. Expect successful history through V0136 and only
+1. From `services/api`, run `pnpm db:info`. Expect successful history through V0136 and only
    V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
    V0141.1, V0141.2, V0142 and V0143 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.

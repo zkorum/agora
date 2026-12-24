@@ -61,9 +61,13 @@ PYTHON_TYPECHECK_PATTERNS := \
 	services/credit-voting-worker/tests/**/*.py \
 	services/*/pyproject.toml
 
+.PHONY: db-info
+db-info:
+	pnpm --dir services/api run db:info
+
 .PHONY: geography-prepare geography-check geography-import geography-status geography-source-check geography-package
 geography-prepare geography-check geography-import geography-status:
-	cd services/api && node --max-old-space-size=96 --import tsx scripts/geography.ts $(patsubst geography-%,%,$@)
+	pnpm --dir services/api run geography:$(patsubst geography-%,%,$@)
 
 geography-source-check geography-package:
 	pnpm --dir services/api exec tsx scripts/geography/build.ts $(patsubst geography-%,%,$@)

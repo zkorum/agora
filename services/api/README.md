@@ -54,8 +54,10 @@ of `check` and `import` rebuild the entire directory in memory.
 
 ```bash
 export GEOGRAPHY_EDITION='<reviewed-sha256>'
-node --max-old-space-size=96 --import tsx scripts/geography.ts prepare
+pnpm geography:prepare
 ```
+
+Use `pnpm geography:check` to verify the cached archive without downloading it again.
 
 After [Flyway](database/flyway/README.md#upgrade-from-v0136), set `CONNECTION_STRING`
 to the writer in the same shell. Import verifies the archive before connecting
@@ -64,8 +66,8 @@ existing edition is skipped. Confirm the edition and area count before using
 geographic surveys. Keep older editions for existing answers.
 
 ```bash
-node --max-old-space-size=96 --import tsx scripts/geography.ts import
-node --max-old-space-size=96 --import tsx scripts/geography.ts status
+pnpm geography:import
+pnpm geography:status
 ```
 
 ### Publish a new directory
