@@ -3,6 +3,7 @@ ALTER TABLE "geographic_area" ADD COLUMN "valid_until" integer;--> statement-bre
 ALTER TABLE "geographic_dataset" ADD COLUMN "revision" integer;--> statement-breakpoint
 ALTER TABLE "geographic_dataset" ADD COLUMN "committed_changes" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "survey_geographic_choice" ADD COLUMN "survey_edition" varchar(64);--> statement-breakpoint
+ALTER TABLE "geographic_dataset" ALTER COLUMN "published_at" DROP NOT NULL;--> statement-breakpoint
 ALTER TABLE "geographic_dataset" ADD CONSTRAINT "geographic_dataset_revision_key" UNIQUE("revision");--> statement-breakpoint
 CREATE INDEX "geographic_area_code_idx" ON "geographic_area" ("code");--> statement-breakpoint
 CREATE UNIQUE INDEX "geographic_area_current_idx" ON "geographic_area" ("code") WHERE ((("valid_from" is not null)) and (("valid_until" is null)));--> statement-breakpoint
