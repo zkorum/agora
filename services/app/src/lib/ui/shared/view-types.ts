@@ -143,6 +143,7 @@ export interface DialogProps {
   title: string;
   /** Decisions pause navigation and routed views already have a history entry. */
   internal?: boolean | "decision" | "routed";
+  narrowView?: boolean;
   host?: DialogHost;
   reopen?: () => void;
   registerContent?: Attachment<HTMLDivElement>;

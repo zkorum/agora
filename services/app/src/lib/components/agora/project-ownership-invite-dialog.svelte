@@ -166,6 +166,7 @@
 
 <EditorDialog
   internal
+  narrowView
   bind:open={
     () => open,
     (open) => {
@@ -180,7 +181,7 @@
   dir={getTextDirection()}
   contentProps={{ onCloseAutoFocus: afterClose }}
 >
-  <div class="grid gap-4 p-1">
+  <div class="grid grid-cols-1 gap-5">
     {#if senders.length > 1 || !sender}
       <OrganizationPicker
         organizations={senders}
@@ -197,8 +198,10 @@
         }
       />
     {:else}
-      <div class="grid gap-1">
-        <span class="font-medium">{m.project_ownership_send_as()}</span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="text-sm font-medium text-ink-light"
+          >{m.project_ownership_send_as()}</span
+        >
         <OrganizationIdentity organization={sender} />
       </div>
     {/if}
@@ -206,8 +209,11 @@
       {tabs}
       label={m.project_ownership_invite_organization()}
       value={tab}
-      appearance="pills"
-      rootProps={{ dir: getTextDirection() }}
+      appearance="adaptive-pills"
+      rootProps={{
+        dir: getTextDirection(),
+        class: "[&>[role=tablist]]:w-fit",
+      }}
       onValueChange={(next: Method) => {
         if (locked) return;
         onedit();
@@ -215,7 +221,7 @@
       }}
     >
       {#snippet panel(method)}
-        <div class="grid gap-3 pt-4 [--search-field-width:100%]">
+        <div class="grid grid-cols-1 gap-3 pt-4 [--search-field-width:100%]">
           {#if method === "email"}
             <Field
               label={m.org_email()}

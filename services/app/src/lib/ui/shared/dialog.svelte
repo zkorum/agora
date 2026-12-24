@@ -38,6 +38,7 @@
     closeDisabled = false,
     backAction,
     internal = false,
+    narrowView = false,
     host,
     registerContent,
     viewGuard,
@@ -186,6 +187,9 @@
       },
       get headingRole() {
         return headingRole;
+      },
+      get narrowView() {
+        return narrowView;
       },
       get body() {
         return children;
@@ -780,6 +784,7 @@
                 motion-safe:animate-[fade-in_120ms_ease-out]
               `,
               !participantAction && "scrollbar-gutter-stable",
+              view.narrowView && "*:mx-auto *:max-w-xl",
               active !== view && "invisible absolute inset-0",
               settings && !settingsConfirmation && "flex-1",
               fullScreen && "max-md:flex-1",
@@ -805,13 +810,16 @@
           {#if view.footer}
             <footer
               hidden={active !== view}
-              class="
-                mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t
-                border-sky-lighter pt-3 pb-[env(safe-area-inset-bottom)]
-                [&_button]:min-w-0 [&_button]:wrap-anywhere
-                [&_button]:whitespace-normal
-                max-md:[&_button]:min-h-11
-              "
+              class={[
+                `
+                  mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t
+                  border-sky-lighter pt-3 pb-[env(safe-area-inset-bottom)]
+                  [&_button]:min-w-0 [&_button]:wrap-anywhere
+                  [&_button]:whitespace-normal
+                  max-md:[&_button]:min-h-11
+                `,
+                view.narrowView && "mx-auto w-full max-w-xl",
+              ]}
             >
               {@render view.footer()}
             </footer>
