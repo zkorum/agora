@@ -1,12 +1,10 @@
-import { conversationTable } from "@/shared-backend/schema.js";
 import type { FeedSortAlgorithm } from "@/shared/types/zod.js";
 import type {
     SupportedDisplayLanguageCodes,
     SupportedSpokenLanguageCodes,
 } from "@/shared/languages.js";
-import { and, eq, isNotNull } from "drizzle-orm";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
-import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
+import { getPrimaryDatabase } from "@/shared-backend/db.js";
 import { useCommonPost } from "./common.js";
 import { fetchConversationFeedDisplayContentBySlugId } from "./conversationFeedDisplayContent.js";
 import type {
@@ -41,37 +39,6 @@ function compactFeedDisplayContent({
             body: createCompactHtmlBody(displayContent.content.body),
         },
     };
-}
-
-interface GetPostSlugIdLastCursorProps {
-    lastSlugId: string | undefined;
-    db: PostgresDatabase;
-}
-
-interface PostCursor {
-    conversationId: number;
-    createdAt: Date;
-}
-
-export async function getPostSlugIdLastCursor({
-    lastSlugId,
-    db,
-}: GetPostSlugIdLastCursorProps): Promise<PostCursor | undefined> {
-    if (!lastSlugId) return undefined;
-    const [lastCursor] = await getReplicaDatabase(db)
-        .select({
-            conversationId: conversationTable.id,
-            createdAt: conversationTable.createdAt,
-        })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.slugId, lastSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        );
-    return lastCursor;
 }
 
 interface FetchFeedPageProps {

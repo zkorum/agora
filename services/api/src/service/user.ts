@@ -41,7 +41,6 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
-import { getPostSlugIdLastCursor } from "./feed.js";
 import { getCommentSlugIdLastCursor } from "./comment.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { toModerationProperties } from "./moderationProperties.js";
@@ -104,9 +103,12 @@ export async function getFilteredUserComments({
     try {
         const lastCursor = await getCommentSlugIdLastCursor({
             lastSlugId: lastCommentSlugId,
-            db: db,
+            db,
             authorId: userId,
         });
+        if (lastCommentSlugId !== undefined && lastCursor === undefined) {
+            return [];
+        }
 
         const commentResponseList = await db
             .select({
@@ -319,7 +321,7 @@ async function getOwnedActiveConversationCount({
 }
 
 export async function getUserPosts({
-    db,
+    db: database,
     polisAndBwsOnly,
     userId,
     lastPostSlugId,
@@ -330,10 +332,7 @@ export async function getUserPosts({
     try {
         const { fetchPostItems } = useCommonPost();
 
-        const lastCursor = await getPostSlugIdLastCursor({
-            lastSlugId: lastPostSlugId,
-            db: db,
-        });
+        const db = getPrimaryDatabase(database);
         const projectIds = await getProjectIdsWithCapability({
             db,
             userId,
@@ -343,39 +342,41 @@ export async function getUserPosts({
             return new Map();
         }
 
-        const whereClause =
-            lastCursor !== undefined
-                ? and(
-                      inArray(conversationTable.projectId, projectIds),
-                      eq(conversationTable.isImporting, false),
-                      isNotNull(conversationTable.currentContentId),
-                      or(
-                          lt(conversationTable.createdAt, lastCursor.createdAt),
-                          and(
-                              eq(
-                                  conversationTable.createdAt,
-                                  lastCursor.createdAt,
-                              ),
-                              lt(
-                                  conversationTable.id,
-                                  lastCursor.conversationId,
-                              ),
-                          ),
-                      ),
-                  )
-                : and(
-                      inArray(conversationTable.projectId, projectIds),
-                      eq(conversationTable.isImporting, false),
-                      isNotNull(conversationTable.currentContentId),
-                  );
+        const eligible = and(
+            inArray(conversationTable.projectId, projectIds),
+            eq(conversationTable.isImporting, false),
+            isNotNull(conversationTable.currentContentId),
+            polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
+        );
+        let where = eligible;
+        if (lastPostSlugId !== undefined) {
+            const cursorRows = await db
+                .select({
+                    id: conversationTable.id,
+                    createdAt: conversationTable.createdAt,
+                })
+                .from(conversationTable)
+                .where(
+                    and(eligible, eq(conversationTable.slugId, lastPostSlugId)),
+                );
+            const cursor = cursorRows.at(0);
+            if (cursor === undefined) return new Map();
+            where = and(
+                eligible,
+                or(
+                    lt(conversationTable.createdAt, cursor.createdAt),
+                    and(
+                        eq(conversationTable.createdAt, cursor.createdAt),
+                        lt(conversationTable.id, cursor.id),
+                    ),
+                ),
+            );
+        }
 
         const postItems = await fetchPostItems({
-            db: db,
-            limit: limit,
-            where: and(
-                whereClause,
-                polisAndBwsOnly ? polisAndBwsCondition(db) : undefined,
-            ),
+            db,
+            limit,
+            where,
             enableCompactBody: true,
             personalizedUserId: userId,
             baseImageServiceUrl,
