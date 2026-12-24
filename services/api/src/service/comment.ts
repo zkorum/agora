@@ -23,7 +23,6 @@ import {
     opinionGroupDescriptionTranslationTable,
     opinionGroupCandidateAssessmentTable,
     opinionGroupCandidateTable,
-    opinionGroupCandidateDescriptionLocaleRequestTable,
     opinionGroupCandidateOpinionMetricsTable,
     opinionGroupLineageTable,
     opinionGroupOpinionStatsTable,
@@ -2959,17 +2958,16 @@ async function fetchFrameLabels({
     db,
     groups,
     frameKey,
-    displayLanguage,
+    requestedLocale,
 }: {
     db: PostgresJsDatabase;
     groups: SnapshotGroupMetadata[];
     frameKey: AnalysisFrameKey;
-    displayLanguage: string;
+    requestedLocale: SupportedDisplayLanguageCodes;
 }): Promise<{
     groupLabels: AnalysisFrameGroupLabels;
     needsDescriptionRequest: boolean;
 }> {
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
     if (groups.length === 0) {
         return {
             groupLabels: {
@@ -3079,26 +3077,16 @@ async function describeFrame({
               candidateId: candidate.candidateId,
           })))
         : [];
+    const locale = getSupportedDisplayLanguage(displayLanguage);
     const result = await fetchFrameLabels({
         db,
         groups,
         frameKey,
-        displayLanguage,
+        requestedLocale: locale,
     });
-    // A held-frame refresh only reads existing output, never creates demand.
-    if (!("cursor" in reference) && result.needsDescriptionRequest) {
-        // Workers materialize both English and translated work from durable
-        // demand. Readers never compete for worker-owned execution records.
-        await db
-            .insert(opinionGroupCandidateDescriptionLocaleRequestTable)
-            .values({
-                candidateId: frameKey.candidateId,
-                locale: getSupportedDisplayLanguage(displayLanguage),
-            })
-            .onConflictDoNothing();
-    }
     return {
-        groupLabels: result.groupLabels,
+        ...result,
+        locale,
         viewCreatedAt: candidate.viewCreatedAt,
     };
 }

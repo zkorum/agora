@@ -5495,6 +5495,13 @@ export const zPostApiV1ConversationEmailUpdateActionOutcomeResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1ParticipantMappingDescriptionsRequestResponse = z.object({
+    status: z.enum(['available', 'requested'])
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ParticipantTranslationRequestResponse = z.object({
     status: z.enum(['pending', 'available'])
 });
@@ -19382,6 +19389,11 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
         surveyFrame: z.string().optional(),
         frame: z.object({
             descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+            descriptionAction: z.enum([
+                'automatic',
+                'generate',
+                'pending'
+            ]).optional(),
             groups: z.record(z.string(), z.object({
                 key: z.enum([
                     '0',
@@ -19703,6 +19715,11 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
         surveyFrame: z.string().optional(),
         frame: z.object({
             descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+            descriptionAction: z.enum([
+                'automatic',
+                'generate',
+                'pending'
+            ]).optional(),
             groups: z.record(z.string(), z.object({
                 key: z.enum([
                     '0',

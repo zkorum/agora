@@ -128,6 +128,12 @@ schema](src/app.ts) defines the defaults and validates overrides.
 See [production configuration](../../scripts/infra/CONFIGURATION.md)
 for Compose inputs and image versions.
 
+For reader-requested Mapping group descriptions and translations, configure
+`QUEUE_VALKEY_URL` for rate limiting. Staging and production also require
+`TURNSTILE_ENABLED`, the matching secret and allowed hostnames, and
+`VITE_TURNSTILE_SITE_KEY` at Svelte build time. Existing descriptions remain
+readable if verification is unavailable.
+
 | Topic | Guide |
 | --- | --- |
 | Email | [Invitation capture and delivery](ORGANIZATION_INVITATION_DELIVERY.md), [Conversation Email Updates](../conversation-email-update-worker/README.md) |

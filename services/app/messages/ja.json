@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "あなたの意見グループ：{group}",
   "polis_analysis_no_my_group": "この分析では、あなたはまだどの意見グループにも属していません。",
   "polis_analysis_opinion_groups": "意見グループ",
+  "mapping_report_generate_group_descriptions": "グループの説明を生成",
+  "mapping_report_preparing_group_descriptions": "グループの説明を準備中…",
   "polis_analysis_select_group_help": "グループを選択すると、その概要と代表的な意見を確認できます。",
   "polis_analysis_no_groups": "この分析には意見グループがありません。",
   "polis_analysis_no_representatives": "このグループの代表的な意見はありません。",

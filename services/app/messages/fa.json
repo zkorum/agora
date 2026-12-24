@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "گروه دیدگاهی شما: {group}",
   "polis_analysis_no_my_group": "در این تحلیل هنوز در هیچ گروه دیدگاهی قرار نگرفته‌اید.",
   "polis_analysis_opinion_groups": "گروه‌های دیدگاهی",
+  "mapping_report_generate_group_descriptions": "تولید توضیحات گروه‌ها",
+  "mapping_report_preparing_group_descriptions": "در حال آماده‌سازی توضیحات گروه‌ها…",
   "polis_analysis_select_group_help": "یک گروه را انتخاب کنید تا خلاصهٔ دیدگاه‌ها و گزاره‌های شاخص آن را ببینید.",
   "polis_analysis_no_groups": "در این تحلیل هیچ گروه دیدگاهی وجود ندارد.",
   "polis_analysis_no_representatives": "برای این گروه گزارهٔ شاخصی موجود نیست.",

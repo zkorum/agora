@@ -1,7 +1,7 @@
 import { Script } from "@valkey/valkey-glide";
 import type { FastifyInstance } from "fastify";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
 import { enqueueEagerContentTranslationWork } from "@/service/contentTranslation.js";
 import { createContentTranslationAvailabilityService } from "@/service/contentTranslationAvailability.js";
 import { createReaderTranslationService } from "@/service/readerTranslation.js";
@@ -39,6 +39,8 @@ export function configureTranslation({
 
     const availability = createContentTranslationAvailabilityService(db);
     const readerTranslation = createReaderTranslationService({
+        requireMappingVerification:
+            config.NODE_ENV === "production" || config.NODE_ENV === "staging",
         db,
         availability,
         valkeyRef,

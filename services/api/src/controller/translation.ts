@@ -45,6 +45,30 @@ export const translationRoutes: FastifyPluginCallbackZod<TranslationOptions> = (
         };
     }
     server.post(
+        "/participant/mapping/descriptions/request",
+        {
+            config: {
+                rateLimit: {
+                    max: 60,
+                    timeWindow: 60_000,
+                    groupId: "participant-translation",
+                },
+            },
+            schema: {
+                headers,
+                body: Dto.mappingDescriptionsRequest,
+                response: { 200: Dto.mappingDescriptionsResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            return await service.requestMappingDescriptions({
+                reader: await reader({ request, reply }),
+                request: request.body,
+            });
+        },
+    );
+    server.post(
         "/participant/translation/request",
         {
             config: {

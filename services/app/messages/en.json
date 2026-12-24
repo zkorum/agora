@@ -897,6 +897,8 @@
   "polis_analysis_my_group": "Your opinion group: {group}",
   "polis_analysis_no_my_group": "You haven’t been assigned to an opinion group in this analysis.",
   "polis_analysis_opinion_groups": "Opinion groups",
+  "mapping_report_generate_group_descriptions": "Generate group descriptions",
+  "mapping_report_preparing_group_descriptions": "Preparing group descriptions…",
   "polis_analysis_select_group_help": "Select a group to see its summary and representative statements.",
   "polis_analysis_no_groups": "No opinion groups are available in this analysis.",
   "polis_analysis_no_representatives": "No representative statements are available for this group.",

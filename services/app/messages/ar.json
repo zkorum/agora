@@ -849,6 +849,8 @@
   "polis_analysis_my_group": "مجموعة الرأي التي تنتمي إليها: {group}",
   "polis_analysis_no_my_group": "لم تُسند إليك مجموعة رأي في هذا التحليل.",
   "polis_analysis_opinion_groups": "مجموعات الرأي",
+  "mapping_report_generate_group_descriptions": "إنشاء أوصاف المجموعات",
+  "mapping_report_preparing_group_descriptions": "جارٍ إعداد أوصاف المجموعات…",
   "polis_analysis_select_group_help": "اختر مجموعة لعرض ملخصها والعبارات التي تمثلها.",
   "polis_analysis_no_groups": "لا توجد مجموعات رأي في هذا التحليل.",
   "polis_analysis_no_representatives": "لا تتوفر عبارات تمثل هذه المجموعة.",

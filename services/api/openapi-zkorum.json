@@ -12842,6 +12842,41 @@
                 }
             }
         },
+        "/api/v1/notification/mark-read": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "notificationSlugIds": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 10
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "notificationSlugIds"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response"
+                    }
+                }
+            }
+        },
         "/api/v1/notification/inbox/mark-all-read": {
             "post": {
                 "responses": {
@@ -13980,6 +14015,96 @@
                 "responses": {
                     "200": {
                         "description": "Default Response"
+                    }
+                }
+            }
+        },
+        "/api/v1/participant/mapping/descriptions/request": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "analysisView": {
+                                        "type": "string",
+                                        "enum": [
+                                            "2",
+                                            "3",
+                                            "4",
+                                            "5",
+                                            "6",
+                                            "facilitator_preference",
+                                            "auto"
+                                        ]
+                                    },
+                                    "checkpointSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
+                                    },
+                                    "descriptionCursor": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                    },
+                                    "audience": {
+                                        "type": "string",
+                                        "enum": [
+                                            "participant",
+                                            "management"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "descriptionCursor",
+                                    "audience"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048
+                        },
+                        "in": "header",
+                        "name": "x-turnstile-token",
+                        "required": false,
+                        "description": "Provide a fresh content_translation token only after HTTP 428 (new work required)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "available",
+                                                "requested"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "status"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -48432,6 +48557,14 @@
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{1,256}$"
                                                         },
+                                                        "descriptionAction": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "automatic",
+                                                                "generate",
+                                                                "pending"
+                                                            ]
+                                                        },
                                                         "groups": {
                                                             "type": "object",
                                                             "additionalProperties": {
@@ -49647,6 +49780,14 @@
                                                         "descriptionCursor": {
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                                        },
+                                                        "descriptionAction": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "automatic",
+                                                                "generate",
+                                                                "pending"
+                                                            ]
                                                         },
                                                         "groups": {
                                                             "type": "object",
@@ -149165,41 +149306,6 @@
         },
         "/api/v1/webhook/github": {
             "post": {
-                "responses": {
-                    "200": {
-                        "description": "Default Response"
-                    }
-                }
-            }
-        },
-        "/api/v1/notification/mark-read": {
-            "post": {
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "notificationSlugIds": {
-                                        "minItems": 1,
-                                        "maxItems": 20,
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string",
-                                            "minLength": 1,
-                                            "maxLength": 10
-                                        }
-                                    }
-                                },
-                                "required": [
-                                    "notificationSlugIds"
-                                ],
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
                 "responses": {
                     "200": {
                         "description": "Default Response"

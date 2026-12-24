@@ -2129,6 +2129,22 @@ export type PostApiV1NotificationInboxResponses = {
 
 export type PostApiV1NotificationInboxResponse = PostApiV1NotificationInboxResponses[keyof PostApiV1NotificationInboxResponses];
 
+export type PostApiV1NotificationMarkReadData = {
+    body: {
+        notificationSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification/mark-read';
+};
+
+export type PostApiV1NotificationMarkReadResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type PostApiV1NotificationInboxMarkAllReadData = {
     body?: never;
     path?: never;
@@ -2413,6 +2429,36 @@ export type GetApiV1RealtimeStreamResponses = {
      */
     200: unknown;
 };
+
+export type PostApiV1ParticipantMappingDescriptionsRequestData = {
+    body: {
+        conversationSlugId: string;
+        analysisView?: '2' | '3' | '4' | '5' | '6' | 'facilitator_preference' | 'auto';
+        checkpointSlugId?: string;
+        descriptionCursor: string;
+        audience: 'participant' | 'management';
+    };
+    headers?: {
+        /**
+         * Provide a fresh content_translation token only after HTTP 428 (new work required).
+         */
+        'x-turnstile-token'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/participant/mapping/descriptions/request';
+};
+
+export type PostApiV1ParticipantMappingDescriptionsRequestResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'available' | 'requested';
+    };
+};
+
+export type PostApiV1ParticipantMappingDescriptionsRequestResponse = PostApiV1ParticipantMappingDescriptionsRequestResponses[keyof PostApiV1ParticipantMappingDescriptionsRequestResponses];
 
 export type PostApiV1ParticipantTranslationRequestData = {
     body: {
@@ -7614,6 +7660,7 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
         surveyFrame?: string;
         frame?: {
             descriptionCursor: string;
+            descriptionAction?: 'automatic' | 'generate' | 'pending';
             groups: {
                 [key: string]: {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
@@ -7835,6 +7882,7 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
         surveyFrame?: string;
         frame?: {
             descriptionCursor: string;
+            descriptionAction?: 'automatic' | 'generate' | 'pending';
             groups: {
                 [key: string]: {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
@@ -26327,22 +26375,6 @@ export type PostApiV1WebhookGithubData = {
 };
 
 export type PostApiV1WebhookGithubResponses = {
-    /**
-     * Default Response
-     */
-    200: unknown;
-};
-
-export type PostApiV1NotificationMarkReadData = {
-    body: {
-        notificationSlugIds: Array<string>;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/notification/mark-read';
-};
-
-export type PostApiV1NotificationMarkReadResponses = {
     /**
      * Default Response
      */

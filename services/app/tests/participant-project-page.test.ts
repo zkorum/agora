@@ -35,6 +35,7 @@ import type {
   PostApiV1ProjectParticipantPageDocumentsFetchResponse,
   PostApiV1ProjectParticipantPageFetchResponse,
 } from "#lib/api/generated/types.gen.js";
+import type { MappingReport } from "#lib/api/mapping-report.js";
 
 import { zodAnalysisView } from "../../shared/src/types/zod.js";
 import ar from "../messages/ar.json" with { type: "json" };
@@ -100,11 +101,12 @@ interface ProjectApi {
   votingPresentation?: "list" | "one_at_a_time";
   comparisonMethod?: "pairwise" | "bws";
   mappingReportParticipants?: number;
-  mappingOptions?: Extract<
-    PostApiV1ConversationParticipantMappingReportResponse,
-    { kind: "report" }
-  >["analysisView"]["options"];
+  mappingDescriptionAction?: NonNullable<
+    MappingReport["frame"]
+  >["descriptionAction"];
+  mappingOptions?: MappingReport["analysisView"]["options"];
   mappingLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
+  mappingMainLabels?: PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"];
   mappingStatement?: string;
   mappingStatementVersion?: string;
   mappingTranslationEnabled?: boolean;
@@ -212,6 +214,10 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           hiddenOpinionCount: 0,
           isClosed: false,
         };
+        const mainLabels =
+          request.analysisView === "facilitator_preference"
+            ? api.mappingMainLabels
+            : undefined;
         const report = {
           kind: "report",
           isClosed: false,
@@ -245,7 +251,13 @@ const test = base.extend<{ projectApi: ProjectApi }>({
             options: api.mappingOptions ?? [],
           },
           frame: {
-            descriptionCursor: `frame-${String(count)}`,
+            descriptionCursor:
+              request.analysisView === "2"
+                ? `frame-${String(count)}-two`
+                : `frame-${String(count)}`,
+            descriptionAction: mainLabels
+              ? undefined
+              : api.mappingDescriptionAction,
             groups: {
               "0": {
                 key: "0",
@@ -260,7 +272,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                 representativeOpinionIds: [],
               },
             },
-            labels: api.mappingLabels ?? {},
+            labels: mainLabels ?? api.mappingLabels ?? {},
             outcomes: {
               approved: {
                 qualifiedOpinionIds: api.mappingStatement ? ["statement"] : [],
@@ -5566,6 +5578,182 @@ test("a comparison checkpoint recovers with Retry and stays selected through a f
   await expect(retry).toHaveCount(0);
   await expect(count).toBeVisible();
   await expect(page).toHaveURL(path);
+});
+
+for (const action of ["automatic", "generate"] as const) {
+  test(`Mapping description requests respect the ${action} action`, async ({
+    page,
+    projectApi,
+  }) => {
+    projectApi.conversationType = "polis";
+    projectApi.mappingReportParticipants = 12;
+    projectApi.mappingDescriptionAction = action;
+    const requests: unknown[] = [];
+    const response = Promise.withResolvers<undefined>();
+    await page.route(
+      "**/participant/mapping/descriptions/request",
+      async (route) => {
+        requests.push(route.request().postDataJSON());
+        await response.promise;
+        await route.fulfill({ json: { status: "requested" } });
+      },
+    );
+    const selection = action === "generate" ? "&groupCount=2" : "";
+    await page.goto(`/activity/activity?tab=analysis&view=groups${selection}`);
+    const generate = page.getByRole("button", {
+      name: en.mapping_report_generate_group_descriptions,
+    });
+    try {
+      if (action === "generate") {
+        await expect(generate).toBeVisible();
+        expect(requests).toEqual([]);
+        await generate.press("Enter");
+        await expect(generate).toHaveAttribute("aria-busy", "true");
+        await expect(generate).toBeFocused();
+        await page.keyboard.press("Enter");
+      }
+      await expect.poll(() => requests.length).toBe(1);
+      expect(requests[0]).toMatchObject({
+        conversationSlugId: "activity",
+        audience: "participant",
+        descriptionCursor: action === "generate" ? "frame-12-two" : "frame-12",
+        ...(action === "generate" ? { analysisView: "2" } : {}),
+      });
+    } finally {
+      response.resolve(undefined);
+    }
+    await expect(generate).toBeHidden();
+    if (action === "generate") {
+      await expect(
+        page.getByRole("status").filter({
+          hasText: en.mapping_report_preparing_group_descriptions,
+        }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { name: en.polis_analysis_opinion_groups }),
+      ).toBeFocused();
+    }
+    expect(requests).toHaveLength(1);
+  });
+}
+
+test("Mapping checks a lost generation reply without resubmitting", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingDescriptionAction = "generate";
+  let submissions = 0;
+  await page.route(
+    "**/participant/mapping/descriptions/request",
+    async (route) => {
+      submissions++;
+      projectApi.mappingDescriptionAction = undefined;
+      projectApi.mappingLabels = {
+        "0": { key: "0", aiLabel: "Walkers", aiSummary: "New description" },
+      };
+      await route.abort("connectionreset");
+    },
+  );
+  await page.goto("/activity/activity?tab=analysis&view=groups&groupCount=2");
+  const generate = page.getByRole("button", {
+    name: en.mapping_report_generate_group_descriptions,
+  });
+  await generate.click();
+  await expect(page.getByText("Walkers").first()).toBeVisible();
+  await expect(generate).toBeHidden();
+  expect(submissions).toBe(1);
+});
+
+test("Mapping keeps a pending generation scoped to its variant", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingDescriptionAction = "generate";
+  projectApi.mappingOptions = [
+    { view: "facilitator_preference", status: "available", groupCount: 3 },
+    { view: "auto", status: "recommended", groupCount: 3 },
+    {
+      view: "2",
+      status: "available",
+      scores: { overall: 64, clarity: 58, balance: 75 },
+    },
+  ];
+  const release = Promise.withResolvers<undefined>();
+  let writes = 0;
+  await page.route(
+    "**/participant/mapping/descriptions/request",
+    async (route) => {
+      writes++;
+      await release.promise;
+      await route.fulfill({ json: { status: "requested" } });
+    },
+  );
+  const path = "/activity/activity?tab=analysis&view=groups&groupCount=2";
+  projectApi.mappingMainLabels = {
+    "0": { key: "0", aiLabel: "Walkers", aiSummary: "Main description" },
+  };
+  await page.goto(path);
+  const generate = page.getByRole("button", {
+    name: en.mapping_report_generate_group_descriptions,
+  });
+  try {
+    await generate.click();
+    await expect.poll(() => writes).toBe(1);
+    await page.getByRole("button", { name: /^Group count:/ }).click();
+    await page
+      .getByRole("dialog", { name: en.polis_controls_group_count })
+      .getByRole("button", { name: en.polis_controls_facilitator })
+      .click();
+    await expect(page.getByText("Walkers").first()).toBeVisible();
+  } finally {
+    release.resolve(undefined);
+  }
+  projectApi.mappingDescriptionAction = "pending";
+  await page.getByRole("button", { name: /^Group count:/ }).click();
+  await page
+    .getByRole("dialog", { name: en.polis_controls_group_count })
+    .getByRole("button", { name: /^2 groups/ })
+    .click();
+  await expect(page).toHaveURL(/groupCount=2/);
+  await expect(page.getByText("Walkers")).toHaveCount(0);
+  await expect(generate).toBeHidden();
+  expect(writes).toBe(1);
+});
+
+test("Mapping keeps English descriptions when verification is unavailable", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingDescriptionAction = "automatic";
+  projectApi.mappingLabels = {
+    "0": {
+      key: "0",
+      aiLabel: "English fallback",
+      aiSummary: "Published description",
+    },
+  };
+  let attempts = 0;
+  await page.route(
+    "**/participant/mapping/descriptions/request",
+    async (route) => {
+      attempts++;
+      await route.fulfill({ status: 428, json: {} });
+    },
+  );
+  await page.goto("/activity/activity?tab=analysis&view=groups");
+  await expect.poll(() => attempts).toBe(1);
+  await expect(page.getByText("English fallback").first()).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: en.mapping_report_generate_group_descriptions,
+    }),
+  ).toHaveCount(0);
 });
 
 test("Mapping compares scored group counts before changing the view", async ({

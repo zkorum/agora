@@ -1925,6 +1925,13 @@ export class Dto {
         analysisView: zodAnalysisView.optional(),
         checkpointSlugId: Dto.checkpointSlugId.optional(),
     });
+    static mappingDescriptionsRequest = Dto.mappingReportRequest.extend({
+        descriptionCursor: Dto.mappingReportLabelsRequest.shape.descriptionCursor,
+        audience: z.enum(["participant", "management"]),
+    });
+    static mappingDescriptionsResponse = z.strictObject({
+        status: z.enum(["available", "requested"]),
+    });
     private static mappingOutcome = z.strictObject({
         qualifiedOpinionIds: z.array(zodSlugId),
         lowerRankedOpinionIds: z.array(zodSlugId),
@@ -1966,6 +1973,9 @@ export class Dto {
                 .strictObject({
                     descriptionCursor:
                         Dto.mappingReportLabelsRequest.shape.descriptionCursor,
+                    descriptionAction: z
+                        .enum(["automatic", "generate", "pending"])
+                        .optional(),
                     groups: z.partialRecord(
                         zodPolisKey,
                         Dto.analysisFrameGroup

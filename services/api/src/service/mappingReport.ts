@@ -6,7 +6,10 @@ import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
-import { conversationTable } from "@/shared-backend/schema.js";
+import {
+    conversationTable,
+    opinionGroupCandidateDescriptionLocaleRequestTable as localeRequests,
+} from "@/shared-backend/schema.js";
 import type { Dto, zodMappingReportOption } from "@/shared/types/dto.js";
 import type { ResolveOpinionDisplayContentPreferences } from "./comment.js";
 import {
@@ -28,6 +31,7 @@ import {
     normalizedClarity,
 } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
+import { retrySerializationFailure } from "./retrySerializationFailure.js";
 import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { hasRetainedMappingSurvey } from "./survey.js";
 
@@ -158,6 +162,113 @@ function mappingReportOptions(
     });
 }
 
+export async function requestMappingGroupDescriptions({
+    db,
+    audience,
+    displayLanguage,
+    request,
+}: MappingReader & {
+    request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+}): Promise<z.infer<typeof Dto.mappingDescriptionsResponse>> {
+    const {
+        conversationSlugId,
+        checkpointSlugId,
+        analysisView,
+        descriptionCursor,
+    } = request;
+    return await retrySerializationFailure(() =>
+        getPrimaryDatabase(db).transaction(
+            async (tx) => {
+                const { restriction, isClosed } = await mappingAccess({
+                    tx,
+                    conversationSlugId,
+                    audience,
+                });
+                if (restriction) throw httpErrors.forbidden();
+                const { target } = await readMappingTimeline({
+                    db: tx,
+                    conversationSlugId,
+                    checkpointSlugId,
+                    isClosed,
+                });
+                const { manifest } = await readAnalysisFrameManifest({
+                    db: tx,
+                    conversationSlugId,
+                    displayLanguage,
+                    target,
+                    analysisView,
+                });
+                const frameKey = manifest.frameKey;
+                if (!frameKey || !manifest.aiLabelsExpected)
+                    throw httpErrors.conflict();
+                const descriptions = await readAnalysisFrameDescriptions({
+                    db: tx,
+                    conversationSlugId,
+                    frameKey,
+                    displayLanguage,
+                });
+                if (
+                    descriptionCursor !==
+                    mappingDescriptionCursor({
+                        conversationSlugId,
+                        frameKey,
+                        createdAt: descriptions.viewCreatedAt,
+                    })
+                )
+                    throw httpErrors.conflict();
+                if (!descriptions.needsDescriptionRequest)
+                    return { status: "available" };
+                await tx
+                    .insert(localeRequests)
+                    .values({
+                        candidateId: frameKey.candidateId,
+                        locale: descriptions.locale,
+                    })
+                    .onConflictDoNothing();
+                return { status: "requested" };
+            },
+            { isolationLevel: "repeatable read" },
+        ),
+    );
+}
+
+async function descriptionAction({
+    tx,
+    descriptions,
+    options,
+}: {
+    tx: PostgresTransaction;
+    descriptions: Awaited<ReturnType<typeof readAnalysisFrameDescriptions>>;
+    options: readonly AnalysisViewOption[];
+}): Promise<"automatic" | "generate" | "pending" | undefined> {
+    if (!descriptions.needsDescriptionRequest) return undefined;
+    const { frameKey, groupDescriptionDisplay } = descriptions.groupLabels;
+    const pending = await tx
+        .select({ id: localeRequests.id })
+        .from(localeRequests)
+        .where(
+            and(
+                eq(localeRequests.candidateId, frameKey.candidateId),
+                eq(localeRequests.locale, descriptions.locale),
+            ),
+        );
+    if (pending.length) return "pending";
+    const preferred = options.find(
+        (option) => option.view === "facilitator_preference",
+    );
+    const main =
+        preferred?.status === "unavailable"
+            ? options.find((option) => option.view === "auto")
+            : preferred;
+    const isMain =
+        main &&
+        main.status !== "unavailable" &&
+        main.candidate.candidateId === frameKey.candidateId;
+    return isMain || groupDescriptionDisplay.displayedLocale !== null
+        ? "automatic"
+        : "generate";
+}
+
 export async function readMappingReport({
     db,
     conversationSlugId,
@@ -275,6 +386,11 @@ export async function readMappingReport({
                 ...report,
                 opinions,
                 frame: {
+                    descriptionAction: await descriptionAction({
+                        tx,
+                        descriptions,
+                        options: view.options,
+                    }),
                     descriptionCursor: mappingDescriptionCursor({
                         conversationSlugId,
                         frameKey,

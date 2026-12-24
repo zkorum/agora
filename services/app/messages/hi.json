@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "आपका मत समूह: {group}",
   "polis_analysis_no_my_group": "इस विश्लेषण में आपको अभी तक किसी मत समूह में शामिल नहीं किया गया है।",
   "polis_analysis_opinion_groups": "मत समूह",
+  "mapping_report_generate_group_descriptions": "समूहों के विवरण तैयार करें",
+  "mapping_report_preparing_group_descriptions": "समूहों के विवरण तैयार हो रहे हैं…",
   "polis_analysis_select_group_help": "किसी समूह का सारांश और उसके प्रतिनिधि कथन देखने के लिए उसे चुनें।",
   "polis_analysis_no_groups": "इस विश्लेषण में कोई मत समूह उपलब्ध नहीं है।",
   "polis_analysis_no_representatives": "इस समूह के लिए कोई प्रतिनिधि कथन उपलब्ध नहीं है।",

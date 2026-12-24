@@ -29,6 +29,7 @@ import {
 import type { createContentTranslationAvailabilityService } from "./contentTranslationAvailability.js";
 import { toConversationContentFetchResponse } from "./conversationContent.js";
 import { requestGatheringContentTranslation } from "./gatheringTranslation.js";
+import { requestMappingGroupDescriptions } from "./mappingReport.js";
 import { requestParticipantTranslation } from "./participantTranslation.js";
 import { toProjectDisplayContent } from "./projectPage.js";
 import type { ValkeyRef } from "./valkeyRef.js";
@@ -42,6 +43,7 @@ interface Reader {
 }
 
 interface Dependencies {
+    requireMappingVerification: boolean;
     db: PostgresJsDatabase;
     availability: ReturnType<
         typeof createContentTranslationAvailabilityService
@@ -55,6 +57,7 @@ interface Dependencies {
 }
 
 export function createReaderTranslationService({
+    requireMappingVerification,
     db,
     availability,
     valkeyRef,
@@ -158,6 +161,34 @@ export function createReaderTranslationService({
             }),
             work: { db, valkey, queueScript, log, now: nowZeroMs() },
         };
+    }
+
+    async function requestMappingDescriptions({
+        reader,
+        request,
+    }: {
+        reader: Reader;
+        request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    }) {
+        if (requireMappingVerification && !verifyChallenge)
+            throw httpErrors.serviceUnavailable("Verification unavailable");
+        const { userId, admit } = readingContext(reader);
+        if (
+            request.audience === "management" &&
+            !reader.deviceStatus.isLoggedIn
+        )
+            throw httpErrors.unauthorized();
+        await admit();
+        return await requestMappingGroupDescriptions({
+            db,
+            request,
+            displayLanguage: reader.displayLanguage,
+            audience:
+                request.audience === "management" &&
+                reader.deviceStatus.isLoggedIn
+                    ? { kind: "management", userId: reader.deviceStatus.userId }
+                    : { kind: "participant", userId },
+        });
     }
 
     async function readProject({
@@ -342,6 +373,7 @@ export function createReaderTranslationService({
     }
 
     return {
+        requestMappingDescriptions,
         requestParticipant,
         readProject,
         readConversation,

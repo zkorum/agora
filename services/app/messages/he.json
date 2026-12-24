@@ -849,6 +849,8 @@
   "polis_analysis_my_group": "קבוצת הדעה שלך: {group}",
   "polis_analysis_no_my_group": "בניתוח הזה עדיין לא שויכת לקבוצת דעה.",
   "polis_analysis_opinion_groups": "קבוצות דעה",
+  "mapping_report_generate_group_descriptions": "יצירת תיאורים לקבוצות",
+  "mapping_report_preparing_group_descriptions": "תיאורי הקבוצות בהכנה…",
   "polis_analysis_select_group_help": "אפשר לבחור קבוצה כדי לראות את תיאור הקבוצה ואת ההיגדים שמייצגים אותה.",
   "polis_analysis_no_groups": "אין קבוצות דעה זמינות בניתוח הזה.",
   "polis_analysis_no_representatives": "אין היגדים מייצגים לקבוצה הזו.",

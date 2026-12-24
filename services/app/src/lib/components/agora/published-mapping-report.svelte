@@ -34,6 +34,7 @@
   import ContributionTranslation from "./contribution-translation.svelte";
   import { focusAnalysisSection } from "./focus-analysis-section.js";
   import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import MappingDescriptionAction from "./mapping-description-action.svelte";
   import {
     mappingCheckpointLabel,
     mappingFramePresentation,
@@ -50,14 +51,17 @@
   import GroupCountPicker from "./polis-analysis/group-count-picker.svelte";
   import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
+  import { getTranslationRequests } from "./translation-requests.svelte.js";
   import type { AnalysisOpinionBody } from "./view-types.js";
 
   let {
     scope,
+    background = false,
     publicSlug,
     exportAction,
   }: {
     scope: ActivityReportScope;
+    background?: boolean;
     publicSlug?: string;
     exportAction?: Snippet;
   } = $props();
@@ -173,6 +177,17 @@
     separateFrame ? selectedQuery.dataUpdatedAt : liveQuery.dataUpdatedAt,
   );
   const descriptionCursor = $derived(report?.frame?.descriptionCursor);
+  const descriptionAction = $derived(report?.frame?.descriptionAction);
+  const translations = getTranslationRequests();
+  const descriptionKey = $derived(
+    JSON.stringify([
+      scope.conversationSlugId,
+      scope.getUserId?.(),
+      scope.audience,
+      scope.locale,
+      descriptionCursor,
+    ]),
+  );
   const labelsOptions = $derived(
     mappingLabelsOptions({
       scope,
@@ -182,6 +197,8 @@
     }),
   );
   const labelsQuery = createQuery(() => labelsOptions);
+  const labels = $derived(labelsQuery.data?.labels ?? report?.frame?.labels);
+  const hasLabels = $derived(!!labels && Object.keys(labels).length > 0);
 
   function discardPause() {
     playback = { scope: playbackScope };
@@ -314,7 +331,7 @@
           frame: report.frame
             ? {
                 ...report.frame,
-                labels: labelsQuery.data?.labels ?? report.frame.labels,
+                labels: labels ?? report.frame.labels,
               }
             : undefined,
           opinions: report.opinions,
@@ -534,6 +551,30 @@
   {/if}
 {/snippet}
 
+{#snippet descriptions(atGroups: boolean)}
+  {#if !background && !paused && descriptionCursor && descriptionAction && (descriptionAction === "automatic" || (atGroups && !hasLabels))}
+    {#key translations.owner}
+      {#key `${descriptionKey}:${descriptionAction}`}
+        <MappingDescriptionAction
+          action={descriptionAction}
+          showProgress={atGroups && !hasLabels}
+          {reportUpdatedAt}
+          locale={scope.locale}
+          body={{
+            conversationSlugId: scope.conversationSlugId,
+            audience: scope.audience,
+            descriptionCursor,
+            analysisView,
+            checkpointSlugId,
+          }}
+          {descriptionKey}
+          refresh={() => (separateFrame ? selectedQuery : liveQuery).refetch()}
+        />
+      {/key}
+    {/key}
+  {/if}
+{/snippet}
+
 {#snippet analysisTabs()}
   <RoutedAnalysisTabs
     bind:this={mountedTabs}
@@ -629,6 +670,7 @@
     {/if}
     {#key frameSelection}
       <MappingReportResults
+        {descriptions}
         {headingId}
         {section}
         {participant}

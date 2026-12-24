@@ -11787,10 +11787,20 @@ export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1C
 }
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1Frame {
     'descriptionCursor': string;
+    'descriptionAction'?: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameDescriptionActionEnum;
     'groups': { [key: string]: ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValue; };
     'labels': { [key: string]: ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValue; };
     'outcomes': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameOutcomes;
 }
+
+export const ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameDescriptionActionEnum = {
+    Automatic: 'automatic',
+    Generate: 'generate',
+    Pending: 'pending',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameDescriptionActionEnum = typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameDescriptionActionEnum[keyof typeof ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameDescriptionActionEnum];
+
 export interface ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValue {
     'key': ApiV1ConversationParticipantMappingReportPost200ResponseOneOf1FrameGroupsValueKeyEnum;
     'numUsers': number;
@@ -15917,6 +15927,43 @@ export const ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1KindEnum 
 } as const;
 
 export type ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1KindEnum = typeof ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1KindEnum[keyof typeof ApiV1ParticipantHistoryResolvePostRequestVisitsInnerOneOf1KindEnum];
+
+export interface ApiV1ParticipantMappingDescriptionsRequestPost200Response {
+    'status': ApiV1ParticipantMappingDescriptionsRequestPost200ResponseStatusEnum;
+}
+
+export const ApiV1ParticipantMappingDescriptionsRequestPost200ResponseStatusEnum = {
+    Available: 'available',
+    Requested: 'requested',
+} as const;
+
+export type ApiV1ParticipantMappingDescriptionsRequestPost200ResponseStatusEnum = typeof ApiV1ParticipantMappingDescriptionsRequestPost200ResponseStatusEnum[keyof typeof ApiV1ParticipantMappingDescriptionsRequestPost200ResponseStatusEnum];
+
+export interface ApiV1ParticipantMappingDescriptionsRequestPostRequest {
+    'conversationSlugId': string;
+    'analysisView'?: ApiV1ParticipantMappingDescriptionsRequestPostRequestAnalysisViewEnum;
+    'checkpointSlugId'?: string;
+    'descriptionCursor': string;
+    'audience': ApiV1ParticipantMappingDescriptionsRequestPostRequestAudienceEnum;
+}
+
+export const ApiV1ParticipantMappingDescriptionsRequestPostRequestAnalysisViewEnum = {
+    _2: '2',
+    _3: '3',
+    _4: '4',
+    _5: '5',
+    _6: '6',
+    FacilitatorPreference: 'facilitator_preference',
+    Auto: 'auto',
+} as const;
+
+export type ApiV1ParticipantMappingDescriptionsRequestPostRequestAnalysisViewEnum = typeof ApiV1ParticipantMappingDescriptionsRequestPostRequestAnalysisViewEnum[keyof typeof ApiV1ParticipantMappingDescriptionsRequestPostRequestAnalysisViewEnum];
+export const ApiV1ParticipantMappingDescriptionsRequestPostRequestAudienceEnum = {
+    Participant: 'participant',
+    Management: 'management',
+} as const;
+
+export type ApiV1ParticipantMappingDescriptionsRequestPostRequestAudienceEnum = typeof ApiV1ParticipantMappingDescriptionsRequestPostRequestAudienceEnum[keyof typeof ApiV1ParticipantMappingDescriptionsRequestPostRequestAudienceEnum];
 
 export interface ApiV1ParticipantTranslationRequestPost200Response {
     'status': ApiV1ParticipantTranslationRequestPost200ResponseStatusEnum;
@@ -31877,6 +31924,48 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ParticipantMappingDescriptionsRequestPostRequest} apiV1ParticipantMappingDescriptionsRequestPostRequest 
+         * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ParticipantMappingDescriptionsRequestPost: async (apiV1ParticipantMappingDescriptionsRequestPostRequest: ApiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken?: string, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ParticipantMappingDescriptionsRequestPostRequest' is not null or undefined
+            assertParamExists('apiV1ParticipantMappingDescriptionsRequestPost', 'apiV1ParticipantMappingDescriptionsRequestPostRequest', apiV1ParticipantMappingDescriptionsRequestPostRequest)
+            const localVarPath = `/api/v1/participant/mapping/descriptions/request`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            if (xTurnstileToken != null) {
+                localVarHeaderParameter['x-turnstile-token'] = String(xTurnstileToken);
+            }
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ParticipantMappingDescriptionsRequestPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ParticipantTranslationRequestPostRequest} apiV1ParticipantTranslationRequestPostRequest 
          * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
          * @param {*} [options] Override http request option.
@@ -37823,6 +37912,19 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ParticipantMappingDescriptionsRequestPostRequest} apiV1ParticipantMappingDescriptionsRequestPostRequest 
+         * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest: ApiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken?: string, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ParticipantMappingDescriptionsRequestPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ParticipantMappingDescriptionsRequestPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ParticipantTranslationRequestPostRequest} apiV1ParticipantTranslationRequestPostRequest 
          * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
          * @param {*} [options] Override http request option.
@@ -41120,6 +41222,16 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ParticipantHistoryResolvePost(apiV1ParticipantHistoryResolvePostRequest: ApiV1ParticipantHistoryResolvePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ParticipantHistoryListPost200Response> {
             return localVarFp.apiV1ParticipantHistoryResolvePost(apiV1ParticipantHistoryResolvePostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1ParticipantMappingDescriptionsRequestPostRequest} apiV1ParticipantMappingDescriptionsRequestPostRequest 
+         * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest: ApiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken?: string, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ParticipantMappingDescriptionsRequestPost200Response> {
+            return localVarFp.apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -44468,6 +44580,17 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ParticipantHistoryResolvePost(apiV1ParticipantHistoryResolvePostRequest: ApiV1ParticipantHistoryResolvePostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ParticipantHistoryResolvePost(apiV1ParticipantHistoryResolvePostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1ParticipantMappingDescriptionsRequestPostRequest} apiV1ParticipantMappingDescriptionsRequestPostRequest 
+     * @param {string} [xTurnstileToken] Provide a fresh content_translation token only after HTTP 428 (new work required).
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest: ApiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken?: string, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ParticipantMappingDescriptionsRequestPost(apiV1ParticipantMappingDescriptionsRequestPostRequest, xTurnstileToken, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

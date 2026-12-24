@@ -24,6 +24,7 @@ import {
 import {
     readMappingReport,
     readMappingReportLabels,
+    requestMappingGroupDescriptions,
 } from "../src/service/mappingReport.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto, type AnalysisFrameKey } from "../src/shared/types/dto.js";
@@ -677,6 +678,19 @@ describe("published analysis frame reads", () => {
         await expect(readMappingReportLabels(paused)).rejects.toMatchObject({
             statusCode: 403,
         });
+        await expect(
+            requestMappingGroupDescriptions({
+                db,
+                audience,
+                displayLanguage: "fr",
+                request: {
+                    audience: audience.kind,
+                    conversationSlugId,
+                    descriptionCursor: paused.descriptionCursor,
+                },
+            }),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(await localeRequests(frameKey.candidateId)).toEqual([]);
     });
 
     it("does not offer a historical three-group variant with only two populated groups", async () => {
@@ -1280,7 +1294,36 @@ describe("published analysis frame reads", () => {
             .from(requests)
             .where(eq(requests.candidateId, candidateId));
     }
-    it("still requests English descriptions for a newly selected unlabelled candidate", async () => {
+    async function descriptionRequest({
+        conversationSlugId,
+        displayLanguage,
+    }: {
+        conversationSlugId: string;
+        displayLanguage: string;
+    }) {
+        const scope = {
+            db: withReplicas(db, [replicaDb]),
+            conversationSlugId,
+            displayLanguage,
+            audience: { kind: "participant" } as const,
+            resolveDisplayContentPreferences: englishPreferences,
+        };
+        const report = await readMappingReport(scope);
+        if (report.kind !== "report" || !report.frame)
+            throw new Error("Missing frame");
+        expect(report.frame.descriptionAction).toBe("automatic");
+        const request = {
+            audience: scope.audience.kind,
+            conversationSlugId,
+            descriptionCursor: report.frame.descriptionCursor,
+        };
+        return (descriptionCursor = request.descriptionCursor) =>
+            requestMappingGroupDescriptions({
+                ...scope,
+                request: { ...request, descriptionCursor },
+            });
+    }
+    it("only requests missing English descriptions through the separate action", async () => {
         const frame = await publishedFrame();
         await db
             .update(schema.opinionGroupLineageTable)
@@ -1293,6 +1336,15 @@ describe("published analysis frame reads", () => {
             ...frame,
         });
         expect(labels.labels).toEqual({});
+        const request = await descriptionRequest({
+            ...frame,
+            displayLanguage: "en",
+        });
+        await expect(request("stale")).rejects.toMatchObject({
+            statusCode: 409,
+        });
+        expect(await localeRequests(frame.frameKey.candidateId)).toEqual([]);
+        await request();
         expect(await localeRequests(frame.frameKey.candidateId)).toMatchObject([
             { locale: "en" },
         ]);
@@ -1314,8 +1366,15 @@ describe("published analysis frame reads", () => {
         expect((await read()).groupDescriptionDisplay.displayedLocale).toBe(
             "en",
         );
+        const request = await descriptionRequest({
+            ...frame,
+            displayLanguage: "fr",
+        });
+        expect(await localeRequests(frame.frameKey.candidateId)).toEqual([]);
+        await Promise.all([request(), request()]);
         const before = await localeRequests(frame.frameKey.candidateId);
         expect(before).toMatchObject([{ locale: "fr" }]);
+        await request();
         await read();
         expect(await localeRequests(frame.frameKey.candidateId)).toEqual(
             before,

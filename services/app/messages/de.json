@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "Ihre Meinungsgruppe: {group}",
   "polis_analysis_no_my_group": "Sie sind in dieser Analyse keiner Meinungsgruppe zugeordnet.",
   "polis_analysis_opinion_groups": "Meinungsgruppen",
+  "mapping_report_generate_group_descriptions": "Gruppenbeschreibungen erstellen",
+  "mapping_report_preparing_group_descriptions": "Gruppenbeschreibungen werden erstellt…",
   "polis_analysis_select_group_help": "Wählen Sie eine Gruppe aus, um ihre Zusammenfassung und ihre repräsentativen Aussagen zu sehen.",
   "polis_analysis_no_groups": "Für diese Analyse sind keine Meinungsgruppen verfügbar.",
   "polis_analysis_no_representatives": "Für diese Gruppe liegen keine repräsentativen Aussagen vor.",

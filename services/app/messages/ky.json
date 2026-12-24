@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "Сиздин пикир тобуңуз: {group}",
   "polis_analysis_no_my_group": "Бул талдоодо сиз пикир топторунун бирине да киргизилген жоксуз.",
   "polis_analysis_opinion_groups": "Пикир топтору",
+  "mapping_report_generate_group_descriptions": "Топтордун сүрөттөмөлөрүн түзүү",
+  "mapping_report_preparing_group_descriptions": "Топтордун сүрөттөмөлөрү даярдалууда…",
   "polis_analysis_select_group_help": "Топтун сүрөттөмөсүн жана ага мүнөздүү пикирлерди көрүү үчүн топту тандаңыз.",
   "polis_analysis_no_groups": "Бул талдоодо пикир топтору жок.",
   "polis_analysis_no_representatives": "Бул топко мүнөздүү пикирлер жок.",

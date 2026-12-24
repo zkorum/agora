@@ -835,6 +835,8 @@
   "polis_analysis_my_group": "Votre groupe d’opinion : {group}",
   "polis_analysis_no_my_group": "Aucun groupe d’opinion ne vous a été attribué dans cette analyse.",
   "polis_analysis_opinion_groups": "Groupes d’opinion",
+  "mapping_report_generate_group_descriptions": "Générer les descriptions des groupes",
+  "mapping_report_preparing_group_descriptions": "Préparation des descriptions des groupes…",
   "polis_analysis_select_group_help": "Sélectionnez un groupe pour voir sa description et ses propositions représentatives.",
   "polis_analysis_no_groups": "Aucun groupe d’opinion n’est disponible pour cette analyse.",
   "polis_analysis_no_representatives": "Aucune proposition représentative n’est disponible pour ce groupe.",

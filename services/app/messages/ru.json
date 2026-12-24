@@ -853,6 +853,8 @@
   "polis_analysis_my_group": "Ваша группа мнений: {group}",
   "polis_analysis_no_my_group": "В этом анализе вы не отнесены ни к одной группе мнений.",
   "polis_analysis_opinion_groups": "Группы мнений",
+  "mapping_report_generate_group_descriptions": "Создать описания групп",
+  "mapping_report_preparing_group_descriptions": "Подготовка описаний групп…",
   "polis_analysis_select_group_help": "Выберите группу, чтобы посмотреть её описание и характерные для неё высказывания.",
   "polis_analysis_no_groups": "В этом анализе нет групп мнений.",
   "polis_analysis_no_representatives": "Для этой группы нет характерных высказываний.",

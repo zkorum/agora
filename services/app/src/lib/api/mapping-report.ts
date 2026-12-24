@@ -9,18 +9,26 @@ import {
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
+import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ConversationManagementMappingReport,
   postApiV1ConversationManagementMappingReportLabels,
   postApiV1ConversationParticipantMappingReport,
   postApiV1ConversationParticipantMappingReportLabels,
+  postApiV1ParticipantMappingDescriptionsRequest,
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ConversationParticipantMappingReportData,
   PostApiV1ConversationParticipantMappingReportResponse,
+  PostApiV1ParticipantMappingDescriptionsRequestData,
 } from "./generated/types.gen.js";
+import {
+  translationFailure,
+  type TranslationOutcome,
+} from "./participant-translation.js";
 import { safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
+import { boundedBallotRequest } from "./write-recovery.js";
 
 export const mappingReportKey = "mapping-report";
 export const mappingLabelsKey = "mapping-labels";
@@ -32,8 +40,43 @@ export type MappingReport = Extract<
 export type MappingAnalysisView =
   MappingReport["analysisView"]["requestedView"];
 
-// The cursor identifies a candidate, not a revision of its descriptions.
-// Retire overlays (including in-flight reads) on a fresh full report.
+export type MappingDescriptionRequest =
+  PostApiV1ParticipantMappingDescriptionsRequestData["body"];
+
+export async function requestMappingDescriptions({
+  client,
+  locale,
+  body,
+  signal,
+  token,
+}: {
+  client: Client;
+  locale: ActivityReportScope["locale"];
+  body: MappingDescriptionRequest;
+  signal: AbortSignal;
+  token?: string;
+}): Promise<TranslationOutcome> {
+  try {
+    const { data } = await boundedBallotRequest({
+      signal,
+      request: (signal) =>
+        postApiV1ParticipantMappingDescriptionsRequest({
+          client,
+          signal,
+          headers: {
+            ...apiLanguageHeaders(locale),
+            ...(token ? { "x-turnstile-token": token } : {}),
+          },
+          body,
+          throwOnError: true,
+        }),
+    });
+    return data.status === "requested" ? "pending" : "available";
+  } catch (error) {
+    return translationFailure({ error, token });
+  }
+}
+
 export function mappingLabelsOptions({
   scope,
   descriptionCursor,
@@ -62,8 +105,6 @@ export function mappingLabelsOptions({
       descriptionCursor,
       reportUpdatedAt,
     ],
-    // Full reads already supply labels and register language demand. Only a
-    // paused result can outlive every query that would refresh its labels.
     enabled: paused && !!descriptionCursor,
     meta: {
       privateResultsUserId: userId,
