@@ -128,7 +128,7 @@ const { isGuestOrLoggedIn } = storeToRefs(authStore);
 const formatDateTime = useLocalizedDateTimeFormatter();
 
 const importStatusQuery = useImportStatusQuery({
-  importSlugId: props.importSlugId,
+  importSlugId: () => props.importSlugId,
   enabled: computed(() => isGuestOrLoggedIn.value),
 });
 

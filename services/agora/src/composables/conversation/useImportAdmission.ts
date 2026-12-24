@@ -12,7 +12,7 @@ export function useImportAdmission({
   const isImportAdmissionEnabled = computed(
     () => toValue(isLoggedIn) && isImportMode.value
   );
-  const activeImportQuery = useActiveImportQuery({
+  const { activeImportQuery, recordAcceptedImport } = useActiveImportQuery({
     enabled: isImportAdmissionEnabled,
   });
   // Disabling a query preserves its cached data. Scope admission to the current
@@ -23,5 +23,5 @@ export function useImportAdmission({
       (activeImportQuery.data.value?.hasActiveImport ?? false)
   );
 
-  return { activeImportQuery, hasActiveImport };
+  return { activeImportQuery, hasActiveImport, recordAcceptedImport };
 }
