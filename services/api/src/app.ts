@@ -28,7 +28,7 @@ import {
     phoneSmsCostOverridesSchema,
 } from "./service/phoneSmsPricing.js";
 import { seedSuggestionSourceNames } from "./service/seedSuggestionSourceName.js";
-import { mistralLarge3, qwen3 } from "./service/aiPricing.js";
+import { amazonErgo, mistralLarge3 } from "./service/aiPricing.js";
 import { PROJECT_DOCUMENT_MAX_URL_EXPIRY_SECONDS } from "./service/projectDocumentPolicy.js";
 
 export type Environment = "development" | "production" | "staging" | "test";
@@ -297,11 +297,12 @@ const baseConfigSchema = sharedConfigSchema.extend({
     AI_SUGGESTIONS_ENABLED: environmentBoolean(false),
     GATHERING_TO_POLIS_ENABLED: booleanSetting.optional(),
     GATHERING_TO_POLIS_PROVIDER: z.enum(["bedrock", "simulated"]).optional(),
+    GATHERING_TO_POLIS_MODEL: z.string().trim().min(1).default(amazonErgo.model),
     GATHERING_TO_POLIS_CHECK_MODEL: z
         .string()
         .trim()
         .min(1)
-        .default(qwen3.model),
+        .default(amazonErgo.model),
     // Where suggestions come from: "bedrock" (the real model, with the AWS credentials
     // of the process) or "simulated" (canned answers with no model call, for tests).
     AI_SUGGESTIONS_SOURCE: z.enum(seedSuggestionSourceNames).optional(),

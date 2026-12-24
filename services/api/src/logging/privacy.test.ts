@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApiLogPrivacy, logApiError } from "./privacy.js";
+import { InvalidGenerationOutput } from "../gathering-to-polis-worker/protocol.js";
 import { identifyFailure } from "../shared-backend/dependencyDiagnostics.js";
 import { logSeedSuggestionEvent } from "../service/seedSuggestion.js";
 import { enqueueConversationForMathWork } from "../shared-backend/analysisScheduler.js";
@@ -228,12 +229,59 @@ describe("API logging privacy", () => {
             await capture.server.close();
         }
     });
+    it("keeps the worker location and rejection reason without model data or forged frames", async () => {
+        const capture = captureServer();
+        const root = new URL("../gathering-to-polis-worker/", import.meta.url);
+        const message = `private-answer\n    at ${root}private-forged.ts:4:2`;
+        const error = Object.assign(new InvalidGenerationOutput("quote"), {
+            message,
+            cause: new SyntaxError("private-model-output"),
+        });
+        error.stack = `Error: ${message}\n    at private-name (${root}generate.ts:98:21)\n    at /private-home/person@example.invalid/file.js:2:4`;
+        try {
+            logApiError({
+                logger: capture.server.log,
+                level: "warn",
+                event: {
+                    event: "mapping_generation_failed",
+                    gatheringToPolis: {
+                        outcome: "failed",
+                        reason: "invalid_output",
+                        stage: "extract",
+                        invalidOutput: error.detail,
+                        calls: 1,
+                        reservedTokens: 6400,
+                        attemptCount: 1,
+                        ageMs: 5123,
+                    },
+                },
+                error,
+            });
+            expect(capture.records()[0]).toMatchObject({
+                event: "mapping_generation_failed",
+                gatheringToPolis: { stage: "extract", invalidOutput: "quote" },
+            });
+            expect(capture.records()[0]).toHaveProperty(
+                "err.stack",
+                expect.stringContaining(
+                    "gathering-to-polis-worker/generate.ts:98:21",
+                ),
+            );
+            expect(capture.lines.join("")).not.toMatch(
+                /private-|example\.invalid|file:\/\//,
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
     it("emits generation totals without source text, model payloads or identifiers", async () => {
         const capture = captureServer();
         try {
             const totals = {
-                outcome: "retry",
-                reason: "provider_unavailable",
+                outcome: "failed",
+                reason: "invalid_output",
+                invalidOutput: "quote",
+                stage: "extract",
                 calls: 2,
                 reservedTokens: 11000,
                 attemptCount: 1,
@@ -246,6 +294,10 @@ describe("API logging privacy", () => {
                         answer: "private-answer",
                         draftId: "private-draft",
                         providerResponse: "private-provider",
+                        prompt: "private-prompt",
+                        userId: "private-user",
+                        quote: "private-quote",
+                        validationError: new SyntaxError("private-json"),
                     },
                 },
                 "Gathering-to-Polis generation",
@@ -253,6 +305,36 @@ describe("API logging privacy", () => {
             expect(capture.records()[0]).toMatchObject({
                 gatheringToPolis: totals,
                 msg: "Gathering-to-Polis generation",
+            });
+            capture.server.log.info(
+                {
+                    gatheringToPolis: {
+                        ...totals,
+                        stage: "private-stage",
+                        invalidOutput: "private-model-output",
+                    },
+                },
+                "Gathering-to-Polis generation",
+            );
+            expect(capture.records()).toHaveLength(2);
+            capture.server.log.info(
+                {
+                    gatheringToPolis: {
+                        ...totals,
+                        outcome: "ready",
+                        suggestionCount: 3,
+                        omittedCandidates: 1,
+                        suggestions: ["private-suggestion"],
+                    },
+                },
+                "Gathering-to-Polis generation",
+            );
+            expect(capture.records()[2]).toMatchObject({
+                gatheringToPolis: {
+                    outcome: "ready",
+                    suggestionCount: 3,
+                    omittedCandidates: 1,
+                },
             });
             expect(capture.lines.join("")).not.toContain("private-");
         } finally {

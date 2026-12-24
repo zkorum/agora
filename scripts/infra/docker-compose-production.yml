@@ -67,6 +67,7 @@ services:
       GATHERING_TO_POLIS_ENABLED:
       AI_SUGGESTIONS_BEDROCK_REGION:
       AI_SUGGESTIONS_BEDROCK_MODEL_ID:
+      GATHERING_TO_POLIS_MODEL:
       GATHERING_TO_POLIS_CHECK_MODEL:
       PHONE_SMS_BUDGET_ALERT_EMAIL: "${PHONE_SMS_BUDGET_ALERT_EMAIL:?Set the operator alert email}"
       VERIFICATOR_SVC_BASE_URL: "http://verificator-svc:8000"
@@ -188,7 +189,7 @@ services:
       CONNECTION_STRING: *writer-connection
       NODE_ENV: "production"
       GATHERING_TO_POLIS_PROVIDER: "bedrock"
-      AI_SUGGESTIONS_BEDROCK_REGION:
+      GATHERING_TO_POLIS_REGION:
       GATHERING_TO_POLIS_CHECK_REGION:
     stop_grace_period: 2m
     restart: unless-stopped

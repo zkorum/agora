@@ -130,6 +130,13 @@ type ApiErrorEvent =
       }
     | { event: "import_event_failed" }
     | { event: "worker_failed" }
+    | {
+          event: "mapping_generation_failed";
+          gatheringToPolis: Extract<
+              NonNullable<LogContext["gatheringToPolis"]>,
+              { reason: string }
+          >;
+      }
     | { event: "server_shutdown_failed" }
     | ({
           event: "vote_buffer";
@@ -152,6 +159,7 @@ const apiErrorMessages = {
     dependency_failed: "Dependency call failed",
     import_event_failed: "[ImportWorkerEventBridge] Failed to process event",
     worker_failed: "Worker stopped unexpectedly",
+    mapping_generation_failed: "Gathering-to-Polis generation",
     server_shutdown_failed: "[API] Error during shutdown",
     vote_buffer: "Vote buffer operation failed",
     server_start_failed: "API server failed to start",

@@ -32,7 +32,7 @@ async function runWorker() {
                       });
                   },
                   regions: {
-                      writer: config.AI_SUGGESTIONS_BEDROCK_REGION,
+                      writer: config.GATHERING_TO_POLIS_REGION,
                       checker: config.GATHERING_TO_POLIS_CHECK_REGION,
                   },
               })
@@ -69,7 +69,19 @@ async function runWorker() {
                         error,
                     });
                 },
-                onEvent: (gatheringToPolis) => {
+                onEvent: ({ error, ...gatheringToPolis }) => {
+                    if (error && "reason" in gatheringToPolis) {
+                        logApiError({
+                            logger: log,
+                            level: "warn",
+                            event: {
+                                event: "mapping_generation_failed",
+                                gatheringToPolis,
+                            },
+                            error,
+                        });
+                        return;
+                    }
                     log.info(
                         { gatheringToPolis },
                         "Gathering-to-Polis generation",

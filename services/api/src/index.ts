@@ -199,7 +199,7 @@ const conversationDraftService = createConversationDraftService({
     gatheringToPolisConfig: config.GATHERING_TO_POLIS_ENABLED
         ? {
               provider: config.GATHERING_TO_POLIS_PROVIDER,
-              model: config.AI_SUGGESTIONS_BEDROCK_MODEL_ID,
+              model: config.GATHERING_TO_POLIS_MODEL,
               checkModel: config.GATHERING_TO_POLIS_CHECK_MODEL,
           }
         : undefined,

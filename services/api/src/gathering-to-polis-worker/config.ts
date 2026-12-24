@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sharedConfigSchema } from "@/shared-backend/config.js";
 import { simulationScenario } from "../runtimeProviders.js";
-import { mistralLarge3, qwen3 } from "../service/aiPricing.js";
+import { amazonErgo } from "../service/aiPricing.js";
 
 export const gatheringToPolisWorkerConfig = z.discriminatedUnion(
     "GATHERING_TO_POLIS_PROVIDER",
@@ -17,16 +17,16 @@ export const gatheringToPolisWorkerConfig = z.discriminatedUnion(
             NODE_ENV: z.enum(["staging", "production"]),
             AGORA_DEV_MODE: z.literal("false").optional(),
             GATHERING_TO_POLIS_SCENARIO: z.never().optional(),
-            AI_SUGGESTIONS_BEDROCK_REGION: z
+            GATHERING_TO_POLIS_REGION: z
                 .string()
                 .trim()
                 .min(1)
-                .default(mistralLarge3.region),
+                .default(amazonErgo.region),
             GATHERING_TO_POLIS_CHECK_REGION: z
                 .string()
                 .trim()
                 .min(1)
-                .default(qwen3.region),
+                .default(amazonErgo.region),
         }),
     ],
 );

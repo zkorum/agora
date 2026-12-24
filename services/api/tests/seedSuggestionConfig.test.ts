@@ -54,9 +54,13 @@ describe("AI suggestions production configuration", () => {
         expect(result.success).toBe(true);
     });
     it("requires Turnstile by default unless Gathering generation is disabled", () => {
-        expect(configSchema.parse(production).GATHERING_TO_POLIS_ENABLED).toBe(
-            false,
-        );
+        expect(configSchema.parse(production)).toMatchObject({
+            GATHERING_TO_POLIS_ENABLED: false,
+            GATHERING_TO_POLIS_MODEL: "us.amazon.ergo-1.0",
+            GATHERING_TO_POLIS_CHECK_MODEL: "us.amazon.ergo-1.0",
+            AI_SUGGESTIONS_BEDROCK_MODEL_ID:
+                "mistral.mistral-large-3-675b-instruct",
+        });
         const result = configSchema.safeParse({
             ...production,
             GATHERING_TO_POLIS_ENABLED: undefined,
@@ -69,6 +73,7 @@ describe("AI suggestions production configuration", () => {
         for (const invalid of [
             { AI_SUGGESTIONS_BEDROCK_REGION: " " },
             { AI_SUGGESTIONS_BEDROCK_MODEL_ID: "" },
+            { GATHERING_TO_POLIS_MODEL: " " },
             { GATHERING_TO_POLIS_CHECK_MODEL: " " },
             { PHONE_TURNSTILE_ENABLED: "true" },
         ]) {

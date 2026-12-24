@@ -25,21 +25,21 @@ import {
 import { authorizedGenerationDraft, parseGenerationDraft } from "./source.js";
 import { generateSeedSuggestions } from "./generate.js";
 import { createGenerationBudget } from "./budget.js";
-import {
-    aiPrice,
-    dispatchMicros,
-    mistralLarge3,
-    qwen3,
-} from "../service/aiPricing.js";
+import { aiPrice, dispatchMicros, amazonErgo } from "../service/aiPricing.js";
 import { isAiLimit, settleAi } from "../service/aiBudget.js";
 import { measureTurn, type GenerationModelInput } from "./converseInput.js";
 import {
     GenerationError,
+    InvalidGenerationOutput,
     generationRole,
+    generationRegions,
     type GenerationProvider,
+    type GenerationRequest,
     type GenerationRegions,
 } from "./protocol.js";
 import type { GatheringToPolisLogEvent } from "@/shared-backend/logPrivacy.js";
+
+type GenerationEvent = GatheringToPolisLogEvent & { error?: GenerationError };
 
 function generatedSuggestions({
     texts,
@@ -72,7 +72,10 @@ export function createGatheringToPolisWorker({
     database,
     provider,
     providerKind,
-    regions = { writer: mistralLarge3.region, checker: qwen3.region },
+    regions: configuredRegions = {
+        writer: amazonErgo.region,
+        checker: amazonErgo.region,
+    },
     signal,
     onEvent,
     onApplicationError,
@@ -82,12 +85,18 @@ export function createGatheringToPolisWorker({
     providerKind: typeof jobs.$inferSelect.provider;
     regions?: GenerationRegions;
     signal: AbortSignal;
-    onEvent: (event: GatheringToPolisLogEvent) => void;
+    onEvent: (event: GenerationEvent) => void;
     onApplicationError: (error: unknown) => void;
 }) {
     const db = getPrimaryDatabase(database);
 
-    async function processGeneration(lease: GenerationLease) {
+    async function processGeneration({
+        lease,
+        generate,
+    }: {
+        lease: GenerationLease;
+        generate: GenerationProvider;
+    }) {
         const { job } = lease;
         if (job.attempts > generationLimits.attempts)
             throw new GenerationError("limit");
@@ -127,6 +136,10 @@ export function createGatheringToPolisWorker({
         const userId = job.requestedBy;
         if (!userId) throw new GenerationError("needs_refresh");
         const simulated = providerKind === "simulated";
+        const regions = generationRegions({
+            context,
+            configured: configuredRegions,
+        });
         const writerPrice = aiPrice({
             model: context.model,
             region: regions.writer,
@@ -151,7 +164,7 @@ export function createGatheringToPolisWorker({
             stage,
         }: {
             input: GenerationModelInput;
-            stage: Parameters<GenerationProvider>[0]["request"]["stage"];
+            stage: GenerationRequest["stage"];
         }) => {
             signal.throwIfAborted();
             const { tokens, inputBytes } = measureTurn(input);
@@ -185,7 +198,7 @@ export function createGatheringToPolisWorker({
             checkpoints: await lease.loadCheckpoints(),
             checkpoint: lease.checkpoint,
             generate: (request) =>
-                provider({
+                generate({
                     context,
                     request,
                     attempt: job.attempts,
@@ -237,7 +250,11 @@ export function createGatheringToPolisWorker({
                         updatedAt: sql`clock_timestamp()`,
                     })
                     .where(eq(drafts.id, job.draftId));
-                return ready;
+                return {
+                    ...ready,
+                    suggestionCount: document.mappingSuggestions.length,
+                    omittedCandidates: result.omittedCandidates,
+                };
             },
             { isolationLevel: "read committed" },
         );
@@ -252,13 +269,34 @@ export function createGatheringToPolisWorker({
             attemptCount: lease.job.attempts,
             queueWaitMs: lease.job.queueWaitMs,
         });
-        let outcome: GatheringToPolisLogEvent | undefined;
+        let outcome: GenerationEvent | undefined;
+        let stage: GenerationRequest["stage"] | undefined;
         try {
-            outcome = await processGeneration(lease);
+            outcome = await processGeneration({
+                lease,
+                generate: (turn) => {
+                    stage = turn.request.stage;
+                    return provider(turn);
+                },
+            });
         } catch (error) {
             if (signal.aborted) return true;
             if (error instanceof GenerationError || isAiLimit(error)) {
                 outcome = await lease.fail(error.reason);
+                if (outcome)
+                    outcome = {
+                        ...outcome,
+                        stage,
+                        error:
+                            error instanceof GenerationError &&
+                            error.reason === "invalid"
+                                ? error
+                                : undefined,
+                        invalidOutput:
+                            error instanceof InvalidGenerationOutput
+                                ? error.detail
+                                : undefined,
+                    };
             } else if (
                 error instanceof z.ZodError ||
                 error instanceof SyntaxError
