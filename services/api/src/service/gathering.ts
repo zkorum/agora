@@ -62,6 +62,8 @@ import {
 } from "./gatheringEligibility.js";
 import {
     insertGatheringResponse,
+    type KnownGatheringVersion,
+    loadGatheringVersions,
     readGatheringAnswersByContentId,
     saveGatheringVersion,
 } from "./gatheringPersistence.js";
@@ -102,6 +104,7 @@ async function displayResponse({
     response,
     userId,
     contentId,
+    knownVersion,
     conversationSlugId,
     displayPreferences = originalContentDisplayRequest,
     permitsTranslation = false,
@@ -110,6 +113,7 @@ async function displayResponse({
     response: Response;
     userId: string | undefined;
     contentId: number;
+    knownVersion?: KnownGatheringVersion;
     conversationSlugId: string;
     displayPreferences?: ContentDisplayRequest;
     permitsTranslation?: boolean;
@@ -119,6 +123,7 @@ async function displayResponse({
             tx,
             userId,
             versions: [{ response, contentId }],
+            knownVersion,
             conversationSlugId,
             displayPreferences,
             permitsTranslation,
@@ -138,6 +143,7 @@ async function displayResponses(
 async function readResponsePage({
     tx,
     versions,
+    knownVersion,
     userId,
     conversationSlugId,
     displayPreferences = originalContentDisplayRequest,
@@ -146,6 +152,7 @@ async function readResponsePage({
 }: {
     tx: PostgresTransaction;
     versions: { response: Response; contentId: number }[];
+    knownVersion?: KnownGatheringVersion;
     publicCount?: number;
     userId: string | undefined;
     conversationSlugId: string;
@@ -155,26 +162,20 @@ async function readResponsePage({
     Pick<z.infer<typeof Dto.gatheringListResponse>, "responses" | "pageVersion">
 > {
     if (versions.length === 0) return { responses: [] };
-    const contentIds = [
-        ...new Set(
+    const { contents, answersByContent } = await loadGatheringVersions({
+        tx,
+        knownVersion,
+        contentIds: new Set(
             versions.flatMap(({ response, contentId }) =>
                 response.baselineContentId === null
                     ? [contentId]
                     : [contentId, response.baselineContentId],
             ),
         ),
-    ];
-    const contents = await tx
-        .select()
-        .from(gatheringResponseContentTable)
-        .where(inArray(gatheringResponseContentTable.id, contentIds));
+    });
     const contentsById = new Map(
         contents.map((content) => [content.id, content]),
     );
-    const answersByContent = await readGatheringAnswersByContentId({
-        tx,
-        contentIds,
-    });
     const authorIds = [
         ...new Set(
             versions.flatMap(({ response }) =>
@@ -1160,7 +1161,8 @@ export async function saveGatheringResponse({
         } catch {
             throw httpErrors.badRequest("Invalid Gathering answers");
         }
-        let response: Response & { currentContentId: number };
+        let response: Response;
+        let content: KnownGatheringVersion["content"];
         const change = request.change;
         if (change.action === "edit") {
             const existing = (
@@ -1210,9 +1212,6 @@ export async function saveGatheringResponse({
                 (!newSourceVersion && current.publicId !== change.sourceVersion)
             )
                 throw httpErrors.conflict("Response changed");
-            // Legacy callers expect identical edits to be a no-op. Each
-            // participant save needs its own receipt even if another tab
-            // committed the same text while the editor was open.
             if (newSourceVersion === undefined) {
                 const previous = (
                     await readGatheringAnswersByContentId({
@@ -1234,13 +1233,14 @@ export async function saveGatheringResponse({
                         response: existing,
                         userId,
                         contentId: current.id,
+                        knownVersion: { content: current, answers: previous },
                     });
             }
             await requireImmediateContributionPublication({
                 tx,
                 conversationId: conversation.id,
             });
-            const content = await saveGatheringVersion({
+            content = await saveGatheringVersion({
                 tx,
                 response: existing,
                 answers,
@@ -1282,16 +1282,14 @@ export async function saveGatheringResponse({
                 .limit(1);
             if (existing.length > 0)
                 throw httpErrors.conflict("Response already exists");
-            response = (
-                await insertGatheringResponse({
-                    tx,
-                    newSourceVersion,
-                    conversationId: conversation.id,
-                    configId: conversation.config.id,
-                    authorId: userId,
-                    answers,
-                })
-            ).response;
+            ({ response, content } = await insertGatheringResponse({
+                tx,
+                newSourceVersion,
+                conversationId: conversation.id,
+                configId: conversation.config.id,
+                authorId: userId,
+                answers,
+            }));
         }
         await tx
             .update(conversationTable)
@@ -1304,7 +1302,8 @@ export async function saveGatheringResponse({
             conversationSlugId: request.conversationSlugId,
             response,
             userId,
-            contentId: response.currentContentId,
+            contentId: content.id,
+            knownVersion: { content, answers },
         });
     });
 }

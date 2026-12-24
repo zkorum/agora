@@ -1,5 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import type { GetConversationExportStatusResponse } from "src/shared/types/dto";
+import type {
+  GetConversationExportHistoryResponse,
+  GetConversationExportStatusResponse,
+} from "src/shared/types/dto";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
 import { computed, type MaybeRefOrGetter, toValue } from "vue";
 
@@ -17,6 +20,7 @@ export function useExportHistoryQuery({
 }) {
   const { fetchExportHistory } = useBackendConversationExportApi();
   const viewerScope = useViewerQueryScope();
+  const client = useQueryClient();
 
   return useQuery({
     queryKey: computed(
@@ -27,7 +31,13 @@ export function useExportHistoryQuery({
           viewerScope.value,
         ] as const
     ),
-    queryFn: ({ queryKey: [, slug] }) => fetchExportHistory(slug),
+    queryFn: async ({ queryKey: [, slug, viewer] }) => {
+      const history = await fetchExportHistory(slug);
+      return history.filter(
+        ({ exportSlugId }) =>
+          !client.getQueryData(["deletedExport", exportSlugId, viewer])
+      );
+    },
     enabled: computed(() => toValue(enabled)),
     staleTime: 0, // Always stale - exports can change frequently
     retry: false,
@@ -70,22 +80,33 @@ export function useRequestExportMutation() {
 export function useDeleteExportMutation() {
   const { deleteExport } = useBackendConversationExportApi();
   const queryClient = useQueryClient();
+  const viewerScope = useViewerQueryScope();
 
   return useMutation({
+    onMutate: () => viewerScope.value,
     mutationFn: ({
       exportSlugId,
     }: {
       exportSlugId: string;
       conversationSlugId: string;
     }) => deleteExport(exportSlugId),
-    onSuccess: (_data, variables) => {
-      // Invalidate export history to remove the deleted export
-      void queryClient.invalidateQueries({
-        queryKey: ["exportHistory", variables.conversationSlugId],
-      });
-      // Remove the export status query from cache to prevent 404 refetch
+    onSuccess: (_data, { conversationSlugId, exportSlugId }, requester) => {
+      if (!requester || requester.userId !== viewerScope.value.userId) return;
+      const queryKey = ["exportHistory", conversationSlugId, requester];
+      queryClient.setQueryData(
+        ["deletedExport", exportSlugId, requester],
+        true
+      );
+      void queryClient.cancelQueries({ queryKey, exact: true });
+      queryClient.setQueryData<GetConversationExportHistoryResponse>(
+        queryKey,
+        (history) =>
+          history?.filter((item) => item.exportSlugId !== exportSlugId)
+      );
+      void queryClient.invalidateQueries({ queryKey, exact: true });
       queryClient.removeQueries({
-        queryKey: ["exportStatus", variables.exportSlugId],
+        queryKey: ["exportStatus", exportSlugId, requester],
+        exact: true,
       });
     },
     retry: false,

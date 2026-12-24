@@ -12,12 +12,14 @@ import {
     vi,
 } from "vitest";
 import { fetchFeedPage, fetchFeedHead } from "../src/service/feed.js";
+import { getUserPosts } from "../src/service/user.js";
 import {
     conversationContentTable,
     conversationDraftTable,
     conversationModerationTable,
     conversationTable,
     conversationViewSnapshotTable,
+    organizationMembershipTable,
     organizationTable,
     polisConversationConfigTable,
     projectOrganizationOwnershipTable,
@@ -68,7 +70,7 @@ describe("server-owned feed pagination", () => {
     beforeEach(async () => {
         await client.unsafe(`TRUNCATE "conversation", "conversation_draft", "conversation_content", "conversation_view_snapshot", "conversation_moderation",
             "polis_conversation_config", "ranking_conversation_config", "ranking_conversation_stats_snapshot",
-            "project", "project_organization_ownership", "organization", "user" RESTART IDENTITY CASCADE`);
+            "project", "project_organization_ownership", "organization_membership", "organization", "user" RESTART IDENTITY CASCADE`);
         await db.insert(userTable).values([
             { id: viewerId, username: "viewer" },
             { id: authorId, username: "author" },
@@ -600,6 +602,45 @@ describe("server-owned feed pagination", () => {
             expect(head.topConversationSlugIdList).not.toContain("owner001");
         },
     );
+
+    it("continues user activity past an unreplicated cursor and stops for an unknown cursor", async () => {
+        await db.transaction(
+            async (staleReader) => {
+                await staleReader
+                    .select({ id: conversationTable.id })
+                    .from(conversationTable)
+                    .limit(1);
+                await db.insert(organizationMembershipTable).values({
+                    userId: viewerId,
+                    organizationId: 1,
+                    role: "manager",
+                });
+                await addConversation({ slugId: "feed0045" });
+                await addConversation({ slugId: "feed0046" });
+                const request = {
+                    db: withReplicas(db, [staleReader]),
+                    userId: viewerId,
+                    baseImageServiceUrl: "https://example.org/",
+                    currentDisplayLanguage: "en",
+                    polisAndBwsOnly: true,
+                    limit: 1,
+                } satisfies Parameters<typeof getUserPosts>[0];
+                const first = await getUserPosts(request);
+                expect([...first.keys()]).toEqual(["feed0046"]);
+                const next = await getUserPosts({
+                    ...request,
+                    lastPostSlugId: "feed0046",
+                });
+                expect([...next.keys()]).toEqual(["feed0045"]);
+                const missing = await getUserPosts({
+                    ...request,
+                    lastPostSlugId: "unknown1",
+                });
+                expect(missing.size).toBe(0);
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+    });
 
     it("removes unlisted activities from the head and page before replication", async () => {
         await db.transaction(

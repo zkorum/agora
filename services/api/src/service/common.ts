@@ -36,9 +36,7 @@ import type {
     ConversationMetadata,
     ExtendedConversationPayload,
     ExtendedConversation,
-    ConversationType,
     RankingMode,
-    ParticipationMode,
     ConversationCapabilities,
 } from "@/shared/types/zod.js";
 import type { AllProjectCapability } from "./projectAccessLogic.js";
@@ -648,37 +646,15 @@ export function useCommonPost() {
         });
     }
 
-    interface PostMetadata {
-        id: number;
-        contentId: number | null;
-        conversationType: ConversationType;
-        prioritizationType: "comparisons" | "qv" | null;
-        rankingMode: RankingMode | null;
-        participantCount: number;
-        opinionCount: number;
-        voteCount: number;
-        totalParticipantCount: number;
-        totalOpinionCount: number;
-        totalVoteCount: number;
-        moderatedOpinionCount: number;
-        hiddenOpinionCount: number;
-        isIndexed: boolean;
-        participationMode: ParticipationMode;
-        isClosed: boolean;
-    }
-
-    interface GetPostMetadataFromSlugIdProps {
-        admission?: { userId: string; action: ParticipationAction };
-        db: PostgresJsDatabase;
-        conversationSlugId: string;
-        lastReactedAt?: Date;
-    }
-
     async function getPostParticipationMetadataFromSlugId({
         db,
         conversationSlugId,
         admission,
-    }: GetPostMetadataFromSlugIdProps) {
+    }: {
+        admission?: { userId: string; action: ParticipationAction };
+        db: PostgresJsDatabase;
+        conversationSlugId: string;
+    }) {
         const postTableResponse = await db
             .select({
                 id: conversationTable.id,
@@ -742,36 +718,8 @@ export function useCommonPost() {
         };
     }
 
-    async function getPostMetadataFromSlugId(
-        params: GetPostMetadataFromSlugIdProps,
-    ): Promise<PostMetadata> {
-        const post = await getPostParticipationMetadataFromSlugId(params);
-        const latestViewSnapshotCountsByConversationId =
-            await fetchConversationDisplayCountsByConversationId({
-                db: params.db,
-                conversationIds: [post.id],
-            });
-        const displayCounts = requireConversationDisplayCounts({
-            countsByConversationId: latestViewSnapshotCountsByConversationId,
-            conversationId: post.id,
-        });
-
-        return {
-            ...post,
-            participantCount: displayCounts.participantCount,
-            voteCount: displayCounts.voteCount,
-            opinionCount: displayCounts.opinionCount,
-            totalParticipantCount: displayCounts.totalParticipantCount,
-            totalVoteCount: displayCounts.totalVoteCount,
-            totalOpinionCount: displayCounts.totalOpinionCount,
-            moderatedOpinionCount: displayCounts.moderatedOpinionCount,
-            hiddenOpinionCount: displayCounts.hiddenOpinionCount,
-        };
-    }
-
     return {
         fetchPostItems,
-        getPostMetadataFromSlugId,
         getPostParticipationMetadataFromSlugId,
         isConversationIdLocked,
         createCompactHtmlBody,

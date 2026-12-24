@@ -592,10 +592,11 @@ const { showNotifyMessage } = useNotify();
 
 const showLoginDialog = ref(false);
 
-const { activeImportQuery, hasActiveImport } = useImportAdmission({
-  isLoggedIn,
-  importType: () => conversationDraft.value.importSettings.importType,
-});
+const { activeImportQuery, hasActiveImport, recordAcceptedImport } =
+  useImportAdmission({
+    isLoggedIn,
+    importType: () => conversationDraft.value.importSettings.importType,
+  });
 
 watch(
   () => ({
@@ -858,6 +859,7 @@ function scrollToCsvUpload() {
 }
 
 async function handleImportSubmission(isIndexed: boolean): Promise<void> {
+  const requester = userId.value;
   if (conversationDraft.value.importSettings.importType === "csv-import") {
     const files = polisCsvUploadRef.value?.getFiles();
     if (!files?.summary || !files?.comments || !files?.votes) {
@@ -883,11 +885,13 @@ async function handleImportSubmission(isIndexed: boolean): Promise<void> {
           conversationDraft.value.preferredOpinionGroupCount,
       });
 
+      if (!isLoggedIn.value || requester !== userId.value) return;
       if (!response.success) {
         showProjectTargetFailure(response.reason);
         return;
       }
 
+      recordAcceptedImport(response.importSlugId);
       resetDraft();
       isNavigatingAway.value = true;
       await router.replace({
@@ -914,12 +918,14 @@ async function handleImportSubmission(isIndexed: boolean): Promise<void> {
         conversationDraft.value.preferredOpinionGroupCount,
     });
 
+    if (!isLoggedIn.value || requester !== userId.value) return;
     if (response.status === "success") {
       if (!response.data.success) {
         showProjectTargetFailure(response.data.reason);
         return;
       }
 
+      recordAcceptedImport(response.data.importSlugId);
       resetDraft();
       isNavigatingAway.value = true;
       await router.replace({

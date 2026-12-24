@@ -1,1 +1,0 @@
-ALTER TABLE "geographic_dataset" ALTER COLUMN "published_at" DROP NOT NULL;

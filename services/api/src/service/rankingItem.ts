@@ -290,7 +290,7 @@ export async function updateRankingItemLifecycle({
     valkey,
 }: UpdateRankingItemLifecycleProps): Promise<void> {
     const { id: conversationId } =
-        await useCommonPost().getPostMetadataFromSlugId({
+        await useCommonPost().getPostParticipationMetadataFromSlugId({
             db,
             conversationSlugId,
         });
