@@ -6,7 +6,11 @@ import {
     count,
     desc,
     eq,
+    gt,
     inArray,
+    isNotNull,
+    isNull,
+    lte,
     like,
     or,
     sql,
@@ -35,6 +39,20 @@ import type {
     SurveyAggregateRow,
     SurveyQuestionConfig,
 } from "@/shared/types/zod.js";
+
+function areaAtRevision(revision: number | typeof dataset.revision) {
+    return and(
+        lte(area.validFrom, revision),
+        or(isNull(area.validUntil), gt(area.validUntil, revision)),
+    );
+}
+
+export const areaInDataset = or(
+    and(isNull(dataset.revision), eq(area.edition, dataset.edition)),
+    areaAtRevision(dataset.revision),
+);
+
+export const choiceEdition = sql<string>`coalesce(${surveyGeographicChoiceTable.surveyEdition}, ${surveyGeographicChoiceTable.edition})`;
 
 const fields = {
     code: area.code,
@@ -83,7 +101,7 @@ export async function geographicReportRows({
             projectQuestion: prompt.projectQuestionId,
             activityOption: storedOption.slugId,
             projectOption: storedOption.projectOptionId,
-            edition: choice.edition,
+            edition: choiceEdition,
             place: fields,
         })
         .from(choice)
@@ -124,11 +142,12 @@ export async function geographicReportRows({
     const codes = new Set(matches.flatMap((row) => row.place?.ancestors ?? []));
     const parents = codes.size
         ? await db
-              .select({ edition: area.edition, place: fields })
-              .from(area)
+              .select({ edition: dataset.edition, place: fields })
+              .from(dataset)
+              .innerJoin(area, areaInDataset)
               .where(
                   and(
-                      inArray(area.edition, [...editions]),
+                      inArray(dataset.edition, [...editions]),
                       eq(area.code, sql`ANY(${sql.param([...codes])}::text[])`),
                   ),
               )
@@ -178,19 +197,25 @@ export async function readGeography({
 }): Promise<GeographyResponse> {
     const requestedEdition = input.answers?.edition ?? input.edition;
     const releases = await db
-        .select({ edition: dataset.edition })
+        .select({ edition: dataset.edition, revision: dataset.revision })
         .from(dataset)
         .where(
-            requestedEdition
-                ? eq(dataset.edition, requestedEdition)
-                : undefined,
+            and(
+                isNotNull(dataset.publishedAt),
+                requestedEdition
+                    ? eq(dataset.edition, requestedEdition)
+                    : undefined,
+            ),
         )
         .orderBy(desc(dataset.publishedAt), asc(dataset.edition))
         .limit(1);
     const release = releases.at(0);
     if (!release) throw httpErrors.notFound("Geographic dataset unavailable");
     const { edition } = release;
-    const sameEdition = eq(area.edition, edition);
+    const sameEdition =
+        release.revision === null
+            ? eq(area.edition, edition)
+            : areaAtRevision(release.revision);
     if (input.search !== undefined || input.answers || input.selected) {
         const search = geographicSearchText(input.search ?? "").replace(
             /[\\_%]/g,

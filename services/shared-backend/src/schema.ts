@@ -91,12 +91,14 @@ import {
 
 const MAX_LENGTH_CONVERSATION_EMAIL_UPDATE_SUBJECT = 140;
 
+/** @service export-worker */
 export const geographicDatasetTable = pgTable("geographic_dataset", {
     edition: varchar("edition", { length: 64 }).primaryKey(),
     publishedAt: timestamp("published_at", { withTimezone: true })
-        .notNull()
         .defaultNow(),
     areaCount: integer("area_count").notNull(),
+    revision: integer("revision").unique(),
+    committedChanges: integer("committed_changes").notNull().default(0),
 });
 
 /** @service export-worker */
@@ -107,6 +109,8 @@ export const geographicAreaTable = pgTable(
             .notNull()
             .references(() => geographicDatasetTable.edition),
         code: varchar("code", { length: 64 }).notNull(),
+        validFrom: integer("valid_from").references(() => geographicDatasetTable.revision),
+        validUntil: integer("valid_until").references(() => geographicDatasetTable.revision),
         name: varchar("name", { length: 200 }).notNull(),
         level: text("level", {
             enum: [
@@ -123,6 +127,9 @@ export const geographicAreaTable = pgTable(
     },
     (table) => [
         primaryKey({ columns: [table.edition, table.code] }),
+        index("geographic_area_code_idx").on(table.code),
+        uniqueIndex("geographic_area_current_idx").on(table.code).where(sqlAnd(isNotNull(table.validFrom), isNull(table.validUntil))),
+        check("geographic_area_valid_range", sqlOr(isNull(table.validUntil), sqlAnd(isNotNull(table.validFrom), gt(table.validUntil, table.validFrom)))),
         index("geographic_area_level_idx").on(
             table.edition,
             table.level,
@@ -4724,6 +4731,8 @@ export const surveyGeographicChoiceTable = pgTable(
         displayOrder: integer("display_order").notNull(),
         edition: varchar("edition", { length: 64 })
             .notNull()
+            .references(() => geographicDatasetTable.edition),
+        surveyEdition: varchar("survey_edition", { length: 64 })
             .references(() => geographicDatasetTable.edition),
         code: varchar("code", { length: 64 }),
         outside: boolean("outside").notNull(),

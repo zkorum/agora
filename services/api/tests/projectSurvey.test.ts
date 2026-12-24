@@ -136,10 +136,15 @@ afterAll(async () => {
 
 it("resolves broader alternatives and only restores the participant's own geographic choice", async () => {
     const edition = "a".repeat(64);
-    await db.insert(geographicDatasetTable).values({ edition, areaCount: 6 });
+    const original = "b".repeat(64);
+    await db.insert(geographicDatasetTable).values([
+        { edition: original, areaCount: 5, revision: 1 },
+        { edition, areaCount: 6, revision: 2 },
+    ]);
     await db.insert(geographicAreaTable).values([
         {
             edition,
+            validFrom: 2,
             code: "BR",
             level: "country",
             name: "Brazil",
@@ -148,7 +153,8 @@ it("resolves broader alternatives and only restores the participant's own geogra
             search: "brazil\nbrasil\n巴西\nbresil\n",
         },
         {
-            edition,
+            edition: original,
+            validFrom: 1,
             code: "FR",
             level: "country",
             name: "France",
@@ -156,7 +162,8 @@ it("resolves broader alternatives and only restores the participant's own geogra
             search: "france",
         },
         {
-            edition,
+            edition: original,
+            validFrom: 1,
             code: "SP",
             level: "subdivision",
             name: "São Paulo",
@@ -165,7 +172,8 @@ it("resolves broader alternatives and only restores the participant's own geogra
             search: "sao paulo",
         },
         {
-            edition,
+            edition: original,
+            validFrom: 1,
             code: "RJ",
             level: "subdivision",
             name: "Rio de Janeiro",
@@ -173,7 +181,8 @@ it("resolves broader alternatives and only restores the participant's own geogra
             search: "rio de janeiro",
         },
         {
-            edition,
+            edition: original,
+            validFrom: 1,
             code: "CP",
             level: "municipality",
             name: "Campinas",
@@ -181,7 +190,8 @@ it("resolves broader alternatives and only restores the participant's own geogra
             search: "campinas",
         },
         {
-            edition,
+            edition: original,
+            validFrom: 1,
             code: "29",
             level: "district",
             name: "Finistère",

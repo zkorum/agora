@@ -969,11 +969,23 @@ class GeographicArea(Base):
 
     edition: Mapped[str] = mapped_column(String(64), primary_key=True)
     code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    valid_from: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    valid_until: Mapped[int | None] = mapped_column(Integer, nullable=True)
     name: Mapped[str] = mapped_column(String(200))
     level: Mapped[str] = mapped_column(Text)
     ancestors: Mapped[list[str]] = mapped_column(ARRAY(Text).with_variant(JSON(), "sqlite"))
     localized_names: Mapped[Any] = mapped_column(JSON(none_as_null=True))
     search: Mapped[str] = mapped_column(Text)
+
+
+class GeographicDataset(Base):
+    __tablename__ = "geographic_dataset"
+
+    edition: Mapped[str] = mapped_column(String(64), primary_key=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    area_count: Mapped[int] = mapped_column(Integer)
+    revision: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    committed_changes: Mapped[int] = mapped_column(Integer, server_default="0")
 
 
 class NotificationExport(Base):
@@ -1694,6 +1706,7 @@ class SurveyGeographicChoice(Base):
     question_content_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     display_order: Mapped[int] = mapped_column(Integer, primary_key=True)
     edition: Mapped[str] = mapped_column(String(64))
+    survey_edition: Mapped[str | None] = mapped_column(String(64), nullable=True)
     code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     outside: Mapped[bool] = mapped_column(Boolean)
 

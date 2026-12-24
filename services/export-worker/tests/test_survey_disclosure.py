@@ -377,6 +377,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
     geographic = scenario in {"geographic", "geographic_residual"}
     residual = scenario in {"residual", "geographic_residual"}
     models = [
+        m.GeographicDataset,
         m.GeographicArea,
         m.Project,
         m.Conversation,
@@ -540,6 +541,9 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
         else:
             session.add_all([result(None, 3), result(40, 1, suppressed=True), result(41, 2)])
         if geographic:
+            session.add(
+                m.GeographicDataset(edition="b" * 64, revision=2, published_at=now, area_count=5)
+            )
             for code, level, ancestors in [
                 ("150", "region", []),
                 ("FR", "country", ["150"]),
@@ -550,6 +554,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
                 session.add(
                     m.GeographicArea(
                         edition="a" * 64,
+                        valid_from=1,
                         code=code,
                         level=level,
                         ancestors=ancestors,
@@ -566,6 +571,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
                     question_content_id=1,
                     display_order=0,
                     edition="a" * 64,
+                    survey_edition="b" * 64,
                     code="INSEE:29019",
                     outside=False,
                 )

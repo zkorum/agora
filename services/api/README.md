@@ -55,18 +55,40 @@ export GEOGRAPHY_EDITION='<reviewed-sha256>'
 pnpm geography:prepare
 ```
 
-After [Flyway](database/flyway/README.md#upgrade-from-v0136), set `CONNECTION_STRING`
-to the PostgreSQL writer in the same shell. For writers that require TLS,
+Apply [Flyway](database/flyway/README.md#upgrade-from-v0136) through V0145 and
+deploy the matching API and export worker everywhere before importing.
+Older readers can expose partial editions or omit inherited areas. Set
+`CONNECTION_STRING` to a direct PostgreSQL writer connection in the same shell.
+For writers that require TLS,
 include `sslmode=require` in the URL or use a stricter verification mode.
 On small databases, import during low traffic to limit the impact on queries.
 
 ```bash
+pnpm geography:preview
 pnpm geography:import
 pnpm geography:status
 ```
 
-Confirm the edition and area count before using geographic surveys.
-An interrupted import rolls back. Retry from the start using the cached archive.
+The first versioned import loads the whole directory, even if a legacy edition
+exists. Allow at least two hours for 340,000 areas. Later imports compare the
+verified archives locally and write only changes. Keep the current archive;
+if missing, the importer downloads it from the published release. Review
+additions, modifications and removals before importing. If more than 1% of the
+base count changes, use both hashes from the reviewed preview:
+`GEOGRAPHY_APPROVED_UPDATE='<base>:<edition>' pnpm geography:import`.
+
+The importer holds a session advisory lock and commits up to 250 changes at a
+time. It waits at least five seconds between batches, longer for slow writes.
+It pauses for visible database contention, slow probes or replica backlog.
+These PostgreSQL checks depend on statistics visibility and cannot detect host
+memory exhaustion or disconnected replicas. Monitor application latency, memory,
+swap, storage and replication independently. Stop with Ctrl+C if they deteriorate.
+
+After interruption or timeout, check `geography:status` and rerun
+`geography:import` with the same edition. `committedChanges` counts changes,
+including retirements. `publishedAt: null` means incomplete; finish that edition
+before starting another. Confirm publication and area count before enabling
+geographic surveys. Keep compatible readers deployed after publication.
 
 ### Publish an edition
 
