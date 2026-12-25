@@ -643,6 +643,17 @@ def _insert_non_processable_ai_work_state(
         )
     )
     session.add(
+        OpinionGroup(
+            id=800,
+            candidate_id=401,
+            scope_id=701,
+            key="1",
+            external_id=1,
+            num_users=1,
+            created_at=NOW,
+        )
+    )
+    session.add(
         OpinionGroupCandidateDescriptionLocaleRequest(
             id=101,
             candidate_id=401,
@@ -873,6 +884,17 @@ def _seed_other_description_conversation(
             key="0",
             external_id=0,
             num_users=2,
+            created_at=NOW,
+        )
+    )
+    session.add(
+        OpinionGroup(
+            id=key + 10000,
+            candidate_id=key,
+            scope_id=key,
+            key="1",
+            external_id=1,
+            num_users=1,
             created_at=NOW,
         )
     )
@@ -1363,18 +1385,7 @@ def test_translation_discovery_scopes_intermediate_work_to_pending_conversations
         session.add(
             OpinionGroupLineage(id=302, scope_id=701, system_description_id=502, created_at=NOW)
         )
-        session.add(
-            OpinionGroup(
-                id=802,
-                candidate_id=401,
-                scope_id=701,
-                lineage_id=302,
-                key="1",
-                external_id=1,
-                num_users=1,
-                created_at=NOW,
-            )
-        )
+        session.execute(update(OpinionGroup).where(OpinionGroup.id == 800).values(lineage_id=302))
         session.commit()
     stages: dict[str, CTE] = {}
 
@@ -1454,17 +1465,6 @@ def test_obsolete_translation_work_does_not_starve_later_live_work(
 
 def _seed_live_description_repair(session: Session) -> None:
     _insert_non_processable_ai_work_state(session)
-    session.add(
-        OpinionGroup(
-            id=803,
-            candidate_id=401,
-            scope_id=701,
-            key="1",
-            external_id=1,
-            num_users=1,
-            created_at=NOW,
-        )
-    )
     session.execute(select(ConversationViewSnapshot)).scalar_one().activated_at = NOW
     session.add(
         AnalysisSpec(id=1, analysis_family=AnalysisFamilyEnum.opinion_groups, created_at=NOW)
@@ -2142,18 +2142,7 @@ def test_requested_translation_waits_for_every_base_description(
         session.add(
             OpinionGroupLineage(id=302, scope_id=701, system_description_id=None, created_at=NOW)
         )
-        session.add(
-            OpinionGroup(
-                id=802,
-                candidate_id=401,
-                scope_id=701,
-                lineage_id=302,
-                key="1",
-                external_id=1,
-                num_users=1,
-                created_at=NOW,
-            )
-        )
+        session.execute(update(OpinionGroup).where(OpinionGroup.id == 800).values(lineage_id=302))
         session.commit()
 
     assert (
@@ -2554,7 +2543,7 @@ def test_content_update_events_coalesce_locales_per_snapshot() -> None:
     assert events[0].payload["conversationViewSnapshotId"] == 20
     assert events[0].payload["locales"] == ["es", "fr"]
     assert events[0].payload["candidateIds"] == [401]
-    assert events[0].payload["displayableGroupCounts"] == []
+    assert events[0].payload["displayableGroupCounts"] == [2]
 
 
 @pytest.mark.parametrize("notification_fails", [False, True])
@@ -3769,15 +3758,18 @@ def _seed_translation_candidate_selection(
                 system_description_id=502,
                 created_at=NOW,
             ),
-            OpinionGroup(
-                id=802,
-                candidate_id=402,
-                scope_id=702,
-                lineage_id=302,
-                key="0",
-                external_id=0,
-                num_users=1,
-                created_at=NOW,
+            *(
+                OpinionGroup(
+                    id=804 + key,
+                    candidate_id=402,
+                    scope_id=702,
+                    key=str(key),
+                    lineage_id=302 if key == 0 else None,
+                    external_id=key,
+                    num_users=1,
+                    created_at=NOW,
+                )
+                for key in range(3)
             ),
         ]
     )
@@ -3794,7 +3786,10 @@ def _seed_translation_candidate_selection(
         (None, False, None, 501),
         (0.9, False, 2, 501),
         (0.7, False, 3, 502),
-        (0.9, False, 4, None),
+        (0.9, False, 6, 502),
+        (0.8, False, 6, 502),
+        (0.9, True, 3, 501),
+        (None, False, 3, 501),
     ],
 )
 def test_eager_translation_selection_and_claims_agree_before_limit(
@@ -3803,7 +3798,7 @@ def test_eager_translation_selection_and_claims_agree_before_limit(
     second_score: float | None,
     second_hidden: bool,
     preferred_group_count: int | None,
-    expected_description_id: int | None,
+    expected_description_id: int,
 ) -> None:
     engine = lineage_scan_engine
     with Session(engine) as session:
@@ -3817,12 +3812,11 @@ def test_eager_translation_selection_and_claims_agree_before_limit(
     materialized = materialize_requested_description_translation_work(
         engine, limit=1, require_activated_view_snapshot=True
     )
-    # Previously materialized losing/unselectable candidates must not become
-    # claimable just because a work row exists for them.
     with Session(engine) as session:
         existing_description_ids = set(
             session.scalars(select(OpinionGroupDescriptionTranslationWork.description_id))
         )
+        assert existing_description_ids == {expected_description_id}
         for description_id in {501, 502} - existing_description_ids:
             session.add(
                 OpinionGroupDescriptionTranslationWork(
@@ -3853,19 +3847,34 @@ def test_eager_translation_selection_and_claims_agree_before_limit(
         translation_enabled=True,
         claim_lineage_descriptions=False,
     )
-    expected_conversations = [] if expected_description_id is None else [10]
-    assert materialized == claimable == expected_conversations
+    assert materialized == claimable == [10]
     assert [
         claim.description_id
         for claim in claims
         if isinstance(claim, ClaimedDescriptionTranslationWorkItem)
-    ] == ([] if expected_description_id is None else [expected_description_id])
+    ] == [expected_description_id]
     assert (
         materialize_requested_description_translation_work(
             engine, limit=1, require_activated_view_snapshot=True
         )
         == []
     )
+
+
+def test_incomplete_preferred_grouping_falls_back_to_auto(lineage_scan_engine: Engine) -> None:
+    with Session(lineage_scan_engine) as session:
+        _seed_translation_candidate_selection(session, preferred_group_count=4)
+        session.execute(
+            update(OpinionGroupVariant).where(OpinionGroupVariant.id == 602).values(group_count=4)
+        )
+        session.commit()
+    materialize_requested_description_translation_work(
+        lineage_scan_engine, limit=1, require_activated_view_snapshot=True
+    )
+    with Session(lineage_scan_engine) as session:
+        assert session.scalars(
+            select(OpinionGroupDescriptionTranslationWork.description_id)
+        ).all() == [501]
 
 
 def test_eager_translation_limit_advances_past_existing_work(lineage_scan_engine: Engine) -> None:
@@ -5715,19 +5724,8 @@ def _seed_description_sources(engine: Engine, *, source_state: str) -> None:
         _insert_non_processable_ai_work_state(session, leased_lineage_work=True)
         session.execute(update(OpinionGroupLineage).values(system_description_id=None))
         session.execute(update(ConversationViewSnapshot).values(activated_at=NOW))
-        session.add(
-            OpinionGroup(
-                id=802,
-                candidate_id=401,
-                scope_id=701,
-                lineage_id=302,
-                key="1",
-                external_id=1,
-                num_users=1,
-                created_at=NOW,
-            )
-        )
-        for opinion_id, group_id in ((1, 801), (2, 802)):
+        session.execute(update(OpinionGroup).where(OpinionGroup.id == 800).values(lineage_id=302))
+        for opinion_id, group_id in ((1, 801), (2, 800)):
             session.add(
                 User(
                     id=uuid.UUID(int=opinion_id),

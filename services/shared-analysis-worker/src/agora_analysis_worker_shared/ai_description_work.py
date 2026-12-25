@@ -41,6 +41,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
     activatable_analysis_view_ids,
     finalize_closed_analysis,
 )
+from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.db import (
     CheckpointActivationContext,
     lease_clock,
@@ -2782,47 +2783,35 @@ def _translation_work_candidate_relevance_conditions(
 
 
 def _effective_preferred_candidate_filter() -> ColumnElement[bool]:
-    # Select against the full result before any caller applies a batch limit.
-    auto_candidate = aliased(OpinionGroupCandidate)
-    auto_variant = aliased(OpinionGroupVariant)
-    auto_assessment = aliased(OpinionGroupCandidateAssessment)
-    higher_priority_auto_candidate_exists = (
-        select(auto_candidate.id)
-        .join(auto_variant, auto_variant.id == auto_candidate.opinion_group_variant_id)
-        .join(auto_assessment, auto_assessment.candidate_id == auto_candidate.id)
+    preferred_count = PolisConversationConfig.preferred_opinion_group_count
+    candidate = aliased(OpinionGroupCandidate)
+    variant = aliased(OpinionGroupVariant)
+    assessment = aliased(OpinionGroupCandidateAssessment)
+    preferred_or_higher_ranked_exists = (
+        select(candidate.id)
+        .join(variant, variant.id == candidate.opinion_group_variant_id)
+        .join(assessment, assessment.candidate_id == candidate.id)
         .where(
-            and_(
-                auto_candidate.snapshot_result_id == OpinionGroupCandidate.snapshot_result_id,
-                auto_candidate.outcome == AnalysisResultOutcomeEnum.success,
-                auto_assessment.hidden_reason.is_(None),
-                auto_assessment.selection_score.is_not(None),
-                or_(
-                    auto_assessment.selection_score
-                    > OpinionGroupCandidateAssessment.selection_score,
-                    and_(
-                        auto_assessment.selection_score
-                        == OpinionGroupCandidateAssessment.selection_score,
-                        auto_variant.group_count > OpinionGroupVariant.group_count,
-                    ),
+            candidate.snapshot_result_id == OpinionGroupCandidate.snapshot_result_id,
+            displayable_candidate_condition(
+                candidate=candidate, assessment=assessment, variant=variant
+            ),
+            or_(
+                variant.group_count == preferred_count,
+                assessment.selection_score > OpinionGroupCandidateAssessment.selection_score,
+                and_(
+                    assessment.selection_score == OpinionGroupCandidateAssessment.selection_score,
+                    variant.group_count > OpinionGroupVariant.group_count,
                 ),
-            )
+            ),
         )
         .exists()
     )
     return and_(
-        OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-        OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-        OpinionGroupCandidateAssessment.selection_score.is_not(None),
+        displayable_candidate_condition(),
         or_(
-            and_(
-                PolisConversationConfig.preferred_opinion_group_count.is_not(None),
-                OpinionGroupVariant.group_count
-                == PolisConversationConfig.preferred_opinion_group_count,
-            ),
-            and_(
-                PolisConversationConfig.preferred_opinion_group_count.is_(None),
-                ~higher_priority_auto_candidate_exists,
-            ),
+            and_(preferred_count.is_not(None), OpinionGroupVariant.group_count == preferred_count),
+            ~preferred_or_higher_ranked_exists,
         ),
     )
 

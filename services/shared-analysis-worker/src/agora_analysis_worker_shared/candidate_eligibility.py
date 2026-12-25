@@ -9,18 +9,21 @@ from agora_analysis_worker_shared.generated_models import (
 )
 
 
-def displayable_candidate_condition() -> ColumnElement[bool]:
-    """Match Fastify's fetchSnapshotCandidateOptions for joined candidates and variants."""
-    # Older runs could score k-means results with empty clusters.
+def displayable_candidate_condition(
+    *,
+    candidate: type[OpinionGroupCandidate] = OpinionGroupCandidate,
+    assessment: type[OpinionGroupCandidateAssessment] = OpinionGroupCandidateAssessment,
+    variant: type[OpinionGroupVariant] = OpinionGroupVariant,
+) -> ColumnElement[bool]:
     stored_groups = (
         select(func.count(OpinionGroup.id))
-        .where(OpinionGroup.candidate_id == OpinionGroupCandidate.id)
-        .correlate(OpinionGroupCandidate)
+        .where(OpinionGroup.candidate_id == candidate.id)
+        .correlate(candidate)
         .scalar_subquery()
     )
     return and_(
-        OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-        OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-        OpinionGroupCandidateAssessment.selection_score.is_not(None),
-        OpinionGroupVariant.group_count == stored_groups,
+        candidate.outcome == AnalysisResultOutcomeEnum.success,
+        assessment.hidden_reason.is_(None),
+        assessment.selection_score.is_not(None),
+        variant.group_count == stored_groups,
     )
