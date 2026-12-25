@@ -206,5 +206,17 @@ export const landingCopy = {
   "landing_events_nature_heading": "Tech4Nature · Blockchain in conservation",
   "landing_events_nature_description": "Live voting focused the debate on transparency in carbon markets and concerns about energy use.",
   "landing_events_unesco_heading": "UNESCO Media and Information Literacy Week",
-  "landing_events_guide_link": "Read the facilitation guide"
+  "landing_events_guide_link": "Read the facilitation guide",
+  "contribute_people_all": "Everyone who shaped Agora",
+  "contribute_people_order": "In alphabetical order",
+  "contribute_people_quote_placeholder": "[Why I got involved with Agora]",
+  "contribute_people_invitation": "Want to be part of this?",
+  "contribute_people_link": "Here’s how to contribute.",
+  "contribute_people_heading": "Meet the people behind Agora",
+  "team_contributors_intro": "Agora is shaped by active users, advisors, open source collaborators, and communities.",
+  "team_contributors_link": "Meet the people behind it",
+  "landing_organizations_quote_draft": "Draft quote, pending Jean-Lou’s approval",
+  "landing_organizations_quote": "Endless meetings and loud voices stall projects. With Agora, a team can…",
+  "landing_organizations_quote_role": "Co-founder",
+  "landing_organizations_quote_partner": "Agora partner"
 } as const;

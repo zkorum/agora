@@ -1,8 +1,8 @@
 <script lang="ts">
   import { landingCopy } from "$components/landing/landing-copy.js";
-  import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import GradientButton from "$ui/shared/gradient-button.svelte";
+  import GradientLink from "$ui/shared/gradient-link.svelte";
   import Text from "$ui/shared/text.svelte";
   import WatercolorOpinionMap from "./watercolor-opinion-map.svelte";
 
@@ -204,9 +204,26 @@
     <Text size="sm" weight="bold" class="mb-2 text-primary-dark uppercase">
       {landingCopy.landing_organizations_case_label}
     </Text>
-    <Text element="h2" size="title-md" weight="bold" class="mb-5">
-      {m.casestudy_ai_charter_title()}
-    </Text>
+    <figure class="mb-5 border-s-2 border-primary-lighter ps-4">
+      <Text size="xs" weight="medium" class="mb-2 text-amber-900">
+        {landingCopy.landing_organizations_quote_draft}
+      </Text>
+      <blockquote>
+        <Text size="lg" weight="medium"
+          >“{landingCopy.landing_organizations_quote}”</Text
+        >
+      </blockquote>
+      <figcaption class="mt-3">
+        <Text size="base" weight="bold">Jean-Lou Fourquet</Text>
+        <Text size="sm" class="text-secondary-foreground">
+          {landingCopy.landing_organizations_quote_role},
+          <GradientLink href="https://lyfe-catalyst.org/" underline>
+            Lyfe Catalyst
+          </GradientLink>
+          · {landingCopy.landing_organizations_quote_partner}
+        </Text>
+      </figcaption>
+    </figure>
     <GradientButton href={localizeHref(resource)}
       >{landingCopy.landing_read_case_study}</GradientButton
     >
