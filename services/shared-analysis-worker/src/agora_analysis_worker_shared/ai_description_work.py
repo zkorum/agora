@@ -16,10 +16,12 @@ from sqlalchemy import (
     String,
     and_,
     case,
+    column,
     false,
     func,
     or_,
     select,
+    table,
     true,
     tuple_,
     type_coerce,
@@ -1261,15 +1263,26 @@ def recover_expired_ai_description_work(
     return sorted(set(recovered_conversation_ids))
 
 
-def description_materialization_snapshot(engine: Engine, *, translating: bool) -> str | None:
-    """Identify unchanged committed inputs between primary reconciliation polls."""
+@dataclass(frozen=True)
+class DescriptionMaterializationSnapshot:
+    transactions: str
+    latest_request_id: int | None
+
+
+def description_materialization_snapshot(
+    engine: Engine,
+    *,
+    translating: bool,
+    previous: DescriptionMaterializationSnapshot | None = None,
+) -> DescriptionMaterializationSnapshot | None:
     if engine.dialect.name != "postgresql":
         return None
 
-    query = select(func.pg_current_snapshot().cast(String))
+    request = OpinionGroupCandidateDescriptionLocaleRequest
+    query = select(
+        func.pg_current_snapshot().cast(String), select(func.max(request.id)).scalar_subquery()
+    )
     if not translating:
-        # A lineage lease can expire without a commit. Translation leases are
-        # released explicitly by recovery before reassignment.
         active_lease = (
             select(OpinionGroupLineageDescriptionWork.id)
             .where(~_lineage_work_lease_available())
@@ -1277,7 +1290,23 @@ def description_materialization_snapshot(engine: Engine, *, translating: bool) -
         )
         query = query.where(~active_lease)
     with Session(engine) as session:
-        return session.scalar(query)
+        row = session.execute(query).one_or_none()
+        if row is None:
+            return None
+        snapshot = DescriptionMaterializationSnapshot(*row)
+        if previous is not None and previous.latest_request_id == snapshot.latest_request_id:
+            return snapshot
+        locks = table(
+            "pg_locks", column("relation"), column("mode"), column("granted"), schema="pg_catalog"
+        )
+        pending_request_writer = select(locks.c.relation).where(
+            locks.c.relation == func.to_regclass(request.__tablename__),
+            locks.c.mode == "RowExclusiveLock",
+            locks.c.granted.is_(True),
+        )
+        if session.scalar(select(pending_request_writer.exists())):
+            return None
+        return snapshot
 
 
 def materialize_requested_description_translation_work(

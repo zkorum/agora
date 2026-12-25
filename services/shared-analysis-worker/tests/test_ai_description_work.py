@@ -327,7 +327,7 @@ def test_materialization_snapshot_tracks_commits_and_live_lineage_leases(
     if lineage_scan_engine.dialect.name != "postgresql":
         pytest.skip("PostgreSQL transaction visibility")
 
-    def snapshot() -> str | None:
+    def snapshot() -> ai_description_work.DescriptionMaterializationSnapshot | None:
         return ai_description_work.description_materialization_snapshot(
             lineage_scan_engine, translating=False
         )
@@ -349,6 +349,43 @@ def test_materialization_snapshot_tracks_commits_and_live_lineage_leases(
         after_commit = snapshot()
         assert after_commit is not None
         assert after_commit != before_commit
+
+
+def test_lower_request_id_committing_late_cannot_be_skipped(lineage_scan_engine: Engine) -> None:
+    if lineage_scan_engine.dialect.name != "postgresql":
+        pytest.skip("PostgreSQL transaction visibility")
+
+    def snapshot() -> ai_description_work.DescriptionMaterializationSnapshot | None:
+        return ai_description_work.description_materialization_snapshot(
+            lineage_scan_engine, translating=True
+        )
+
+    with Session(lineage_scan_engine) as first, Session(lineage_scan_engine) as second:
+        first.add(
+            OpinionGroupCandidateDescriptionLocaleRequest(
+                id=101,
+                candidate_id=401,
+                locale=DisplayLanguageCode.fr,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        first.flush()
+        second.add(
+            OpinionGroupCandidateDescriptionLocaleRequest(
+                id=102,
+                candidate_id=401,
+                locale=DisplayLanguageCode.en,
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+        second.commit()
+        assert snapshot() is None
+        first.commit()
+        settled = snapshot()
+        assert settled is not None
+        assert settled.latest_request_id == 102
 
 
 def test_lineage_scan_preserves_leases_and_reactivates_stale_source(

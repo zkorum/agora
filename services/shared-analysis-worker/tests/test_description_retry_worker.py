@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError
 
 from agora_analysis_worker_shared import description_retry_worker as worker
+from agora_analysis_worker_shared.ai_description_work import DescriptionMaterializationSnapshot
 from agora_analysis_worker_shared.config import (
     AiDescriptionWorkerSettings,
     DescriptionTranslationWorkerSettings,
@@ -158,7 +159,9 @@ def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
 ) -> None:
     sleeps: list[float] = []
     settings.worker_poll_idle_sleep_seconds = 5
-    snapshots = ["a", "a", "b", "b", None, None]
+    first = DescriptionMaterializationSnapshot("a", 1)
+    second = DescriptionMaterializationSnapshot("b", 1)
+    snapshots = [first, first, second, second, None, None]
     monkeypatch.setattr(worker.time, "monotonic", lambda: sum(sleeps))
     monkeypatch.setattr(worker, "description_materialization_snapshot", Mock(side_effect=snapshots))
     reconciled: list[int] = []
@@ -176,6 +179,28 @@ def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
 
     assert reconciled == [0, 2, 3, 4, 5]
     assert scan.call_count == 6
+
+
+def test_new_request_without_wakeup_interrupts_idle_reconciliation_delay(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: AiDescriptionWorkerSettings,
+    database: Engine,
+) -> None:
+    settings.worker_poll_idle_sleep_seconds = 5
+    settings.db_materialization_interval_seconds = 30
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "monotonic", lambda: sum(sleeps))
+    snapshots = [DescriptionMaterializationSnapshot(str(i), 1 if i < 2 else 2) for i in range(9)]
+    monkeypatch.setattr(worker, "description_materialization_snapshot", Mock(side_effect=snapshots))
+    scans: list[float] = []
+
+    def materialize(*args: object, **kwargs: object) -> list[int]:
+        scans.append(sum(sleeps))
+        return []
+
+    monkeypatch.setattr(worker, "materialize_requested_lineage_description_work", materialize)
+    run_worker(settings, should_continue=lambda: len(sleeps) < 9, sleep=sleeps.append)
+    assert scans == [0, 10, 40]
 
 
 def test_materialization_failure_is_retried_before_any_claim(

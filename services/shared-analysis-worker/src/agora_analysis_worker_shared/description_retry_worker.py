@@ -33,6 +33,7 @@ if TYPE_CHECKING:
 
     from sqlalchemy import Engine
 
+    from agora_analysis_worker_shared.ai_description_work import DescriptionMaterializationSnapshot
     from agora_analysis_worker_shared.config import (
         AiDescriptionWorkerSettings,
         DescriptionTranslationWorkerSettings,
@@ -110,8 +111,10 @@ def run_description_retry_worker(
         )
 
         last_recover = time.monotonic() - settings.running_recovery_interval_seconds
-        last_materialize = time.monotonic() - settings.db_materialization_interval_seconds
-        last_empty_snapshot: str | None = None
+        check_interval = min(IDLE_BACKOFF_MAX_SECONDS, settings.db_materialization_interval_seconds)
+        last_check = time.monotonic() - check_interval
+        last_materialize = last_check
+        last_empty_snapshot: DescriptionMaterializationSnapshot | None = None
         last_no_claim_warning = time.monotonic() - NO_CLAIM_LOG_INTERVAL_SECONDS
         consecutive_failures = 0
         retry_delay = DATABASE_RETRY_INITIAL_SECONDS
@@ -147,16 +150,22 @@ def run_description_retry_worker(
                         )
 
                 materialized_ids: list[int] = []
-                reconcile = (
-                    time.monotonic() - last_materialize
-                    >= settings.db_materialization_interval_seconds
-                )
+                reconcile = time.monotonic() - last_check >= check_interval
                 if reconcile:
                     set_phase("materializing-primary")
                     snapshot = description_materialization_snapshot(
-                        primary_engine, translating=translating
+                        primary_engine, translating=translating, previous=last_empty_snapshot
                     )
-                    if snapshot is None or snapshot != last_empty_snapshot:
+                    if (
+                        snapshot is None
+                        or last_empty_snapshot is None
+                        or snapshot.latest_request_id != last_empty_snapshot.latest_request_id
+                        or (
+                            snapshot.transactions != last_empty_snapshot.transactions
+                            and time.monotonic() - last_materialize
+                            >= settings.db_materialization_interval_seconds
+                        )
+                    ):
                         materialized_ids = materialize(
                             primary_engine,
                             limit=settings.db_claim_batch_size,
@@ -164,7 +173,8 @@ def run_description_retry_worker(
                             include_checkpoints=True,
                         )
                         last_empty_snapshot = None if materialized_ids else snapshot
-                    last_materialize = time.monotonic()
+                        last_materialize = time.monotonic()
+                    last_check = time.monotonic()
                     if materialized_ids:
                         logger.info(
                             "%s Materialized requested %s work for %d conversation(s)",

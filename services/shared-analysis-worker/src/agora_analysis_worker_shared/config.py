@@ -370,7 +370,7 @@ class _LayeredPythonWorkerSettings(Settings):
 
 class AiDescriptionWorkerSettings(_LayeredPythonWorkerSettings):
     worker_env_prefix: ClassVar[str] = "AI_DESCRIPTION_RETRY_WORKER_"
-    db_materialization_interval_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    db_materialization_interval_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     aws_ai_label_summary_read_timeout_seconds: float = Field(
         default=DEFAULT_AWS_RETRY_WORKER_READ_TIMEOUT_SECONDS,
         gt=0,
@@ -379,7 +379,7 @@ class AiDescriptionWorkerSettings(_LayeredPythonWorkerSettings):
 
 class DescriptionTranslationWorkerSettings(_LayeredPythonWorkerSettings):
     worker_env_prefix: ClassVar[str] = "DESCRIPTION_TRANSLATION_RETRY_WORKER_"
-    db_materialization_interval_seconds: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    db_materialization_interval_seconds: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     aws_description_translation_read_timeout_seconds: float = Field(
         default=DEFAULT_AWS_RETRY_WORKER_READ_TIMEOUT_SECONDS,
         gt=0,
