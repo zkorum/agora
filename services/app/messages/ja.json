@@ -1,4 +1,6 @@
 {
+  "update_available": "Agora の新しいバージョンが利用できます。",
+  "planned_maintenance": "Agora を更新しています。一部の機能が一時的にご利用いただけません。",
   "participant_survey_withdraw_gathering_help": "このアクティビティ固有の質問への回答だけを取り下げますか？ プロジェクト共通の回答と他のアクティビティの回答は残ります。",
   "survey_impact_title": "必須の質問を確認",
   "survey_impact_project": "このプロジェクト全体で、以下の回答がすべて有効な参加者の票だけを集計します。",

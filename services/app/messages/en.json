@@ -1,4 +1,6 @@
 {
+  "update_available": "A new version of Agora is available.",
+  "planned_maintenance": "We’re updating Agora. Some features are temporarily unavailable.",
   "survey_impact_title": "Review required questions",
   "survey_impact_project": "Participants need valid answers to these questions for their votes to count across the project.",
   "survey_impact_activity": "Participants need valid answers to these questions for their votes to count in this activity.",

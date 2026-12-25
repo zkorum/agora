@@ -1,4 +1,6 @@
 {
+  "update_available": "Hay una nueva versión de Agora disponible.",
+  "planned_maintenance": "Estamos actualizando Agora. Algunas funciones no están disponibles temporalmente.",
   "participant_survey_withdraw_gathering_help": "¿Retirar tus respuestas solo para esta actividad? Se conservarán tus respuestas del proyecto y de las demás actividades.",
   "survey_impact_title": "Revisar las preguntas obligatorias",
   "survey_impact_project": "En todo el proyecto, los votos solo cuentan si estas respuestas son válidas.",

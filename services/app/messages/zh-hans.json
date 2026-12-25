@@ -1,4 +1,6 @@
 {
+  "update_available": "Agora 有新版本可用。",
+  "planned_maintenance": "Agora 正在更新，部分功能暂时无法使用。",
   "participant_survey_withdraw_gathering_help": "只撤回你对本次活动问题的回答吗？你对项目问题和其他活动问题的回答将会保留。",
   "survey_impact_title": "核对必答题",
   "survey_impact_project": "在整个项目中，只有这些题的回答都有效，投票才计入实时结果。",

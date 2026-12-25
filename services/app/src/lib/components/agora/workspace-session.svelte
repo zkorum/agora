@@ -7,6 +7,7 @@
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { flushSync, onMount, type Snippet, tick, untrack } from "svelte";
+  import { toStore } from "svelte/store";
 
   import {
     createAccountDeletionApi,
@@ -61,7 +62,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { afterNavigate, beforeNavigate, goto } from "$app/navigation";
-  import { navigating, page } from "$app/state";
+  import { navigating, page, updated } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     accountSettingsUrl,
@@ -92,6 +93,7 @@
   import Toaster from "$ui/shared/toaster.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
+  import { watchDeployment } from "./deployment-notice.js";
   import { setupDialogHistory } from "./dialog-history.js";
   import { showGuestSignInSuccess } from "./guest-sign-in-feedback.js";
   import LiveDeletionDialog from "./live-deletion-dialog.svelte";
@@ -171,6 +173,13 @@
   let deletionToCheck = $state<string>();
   let replaceDeletedAccountKey = $state.raw<() => Promise<void>>();
   const lifetime = new AbortController();
+  onMount(() => {
+    if (preview) return;
+    return watchDeployment({
+      available: toStore(() => updated.current),
+      check: () => updated.check(),
+    });
+  });
   onMount(() => {
     if (!preview) client = createConfiguredSessionClient({ queryClient });
     const device = embedded || !client ? undefined : pendingDeletionDevice();

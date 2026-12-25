@@ -39,6 +39,48 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("planned maintenance clears without replaying the session request or reloading", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await provisionExistingDevice(page);
+  await page.clock.install();
+  let attempts = 0;
+  let checks = 0;
+  await page.route(statusPath, (route) => {
+    attempts++;
+    return route.fulfill({
+      status: 503,
+      headers: {
+        "X-Agora-Maintenance": "on",
+        "Retry-After": "30",
+        "Access-Control-Expose-Headers": "X-Agora-Maintenance, Retry-After",
+      },
+    });
+  });
+  await page.route("**/api/maintenance", (route) => {
+    checks++;
+    if (checks === 1) return route.abort();
+    return route.fulfill({
+      status: 204,
+      headers: {
+        "X-Agora-Maintenance": "off",
+        "Access-Control-Expose-Headers": "X-Agora-Maintenance",
+      },
+    });
+  });
+  await page.goto("/manage");
+  const toast = page.getByText(messages.planned_maintenance);
+  await expect(toast).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect.poll(() => checks).toBe(1);
+  await expect(toast).toBeVisible();
+  await page.clock.fastForward(31_000);
+  await expect(toast).toHaveCount(0);
+  expect(checks).toBe(2);
+  expect(attempts).toBe(1);
+});
+
 test("Create a project opens sign-in over Projects and Escape restores focus", async ({
   page,
 }) => {
@@ -106,6 +148,7 @@ test("a private project bookmark keeps its heading, navigation and address throu
   }
   const retry = main.getByRole("button", { name: messages.auth_retry });
   await expect(retry).toBeVisible();
+  await expect(page.getByText(messages.planned_maintenance)).toHaveCount(0);
   unavailable = false;
   await retry.click();
   const login = main.getByRole("button", {

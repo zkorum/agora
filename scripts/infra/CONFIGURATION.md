@@ -47,6 +47,44 @@ disable buffering for `/api/v1/realtime/stream` and allow [document uploads](../
 Overwrite untrusted forwarding headers and exclude token-bearing links from
 access logs. Run `docker exec agora_nginx nginx -t` before reloading.
 
+### Planned maintenance
+
+Copy [maintenance/](maintenance/) to `vhosts/maintenance/` in the host
+directory, without an `enabled` file. Back up the production virtual host
+outside `vhosts/`. Check the allowed origins against the API configuration.
+In the production virtual host file, add these includes in the indicated
+contexts (the first belongs outside all server blocks):
+
+| Context | Directive |
+| --- | --- |
+| HTTP | `include /etc/nginx/conf.d/maintenance/origins.conf;` |
+| HTTPS server proxying the app | `include /etc/nginx/conf.d/maintenance/server.inc;` |
+| Start of each API, integration and exact stream location | `include /etc/nginx/conf.d/maintenance/api.inc;` |
+| Start of the Vue `location /` | `include /etc/nginx/conf.d/maintenance/web.inc;` |
+
+Keep redirects and ACME challenges unchanged. Check for conflicting `error_page`
+directives and inherited security headers. Test with `docker exec agora_nginx nginx -t`
+before `docker exec agora_nginx nginx -s reload`. Verify `GET /api/maintenance`
+returns 204 with `X-Agora-Maintenance: off`. To undo installation, restore the
+previous virtual host, test and reload.
+
+From the host directory, `touch vhosts/maintenance/enabled` starts downtime.
+Verify a new HTML navigation serves the update page and an API request returns
+503 with `X-Agora-Maintenance: on` and `Retry-After: 30`. Static assets still
+use the Vue upstream. Existing streams and in-flight requests may continue;
+drain them and stop writers before [database upgrades](../../services/api/database/flyway/README.md).
+Keep Nginx running. After replacing upstream containers, test and reload Nginx
+to refresh DNS, then verify upstream readiness from inside the network.
+
+Only then run `rm vhosts/maintenance/enabled` and verify the public API and
+both clients. The flag controls the status endpoint independently of upstream
+health. Updated clients detect maintenance on a marked response and check
+every 30 seconds until explicitly cleared. Tabs running older builds retain
+their existing error handling. The standalone update page reloads automatically;
+open workspaces keep their current page and local Retry controls. SvelteKit
+offers an optional refresh when it detects a different build. Check API
+compatibility with open tabs before releasing; users may defer refreshing.
+
 ### Renew TLS certificates
 
 On the EC2 host, keep [renew-cert.sh](renew-cert.sh) executable at

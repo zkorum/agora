@@ -1,4 +1,6 @@
 {
+  "update_available": "Agora 有新版本可用。",
+  "planned_maintenance": "Agora 正在更新，部分功能暫時無法使用。",
   "participant_survey_withdraw_gathering_help": "只撤回這項活動的問卷回答嗎？專案問卷回答和其他活動的問卷回答會保留。",
   "survey_impact_title": "確認必答題",
   "survey_impact_project": "在整個專案中，下列各題的回答都有效，投票才會計入結果。",

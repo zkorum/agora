@@ -39,6 +39,7 @@ import { createOfflineNotificationController } from "./composables/offlineNotifi
 import { useComponentI18n } from "./composables/ui/useComponentI18n";
 import { isNetworkOffline } from "./composables/useNetworkStatus";
 import { useRealtimeSSE } from "./composables/useRealtimeSSE";
+import { subscribeToMaintenance } from "./shared/browser/maintenance";
 import {
   buildContentTranslationTopic,
   buildProjectContentTranslationTopic,
@@ -170,6 +171,21 @@ const offlineController = createOfflineNotificationController({
   },
 });
 
+let dismissMaintenance: (() => void) | undefined;
+const unsubscribeMaintenance = subscribeToMaintenance((active) => {
+  if (active) {
+    offlineController.destroy();
+    dismissMaintenance = showPersistentNotifyMessage({
+      message: t("plannedMaintenance"),
+      group: "planned-maintenance",
+    });
+  } else {
+    dismissMaintenance?.();
+    dismissMaintenance = undefined;
+    if (isNetworkOffline.value) offlineController.onWentOffline();
+  }
+});
+
 function retryAuthInitialization(): void {
   void authInitializationController.retryNow();
 }
@@ -183,6 +199,7 @@ function retryAuthInitializationWhenVisible(): void {
 watch(
   isNetworkOffline,
   (offline) => {
+    if (dismissMaintenance) return;
     if (offline) {
       offlineController.onWentOffline();
     } else {
@@ -213,6 +230,9 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  unsubscribeMaintenance();
+  dismissMaintenance?.();
+  offlineController.destroy();
   window.removeEventListener("online", retryAuthInitialization);
   document.removeEventListener(
     "visibilitychange",

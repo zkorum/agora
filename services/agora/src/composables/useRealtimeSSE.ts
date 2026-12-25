@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { observeMaintenance } from "src/shared/browser/maintenance";
 import type { AnalysisFrameContent } from "src/shared/types/dto";
 import {
   type AnySSEEvent,
@@ -526,12 +527,27 @@ export function useRealtimeSSE({
       clearTimeout(connectionTimeout);
       connectionTimeout = null;
 
+      const plannedMaintenance = observeMaintenance({
+        status: response.status,
+        marker: response.headers.get("X-Agora-Maintenance"),
+        origin: url,
+      });
       responseRetryAfterMs =
         parseRetryAfterMs({
           value: response.headers.get("Retry-After"),
           nowMs: Date.now(),
           maximumDelayMs: SSE_MAX_SERVER_RETRY_HINT_MS,
         }) ?? 0;
+
+      if (plannedMaintenance) {
+        markNetworkReachable();
+        isConnecting.value = false;
+        isConnected.value = false;
+        if (shouldReconnect && shouldMaintainConnection()) {
+          scheduleReconnect({ minimumDelayMs: responseRetryAfterMs });
+        }
+        return;
+      }
 
       if (response.status === 204) {
         isConnecting.value = false;
@@ -568,13 +584,7 @@ export function useRealtimeSSE({
       isConnecting.value = false;
       resetHeartbeatWatchdog(connectionAttempt);
 
-      // Clear offline timer if SSE reconnected quickly (< 3s)
-      if (offlineTimer) {
-        clearTimeout(offlineTimer);
-        offlineTimer = null;
-      }
-
-      setNetworkOffline(false);
+      markNetworkReachable();
 
       // Read and parse SSE stream
       const reader = response.body.getReader();
@@ -2245,6 +2255,14 @@ export function useRealtimeSSE({
         void connect();
       }
     }, delay);
+  }
+
+  function markNetworkReachable() {
+    if (offlineTimer) {
+      clearTimeout(offlineTimer);
+      offlineTimer = null;
+    }
+    setNetworkOffline(false);
   }
 
   function scheduleOfflineTimer() {
