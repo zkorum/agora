@@ -124074,6 +124074,108 @@
                 }
             }
         },
+        "/api/v1/project/management/search": {
+            "post": {
+                "tags": [
+                    "project"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "conversations": {
+                                            "type": "array",
+                                            "items": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "published"
+                                                                ]
+                                                            },
+                                                            "conversationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "projectSlugId",
+                                                            "title",
+                                                            "status",
+                                                            "conversationSlugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "draft"
+                                                                ]
+                                                            },
+                                                            "draftSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "projectSlugId",
+                                                            "title",
+                                                            "status",
+                                                            "draftSlugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "conversations"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project/management/create-options": {
             "post": {
                 "tags": [

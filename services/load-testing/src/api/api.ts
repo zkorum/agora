@@ -17734,6 +17734,40 @@ export interface ApiV1ProjectManagementOwnershipSearchPostRequest {
     'senderSlugId': string;
     'query': string;
 }
+export interface ApiV1ProjectManagementSearchPost200Response {
+    'conversations': Array<ApiV1ProjectManagementSearchPost200ResponseConversationsInner>;
+}
+/**
+ * @type ApiV1ProjectManagementSearchPost200ResponseConversationsInner
+ */
+export type ApiV1ProjectManagementSearchPost200ResponseConversationsInner = ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf | ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1;
+
+export interface ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf {
+    'projectSlugId': string;
+    'title': string;
+    'status': ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOfStatusEnum;
+    'conversationSlugId': string;
+}
+
+export const ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOfStatusEnum = {
+    Published: 'published',
+} as const;
+
+export type ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOfStatusEnum = typeof ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOfStatusEnum[keyof typeof ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOfStatusEnum];
+
+export interface ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1 {
+    'projectSlugId': string;
+    'title': string;
+    'status': ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1StatusEnum;
+    'draftSlugId': string;
+}
+
+export const ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1StatusEnum = {
+    Draft: 'draft',
+} as const;
+
+export type ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1StatusEnum = typeof ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1StatusEnum[keyof typeof ApiV1ProjectManagementSearchPost200ResponseConversationsInnerOneOf1StatusEnum];
+
 export interface ApiV1ProjectManagementSettingsGetPost200Response {
     'projectSlugId': string;
     'canConfigureEmailUpdates': boolean;
@@ -48196,6 +48230,44 @@ export const ProjectApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectManagementSearchPost: async (body: object, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'body' is not null or undefined
+            assertParamExists('apiV1ProjectManagementSearchPost', 'body', body)
+            const localVarPath = `/api/v1/project/management/search`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(body, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedSourcesPostRequest} apiV1ConversationDraftLinkedSourcesPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -48863,6 +48935,18 @@ export const ProjectApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ProjectManagementSearchPost(body: object, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementSearchPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ProjectManagementSearchPost(body, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['ProjectApi.apiV1ProjectManagementSearchPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationDraftLinkedSourcesPostRequest} apiV1ConversationDraftLinkedSourcesPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -49179,6 +49263,15 @@ export const ProjectApiFactory = function (configuration?: Configuration, basePa
          */
         apiV1ProjectManagementOwnershipSearchPost(apiV1ProjectManagementOwnershipSearchPostRequest: ApiV1ProjectManagementOwnershipSearchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiV1ProjectManagementOwnershipSearchPost200ResponseInner>> {
             return localVarFp.apiV1ProjectManagementOwnershipSearchPost(apiV1ProjectManagementOwnershipSearchPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {object} body 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ProjectManagementSearchPost(body: object, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementSearchPost200Response> {
+            return localVarFp.apiV1ProjectManagementSearchPost(body, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -49503,6 +49596,16 @@ export class ProjectApi extends BaseAPI {
      */
     public apiV1ProjectManagementOwnershipSearchPost(apiV1ProjectManagementOwnershipSearchPostRequest: ApiV1ProjectManagementOwnershipSearchPostRequest, options?: RawAxiosRequestConfig) {
         return ProjectApiFp(this.configuration).apiV1ProjectManagementOwnershipSearchPost(apiV1ProjectManagementOwnershipSearchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {object} body 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ProjectManagementSearchPost(body: object, options?: RawAxiosRequestConfig) {
+        return ProjectApiFp(this.configuration).apiV1ProjectManagementSearchPost(body, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

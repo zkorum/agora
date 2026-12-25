@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy, onMount, tick, untrack } from "svelte";
 
   import {
@@ -17,9 +17,14 @@
   } from "#lib/api/project-creation.js";
   import { projectManagementOverviewOptions } from "#lib/api/project-management-overview.js";
   import { projectManagementQueryKey } from "#lib/api/project-management-query.js";
+  import { projectManagementSearchOptions } from "#lib/api/project-management-search.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import { goto } from "$app/navigation";
+  import { goto, snapshot } from "$app/navigation";
   import { navigating } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
@@ -41,7 +46,9 @@
   import {
     getProjectManagementList,
     type ProjectListFilters,
+    projectManagementResults,
   } from "./project-management-list.js";
+  import ProjectManagementResults from "./project-management-results.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -273,17 +280,127 @@
     value: ProjectListFilters["visibility"];
     label: string;
   }[]);
-  const normalizedQuery = $derived(
-    accountFilters?.query.trim().toLocaleLowerCase(getLocale()) ?? "",
+  async function updateQuery(query: string) {
+    const filters = accountFilters;
+    if (!filters) return;
+    const main = searchInput?.closest("main");
+    filters.query = query;
+    if (query.trim()) {
+      filters.search ??= { tab: "all", previousTop: main?.scrollTop ?? 0 };
+    } else if (filters.search) {
+      const { previousTop } = filters.search;
+      filters.search = undefined;
+      await tick();
+      if (main && accountFilters === filters && !filters.query.trim())
+        main.scrollTop = previousTop;
+    }
+  }
+  function clearFilters() {
+    if (!accountFilters) return;
+    accountFilters.visibility = "all";
+    accountFilters.access = "all";
+    void updateQuery("");
+    searchInput?.focus({ preventScroll: true });
+  }
+  const projects = $derived(projectManagement.projects ?? []);
+  const filteredProjects = $derived(
+    projects.filter(
+      (project) =>
+        (accountFilters?.access === "all" ||
+          project.access === accountFilters?.access) &&
+        (accountFilters.visibility === "all" ||
+          project.directoryVisibility === accountFilters.visibility),
+    ),
   );
+  const searchEnabled = $derived(
+    !!accountFilters?.search && filteredProjects.length > 0,
+  );
+  const searchOptions = $derived(
+    projectManagementSearchOptions({
+      client: session.client,
+      getUserId: () => (searchEnabled ? session.userId : undefined),
+      onSessionError: session.reportSessionError,
+      locale: getDisplayLocale(),
+    }),
+  );
+  const search = createQuery(() => ({
+    ...searchOptions,
+    enabled: searchEnabled,
+  }));
+  let restoring = $state<string>();
+  snapshot({
+    id: "project-management-search",
+    capture() {
+      const view = accountFilters?.search;
+      const main = searchInput?.closest("main");
+      const link = document.activeElement;
+      if (
+        !view ||
+        !(link instanceof HTMLAnchorElement) ||
+        !main?.contains(link)
+      )
+        return;
+      const token = crypto.randomUUID();
+      view.opener = { token, href: link.href, top: main.scrollTop };
+      return token;
+    },
+    restore(token: string | undefined) {
+      restoring = token;
+    },
+  });
+  function restoreResult(node: HTMLElement) {
+    const view = accountFilters?.search;
+    if (!view?.opener) return;
+    const { opener } = view;
+    if (restoring !== opener.token || !projectManagement.projects) return;
+    const waitingForResults =
+      view.tab !== "projects" && searchEnabled && search.isPending;
+    const frame = requestAnimationFrame(() => {
+      const main = node.closest("main");
+      const link = Array.from(node.querySelectorAll("a")).find(
+        (anchor) => anchor.href === opener.href,
+      );
+      if (!link && waitingForResults) return;
+      if (
+        main &&
+        link &&
+        (document.activeElement === document.body ||
+          document.activeElement === main ||
+          document.activeElement === link)
+      ) {
+        main.scrollTop = opener.top;
+        link.focus({ preventScroll: true });
+      }
+      restoring = undefined;
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }
+  const results = $derived(
+    projectManagementResults({
+      projects: filteredProjects,
+      conversations:
+        searchEnabled &&
+        (!search.isError || isTransientReadFailure(search.error)) &&
+        search.data === queryClient.getQueryData(searchOptions.queryKey)
+          ? (search.data?.conversations ?? [])
+          : [],
+      query: accountFilters?.query ?? "",
+      locale: getLocale(),
+    }),
+  );
+  async function refresh() {
+    await Promise.all([
+      projectManagement.retry(),
+      searchEnabled ? search.refetch({ cancelRefetch: false }) : undefined,
+    ]);
+  }
   const namesFormat = $derived(new Intl.ListFormat(getLocale()));
   const projectRows = $derived(
-    (projectManagement.projects ?? []).map((project) => ({
+    filteredProjects.map((project) => ({
       access: project.access,
       translation: project.translation,
-      searchTerms: [project.title, ...project.managingOrganizationNames].map(
-        (text) => text.toLocaleLowerCase(getLocale()),
-      ),
       project: {
         id: project.projectSlugId,
         title: project.title,
@@ -296,16 +413,6 @@
       } satisfies ProjectView,
       href: managementProjectSlugHref(project.projectSlugId),
     })),
-  );
-  const filteredProjects = $derived(
-    projectRows.filter(
-      (row) =>
-        (accountFilters?.access === "all" ||
-          row.access === accountFilters?.access) &&
-        (accountFilters.visibility === "all" ||
-          row.project.directoryVisibility === accountFilters.visibility) &&
-        row.searchTerms.some((text) => text.includes(normalizedQuery)),
-    ),
   );
 </script>
 
@@ -321,7 +428,7 @@
 {#snippet createButton()}
   <WorkspaceCreateButton
     label={m.project_list_create()}
-    mobile={projectRows.length
+    mobile={projects.length
       ? { label: m.project_list_create_short() }
       : undefined}
     bind:ref={createOpener}
@@ -341,6 +448,7 @@
 />
 
 <div
+  {@attach restoreResult}
   class="
     flex min-h-full flex-col p-10 [--project-card-min-height:360px]
     max-md:px-4 max-md:py-7
@@ -354,10 +462,10 @@
   >
     <WorkspacePageHeading
       {title}
-      count={projectManagement.projects ? projectRows.length : undefined}
-      onrefresh={accountFilters ? projectManagement.retry : undefined}
+      count={projectManagement.projects?.length}
+      onrefresh={accountFilters ? refresh : undefined}
     />
-    {#if accountFilters && projectRows.length}
+    {#if accountFilters && projects.length}
       {@render createButton()}
     {/if}
   </header>
@@ -427,7 +535,7 @@
       {#if !projectManagement.showRetry}
         {@render loading()}
       {/if}
-    {:else if projectRows.length > 0}
+    {:else if projects.length > 0}
       <div
         class="
           mt-7 mb-6 grid max-w-full gap-4 border-b border-sky-lighter pb-6
@@ -452,8 +560,9 @@
           }}
         />
         <CollectionToolbar
-          label={m.project_create_search()}
-          bind:query={accountFilters.query}
+          label={m.history_search()}
+          bind:query={() => accountFilters.query, updateQuery}
+          hideLayout={!!accountFilters.search}
           bind:searchRef={searchInput}
           bind:filter={accountFilters.visibility}
           {filters}
@@ -461,9 +570,20 @@
           onlayoutchange={layout.set}
         />
       </div>
-      {#if filteredProjects.length}
+      {#if accountFilters.search}
+        <ProjectManagementResults
+          rows={results}
+          bind:tab={accountFilters.search.tab}
+          pending={searchEnabled && search.isPending}
+          fetching={search.isFetching}
+          retry={searchEnabled && showReadRetry(search)
+            ? () => search.refetch({ cancelRefetch: false })
+            : undefined}
+          onclear={clearFilters}
+        />
+      {:else if projectRows.length}
         <ProjectCollection
-          rows={filteredProjects}
+          rows={projectRows}
           layout={layout.value}
           creditLabel={m.project_create_owner_heading()}
         >
@@ -501,12 +621,7 @@
           variant="neutral"
           size="control"
           class="mt-3 self-start"
-          onclick={() => {
-            accountFilters.query = "";
-            accountFilters.visibility = "all";
-            accountFilters.access = "all";
-            searchInput?.focus();
-          }}>{m.history_clear()}</Button
+          onclick={clearFilters}>{m.history_clear()}</Button
         >
       {/if}
     {:else}

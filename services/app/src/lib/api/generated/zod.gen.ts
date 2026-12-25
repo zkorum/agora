@@ -33745,6 +33745,23 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
 /**
  * Default Response
  */
+export const zPostApiV1ProjectManagementSearchResponse = z.object({
+    conversations: z.array(z.union([z.object({
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            title: z.string(),
+            status: z.enum(['published']),
+            conversationSlugId: z.string().regex(/^[A-Za-z0-9_-]{1,8}$/)
+        }), z.object({
+            projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+            title: z.string(),
+            status: z.enum(['draft']),
+            draftSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
+        })]))
+});
+
+/**
+ * Default Response
+ */
 export const zPostApiV1ProjectManagementCreateOptionsResponse = z.object({
     organizations: z.array(z.object({
         organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),

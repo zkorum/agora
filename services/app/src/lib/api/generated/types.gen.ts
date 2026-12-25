@@ -21245,6 +21245,36 @@ export type PostApiV1ProjectManagementListResponses = {
 
 export type PostApiV1ProjectManagementListResponse = PostApiV1ProjectManagementListResponses[keyof PostApiV1ProjectManagementListResponses];
 
+export type PostApiV1ProjectManagementSearchData = {
+    body: {
+        [key: string]: never;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/project/management/search';
+};
+
+export type PostApiV1ProjectManagementSearchResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        conversations: Array<{
+            projectSlugId: string;
+            title: string;
+            status: 'published';
+            conversationSlugId: string;
+        } | {
+            projectSlugId: string;
+            title: string;
+            status: 'draft';
+            draftSlugId: string;
+        }>;
+    };
+};
+
+export type PostApiV1ProjectManagementSearchResponse = PostApiV1ProjectManagementSearchResponses[keyof PostApiV1ProjectManagementSearchResponses];
+
 export type PostApiV1ProjectManagementCreateOptionsData = {
     body: {
         [key: string]: never;

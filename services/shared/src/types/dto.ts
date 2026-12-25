@@ -5926,6 +5926,24 @@ export class Dto {
         projectSlugId: projectSlugIdSchema,
     });
     static listProjectManagementRequest = z.strictObject({});
+    static projectManagementSearchResponse = z.strictObject({
+        conversations: z.array(
+            z.discriminatedUnion("status", [
+                z.strictObject({
+                    projectSlugId: projectSlugIdSchema,
+                    title: z.string(),
+                    status: z.literal("published"),
+                    conversationSlugId: conversationLinkSlugIdSchema,
+                }),
+                z.strictObject({
+                    projectSlugId: projectSlugIdSchema,
+                    title: z.string(),
+                    status: z.literal("draft"),
+                    draftSlugId: shortSlugIdSchema,
+                }),
+            ]),
+        ),
+    });
     static listProjectManagementResponse = z.strictObject({
         projects: z.array(
             z.strictObject({

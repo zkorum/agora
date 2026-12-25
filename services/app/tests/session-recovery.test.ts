@@ -5,6 +5,7 @@ import type {
   PostApiV1AuthSessionResponse,
   PostApiV1ProjectManagementListResponse,
   PostApiV1ProjectManagementOverviewResponse,
+  PostApiV1ProjectManagementSearchResponse,
 } from "#lib/api/generated/types.gen.js";
 import { app_account_menu_for } from "#lib/paraglide/messages.js";
 
@@ -121,7 +122,7 @@ test("a private project bookmark keeps its heading, navigation and address throu
   expect(privateReads).toEqual([]);
 });
 
-test("Back from an authorized project restores the filtered Projects list and keyboard opener", async ({
+test("Back restores the project opener while activity search is still pending", async ({
   page,
 }) => {
   const project = {
@@ -141,6 +142,7 @@ test("Back from an authorized project restores the filtered Projects list and ke
       } satisfies PostApiV1ProjectManagementListResponse,
     }),
   );
+  await page.route("**/api/v1/project/management/search", () => undefined);
   await page.route("**/api/v1/project/management/overview", (route) =>
     route.fulfill({
       json: {
@@ -154,7 +156,7 @@ test("Back from an authorized project restores the filtered Projects list and ke
   await page.goto("/manage");
   const main = page.getByRole("main");
   const search = main.getByRole("searchbox", {
-    name: messages.project_create_search,
+    name: messages.history_search,
   });
   await search.fill("budget");
   const card = main.getByRole("link", { name: project.title, exact: true });
@@ -169,6 +171,93 @@ test("Back from an authorized project restores the filtered Projects list and ke
   await expect(card).toBeFocused();
   await page.goForward();
   await expect(page).toHaveURL(href);
+});
+
+test("Your Projects searches across projects and activities and recovers without losing the query", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedIn });
+  const project = {
+    projectSlugId: "tR4eeOT",
+    title: "School streets",
+    directoryVisibility: "unlisted",
+    managingOrganizationNames: ["Town council"],
+    access: "managing",
+    managementOrganizationSlugIds: ["test-organization-slug"],
+    conversationCount: 0,
+  } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({
+      json: {
+        projects: [
+          project,
+          {
+            ...project,
+            projectSlugId: "bUdGet7",
+            title: "Bike routes",
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementListResponse,
+    }),
+  );
+  let reads = 0;
+  const pending = Promise.withResolvers<boolean>();
+  await page.route("**/api/v1/project/management/search", async (route) => {
+    reads++;
+    await pending.promise;
+    if (reads <= 2) return route.fulfill({ status: 503 });
+    return route.fulfill({
+      json: {
+        conversations: [
+          {
+            projectSlugId: project.projectSlugId,
+            conversationSlugId: "bIkEs01",
+            title: "Bike parking",
+            status: "published",
+          },
+        ],
+      } satisfies PostApiV1ProjectManagementSearchResponse,
+    });
+  });
+  await page.goto("/manage");
+  const main = page.getByRole("main");
+  const search = main.getByRole("searchbox", { name: messages.history_search });
+  await expect(search).toBeVisible();
+  expect(reads).toBe(0);
+  const tabs = main.getByRole("tablist");
+  await expect(tabs).toHaveCount(0);
+  await search.fill("bike");
+  const projectLink = main.getByRole("link", { name: "Bike routes" });
+  try {
+    await expect(tabs).toBeVisible();
+    await expect(projectLink).toBeVisible();
+    await expect.poll(() => reads).toBe(1);
+  } finally {
+    pending.resolve(true);
+  }
+  const retry = main.getByRole("button", {
+    name: messages.project_create_retry,
+  });
+  await expect(retry).toBeVisible();
+  await expect(projectLink).toBeVisible();
+  await retry.click();
+  const activity = main.getByRole("link", { name: "Bike parking" });
+  await expect(activity).toHaveAttribute("href", "/manage/activity/bIkEs01");
+  await expect(activity).toContainText(project.title);
+  await tabs
+    .getByRole("tab", { name: messages.project_create_conversations })
+    .click();
+  await expect(projectLink).toHaveCount(0);
+  await expect(search).toHaveValue("bike");
+  await search.fill("parking");
+  await expect(activity).toBeVisible();
+  expect(reads).toBe(3);
+  await search.clear();
+  await expect(tabs).toHaveCount(0);
+  await expect(main.getByRole("link", { name: project.title })).toBeVisible();
+  await search.fill("bike");
+  await expect(projectLink).toBeVisible();
+  await expect(activity).toBeVisible();
 });
 
 test("stalled project reads stop and offer Retry while the account stays available", async ({
