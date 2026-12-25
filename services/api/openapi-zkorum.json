@@ -48056,6 +48056,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -48628,6 +48639,17 @@
                                                                     },
                                                                     "aiSummary": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "isEnglishFallback": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "translationState": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "queued",
+                                                                            "processing",
+                                                                            "failed"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -49281,6 +49303,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -49853,6 +49886,17 @@
                                                                     },
                                                                     "aiSummary": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "isEnglishFallback": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "translationState": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "queued",
+                                                                            "processing",
+                                                                            "failed"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -54463,6 +54507,9 @@
                                             "expectedDescriptionLocales"
                                         ],
                                         "additionalProperties": false
+                                    },
+                                    "includeFallbackLanguage": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -54565,6 +54612,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [

@@ -9,6 +9,7 @@ import { Dto } from "src/shared/types/dto";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "src/shared/types/turnstile";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
+import { parseRetryAfterMs } from "src/utils/sse/backoff";
 import type { z } from "zod";
 
 import { api } from "../client";
@@ -32,10 +33,28 @@ export type ProjectContentFetchResponse = z.infer<
 // single-use Turnstile header, even when verification fails.
 function translationFailure(error: unknown) {
   const status = isAxiosError(error) ? error.response?.status : undefined;
+  const retryAfter = isAxiosError(error)
+    ? error.response?.headers["retry-after"]
+    : undefined;
   return Object.assign(new Error("Translation request failed"), {
     status,
+    retryAfterMs:
+      status === 429
+        ? (parseRetryAfterMs({
+            value: typeof retryAfter === "string" ? retryAfter : null,
+            nowMs: Date.now(),
+            maximumDelayMs: 60_000,
+          }) ?? 60_000)
+        : undefined,
     uncertain: isAxiosError(error) && (status === undefined || status >= 500),
   });
+}
+
+export function mappingRequestFailure(error: unknown) {
+  if (typeof error !== "object" || !error) return "retry";
+  if ("retryAfterMs" in error && typeof error.retryAfterMs === "number")
+    return { retryAfterMs: error.retryAfterMs };
+  return "uncertain" in error && error.uncertain ? "uncertain" : "retry";
 }
 
 export function useBackendContentTranslationApi() {

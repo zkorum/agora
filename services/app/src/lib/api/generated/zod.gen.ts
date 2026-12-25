@@ -19264,7 +19264,13 @@ export const zPostApiV1ConversationParticipantMappingReportLabelsResponse = z.ob
             '5'
         ]),
         aiLabel: z.string(),
-        aiSummary: z.string()
+        aiSummary: z.string(),
+        isEnglishFallback: z.boolean().optional(),
+        translationState: z.enum([
+            'queued',
+            'processing',
+            'failed'
+        ]).optional()
     }))
 });
 
@@ -19421,7 +19427,13 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                     '5'
                 ]),
                 aiLabel: z.string(),
-                aiSummary: z.string()
+                aiSummary: z.string(),
+                isEnglishFallback: z.boolean().optional(),
+                translationState: z.enum([
+                    'queued',
+                    'processing',
+                    'failed'
+                ]).optional()
             })),
             outcomes: z.object({
                 approved: z.object({
@@ -19594,7 +19606,13 @@ export const zPostApiV1ConversationManagementMappingReportLabelsResponse = z.obj
             '5'
         ]),
         aiLabel: z.string(),
-        aiSummary: z.string()
+        aiSummary: z.string(),
+        isEnglishFallback: z.boolean().optional(),
+        translationState: z.enum([
+            'queued',
+            'processing',
+            'failed'
+        ]).optional()
     }))
 });
 
@@ -19751,7 +19769,13 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                     '5'
                 ]),
                 aiLabel: z.string(),
-                aiSummary: z.string()
+                aiSummary: z.string(),
+                isEnglishFallback: z.boolean().optional(),
+                translationState: z.enum([
+                    'queued',
+                    'processing',
+                    'failed'
+                ]).optional()
             })),
             outcomes: z.object({
                 approved: z.object({
@@ -20727,7 +20751,13 @@ export const zPostApiV1OpinionFetchAnalysisFrameGroupLabelsByFrameResponse = z.o
             '5'
         ]),
         aiLabel: z.string(),
-        aiSummary: z.string()
+        aiSummary: z.string(),
+        isEnglishFallback: z.boolean().optional(),
+        translationState: z.enum([
+            'queued',
+            'processing',
+            'failed'
+        ]).optional()
     }))
 });
 

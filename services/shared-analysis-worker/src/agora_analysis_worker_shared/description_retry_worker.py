@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import time
 from contextlib import ExitStack
+from functools import partial
 from typing import TYPE_CHECKING
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +17,11 @@ from agora_analysis_worker_shared.ai_description_work import (
 from agora_analysis_worker_shared.description_retry_processor import (
     TranslateDescriptions,
     process_ai_description_conversation_ids,
+)
+from agora_analysis_worker_shared.description_wakeups import (
+    connect_wakeups,
+    wait_for_descriptions,
+    wake_translations,
 )
 from agora_analysis_worker_shared.logging_utils import log_database_error
 from agora_analysis_worker_shared.postgres_engine import create_ready_postgres_engine
@@ -109,6 +115,14 @@ def run_description_retry_worker(
         last_no_claim_warning = time.monotonic() - NO_CLAIM_LOG_INTERVAL_SECONDS
         consecutive_failures = 0
         retry_delay = DATABASE_RETRY_INITIAL_SECONDS
+        wakeups = (
+            connect_wakeups(str(settings.valkey_url))
+            if "valkey_url" in settings.model_fields_set
+            else None
+        )
+        if wakeups is not None:
+            resources.callback(wakeups.close)
+        pending_ids: list[int] = []
         idle_delay = settings.worker_poll_idle_sleep_seconds
         max_idle_delay = max(IDLE_BACKOFF_MAX_SECONDS, idle_delay)
 
@@ -133,10 +147,11 @@ def run_description_retry_worker(
                         )
 
                 materialized_ids: list[int] = []
-                if (
+                reconcile = (
                     time.monotonic() - last_materialize
                     >= settings.db_materialization_interval_seconds
-                ):
+                )
+                if reconcile:
                     set_phase("materializing-primary")
                     snapshot = description_materialization_snapshot(
                         primary_engine, translating=translating
@@ -158,18 +173,23 @@ def run_description_retry_worker(
                             len(materialized_ids),
                         )
 
-                scan_engine = primary_engine if materialized_ids else read_engine
-                set_phase("scanning-primary" if scan_engine is primary_engine else "scanning-read")
-                claimable_ids = fetch_claimable_ai_description_work_conversation_ids(
-                    scan_engine,
-                    limit=settings.db_claim_batch_size,
-                    ai_description_epoch=settings.ai_description_epoch,
-                    translation_enabled=translating,
-                    include_lineage_descriptions=not translating,
-                    include_translations=translating,
-                    require_activated_view_snapshot=True,
-                    retry_cooldown_seconds=settings.retry_cooldown_seconds,
-                )
+                claimable_ids, pending_ids = pending_ids, []
+                if not claimable_ids or reconcile:
+                    scan_engine = primary_engine if materialized_ids else read_engine
+                    set_phase(
+                        "scanning-primary" if scan_engine is primary_engine else "scanning-read"
+                    )
+                    discovered = fetch_claimable_ai_description_work_conversation_ids(
+                        scan_engine,
+                        limit=settings.db_claim_batch_size,
+                        ai_description_epoch=settings.ai_description_epoch,
+                        translation_enabled=translating,
+                        include_lineage_descriptions=not translating,
+                        include_translations=translating,
+                        require_activated_view_snapshot=True,
+                        retry_cooldown_seconds=settings.retry_cooldown_seconds,
+                    )
+                    claimable_ids = list(dict.fromkeys([*discovered, *claimable_ids]))
                 if not should_continue():
                     return
                 processed_count = 0
@@ -186,6 +206,9 @@ def run_description_retry_worker(
                         ai_description_epoch=settings.ai_description_epoch,
                         retry_cooldown_seconds=settings.retry_cooldown_seconds,
                         work=work,
+                        wake_translations=(
+                            partial(wake_translations, wakeups) if wakeups is not None else None
+                        ),
                         simulation_runtime=simulation_runtime,
                         log_prefix=log_prefix,
                     )
@@ -240,5 +263,18 @@ def run_description_retry_worker(
                     )
                     last_no_claim_warning = now
                 set_phase("idle")
-                sleep(idle_delay)
+                hints = (
+                    wait_for_descriptions(
+                        wakeups,
+                        translating=translating,
+                        timeout=idle_delay,
+                        limit=settings.db_claim_batch_size,
+                    )
+                    if wakeups is not None
+                    else None
+                )
+                if hints is None:
+                    sleep(idle_delay)
+                else:
+                    pending_ids = hints
                 idle_delay = min(idle_delay * 2, max_idle_delay)

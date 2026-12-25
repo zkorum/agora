@@ -744,31 +744,33 @@ const missingCheckpoint = computed(
     activeAnalysisData.value?.conversationViewSnapshot === undefined
 );
 const active = ref(true);
-const descriptionControl = useMappingDescriptions({
-  conversationSlugId: () => props.conversationSlugId,
-  analysis: () => activeAnalysisData.value,
-  enabled: () => active.value && !isLivePaused.value && props.aiLabelingEnabled,
-  async refresh(signal) {
-    const frameKey = activeAnalysisData.value?.frameKey;
-    if (!frameKey) return false;
-    await Promise.all([
-      queryClient.invalidateQueries({
-        queryKey: ["analysisFrameManifest", ...frameScope()],
-        refetchType: "none",
-      }),
-      queryClient.invalidateQueries({
-        queryKey: [
-          "analysisFrameGroupLabels",
-          props.conversationSlugId,
-          frameKeyQueryPart(frameKey),
-        ],
-        refetchType: "none",
-      }),
-    ]);
-    if (signal.aborted) return false;
-    return (await analysisQuery.refetch()).isSuccess;
-  },
-});
+const { control: descriptionControl, hiddenFallbackLabels } =
+  useMappingDescriptions({
+    conversationSlugId: () => props.conversationSlugId,
+    analysis: () => activeAnalysisData.value,
+    enabled: () =>
+      active.value && !isLivePaused.value && props.aiLabelingEnabled,
+    async refresh(signal) {
+      const frameKey = activeAnalysisData.value?.frameKey;
+      if (!frameKey) return false;
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["analysisFrameManifest", ...frameScope()],
+          refetchType: "none",
+        }),
+        queryClient.invalidateQueries({
+          queryKey: [
+            "analysisFrameGroupLabels",
+            props.conversationSlugId,
+            frameKeyQueryPart(frameKey),
+          ],
+          refetchType: "none",
+        }),
+      ]);
+      if (signal.aborted) return false;
+      return (await analysisQuery.refetch()).isSuccess;
+    },
+  });
 onActivated(() => {
   active.value = true;
 });
@@ -1592,6 +1594,7 @@ const polisClusters = computed<Partial<PolisClusters>>(() =>
   getDisplayPolisClusters({
     clusters: activeAnalysisData.value?.polisClusters ?? {},
     aiLabelingEnabled: props.aiLabelingEnabled,
+    hiddenFallbackLabels: hiddenFallbackLabels.value,
   })
 );
 

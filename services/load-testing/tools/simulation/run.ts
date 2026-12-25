@@ -294,7 +294,7 @@ async function run() {
             for (const p of projects)
                 for (const a of p.activities)
                     console.info(
-                        `${p.projectSlug} · ${a.method}: ${target.web}/conversation/${a.conversationSlugId}`,
+                        `${p.projectSlug} · ${a.method}: ${target.web}/activity/${a.conversationSlugId}`,
                     );
         }
         const keys: Awaited<ReturnType<typeof device>>["key"][] = [];

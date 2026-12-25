@@ -164,6 +164,7 @@ describe("opinion group selection continuity", () => {
     groups.props.descriptionControl = {
       kind: "generate",
       sending: false,
+      limited: false,
       failed: false,
       submit,
     };

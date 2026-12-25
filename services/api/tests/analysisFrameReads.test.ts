@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { Decoder, GlideClient, Script } from "@valkey/valkey-glide";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { GenericContainer } from "testcontainers";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
     fetchAnalysisFrameGroupsByFrameKey,
     fetchAnalysisFrameGroupLabelsByFrameKey,
@@ -28,6 +30,14 @@ import {
 } from "../src/service/mappingReport.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto, type AnalysisFrameKey } from "../src/shared/types/dto.js";
+import { anonymousDeviceStatus } from "../src/service/authUtil.js";
+import { createContentTranslationAvailabilityService } from "../src/service/contentTranslationAvailability.js";
+import { createReaderTranslationService } from "../src/service/readerTranslation.js";
+import {
+    CONTENT_TRANSLATION_USER_RATE_LIMIT_SCRIPT,
+    ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT,
+} from "../src/shared-backend/contentTranslationQueue.js";
+import { VALKEY_QUEUE_KEYS } from "../src/shared-backend/valkeyQueues.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
 import {
@@ -187,6 +197,7 @@ describe("published analysis frame reads", () => {
                 },
             });
         const lineageIds: number[] = [];
+        const descriptionIds: number[] = [];
         for (const key of ["0", "1"]) {
             const [description] = await db
                 .insert(schema.opinionGroupDescriptionTable)
@@ -196,6 +207,7 @@ describe("published analysis frame reads", () => {
                     summary: "Published group description",
                 })
                 .returning();
+            descriptionIds.push(description.id);
             const [lineage] = await db
                 .insert(schema.opinionGroupLineageTable)
                 .values({
@@ -218,6 +230,7 @@ describe("published analysis frame reads", () => {
             conversationSlugId: slug,
             polisConfigId: config.id,
             lineageIds,
+            descriptionIds,
             frameKey: {
                 mode: "live",
                 conversationViewSnapshotId: view.id,
@@ -1273,12 +1286,109 @@ describe("published analysis frame reads", () => {
             conversationSlugId,
             descriptionCursor: report.frame.descriptionCursor,
         };
-        return (descriptionCursor = request.descriptionCursor) =>
+        const wake = vi.fn(() => Promise.resolve());
+        const submit = (descriptionCursor = request.descriptionCursor) =>
             requestMappingGroupDescriptions({
                 ...scope,
+                wake,
                 request: { ...request, descriptionCursor },
             });
+        return Object.assign(submit, { wake });
     }
+    it("checks the requested language only when the manifest needs a description action", async () => {
+        const { conversationSlugId, descriptionIds } = await publishedFrame();
+        const { measuredDb, statements } = measuredReads();
+        const input = {
+            db: measuredDb,
+            conversationSlugId,
+            displayLanguage: "fr",
+        };
+        const read = fetchAnalysisFrameManifestByConversationSlugId;
+        expect((await read(input)).descriptions).toBeUndefined();
+        expect(statements.join(" ")).not.toContain(
+            "opinion_group_description_translation",
+        );
+        const optedIn = { ...input, includeDescriptionAction: true };
+        expect(
+            (await read({ ...optedIn, displayLanguage: "en" })).descriptions,
+        ).toBeUndefined();
+        expect((await read(optedIn)).descriptions?.action).toBe("automatic");
+        await db.insert(schema.opinionGroupDescriptionTranslationTable).values(
+            descriptionIds.map((descriptionId) => ({
+                descriptionId,
+                locale: "fr" as const,
+                label: "Groupe",
+                summary: "Résumé",
+            })),
+        );
+        expect((await read(optedIn)).descriptions).toBeUndefined();
+    });
+
+    it("keeps the available translation while another group needs translation or generation", async () => {
+        const frame = await publishedFrame();
+        await db.insert(schema.opinionGroupDescriptionTranslationTable).values({
+            descriptionId: frame.descriptionIds[0],
+            locale: "fr",
+            label: "Groupe A",
+            summary: "Résumé",
+        });
+        const input = { db, ...frame, displayLanguage: "fr" };
+        const read = () =>
+            fetchAnalysisFrameGroupLabelsByFrameKey({
+                ...input,
+                includeFallbackLanguage: true,
+            });
+        expect(await read()).toMatchObject({
+            groupDescriptionDisplay: { displayedLocale: "en" },
+            labels: {
+                "0": { aiLabel: "Groupe A", aiSummary: "Résumé" },
+                "1": { aiLabel: "Group 1", isEnglishFallback: true },
+            },
+        });
+        const legacy = await fetchAnalysisFrameGroupLabelsByFrameKey(input);
+        expect(legacy.labels["1"]).not.toHaveProperty("isEnglishFallback");
+        const work = schema.opinionGroupDescriptionTranslationWorkTable;
+        const [job] = await db
+            .insert(work)
+            .values({
+                descriptionId: frame.descriptionIds[1],
+                conversationId: frame.viewValues.conversationId,
+                locale: "fr",
+            })
+            .returning();
+        expect((await read()).labels["1"]?.translationState).toBe("queued");
+        await db
+            .update(work)
+            .set({
+                lastErrorAt: new Date(),
+                leaseOwner: "retry",
+                leaseToken: randomUUID(),
+                leaseExpiresAt: new Date(Date.now() + 60_000),
+            })
+            .where(eq(work.id, job.id));
+        const processing = await read();
+        expect(processing.labels["1"]?.translationState).toBe("processing");
+        expect(processing.labels["0"]?.translationState).toBeUndefined();
+        expect(
+            (await fetchAnalysisFrameGroupLabelsByFrameKey(input)).labels["1"],
+        ).not.toHaveProperty("translationState");
+        await db
+            .update(work)
+            .set({ leaseExpiresAt: new Date(0) })
+            .where(eq(work.id, job.id));
+        expect((await read()).labels["1"]?.translationState).toBe("failed");
+        await db
+            .update(schema.opinionGroupLineageTable)
+            .set({ systemDescriptionId: null })
+            .where(eq(schema.opinionGroupLineageTable.id, frame.lineageIds[1]));
+        const partial = await read();
+        expect(partial.groupDescriptionDisplay.displayedLocale).toBeNull();
+        expect(partial.labels["0"]?.aiLabel).toBe("Groupe A");
+        expect(partial.labels["1"]).toBeUndefined();
+        await descriptionRequest(input);
+        expect(await localeRequests(frame.frameKey.candidateId)).toEqual([]);
+    });
+
     it("only requests missing English descriptions through the separate action", async () => {
         const frame = await publishedFrame();
         await db
@@ -1301,6 +1411,9 @@ describe("published analysis frame reads", () => {
         });
         expect(await localeRequests(frame.frameKey.candidateId)).toEqual([]);
         await request();
+        expect(request.wake).toHaveBeenCalledWith(
+            expect.objectContaining({ translate: false }),
+        );
         expect(await localeRequests(frame.frameKey.candidateId)).toMatchObject([
             { locale: "en" },
         ]);
@@ -1332,10 +1445,129 @@ describe("published analysis frame reads", () => {
         expect(before).toMatchObject([{ locale: "fr" }]);
         await request();
         await read();
+        expect(request.wake).toHaveBeenCalledTimes(1);
+        expect(request.wake).toHaveBeenCalledWith(
+            expect.objectContaining({ translate: true }),
+        );
         expect(await localeRequests(frame.frameKey.candidateId)).toEqual(
             before,
         );
     });
+
+    it("scopes live verification to the signed reader, grouping and locale while retaining quota", async () => {
+        const container = await new GenericContainer("valkey/valkey:8")
+            .withExposedPorts(6379)
+            .start();
+        const rateLimitScript = new Script(
+            CONTENT_TRANSLATION_USER_RATE_LIMIT_SCRIPT,
+        );
+        const queueScript = new Script(ENQUEUE_CONTENT_TRANSLATION_WORK_SCRIPT);
+        let client: GlideClient | undefined;
+        try {
+            client = await GlideClient.createClient({
+                addresses: [
+                    {
+                        host: container.getHost(),
+                        port: container.getMappedPort(6379),
+                    },
+                ],
+                defaultDecoder: Decoder.String,
+            });
+            const frame = await publishedFrame();
+            const manifest =
+                await fetchAnalysisFrameManifestByConversationSlugId({
+                    db,
+                    conversationSlugId: frame.conversationSlugId,
+                    includeDescriptionAction: true,
+                    displayLanguage: "fr",
+                });
+            if (!manifest.descriptions)
+                throw new Error("Expected translation demand");
+            const request = {
+                audience: "participant" as const,
+                conversationSlugId: frame.conversationSlugId,
+                descriptionCursor: manifest.descriptions.descriptionCursor,
+            };
+            const reader = {
+                didWrite: "device-a",
+                deviceStatus: anonymousDeviceStatus(),
+                displayLanguage: "fr" as const,
+                token: undefined,
+                onRateLimited: vi.fn(),
+            };
+            const verifyChallenge = vi.fn((token: string) =>
+                Promise.resolve(token === "valid"),
+            );
+            const service = createReaderTranslationService({
+                db,
+                valkeyRef: { current: client },
+                queueScript,
+                rateLimitScript,
+                requireMappingVerification: true,
+                verifyChallenge,
+                availability: createContentTranslationAvailabilityService(db),
+                log: { info: vi.fn(), error: vi.fn() },
+                logProviderError: vi.fn(),
+            });
+            const send = service.requestMappingDescriptions;
+            const challenge = { statusCode: 428 };
+            await expect(send({ reader, request })).rejects.toMatchObject(
+                challenge,
+            );
+            await expect(
+                send({ reader: { ...reader, token: "invalid" }, request }),
+            ).rejects.toMatchObject({ statusCode: 403 });
+            expect(
+                await localeRequests(frame.frameKey.candidateId),
+            ).toHaveLength(0);
+            await send({ reader: { ...reader, token: "valid" }, request });
+            expect(
+                await client.zcard(VALKEY_QUEUE_KEYS.MAPPING_TRANSLATION_DIRTY),
+            ).toBe(1);
+            const [, [key]] = await client.scan("0", {
+                match: "mapping:verified:*",
+                count: 100,
+            });
+            expect(await client.ttl(key)).toBeGreaterThan(0);
+            expect(await client.ttl(key)).toBeLessThanOrEqual(60);
+            await expect(
+                send({ reader: { ...reader, didWrite: "device-b" }, request }),
+            ).rejects.toMatchObject(challenge);
+            await expect(
+                send({ reader: { ...reader, displayLanguage: "ja" }, request }),
+            ).rejects.toMatchObject(challenge);
+            await expect(
+                send({ reader, request: { ...request, analysisView: "4" } }),
+            ).rejects.toMatchObject(challenge);
+            await expect(
+                send({
+                    reader,
+                    request: { ...request, checkpointSlugId: "checkpt1" },
+                }),
+            ).rejects.toMatchObject(challenge);
+            await send({ reader, request });
+            expect(verifyChallenge).toHaveBeenCalledTimes(2);
+            expect(
+                await localeRequests(frame.frameKey.candidateId),
+            ).toHaveLength(1);
+            await client.set(
+                "content-translation:rate-limit:user:device-a",
+                "20",
+            );
+            await expect(send({ reader, request })).rejects.toMatchObject({
+                statusCode: 429,
+            });
+            await client.del([key]);
+            await expect(send({ reader, request })).rejects.toMatchObject(
+                challenge,
+            );
+        } finally {
+            client?.close();
+            rateLimitScript.release();
+            queueScript.release();
+            await container.stop();
+        }
+    }, 60_000);
 
     it("keeps AI-disabled frames read-only even when labels are empty", async () => {
         const frame = await publishedFrame();
@@ -1354,6 +1586,13 @@ describe("published analysis frame reads", () => {
             });
         });
         expect(labels.labels).toEqual({});
+        const manifest = await fetchAnalysisFrameManifestByConversationSlugId({
+            db,
+            conversationSlugId: frame.conversationSlugId,
+            displayLanguage: "fr",
+            includeDescriptionAction: true,
+        });
+        expect(manifest.descriptions).toBeUndefined();
     });
 
     it("rejects unpublished frames and frame keys from a different conversation", async () => {

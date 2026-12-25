@@ -52,6 +52,7 @@
               flat
               color="primary"
               :loading="descriptionControl.sending"
+              :disable="descriptionControl.limited"
               @click="descriptionControl.submit()"
             >
               {{

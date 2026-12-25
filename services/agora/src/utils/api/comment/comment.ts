@@ -403,11 +403,11 @@ export function useBackendCommentApi() {
     displayLanguage: string;
     signal: AbortSignal;
   }): Promise<AnalysisFrameGroupLabels> {
-    const requestParams: ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest =
-      {
-        conversationSlugId: params.conversationSlugId,
-        frameKey: params.frameKey,
-      };
+    const requestParams = {
+      conversationSlugId: params.conversationSlugId,
+      frameKey: params.frameKey,
+      includeFallbackLanguage: true,
+    };
 
     const response = await DefaultApiFactory(
       undefined,

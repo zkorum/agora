@@ -11469,6 +11469,8 @@ export interface ApiV1ConversationParticipantMappingReportLabelsPost200ResponseL
     'key': ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueKeyEnum;
     'aiLabel': string;
     'aiSummary': string;
+    'isEnglishFallback'?: boolean;
+    'translationState'?: ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueTranslationStateEnum;
 }
 
 export const ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueKeyEnum = {
@@ -11481,6 +11483,13 @@ export const ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabel
 } as const;
 
 export type ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueKeyEnum = typeof ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueKeyEnum[keyof typeof ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueKeyEnum];
+export const ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueTranslationStateEnum = {
+    Queued: 'queued',
+    Processing: 'processing',
+    Failed: 'failed',
+} as const;
+
+export type ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueTranslationStateEnum = typeof ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueTranslationStateEnum[keyof typeof ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValueTranslationStateEnum];
 
 export interface ApiV1ConversationParticipantMappingReportLabelsPostRequest {
     'conversationSlugId': string;
@@ -14438,6 +14447,12 @@ export interface ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost200Response
     'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'groupDescriptionDisplay': ApiV1ConversationParticipantMappingReportLabelsPost200ResponseGroupDescriptionDisplay;
     'labels': { [key: string]: ApiV1ConversationParticipantMappingReportLabelsPost200ResponseLabelsValue; };
+}
+export interface ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest {
+    'conversationSlugId': string;
+    'frameKey': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
+    'freshness'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequestFreshness | null;
+    'includeFallbackLanguage'?: boolean;
 }
 export interface ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest {
     'conversationSlugId': string;
@@ -31317,13 +31332,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest 
+         * @param {ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost: async (apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest' is not null or undefined
-            assertParamExists('apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost', 'apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest', apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest)
+        apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost: async (apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest' is not null or undefined
+            assertParamExists('apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost', 'apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest', apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest)
             const localVarPath = `/api/v1/opinion/fetch-analysis-frame-group-labels-by-frame`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31346,7 +31361,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -37593,12 +37608,12 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
-         * @param {ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest 
+         * @param {ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options);
+        async apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -40924,12 +40939,12 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
-         * @param {ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest 
+         * @param {ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost200Response> {
-            return localVarFp.apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options).then((request) => request(axios, basePath));
+        apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost200Response> {
+            return localVarFp.apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -44251,12 +44266,12 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
-     * @param {ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest 
+     * @param {ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest} apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest: ApiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePost(apiV1OpinionFetchAnalysisFrameGroupLabelsByFramePostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

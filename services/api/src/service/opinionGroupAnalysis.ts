@@ -13,6 +13,7 @@ import {
     opinionGroupCandidateTable,
     opinionGroupDescriptionTable,
     opinionGroupDescriptionTranslationTable,
+    opinionGroupDescriptionTranslationWorkTable as translationWork,
     opinionGroupLineageTable,
     opinionGroupSpecTable,
     opinionGroupTable,
@@ -26,6 +27,7 @@ import {
     eq,
     exists,
     getColumns,
+    gt,
     inArray,
     isNotNull,
     isNull,
@@ -44,15 +46,7 @@ import type {
     AnalysisFrameManifest,
 } from "@/shared/types/dto.js";
 import type { AnalysisView } from "@/shared/types/zod.js";
-import {
-    type SupportedDisplayLanguageCodes,
-    ZodSupportedDisplayLanguageCodes,
-} from "@/shared/languages.js";
-import {
-    type AnalysisDescriptionReadiness,
-    buildAnalysisDescriptionReadiness,
-    shouldUseSystemDescriptions,
-} from "./analysisDescriptionReadiness.js";
+import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
     currentAnalysisCloseCondition,
     getClosingResultStatus,
@@ -184,8 +178,6 @@ export async function getDiscoverRoutingSnapshotId({
         : undefined;
 }
 
-type AiDescriptionLocaleStatus = "pending" | "ready" | "fallback";
-
 export interface SelectedOpinionGroupCandidate {
     conversationId: number;
     viewSnapshotId: number;
@@ -195,7 +187,6 @@ export interface SelectedOpinionGroupCandidate {
     candidateId: number;
     groupCount: number;
     aiLabelingEnabled: boolean;
-    useSystemDescriptions: boolean;
 }
 
 export interface AnalysisConversationViewSnapshot {
@@ -285,7 +276,7 @@ export function polisResultTarget({
 
 type OpinionGroupSelectionParams = {
     db: PostgresJsDatabase;
-    displayLanguage?: string;
+    descriptionLanguage?: SupportedDisplayLanguageCodes;
     analysisView?: AnalysisView;
     target?: PolisResultTarget;
 } & ConversationSelector;
@@ -531,31 +522,19 @@ export function resolveAnalysisView({
     };
 }
 
-async function buildDerivedAnalysisDescriptionReadiness({
+async function findMissingOpinionGroupDescriptions({
     db,
-    aiLabelingEnabled,
-    requestedLocale,
+    locale,
+    createdAt,
     candidateId,
 }: {
     db: PostgresJsDatabase;
-    aiLabelingEnabled: boolean;
-    requestedLocale: SupportedDisplayLanguageCodes;
+    locale: SupportedDisplayLanguageCodes;
+    createdAt: Date;
     candidateId: number;
-}): Promise<AnalysisDescriptionReadiness> {
-    if (!aiLabelingEnabled) {
-        return buildAnalysisDescriptionReadiness({
-            aiLabelingEnabled,
-            requestedLocale,
-            englishStatus: null,
-            englishExpected: false,
-            requestedStatus: null,
-            requestedExpected: false,
-        });
-    }
-
+}) {
     const rows = await db
         .select({
-            lineageId: opinionGroupLineageTable.id,
             systemDescriptionId: opinionGroupLineageTable.systemDescriptionId,
             translationId: opinionGroupDescriptionTranslationTable.id,
         })
@@ -571,59 +550,23 @@ async function buildDerivedAnalysisDescriptionReadiness({
                     opinionGroupDescriptionTranslationTable.descriptionId,
                     opinionGroupLineageTable.systemDescriptionId,
                 ),
-                eq(
-                    opinionGroupDescriptionTranslationTable.locale,
-                    requestedLocale,
-                ),
+                eq(opinionGroupDescriptionTranslationTable.locale, locale),
             ),
         )
         .where(eq(opinionGroupTable.candidateId, candidateId));
 
-    const uniqueLineageRows = Array.from(
-        new Map(rows.map((row) => [row.lineageId, row])).values(),
-    );
-    const englishExpected = uniqueLineageRows.length > 0;
-    const englishReady =
-        englishExpected &&
-        uniqueLineageRows.every((row) => row.systemDescriptionId !== null);
-    const englishStatus: AiDescriptionLocaleStatus | null = englishExpected
-        ? englishReady
-            ? "ready"
-            : "fallback"
-        : null;
-
-    const requestedExpected =
-        requestedLocale !== "en" &&
-        englishReady &&
-        uniqueLineageRows.length > 0;
-    const requestedReady =
-        requestedExpected &&
-        uniqueLineageRows.every((row) => row.translationId !== null);
-    const requestedStatus: AiDescriptionLocaleStatus | null = requestedExpected
-        ? requestedReady
-            ? "ready"
-            : "fallback"
-        : null;
-
-    return buildAnalysisDescriptionReadiness({
-        aiLabelingEnabled,
-        requestedLocale,
-        englishStatus,
-        englishExpected,
-        requestedStatus,
-        requestedExpected,
-    });
+    if (!rows.length) return;
+    const hasEnglish = rows.every((row) => row.systemDescriptionId !== null);
+    if (
+        hasEnglish &&
+        (locale === "en" || rows.every((row) => row.translationId !== null))
+    )
+        return;
+    return { createdAt, locale, hasEnglish };
 }
 
 function getDefinedIds(ids: (number | null)[]): number[] {
     return Array.from(new Set(ids.filter((id): id is number => id !== null)));
-}
-
-function getSupportedDisplayLanguage(
-    displayLanguage: string,
-): SupportedDisplayLanguageCodes {
-    const parsed = ZodSupportedDisplayLanguageCodes.safeParse(displayLanguage);
-    return parsed.success ? parsed.data : "en";
 }
 
 async function fetchSnapshotCandidateOptions({
@@ -726,18 +669,55 @@ export async function getDescriptionTextsByGroupId({
             group.adminDescriptionId,
         ]),
     );
+    const descriptionsById = await getLocalizedDescriptions({
+        db,
+        descriptionIds,
+        displayLanguage,
+    });
+    return new Map(
+        groups.map((group) => [
+            group.groupId,
+            resolveDescriptionText({
+                adminDescriptionId: group.adminDescriptionId,
+                systemDescriptionId: group.systemDescriptionId,
+                descriptionsById,
+            }),
+        ]),
+    );
+}
+
+export async function getLocalizedDescriptions({
+    db,
+    descriptionIds,
+    displayLanguage,
+    includeTranslationState = false,
+}: {
+    db: PostgresJsDatabase;
+    descriptionIds: number[];
+    displayLanguage: SupportedDisplayLanguageCodes;
+    includeTranslationState?: boolean;
+}) {
     const descriptionRows =
         descriptionIds.length === 0
             ? []
             : await db
                   .select({
                       id: opinionGroupDescriptionTable.id,
+                      locale: opinionGroupDescriptionTable.locale,
                       label: opinionGroupDescriptionTable.label,
                       summary: opinionGroupDescriptionTable.summary,
                       translatedLabel:
                           opinionGroupDescriptionTranslationTable.label,
                       translatedSummary:
                           opinionGroupDescriptionTranslationTable.summary,
+                      workId: translationWork.id,
+                      processing: gt(
+                          translationWork.leaseExpiresAt,
+                          sql`now()`,
+                      ).mapWith(Boolean),
+                      failedAt: translationWork.lastErrorAt,
+                      blockedEpoch:
+                          translationWork.nonRetryableAiDescriptionEpoch,
                   })
                   .from(opinionGroupDescriptionTable)
                   .leftJoin(
@@ -753,27 +733,41 @@ export async function getDescriptionTextsByGroupId({
                           ),
                       ),
                   )
+                  .leftJoin(
+                      translationWork,
+                      includeTranslationState && displayLanguage !== "en"
+                          ? and(
+                                isNull(
+                                    opinionGroupDescriptionTranslationTable.id,
+                                ),
+                                eq(
+                                    translationWork.descriptionId,
+                                    opinionGroupDescriptionTable.id,
+                                ),
+                                eq(translationWork.locale, displayLanguage),
+                            )
+                          : sql`false`,
+                  )
                   .where(
                       inArray(opinionGroupDescriptionTable.id, descriptionIds),
                   );
-    const descriptionsById = new Map(
+    return new Map(
         descriptionRows.map((row) => [
             row.id,
             {
+                sourceLocale: row.locale,
+                translated: row.translatedLabel !== null,
+                translationState:
+                    row.workId === null
+                        ? undefined
+                        : row.processing
+                          ? ("processing" as const)
+                          : row.failedAt !== null || row.blockedEpoch !== null
+                            ? ("failed" as const)
+                            : ("queued" as const),
                 label: row.translatedLabel ?? row.label,
                 summary: row.translatedSummary ?? row.summary,
             },
-        ]),
-    );
-
-    return new Map(
-        groups.map((group) => [
-            group.groupId,
-            resolveDescriptionText({
-                adminDescriptionId: group.adminDescriptionId,
-                systemDescriptionId: group.systemDescriptionId,
-                descriptionsById,
-            }),
         ]),
     );
 }
@@ -1120,7 +1114,7 @@ async function readServedPolisResult(scope: PolisResultScope) {
 
 export async function getOpinionGroupAnalysisSelection({
     db,
-    displayLanguage = "en",
+    descriptionLanguage,
     analysisView,
     target = { kind: "current" },
     ...selector
@@ -1182,7 +1176,6 @@ export async function getOpinionGroupAnalysisSelection({
         });
     }
 
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
     const surveySource: PolisSurveySource | undefined =
         result.surveyAggregateSnapshotId !== null
             ? {
@@ -1239,33 +1232,15 @@ export async function getOpinionGroupAnalysisSelection({
             emptyReason: `Agora could not form ${groupCount} meaningful groups for this checkpoint.`,
         };
     }
-    const descriptionReadiness = await buildDerivedAnalysisDescriptionReadiness(
-        {
-            db,
-            aiLabelingEnabled: result.aiLabelingEnabled,
-            requestedLocale,
-            candidateId: candidate.candidateId,
-        },
-    );
-    const useSystemDescriptions = shouldUseSystemDescriptions({
-        aiLabelingEnabled: result.aiLabelingEnabled,
-        requestedLocale,
-        englishStatus: descriptionReadiness.english.status,
-        englishExpected: descriptionReadiness.english.expected,
-        requestedStatus: descriptionReadiness.requested.status,
-        requestedExpected: descriptionReadiness.requested.expected,
-    });
-
     return {
         missingDescriptions:
-            descriptionReadiness.english.expected &&
-            descriptionReadiness.requested.status !== "ready"
-                ? {
+            result.aiLabelingEnabled && descriptionLanguage
+                ? await findMissingOpinionGroupDescriptions({
+                      db,
+                      candidateId: candidate.candidateId,
                       createdAt: result.viewCreatedAt,
-                      locale: requestedLocale,
-                      hasEnglish:
-                          descriptionReadiness.english.status === "ready",
-                  }
+                      locale: descriptionLanguage,
+                  })
                 : undefined,
         candidate: {
             conversationId: result.conversationId,
@@ -1276,7 +1251,6 @@ export async function getOpinionGroupAnalysisSelection({
             candidateId: candidate.candidateId,
             groupCount: candidate.groupCount,
             aiLabelingEnabled: result.aiLabelingEnabled,
-            useSystemDescriptions,
         },
         conversationViewSnapshot,
         closingResultStatus,

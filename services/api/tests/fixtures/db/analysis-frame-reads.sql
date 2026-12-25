@@ -423,6 +423,25 @@ CREATE TABLE "opinion_group_description_translation" (
 	CONSTRAINT "opinion_group_description_translation_unique" UNIQUE("description_id","locale")
 );
 
+CREATE TABLE "opinion_group_description_translation_work" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_description_translation_work_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"description_id" integer NOT NULL,
+	"conversation_id" integer NOT NULL,
+	"locale" "display_language_code" NOT NULL,
+	"attempt_count" integer DEFAULT 0 NOT NULL,
+	"lease_owner" varchar(100),
+	"lease_token" varchar(100),
+	"lease_expires_at" timestamp(0),
+	"last_error_at" timestamp(0),
+	"non_retryable_ai_description_epoch" integer,
+	"last_error_code" varchar(100),
+	"last_error_message" text,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_description_translation_work_unique" UNIQUE("description_id","locale"),
+	CONSTRAINT "opinion_group_description_translation_work_running_lease_check" CHECK (((((("lease_owner" is null)) and (("lease_token" is null)) and (("lease_expires_at" is null)))) or (((("lease_owner" is not null)) and (("lease_token" is not null)) and (("lease_expires_at" is not null))))))
+);
+
 CREATE TABLE "opinion_group_lineage_description_work" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_lineage_description_work_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"lineage_id" integer NOT NULL CONSTRAINT "opinion_group_lineage_description_work_unique" UNIQUE,
@@ -849,6 +868,10 @@ CREATE INDEX "conversation_view_snapshot_analysis_snapshot_idx" ON "conversation
 CREATE INDEX "opinion_group_candidate_description_locale_request_updated_idx" ON "opinion_group_candidate_description_locale_request" ("updated_at","id");
 
 CREATE INDEX "og_candidate_desc_locale_request_translation_updated_idx" ON "opinion_group_candidate_description_locale_request" ("updated_at","id") WHERE "locale" <> 'en';
+
+CREATE INDEX "opinion_group_description_translation_work_lease_expiry_idx" ON "opinion_group_description_translation_work" ("lease_expires_at") WHERE ("lease_token" is not null);
+
+CREATE INDEX "opinion_group_description_translation_work_claim_idx" ON "opinion_group_description_translation_work" ("conversation_id","updated_at","id") WHERE ("lease_token" is null);
 
 CREATE INDEX "opinion_group_lineage_description_work_lease_expiry_idx" ON "opinion_group_lineage_description_work" ("lease_expires_at") WHERE ("lease_token" is not null);
 

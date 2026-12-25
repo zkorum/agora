@@ -1799,11 +1799,19 @@ export class Dto {
             clusters: z.partialRecord(zodPolisKey, Dto.analysisFrameGroup),
         })
         .strict();
+    static fetchAnalysisFrameGroupLabelsRequest =
+        Dto.fetchAnalysisFrameSectionRequest.extend({
+            includeFallbackLanguage: z.boolean().optional(),
+        });
     static analysisFrameGroupLabel = z
         .object({
             key: zodPolisKey,
             aiLabel: z.string(),
             aiSummary: z.string(),
+            isEnglishFallback: z.boolean().optional(),
+            translationState: z
+                .enum(["queued", "processing", "failed"])
+                .optional(),
         })
         .strict();
     static analysisFrameGroupLabels = z

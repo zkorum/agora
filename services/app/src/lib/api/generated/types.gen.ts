@@ -7570,6 +7570,8 @@ export type PostApiV1ConversationParticipantMappingReportLabelsResponses = {
                 key: '0' | '1' | '2' | '3' | '4' | '5';
                 aiLabel: string;
                 aiSummary: string;
+                isEnglishFallback?: boolean;
+                translationState?: 'queued' | 'processing' | 'failed';
             };
         };
     };
@@ -7674,6 +7676,8 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
                     aiLabel: string;
                     aiSummary: string;
+                    isEnglishFallback?: boolean;
+                    translationState?: 'queued' | 'processing' | 'failed';
                 };
             };
             outcomes: {
@@ -7792,6 +7796,8 @@ export type PostApiV1ConversationManagementMappingReportLabelsResponses = {
                 key: '0' | '1' | '2' | '3' | '4' | '5';
                 aiLabel: string;
                 aiSummary: string;
+                isEnglishFallback?: boolean;
+                translationState?: 'queued' | 'processing' | 'failed';
             };
         };
     };
@@ -7896,6 +7902,8 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
                     key: '0' | '1' | '2' | '3' | '4' | '5';
                     aiLabel: string;
                     aiSummary: string;
+                    isEnglishFallback?: boolean;
+                    translationState?: 'queued' | 'processing' | 'failed';
                 };
             };
             outcomes: {
@@ -8550,6 +8558,7 @@ export type PostApiV1OpinionFetchAnalysisFrameGroupLabelsByFrameData = {
             minimumConversationViewSnapshotId: number | null;
             expectedDescriptionLocales: Array<'en' | 'ar' | 'zh-Hans' | 'zh-Hant' | 'fr' | 'de' | 'he' | 'hi' | 'ja' | 'ky' | 'fa' | 'ru' | 'es'>;
         } | null;
+        includeFallbackLanguage?: boolean;
     };
     path?: never;
     query?: never;
@@ -8575,6 +8584,8 @@ export type PostApiV1OpinionFetchAnalysisFrameGroupLabelsByFrameResponses = {
                 key: '0' | '1' | '2' | '3' | '4' | '5';
                 aiLabel: string;
                 aiSummary: string;
+                isEnglishFallback?: boolean;
+                translationState?: 'queued' | 'processing' | 'failed';
             };
         };
     };

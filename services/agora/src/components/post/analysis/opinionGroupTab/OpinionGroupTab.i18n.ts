@@ -121,7 +121,7 @@ export const opinionGroupTabTranslations: Record<
   },
   "zh-Hans": {
     generateDescriptions: "生成群组描述",
-    preparingDescriptions: "正在生成群组描述…",
+    preparingDescriptions: "正在准备群组描述…",
     retryDescriptions: "重试",
     groupsTitle: "意见群组",
     groupsSubtitle: "群组根据人们的投票方式形成，而不是根据陈述的语言或内容形成。随后 LLM 会阅读每个群组的陈述，以生成名称和总结。",
@@ -134,7 +134,7 @@ export const opinionGroupTabTranslations: Record<
   },
   "zh-Hant": {
     generateDescriptions: "產生群組說明",
-    preparingDescriptions: "正在產生群組說明…",
+    preparingDescriptions: "正在準備群組說明…",
     retryDescriptions: "重試",
     groupsTitle: "意見群組",
     groupsSubtitle: "群組根據人們的投票方式形成，而不是根據陳述的語言或內容形成。隨後 LLM 會閱讀每個群組的陳述，以產生名稱和摘要。",

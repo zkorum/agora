@@ -41,6 +41,8 @@ from agora_analysis_worker_shared.simulation_providers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from sqlalchemy import Engine
 
     from agora_analysis_worker_shared.ai_description_work import ClaimedAiDescriptionLocaleWorkItem
@@ -111,6 +113,7 @@ def process_ai_description_conversation_ids(
     ai_description_epoch: int,
     retry_cooldown_seconds: int,
     work: GenerateDescriptions | TranslateDescriptions,
+    wake_translations: Callable[[list[int]], None] | None = None,
     simulation_runtime: SimulationRuntime | None = None,
     log_prefix: str,
 ) -> int:
@@ -269,6 +272,8 @@ def process_ai_description_conversation_ids(
                 generate_descriptions=generate,
                 require_activated_view_snapshot=True,
             )
+            if wake_translations and result.translation_conversation_ids:
+                wake_translations(result.translation_conversation_ids)
             log.info(
                 "%s Finished lineage provider batch claim_count=%d generated_count=%d "
                 "missing_count=%d elapsed_ms=%.1f conversationSlugIds=%s lineageIds=%s",

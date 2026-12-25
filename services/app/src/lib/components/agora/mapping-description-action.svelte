@@ -12,6 +12,10 @@
   import Button from "$ui/shared/button.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
 
+  import {
+    OPINION_GROUP_DESCRIPTION_FEEDBACK_MS,
+    opinionGroupDescriptionIntent,
+  } from "../../../../../shared/src/opinionGroupDescriptions.js";
   import { TRANSLATION_TURNSTILE_ACTION } from "../../../../../shared/src/types/turnstile.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -19,8 +23,10 @@
 
   let {
     action,
-    showProgress,
-    reportUpdatedAt,
+    atGroups,
+    hasAllLabels,
+    continueGenerating,
+    activateDescriptions,
     locale,
     body,
     descriptionKey,
@@ -29,8 +35,10 @@
     action: NonNullable<
       NonNullable<MappingReport["frame"]>["descriptionAction"]
     >;
-    showProgress: boolean;
-    reportUpdatedAt: number;
+    atGroups: boolean;
+    hasAllLabels: boolean;
+    continueGenerating: boolean;
+    activateDescriptions: () => void;
     locale: Locale;
     body: MappingDescriptionRequest;
     descriptionKey: string;
@@ -39,87 +47,107 @@
 
   const session = getProjectManagementSession();
   const requests = getTranslationRequests();
-  const feedbackMs = 30_000;
-  const deadline = $derived(requests.descriptionDeadlines?.get(descriptionKey));
+  const attempt = $derived(requests.descriptionAttempts?.get(descriptionKey));
+  const deadline = $derived(typeof attempt === "number" ? attempt : undefined);
+  const intent = $derived(
+    opinionGroupDescriptionIntent({
+      action,
+      activated: continueGenerating,
+      attempt,
+    }),
+  );
+  const showProgress = $derived(atGroups && !hasAllLabels);
   let elapsed = $state(Date.now());
   const pending = $derived((deadline ?? 0) > elapsed);
   const target = $state<{ challenge?: (token: string) => void }>({});
-  let request = $state.raw<AbortController>();
-  let sending = $state.raw<AbortController>();
-  let failedReadAt = $state<number>();
-  let failed = $state(false);
+  interface ActiveRequest {
+    controller: AbortController;
+    intent: typeof intent;
+    awaitingVerification: boolean;
+  }
+  let request = $state.raw<ActiveRequest>();
   const ready = $derived(
     session.identityStatus === "ready" && !!session.client && !!requests.owner,
   );
-
-  async function verify() {
-    const controller = new AbortController();
-    request = controller;
-    try {
-      const result = await refresh();
-      if (controller.signal.aborted) return;
-      failedReadAt = result.isError ? reportUpdatedAt : undefined;
-      failed = !result.isError && action === "generate";
-    } finally {
-      if (request === controller) request = undefined;
-    }
-  }
+  const buttonIntent = $derived(request?.intent ?? intent);
+  const showButton = $derived(
+    atGroups && ready && !pending && buttonIntent !== "automatic",
+  );
 
   function visible() {
     return ready && !document.hidden;
   }
 
   async function submit(trigger: HTMLButtonElement | null) {
-    const ledger = requests.descriptionDeadlines;
+    const ledger = requests.descriptionAttempts;
     if (
       !visible() ||
       !ledger ||
       request ||
       pending ||
-      failedReadAt === reportUpdatedAt ||
       requests.retryAt ||
-      (action === "automatic" && ledger.has(descriptionKey))
+      (!trigger && intent !== "automatic")
     )
       return;
-    failed = false;
     const controller = new AbortController();
     const { signal } = controller;
-    request = controller;
+    const key = descriptionKey;
+    const active: ActiveRequest = {
+      controller,
+      intent,
+      awaitingVerification: false,
+    };
+    request = active;
     const heading = trigger?.closest("section")?.querySelector("h2");
     const current = () =>
-      !signal.aborted && visible() && ledger === requests.descriptionDeadlines;
+      !signal.aborted &&
+      key === descriptionKey &&
+      visible() &&
+      ledger === requests.descriptionAttempts;
     try {
+      if (intent === "check") {
+        await refresh();
+        return;
+      }
       const outcome = await requests.request({
         signal,
         current,
         verification: { target, trigger },
         async send(token) {
           if (!session.client || !current()) return;
-          ledger.set(descriptionKey, 0);
-          sending = controller;
-          try {
-            return await requestMappingDescriptions({
-              client: session.client,
-              signal,
-              body,
-              locale,
-              token,
-            });
-          } finally {
-            if (sending === controller) sending = undefined;
-          }
+          active.awaitingVerification = false;
+          ledger.set(key, "uncertain");
+          const result = await requestMappingDescriptions({
+            client: session.client,
+            signal,
+            body,
+            locale,
+            token,
+          });
+          active.awaitingVerification = result === "challenge";
+          return result;
         },
       });
       if (!current()) return;
-      if (outcome === "pending") {
-        ledger.set(descriptionKey, Date.now() + feedbackMs);
-      } else if (outcome === "challenge") {
-        failed = true;
-      } else if (outcome) {
-        await verify();
-      }
+      if (
+        action === "generate" &&
+        trigger &&
+        (outcome === "pending" || outcome === "available")
+      )
+        activateDescriptions();
+      if (outcome === "pending" || outcome === "available")
+        ledger.set(key, Date.now() + OPINION_GROUP_DESCRIPTION_FEEDBACK_MS);
+      else if (outcome !== "uncertain") ledger.set(key, "retry");
+      if (
+        outcome === "uncertain" ||
+        outcome === "available" ||
+        outcome === "rejected"
+      )
+        await refresh();
     } finally {
-      if (request === controller) request = undefined;
+      if (active.awaitingVerification && ledger.get(key) === "uncertain")
+        ledger.set(key, "retry");
+      if (request === active) request = undefined;
       if (trigger && heading && !document.hidden) {
         await tick();
         if (
@@ -136,19 +164,19 @@
     if (!visible() || request) return;
     if (action === "pending") {
       if (!deadline)
-        requests.descriptionDeadlines?.set(
+        requests.descriptionAttempts?.set(
           descriptionKey,
-          Date.now() + feedbackMs,
+          Date.now() + OPINION_GROUP_DESCRIPTION_FEEDBACK_MS,
         );
-    } else if (action === "automatic") {
-      void submit(null);
-    } else if (deadline !== undefined && !pending && !failed) {
-      void verify();
+    } else if (intent === "automatic") {
+      if (requests.retryAt)
+        requests.descriptionAttempts?.set(descriptionKey, "retry");
+      else void submit(null);
     }
   }
 
   function cancel() {
-    request?.abort();
+    request?.controller.abort();
     request = undefined;
   }
 
@@ -169,7 +197,7 @@
     const timer = setTimeout(
       () => {
         elapsed = end;
-        if (action === "generate") resume();
+        if (visible() && action !== "pending" && !request) void refresh();
       },
       Math.max(0, end - Date.now()),
     );
@@ -188,7 +216,7 @@
   <div class="flex min-h-10 items-center px-4">
     <LoadingStatus label={m.mapping_report_preparing_group_descriptions()} />
   </div>
-{:else if showProgress && action === "automatic" && request && sending === request}
+{:else if showProgress && request?.intent === "automatic" && !target.challenge}
   <div
     class="
       flex min-h-10 items-center px-4
@@ -200,7 +228,7 @@
       delayMs={200}
     />
   </div>
-{:else if action === "generate" && ready}
+{:else if showButton}
   <Button
     variant="ghost"
     size="control"
@@ -209,13 +237,15 @@
       aria-disabled:opacity-60
     "
     loading={!!request}
-    aria-disabled={!!requests.retryAt || failedReadAt === reportUpdatedAt}
+    aria-disabled={!!requests.retryAt}
     onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) =>
       void submit(event.currentTarget)}
   >
-    {m.mapping_report_generate_group_descriptions()}
+    {buttonIntent === "generate"
+      ? m.mapping_report_generate_group_descriptions()
+      : m.auth_retry()}
   </Button>
-  {#if failed}
+  {#if action === "generate" && !continueGenerating && intent === "retry" && !request}
     <p role="alert">{m.authoring_action_failed()}</p>
   {/if}
 {/if}

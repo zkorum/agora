@@ -132,7 +132,10 @@ For reader-requested Mapping group descriptions and translations, configure
 `QUEUE_VALKEY_URL` for rate limiting. Staging and production also require
 `TURNSTILE_ENABLED`, the matching secret and allowed hostnames, and
 `VITE_TURNSTILE_SITE_KEY` when building Svelte or Vue. Existing descriptions remain
-readable if verification is unavailable.
+readable if verification is unavailable. For prompt worker wakeups, point
+`AI_DESCRIPTION_RETRY_WORKER_VALKEY_URL` and
+`DESCRIPTION_TRANSLATION_RETRY_WORKER_VALKEY_URL` at the same queue as
+`QUEUE_VALKEY_URL`. Workers still discover missed requests through PostgreSQL.
 
 | Topic | Guide |
 | --- | --- |

@@ -5697,6 +5697,62 @@ for (const action of ["automatic", "generate"] as const) {
   });
 }
 
+test("Mapping continues explicit generation on new live frames but only checks an uncertain request", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingDescriptionAction = "generate";
+  projectApi.mappingLabels = {
+    "0": { key: "0", aiLabel: "Walkers", aiSummary: "Partial description" },
+  };
+  const cursors: string[] = [];
+  await page.route(
+    "**/participant/mapping/descriptions/request",
+    async (route) => {
+      const { descriptionCursor } = z
+        .object({ descriptionCursor: z.string() })
+        .parse(route.request().postDataJSON());
+      cursors.push(descriptionCursor);
+      if (descriptionCursor === "frame-12")
+        await route.fulfill({ json: { status: "requested" } });
+      else await route.abort("connectionreset");
+    },
+  );
+  await page.goto("/activity/activity?tab=analysis&view=groups");
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  await expect(page.getByText("Walkers").first()).toBeVisible();
+  const generate = page.getByRole("button", {
+    name: en.mapping_report_generate_group_descriptions,
+  });
+  await generate.click();
+  await expect(generate).toBeHidden();
+  projectApi.mappingReportParticipants = 13;
+  const event = {
+    conversationSlugId: "activity",
+    conversationViewSnapshotId: 2,
+    analysisSnapshotId: 2,
+    checkpointChanged: false,
+    displayableGroupCounts: [2],
+    timestamp: Date.now(),
+    changeKind: "snapshot",
+  };
+  for (const stream of projectApi.streams.keys())
+    stream.write(
+      `event: conversation_analysis_updated\ndata: ${JSON.stringify(event)}\n\n`,
+    );
+  const retry = page.getByRole("button", { name: en.auth_retry, exact: true });
+  await expect(retry).toBeEnabled();
+  projectApi.mappingDescriptionAction = undefined;
+  projectApi.mappingLabels = {
+    "1": { key: "1", aiLabel: "Cyclists", aiSummary: "Updated description" },
+  };
+  await retry.click();
+  await expect(page.getByText("Cyclists").first()).toBeVisible();
+  expect(cursors).toEqual(["frame-12", "frame-13"]);
+});
+
 test("Mapping checks a lost generation reply without resubmitting", async ({
   page,
   projectApi,
@@ -5784,6 +5840,51 @@ test("Mapping keeps a pending generation scoped to its variant", async ({
   expect(writes).toBe(1);
 });
 
+test("Mapping waits longer only for English labels with an active translation", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 12;
+  projectApi.mappingDescriptionAction = "pending";
+  const waiting = {
+    key: "0",
+    aiLabel: "Walkers",
+    aiSummary: "English description",
+    isEnglishFallback: true,
+  } satisfies NonNullable<
+    PostApiV1ConversationParticipantMappingReportLabelsResponse["labels"]["0"]
+  >;
+  projectApi.mappingLabels = { "0": waiting };
+  const refreshed = {
+    "0": { ...waiting, translationState: "processing" },
+    "1": {
+      key: "1",
+      aiLabel: "Cyclists",
+      aiSummary: "Fallback after failure",
+      isEnglishFallback: true,
+      translationState: "failed",
+    },
+  };
+  await page.route(`**${mappingReportPath}/labels`, (route) =>
+    route.fulfill({
+      json: {
+        labels: refreshed,
+        groupDescriptionDisplay: { displayedLocale: "en" },
+      },
+    }),
+  );
+  await page.clock.install();
+  const checked = page.waitForResponse(`**${mappingReportPath}/labels`);
+  await page.goto("/activity/activity?tab=analysis&view=groups");
+  await checked;
+  await expect(page.getByText("Cyclists").first()).toBeVisible();
+  await page.clock.fastForward(800);
+  await expect(page.getByText("Walkers").first()).toBeHidden();
+  await page.clock.fastForward(2500);
+  await expect(page.getByText("Walkers").first()).toBeVisible();
+});
+
 test("Mapping keeps English descriptions when verification is unavailable", async ({
   page,
   projectApi,
@@ -5796,6 +5897,7 @@ test("Mapping keeps English descriptions when verification is unavailable", asyn
       key: "0",
       aiLabel: "English fallback",
       aiSummary: "Published description",
+      isEnglishFallback: true,
     },
   };
   let attempts = 0;
@@ -5809,6 +5911,8 @@ test("Mapping keeps English descriptions when verification is unavailable", asyn
   await page.goto("/activity/activity?tab=analysis&view=groups");
   await expect.poll(() => attempts).toBe(1);
   await expect(page.getByText("English fallback").first()).toBeVisible();
+  await page.getByRole("button", { name: en.auth_retry, exact: true }).click();
+  await expect.poll(() => attempts).toBe(2);
   await expect(
     page.getByRole("button", {
       name: en.mapping_report_generate_group_descriptions,

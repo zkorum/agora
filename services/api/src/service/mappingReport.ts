@@ -168,8 +168,13 @@ export async function requestMappingGroupDescriptions({
     audience,
     displayLanguage,
     request,
+    wake,
 }: MappingReader & {
     request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    wake?: (input: {
+        conversationId: number;
+        translate: boolean;
+    }) => Promise<void>;
 }): Promise<z.infer<typeof Dto.mappingDescriptionsResponse>> {
     const {
         conversationSlugId,
@@ -177,14 +182,15 @@ export async function requestMappingGroupDescriptions({
         analysisView,
         descriptionCursor,
     } = request;
-    return await retrySerializationFailure(() =>
+    const result = await retrySerializationFailure(() =>
         getPrimaryDatabase(db).transaction(
             async (tx) => {
-                const { restriction, isClosed } = await mappingAccess({
-                    tx,
-                    conversationSlugId,
-                    audience,
-                });
+                const { conversationId, restriction, isClosed } =
+                    await mappingAccess({
+                        tx,
+                        conversationSlugId,
+                        audience,
+                    });
                 if (restriction) throw httpErrors.forbidden();
                 const { target } = await readMappingTimeline({
                     db: tx,
@@ -218,19 +224,33 @@ export async function requestMappingGroupDescriptions({
                 )
                     throw httpErrors.conflict();
                 if (!descriptions.needsDescriptionRequest)
-                    return { status: "available" };
-                await tx
+                    return { status: "available" } as const;
+                const inserted = await tx
                     .insert(localeRequests)
                     .values({
                         candidateId: frameKey.candidateId,
                         locale: descriptions.locale,
                     })
-                    .onConflictDoNothing();
-                return { status: "requested" };
+                    .onConflictDoNothing()
+                    .returning({ id: localeRequests.id });
+                return {
+                    status: "requested",
+                    wake: inserted.length
+                        ? {
+                              conversationId,
+                              translate:
+                                  descriptions.groupLabels
+                                      .groupDescriptionDisplay
+                                      .displayedLocale !== null,
+                          }
+                        : undefined,
+                } as const;
             },
             { isolationLevel: "repeatable read" },
         ),
     );
+    if (result.wake) await wake?.(result.wake);
+    return { status: result.status };
 }
 
 export async function readMappingReport({

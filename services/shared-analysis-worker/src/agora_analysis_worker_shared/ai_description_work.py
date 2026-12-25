@@ -247,6 +247,7 @@ class DescriptionTranslationBatchProcessResult:
 class LineageDescriptionBatchProcessResult:
     generated_lineage_ids: list[int]
     failures: dict[int, DescriptionFailure] = field(default_factory=dict)
+    translation_conversation_ids: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -3515,17 +3516,20 @@ def _process_lineage_description_work_items_batch(
                 failures[claim.lineage_id] = outcome
 
         affected_conversation_ids = sorted({claim.conversation_id for claim in completed_claims})
+        translation_conversation_ids: list[int] = []
         if affected_conversation_ids:
-            _materialize_eager_translation_work(
+            translation_conversation_ids = _materialize_eager_translation_work(
                 session,
                 conversation_ids=affected_conversation_ids,
                 require_activated_view_snapshot=require_activated_view_snapshot,
             )
             if claim_scope == _AiDescriptionClaimScope.retry:
-                _materialize_translation_work_for_candidate_locale_requests(
-                    session,
-                    conversation_ids=affected_conversation_ids,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
+                translation_conversation_ids.extend(
+                    _materialize_translation_work_for_candidate_locale_requests(
+                        session,
+                        conversation_ids=affected_conversation_ids,
+                        require_activated_view_snapshot=require_activated_view_snapshot,
+                    )
                 )
                 generated_by_conversation: dict[int, list[int]] = {}
                 for claim in completed_claims:
@@ -3552,6 +3556,7 @@ def _process_lineage_description_work_items_batch(
     return LineageDescriptionBatchProcessResult(
         generated_lineage_ids=sorted(generated_lineage_ids),
         failures=failures,
+        translation_conversation_ids=sorted(set(translation_conversation_ids)),
     )
 
 

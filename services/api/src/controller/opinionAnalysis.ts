@@ -207,7 +207,7 @@ export const opinionAnalysisRoutes: FastifyPluginCallbackZod<
         method: "POST",
         url: "/opinion/fetch-analysis-frame-group-labels-by-frame",
         schema: {
-            body: Dto.fetchAnalysisFrameSectionRequest,
+            body: Dto.fetchAnalysisFrameGroupLabelsRequest,
             response: {
                 200: Dto.analysisFrameGroupLabels,
             },
@@ -223,6 +223,7 @@ export const opinionAnalysisRoutes: FastifyPluginCallbackZod<
 
             return await fetchAnalysisFrameGroupLabelsByFrameKey({
                 db,
+                includeFallbackLanguage: request.body.includeFallbackLanguage,
                 conversationSlugId: request.body.conversationSlugId,
                 frameKey: request.body.frameKey,
                 displayLanguage,

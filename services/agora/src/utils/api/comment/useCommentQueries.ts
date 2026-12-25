@@ -10,6 +10,7 @@ import {
   type SupportedDisplayLanguageCodes,
   ZodSupportedDisplayLanguageCodes,
 } from "src/shared/languages";
+import { OPINION_GROUP_TRANSLATION_CHECK_MS } from "src/shared/opinionGroupDescriptions";
 import type {
   AnalysisFrameGroupLabels,
   AnalysisFrameGroups,
@@ -267,6 +268,11 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
     labelCatchUpFrames.get(query) === frameKey &&
     queryClient.getQueryCache().get(query.queryHash) === query;
   let attempts = 0;
+  const checkEarly = Object.values(groupLabels?.labels ?? {}).some(
+    (label) =>
+      label?.isEnglishFallback &&
+      (!label.translationState || label.translationState === "queued")
+  );
   const attempt = async (): Promise<void> => {
     if (!isCurrent()) {
       if (labelCatchUpFrames.get(query) === frameKey)
@@ -301,8 +307,10 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
         labelCatchUpFrames.delete(query);
         return;
       }
-      // A label read cannot discover a replacement frame. Refresh its manifest
-      // before asking the active view to assemble itself again.
+      if (attempts === 1 && checkEarly) {
+        schedule();
+        return;
+      }
       await queryClient.invalidateQueries({
         queryKey: ["analysisFrameManifest", ...analysisQueryKey.slice(1)],
         exact: true,
@@ -322,9 +330,14 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
     if (isCurrent() && attempts < LABEL_CATCH_UP_MAX_ATTEMPTS) schedule();
   };
   function schedule(): void {
-    setTimeout(() => {
-      void attempt();
-    }, LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS);
+    setTimeout(
+      () => {
+        void attempt();
+      },
+      attempts === 0 && checkEarly
+        ? OPINION_GROUP_TRANSLATION_CHECK_MS
+        : LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS
+    );
   }
   schedule();
 }

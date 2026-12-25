@@ -5,7 +5,7 @@ import {
 } from "axios";
 import type { AnalysisData } from "src/utils/api/comment/comment";
 import { afterEach, expect, it, vi } from "vitest";
-import { effectScope, nextTick, ref } from "vue";
+import { effectScope, nextTick, ref, shallowRef } from "vue";
 
 import { useMappingDescriptions } from "./useMappingDescriptions";
 
@@ -78,18 +78,169 @@ function setup(action: "automatic" | "generate") {
       },
     },
   };
-  const control = scope.run(() =>
+  const frame = shallowRef(data);
+  const descriptions = scope.run(() =>
     useMappingDescriptions({
       conversationSlugId: () => "activity",
       enabled: () => enabled.value,
-      analysis: () => data,
+      analysis: () => frame.value,
       refresh,
     })
   );
-  return { control, enabled, refresh, scope };
+  return { ...descriptions, frame, enabled, refresh, scope };
 }
 
-afterEach(() => vi.resetAllMocks());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.resetAllMocks();
+});
+
+function liveFrame(data: AnalysisData, cursor: string): AnalysisData {
+  const { manifest } = data;
+  if (!manifest?.descriptions) throw new Error("Missing description action");
+  return {
+    ...data,
+    frameKey: {
+      mode: "live",
+      conversationViewSnapshotId: 1,
+      analysisSnapshotId: 1,
+      candidateId: 5,
+    },
+    manifest: {
+      ...manifest,
+      descriptions: {
+        action: manifest.descriptions.action,
+        descriptionCursor: cursor,
+      },
+    },
+  };
+}
+
+it("continues only the activated live variant across revisions and pauses when inactive", async () => {
+  const { control, frame, scope, enabled } = setup("generate");
+  try {
+    send.mockResolvedValue({ status: "requested" });
+    const checkpoint = frame.value;
+    frame.value = liveFrame(checkpoint, "first");
+    await nextTick();
+    const action = control?.value;
+    if (action?.kind !== "generate") throw new Error("Missing action");
+    await action.submit();
+    frame.value = liveFrame(checkpoint, "next");
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    enabled.value = false;
+    frame.value = liveFrame(checkpoint, "second");
+    await nextTick();
+    expect(send).toHaveBeenCalledTimes(2);
+    enabled.value = true;
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(String(send.mock.calls[2][0].data))).toMatchObject({
+      analysisView: "3",
+      descriptionCursor: "second",
+    });
+    frame.value = checkpoint;
+    await nextTick();
+    expect(control?.value).toMatchObject({ kind: "generate", failed: false });
+    expect(send).toHaveBeenCalledTimes(3);
+  } finally {
+    scope.stop();
+  }
+});
+
+it("does not restart the English grace period on each live update", async () => {
+  vi.useFakeTimers();
+  const { scope, frame, hiddenFallbackLabels } = setup("automatic");
+  try {
+    send.mockResolvedValue({ status: "requested" });
+    const live = liveFrame(frame.value, "first");
+    if (!live.frameKey) throw new Error("Missing frame");
+    frame.value = {
+      ...live,
+      groupLabels: {
+        frameKey: live.frameKey,
+        groupDescriptionDisplay: { displayedLocale: "en" },
+        labels: {
+          "0": {
+            key: "0",
+            aiLabel: "Group A",
+            aiSummary: "Summary",
+            isEnglishFallback: true,
+          },
+        },
+      },
+    };
+    await nextTick();
+    expect(hiddenFallbackLabels?.value?.["0"]).toBeDefined();
+    await vi.advanceTimersByTimeAsync(500);
+    frame.value = liveFrame(frame.value, "second");
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(hiddenFallbackLabels?.value).toBeUndefined();
+  } finally {
+    scope.stop();
+  }
+});
+
+it("extends only active translations, keeps revealed English and caps rapid replacements", async () => {
+  vi.useFakeTimers();
+  send.mockResolvedValue({ status: "requested" });
+  const { scope, frame, hiddenFallbackLabels } = setup("automatic");
+  try {
+    const live = liveFrame(frame.value, "first");
+    function update(
+      aiLabel: string,
+      translationState: "queued" | "processing"
+    ) {
+      if (!live.frameKey) throw new Error("Missing frame");
+      frame.value = {
+        ...liveFrame(live, aiLabel),
+        groupLabels: {
+          frameKey: live.frameKey,
+          groupDescriptionDisplay: { displayedLocale: "en" },
+          labels: {
+            "0": {
+              key: "0",
+              aiLabel,
+              aiSummary: "New",
+              isEnglishFallback: true,
+              translationState,
+            },
+            "1": {
+              key: "1",
+              aiLabel: "Waiting",
+              aiSummary: "Old",
+              isEnglishFallback: true,
+              translationState: "queued",
+            },
+            "2": {
+              key: "2",
+              aiLabel: "Failed",
+              aiSummary: "Old",
+              isEnglishFallback: true,
+              translationState: "failed",
+            },
+          },
+        },
+      };
+    }
+    update("First", "queued");
+    await vi.advanceTimersByTimeAsync(450);
+    expect(Object.keys(hiddenFallbackLabels?.value ?? {})).toEqual(["0", "1"]);
+    update("First", "processing");
+    await vi.advanceTimersByTimeAsync(550);
+    expect(Object.keys(hiddenFallbackLabels?.value ?? {})).toEqual(["0"]);
+    update("Second", "processing");
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(hiddenFallbackLabels?.value?.["0"]).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hiddenFallbackLabels?.value).toBeUndefined();
+    update("Third", "queued");
+    await nextTick();
+    expect(Object.keys(hiddenFallbackLabels?.value ?? {})).toEqual(["0"]);
+  } finally {
+    scope.stop();
+  }
+});
 
 it("waits for a click, verifies once and keeps the selected variant through the challenge", async () => {
   const { control, scope } = setup("generate");
@@ -128,12 +279,61 @@ it("waits for a click, verifies once and keeps the selected variant through the 
   }
 });
 
+it("honors Retry-After and waits for a deliberate retry after rejection", async () => {
+  vi.useFakeTimers();
+  send.mockImplementationOnce((config) => {
+    throw new AxiosError("Limited", undefined, config, undefined, {
+      config,
+      data: {},
+      headers: new AxiosHeaders({ "retry-after": "2" }),
+      status: 429,
+      statusText: "Too Many Requests",
+    });
+  });
+  const { control, scope, frame, hiddenFallbackLabels } = setup("automatic");
+  try {
+    const live = liveFrame(frame.value, "limited");
+    if (!live.frameKey) throw new Error("Missing frame");
+    frame.value = {
+      ...live,
+      groupLabels: {
+        frameKey: live.frameKey,
+        groupDescriptionDisplay: { displayedLocale: "en" },
+        labels: {
+          "0": {
+            key: "0",
+            aiLabel: "Walkers",
+            aiSummary: "Summary",
+            isEnglishFallback: true,
+          },
+        },
+      },
+    };
+    await nextTick();
+    expect(hiddenFallbackLabels?.value?.["0"]).toBeDefined();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hiddenFallbackLabels?.value).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1998);
+    expect(control?.value).toMatchObject({ limited: true });
+    await vi.advanceTimersByTimeAsync(1);
+    const retry = control?.value;
+    expect(retry).toMatchObject({ limited: false, failed: true });
+    expect(send).toHaveBeenCalledOnce();
+    if (retry?.kind !== "generate") throw new Error("Missing retry");
+    send.mockResolvedValueOnce({ status: "requested" });
+    await retry.submit();
+    expect(send).toHaveBeenCalledTimes(2);
+  } finally {
+    scope.stop();
+  }
+});
+
 it("keeps the English fallback and checks a lost translation reply without replaying", async () => {
   send.mockRejectedValueOnce(new AxiosError("Disconnected"));
   const { control, scope, enabled, refresh } = setup("automatic");
   try {
     await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
-    expect(control?.value).toBeUndefined();
+    expect(control?.value).toMatchObject({ kind: "generate", failed: true });
     enabled.value = false;
     await nextTick();
     enabled.value = true;

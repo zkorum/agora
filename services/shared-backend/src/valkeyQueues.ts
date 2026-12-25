@@ -47,6 +47,8 @@ export const VALKEY_QUEUE_KEYS = {
      * Pattern: Sorted set of conversationId strings. Score = enqueue timestamp in milliseconds.
      */
     ANALYSIS_DIRTY: "analysis:dirty",
+    MAPPING_DESCRIPTION_DIRTY: "analysis:descriptions:dirty",
+    MAPPING_TRANSLATION_DIRTY: "analysis:translations:dirty",
 
     /**
      * Content translation dirty set: individual translation work rows.

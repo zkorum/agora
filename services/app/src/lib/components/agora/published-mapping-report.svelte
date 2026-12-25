@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
   import {
@@ -25,6 +26,7 @@
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
+  import { createOpinionGroupFallbackGrace } from "../../../../../shared/src/opinionGroupDescriptions.js";
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import type { ReportSelection } from "./abuse-report.js";
@@ -178,17 +180,41 @@
     separateFrame ? selectedQuery.dataUpdatedAt : liveQuery.dataUpdatedAt,
   );
   const descriptionCursor = $derived(report?.frame?.descriptionCursor);
-  const descriptionAction = $derived(report?.frame?.descriptionAction);
   const translations = getTranslationRequests();
-  const descriptionKey = $derived(
+  const activated = $derived(translations.owner && new SvelteSet<string>());
+  const descriptionScope = $derived(
     JSON.stringify([
       scope.conversationSlugId,
       scope.getUserId?.(),
       scope.audience,
       scope.locale,
-      descriptionCursor,
+      analysisView,
+      checkpointSlugId,
     ]),
   );
+  const descriptionKey = $derived(
+    JSON.stringify([descriptionScope, descriptionCursor]),
+  );
+  const unavailableView = $derived(
+    report?.analysisView.options.some(
+      (option) =>
+        option.view === analysisView && option.status === "unavailable",
+    ) &&
+      !(
+        analysisView === "facilitator_preference" &&
+        report.analysisView.options.some(
+          (option) => option.view === "auto" && option.status !== "unavailable",
+        )
+      ),
+  );
+  const continueGenerating = $derived(
+    canPause && activated?.has(descriptionScope) === true,
+  );
+
+  function activateDescriptions() {
+    if (canPause) activated?.add(descriptionScope);
+  }
+
   const labelsOptions = $derived(
     mappingLabelsOptions({
       scope,
@@ -198,8 +224,65 @@
     }),
   );
   const labelsQuery = createQuery(() => labelsOptions);
-  const labels = $derived(labelsQuery.data?.labels ?? report?.frame?.labels);
-  const hasLabels = $derived(!!labels && Object.keys(labels).length > 0);
+  const receivedLabels = $derived(
+    labelsQuery.data?.labels ?? report?.frame?.labels,
+  );
+  const hasAllLabels = $derived(
+    !!report?.frame &&
+      Object.keys(report.frame.groups).every((key) => !!receivedLabels?.[key]),
+  );
+  const hasFallback = $derived(
+    receivedLabels &&
+      Object.values(receivedLabels).some((label) => label.isEnglishFallback),
+  );
+  const descriptionAction = $derived(
+    labelsQuery.data && hasAllLabels && !hasFallback
+      ? undefined
+      : report?.frame?.descriptionAction,
+  );
+  const grace = createOpinionGroupFallbackGrace(new SvelteSet<string>());
+  const labels = $derived(
+    receivedLabels
+      ? Object.fromEntries(
+          Object.entries(receivedLabels).filter(
+            ([, label]) => !grace.hidden({ scope: descriptionScope, label }),
+          ),
+        )
+      : undefined,
+  );
+
+  function observeFallbackGrace() {
+    const scope = descriptionScope;
+    const labels = receivedLabels ?? {};
+    const options = labelsOptions;
+    const unavailable =
+      translations.descriptionAttempts?.get(descriptionKey) === "retry";
+    let active = true;
+    const stop = untrack(() =>
+      grace.observe({
+        scope,
+        labels,
+        unavailable,
+        check() {
+          if (
+            active &&
+            options === labelsOptions &&
+            typeof options.queryFn === "function" &&
+            document.visibilityState === "visible" &&
+            !background &&
+            !paused
+          )
+            void labelsQuery.refetch({ cancelRefetch: false });
+        },
+      }),
+    );
+    return () => {
+      active = false;
+      stop();
+    };
+  }
+
+  $effect(observeFallbackGrace);
 
   function discardPause() {
     playback = { scope: playbackScope };
@@ -553,13 +636,15 @@
 {/snippet}
 
 {#snippet descriptions(atGroups: boolean)}
-  {#if !background && !paused && descriptionCursor && descriptionAction && (descriptionAction === "automatic" || (atGroups && !hasLabels))}
+  {#if !background && !paused && !unavailableView && descriptionCursor && descriptionAction && (atGroups || descriptionAction === "automatic" || continueGenerating)}
     {#key translations.owner}
       {#key `${descriptionKey}:${descriptionAction}`}
         <MappingDescriptionAction
           action={descriptionAction}
-          showProgress={atGroups && !hasLabels}
-          {reportUpdatedAt}
+          {atGroups}
+          {hasAllLabels}
+          {continueGenerating}
+          {activateDescriptions}
           locale={scope.locale}
           body={{
             conversationSlugId: scope.conversationSlugId,

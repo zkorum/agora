@@ -843,7 +843,7 @@
   "polis_analysis_no_my_group": "在此分析中，你尚未被分入任何意见群组。",
   "polis_analysis_opinion_groups": "意见群组",
   "mapping_report_generate_group_descriptions": "生成群组描述",
-  "mapping_report_preparing_group_descriptions": "正在生成群组描述…",
+  "mapping_report_preparing_group_descriptions": "正在准备群组描述…",
   "polis_analysis_select_group_help": "选择一个意见群组，查看该组的概述和代表性陈述。",
   "polis_analysis_no_groups": "此分析暂无意见群组。",
   "polis_analysis_no_representatives": "此组暂无代表性陈述。",
