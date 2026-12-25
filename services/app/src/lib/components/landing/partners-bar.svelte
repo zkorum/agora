@@ -1,4 +1,4 @@
-<script module lang="ts">
+<script lang="ts">
   import imgBlockchainHR from "#lib/assets/partners/blockchain-for-human-rights.png?enhanced";
   import imgBpifrance from "#lib/assets/partners/bpifrance.png?enhanced";
   import imgDevconnect from "#lib/assets/partners/devconnect.jpg?enhanced";
@@ -11,18 +11,12 @@
   import imgSaveMyIdentity from "#lib/assets/partners/save-my-identity.png?enhanced";
   import imgStationf from "#lib/assets/partners/stationf.png?enhanced";
   import imgTechSocialCohesion from "#lib/assets/partners/techandsocialcohesion.png?enhanced";
+  import imgTournesol from "#lib/assets/partners/tournesol.png?enhanced";
   import imgUnesco from "#lib/assets/partners/unesco.png?enhanced";
-  import imgVillededemain from "#lib/assets/partners/villededemain.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
-  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 
   const partners = [
-    {
-      src: imgVillededemain,
-      alt: "Ville de Demain",
-      href: "https://www.ville-demain.com/",
-    },
     {
       src: imgEu,
       alt: "European Union",
@@ -84,37 +78,33 @@
       alt: "Council on Technology and Social Cohesion",
       href: "https://www.techandsocialcohesion.org/",
     },
+    { src: imgTournesol, alt: "Tournesol", href: "https://tournesol.app/" },
   ];
 </script>
 
-<section class="w-full px-6 py-12">
+<section class="w-full overflow-hidden px-6 py-12">
   <Text size="sm" class="mb-8 text-center text-muted-foreground">
     {m.partners_intro()}
   </Text>
 
-  <ul
-    class="
-      mx-auto flex max-w-280 flex-wrap items-center justify-center gap-8
-      sm:gap-12
-    "
-  >
-    {#each partners as partner (partner.href)}
-      <li class="max-w-full">
+  <div class="relative mask-content-fade">
+    <div
+      class="
+        flex w-max animate-[marquee-scroll_20s_linear_infinite] items-center
+        gap-8
+        sm:gap-12
+      "
+    >
+      {#each partners as partner (partner.alt)}
         <a
           href={partner.href}
-          target={newTabTarget()}
+          target="_blank"
           rel="external noopener noreferrer"
           aria-label={partner.alt}
-          class="
-            block rounded-sm
-            focus-visible:outline-2 focus-visible:outline-offset-2
-            focus-visible:outline-primary-base
-          "
         >
           <enhanced:img
             src={partner.src}
-            alt=""
-            loading="lazy"
+            alt={partner.alt}
             class="
               h-12 w-auto object-contain opacity-70 grayscale transition-all
               hover:opacity-100 hover:grayscale-0
@@ -122,7 +112,25 @@
             "
           />
         </a>
-      </li>
-    {/each}
-  </ul>
+      {/each}
+      {#each partners as partner (`dup-${partner.alt}`)}
+        <a
+          href={partner.href}
+          target="_blank"
+          rel="external noopener noreferrer"
+          aria-label={partner.alt}
+        >
+          <enhanced:img
+            src={partner.src}
+            alt={partner.alt}
+            class="
+              h-12 w-auto object-contain opacity-70 grayscale transition-all
+              hover:opacity-100 hover:grayscale-0
+              sm:h-10
+            "
+          />
+        </a>
+      {/each}
+    </div>
+  </div>
 </section>

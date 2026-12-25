@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { landingCopy } from "$components/landing/landing-copy.js";
   import photoNicolas from "#lib/assets/team/nicolas.png?enhanced";
   import photoYuting from "#lib/assets/team/yuting.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
   import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -62,6 +64,18 @@
           </div>
         </div>
       {/each}
+    </div>
+    <div class="mx-auto mt-10 max-w-2xl text-center">
+      <Text size="base">{landingCopy.team_contributors_intro}</Text>
+      <Text size="base" class="mt-2">
+        <GradientLink
+          href={localizeHref("/contribute#people")}
+          class="font-medium"
+          underline
+        >
+          {landingCopy.team_contributors_link}
+        </GradientLink>
+      </Text>
     </div>
   </div>
 </section>

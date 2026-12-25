@@ -5,7 +5,7 @@ export const SITE_ORIGIN = "https://www.agoracitizen.network";
 export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/thumbnail_2_1.png`;
 
 export function isMarketingPage(id: RouteId | null) {
-  return id === "/" || id === "/resources" || id === "/resources/[slug]";
+  return id === "/contribute" || id === "/use-cases/[slug]" || id === "/" || id === "/resources" || id === "/resources/[slug]";
 }
 
 export function publishedUrl({

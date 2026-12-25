@@ -1,0 +1,35 @@
+import { error, redirect } from "@sveltejs/kit";
+
+import { useCases } from "$components/landing/use-case-content";
+import { localizeHref } from "#lib/paraglide/runtime.js";
+
+import type { EntryGenerator, PageLoad } from "./$types.js";
+
+export const prerender = true;
+
+export const entries: EntryGenerator = () => [
+  ...useCases.map(({ slug }) => ({ slug })),
+  { slug: "public-consultations" },
+  { slug: "policymaking" },
+];
+
+export const load: PageLoad = ({ params }) => {
+  if (params.slug === "public-consultations") {
+    redirect(308, localizeHref("/use-cases/civic-engagement"));
+  }
+  if (params.slug === "policymaking") {
+    redirect(308, localizeHref("/use-cases/policy-and-research"));
+  }
+
+  const useCase = useCases.find(({ slug }) => slug === params.slug);
+  if (!useCase) error(404);
+
+  return {
+    slug: useCase.slug,
+    seo: {
+      title: useCase.label(),
+      description: useCase.description(),
+      ogType: "website",
+    },
+  };
+};

@@ -1,8 +1,49 @@
 <script lang="ts">
-  import * as m from "#lib/paraglide/messages.js";
+  import { landingCopy } from "$components/landing/landing-copy.js";
+  import { onMount } from "svelte";
+
+  import { getLocale } from "#lib/paraglide/runtime.js";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
+
+  import { appHref } from "./links.js";
+
+  const topics = [
+    "climate policy",
+    "team roadmaps",
+    "AI alignment",
+    "city planning",
+    "community priorities",
+    "research agendas",
+  ];
+
+  let topicIndex = $state(0);
+
+  onMount(() => {
+    if (getLocale() !== "en") return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer: number | undefined;
+
+    function updateRotation() {
+      window.clearInterval(timer);
+      if (reducedMotion.matches) {
+        topicIndex = 0;
+        return;
+      }
+      timer = window.setInterval(() => {
+        topicIndex = (topicIndex + 1) % topics.length;
+      }, 2000);
+    }
+
+    updateRotation();
+    reducedMotion.addEventListener("change", updateRotation);
+    return () => {
+      window.clearInterval(timer);
+      reducedMotion.removeEventListener("change", updateRotation);
+    };
+  });
 </script>
 
 <section class="w-full px-8 pb-16">
@@ -34,30 +75,56 @@
         md:max-w-137.5 md:px-20 md:py-24
       "
     >
-      <Text
-        size="title-md"
-        element="h1"
-        class="
-          wrap-anywhere
-          max-sm:hyphens-auto
-        "
-      >
-        <GradientText>{m.hero_tagline()}</GradientText>
-      </Text>
+      <div>
+        <h1
+          class="text-[clamp(2rem,3vw,2.25rem)] leading-tight font-bold tracking-title-md text-balance"
+        >
+          <GradientText>{landingCopy.landing_hero_heading}</GradientText>
+        </h1>
+        <Text size="lg" class="mt-4">
+          {#if getLocale() === "en"}
+            <span class="sr-only">{landingCopy.landing_hero_description}</span>
+            <span aria-hidden="true" class="block lg:w-max">
+              <span class="block lg:whitespace-nowrap">
+                Use Agora to deliberate in depth and coordinate at scale
+              </span>
+              <span class="block lg:whitespace-nowrap">
+                on
+                {#key topicIndex}<em class="rotating-topic"
+                    >{topics[topicIndex]}</em
+                  >{/key}.
+              </span>
+            </span>
+          {:else}
+            {landingCopy.landing_hero_description}
+          {/if}
+        </Text>
+      </div>
 
-      <div
-        class="
-          flex flex-col gap-3
-          sm:flex-row
-        "
-      >
-        <GradientButton href="#facilitators" variant="primary">
-          {m.hero_cta_primary()}
-        </GradientButton>
-        <GradientButton href="#citizens" variant="secondary">
-          {m.hero_cta_secondary()}
-        </GradientButton>
+      <div>
+        <GradientButton href={appHref}>{landingCopy.landing_open_app}</GradientButton>
       </div>
     </div>
   </div>
 </section>
+
+<style>
+  .rotating-topic {
+    animation: rotate-topic 300ms ease-out;
+  }
+
+  @keyframes rotate-topic {
+    from {
+      opacity: 0.3;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rotating-topic {
+      animation: none;
+    }
+  }
+</style>

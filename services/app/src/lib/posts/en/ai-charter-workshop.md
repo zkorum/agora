@@ -1,6 +1,6 @@
 ---
 title: "Can 30 People Agree on AI Rules in a Day?"
-description: "How Leviathan, a 30-person deep tech startup, used Agora to co-write and prioritize an AI charter in one facilitated day."
+description: "How Leviathan, a 30-person deep tech startup, used Agora to co-write an AI charter in one day."
 author: "Agora Team"
 date: "2026-09-23"
 type: "case-study"
@@ -12,11 +12,11 @@ How should a 30-person startup use AI, and where should it refuse to? In Septemb
 
 **Most company workshops end with good intentions and nothing to act on. This one ended with a draft AI charter: principles the team agreed on across their differences, then ranked themselves.**
 
-The difference came from using both of Agora's modes in sequence. **Conversation mode** mapped where people agreed and disagreed throughout the day. **Prioritization mode** then turned the consensus statements into a ranked list of shared priorities.
+The difference came from using both of Agora's modes in sequence. **Mapping** mapped where people agreed and disagreed throughout the day. **Prioritizing** then turned the consensus statements into a ranked list of shared priorities.
 
-![The workshop moved from a pre-workshop survey to Conversation mode, Prioritization mode, and a living charter](/images/resources/ai-charter-workshop.svg)
+![The workshop moved from a pre-workshop survey to Mapping, Prioritizing, and a living charter](/images/resources/ai-charter-workshop.svg)
 
-_Conversation mode surfaces what the group agrees on; Prioritization mode decides what comes first._
+_Mapping surfaces what the group agrees on; Prioritizing decides what comes first._
 
 ## The Challenge: Workshops That Inform but Don't Decide
 
@@ -90,7 +90,7 @@ Yet the room was not split for or against AI. Only 8% agreed that AI should not 
 
 Consensus tells a team what it agrees on. It does not tell it where to start. That is why the day did not stop at the map.
 
-The 10 statements that reached cross-group consensus were moved into a second Agora conversation, this time in Prioritization mode. Participants ranked them against each other. The goal was not completeness, but a short list that stands out on both consensus and priority.
+The 10 statements that reached cross-group consensus were moved into a second Agora conversation, this time in Prioritizing. Participants ranked them against each other. The goal was not completeness, but a short list that stands out on both consensus and priority.
 
 The highest-ranked shared priorities included:
 
@@ -106,8 +106,8 @@ A brainstorm collects ideas. Sensemaking shows a group what it actually thinks. 
 
 The two modes answer two different questions:
 
-- **Conversation mode:** what do we agree on, across our differences?
-- **Prioritization mode:** of what we agree on, what matters most?
+- **Mapping:** what do we agree on, across our differences?
+- **Prioritizing:** of what we agree on, what matters most?
 
 Together, they turn a day of talks into an outcome the team owns. The rules were not handed down by management or by the facilitators. They came from the people who will apply them.
 

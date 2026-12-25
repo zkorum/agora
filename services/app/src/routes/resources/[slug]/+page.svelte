@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PrioritizingMethodPicker from "$components/landing/prioritizing-method-picker.svelte";
   import { getLocale } from "#lib/paraglide/runtime.js";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -7,6 +8,9 @@
   import type { PageData } from "./$types.js";
 
   let { data }: { data: PageData } = $props();
+  const [body, afterPicker] = $derived(
+    data.post.content.split("<!-- prioritizing-method-picker -->"),
+  );
 </script>
 
 <article class="mx-auto max-w-3xl px-6 pb-20">
@@ -31,6 +35,11 @@
 
   <div class="prose prose-lg max-w-none font-sans">
     <!-- Repository-owned Markdown is rendered on the server, including authored HTML. -->
-    {@html data.post.content}
+    {@html body}
+    {#if afterPicker !== undefined}
+      <div class="not-prose"><PrioritizingMethodPicker /></div>
+      {@html afterPicker}
+    {/if}
+
   </div>
 </article>

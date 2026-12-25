@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
   <title id="title">From team input to a living AI charter</title>
-  <desc id="desc">A four-step process: pre-workshop survey, Conversation mode, Prioritization mode, and a living charter.</desc>
+  <desc id="desc">A four-step process: pre-workshop survey, Mapping, Prioritizing, and a living charter.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f6ff"/>
@@ -34,14 +34,14 @@
 
     <rect x="355" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="#d8d2ec" stroke-width="2"/>
     <text x="380" y="290" fill="#756f8e" font-size="17" font-weight="600">ALL DAY</text>
-    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">Conversation</text>
+    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">Mapping</text>
     <text x="380" y="375" fill="#55506d" font-size="18">25 participants</text>
     <text x="380" y="403" fill="#55506d" font-size="18">730 votes</text>
     <text x="380" y="431" fill="#55506d" font-size="18">10 shared statements</text>
 
     <rect x="630" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="url(#accent)" stroke-width="4"/>
     <text x="655" y="290" fill="#756f8e" font-size="17" font-weight="600">END OF DAY</text>
-    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">Prioritization</text>
+    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">Prioritizing</text>
     <text x="655" y="375" fill="#55506d" font-size="18">Consensus items</text>
     <text x="655" y="403" fill="#55506d" font-size="18">ranked into shared</text>
     <text x="655" y="431" fill="#55506d" font-size="18">team priorities</text>
@@ -60,6 +60,6 @@
     <path d="M865 350 H892"/>
   </g>
 
-  <text x="600" y="565" text-anchor="middle" fill="#2d226c" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="700">Conversation finds common ground. Prioritization decides what comes first.</text>
+  <text x="600" y="565" text-anchor="middle" fill="#2d226c" font-family="Inter, Arial, sans-serif" font-size="27" font-weight="700">Mapping finds common ground. Prioritizing decides what comes first.</text>
   <text x="600" y="610" text-anchor="middle" fill="#5f5a78" font-family="Inter, Arial, sans-serif" font-size="20">Built with Agora and facilitated by Lyfe Catalyst</text>
 </svg>

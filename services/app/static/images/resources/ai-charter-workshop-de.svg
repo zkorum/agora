@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
   <title id="title">Von den Erfahrungen des Teams zur KI-Charta</title>
-  <desc id="desc">Vier Schritte: Vorabumfrage, Diskussionsmodus, Priorisierungsmodus und eine Charta, die regelmäßig überprüft wird.</desc>
+  <desc id="desc">Vier Schritte: Vorabumfrage, Modus „Mapping“, Modus „Prioritizing“ und eine Charta, die regelmäßig überprüft wird.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f6ff"/>
@@ -34,14 +34,14 @@
 
     <rect x="355" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="#d8d2ec" stroke-width="2"/>
     <text x="380" y="290" fill="#756f8e" font-size="17" font-weight="600">DEN GANZEN TAG</text>
-    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">Diskussion</text>
+    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">Mapping</text>
     <text x="380" y="375" fill="#55506d" font-size="18">25 Teilnehmende</text>
     <text x="380" y="403" fill="#55506d" font-size="18">730 Stimmen</text>
     <text x="380" y="431" fill="#55506d" font-size="18">10 Aussagen im Konsens</text>
 
     <rect x="630" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="url(#accent)" stroke-width="4"/>
     <text x="655" y="290" fill="#756f8e" font-size="17" font-weight="600">AM TAGESENDE</text>
-    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">Priorisierung</text>
+    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">Prioritizing</text>
     <text x="655" y="375" fill="#55506d" font-size="18">Das Team ordnet</text>
     <text x="655" y="403" fill="#55506d" font-size="18">die Konsensaussagen</text>
     <text x="655" y="431" fill="#55506d" font-size="18">nach Priorität</text>

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc" lang="ja" xml:lang="ja">
   <title id="title">チームの意見から、更新し続けるAI憲章へ</title>
-  <desc id="desc">事前アンケート、会話モード、優先順位付けモード、更新し続ける憲章という4つのステップ。</desc>
+  <desc id="desc">事前アンケート、Mapping、Prioritizing、更新し続ける憲章という4つのステップ。</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f6ff"/>
@@ -36,7 +36,7 @@
   <g data-step="2">
     <rect x="350" y="245" width="230" height="210" rx="22" fill="#fff" stroke="#d8d2ec" stroke-width="2"/>
     <text x="465" y="290" text-anchor="middle" fill="#756f8e" font-size="16.00" font-weight="600">終日</text>
-    <text x="465" y="335" text-anchor="middle" fill="#2d226c" font-size="24.00" font-weight="700">会話モード</text>
+    <text x="465" y="335" text-anchor="middle" fill="#2d226c" font-size="24.00" font-weight="700">Mapping</text>
     <text x="465" y="375" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">参加者25人</text>
     <text x="465" y="403" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">730票</text>
     <text x="465" y="431" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">10の共通の意見</text>
@@ -44,7 +44,7 @@
   <g data-step="3">
     <rect x="625" y="245" width="230" height="210" rx="22" fill="#fff" stroke="url(#accent)" stroke-width="4"/>
     <text x="740" y="290" text-anchor="middle" fill="#756f8e" font-size="16.00" font-weight="600">1日の終わり</text>
-    <text x="740" y="335" text-anchor="middle" fill="#2d226c" font-size="24.00" font-weight="700">優先順位付け</text>
+    <text x="740" y="335" text-anchor="middle" fill="#2d226c" font-size="24.00" font-weight="700">Prioritizing</text>
     <text x="740" y="375" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">合意した意見を</text>
     <text x="740" y="403" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">順位付けし、チームの</text>
     <text x="740" y="431" text-anchor="middle" fill="#55506d" font-size="18.00" font-weight="400">共通の優先事項に</text>
@@ -58,7 +58,7 @@
     <text x="1015" y="431" text-anchor="middle" fill="#fff" font-size="18.00" font-weight="400">更新する</text>
   </g>
     </g>
-    <text x="600" y="565" text-anchor="middle" fill="#2d226c" font-size="27.00" font-weight="700">会話で共通点を見つけ、優先順位付けで何から始めるかを決める。</text>
+    <text x="600" y="565" text-anchor="middle" fill="#2d226c" font-size="27.00" font-weight="700">Mappingで共通点を見つけ、Prioritizingで何から始めるかを決める。</text>
     <text x="600" y="610" text-anchor="middle" fill="#5f5a78" font-size="20.00" font-weight="400">Agoraを活用し、Lyfe Catalystが進行を支援</text>
   </g>
   <g fill="none" stroke="#8478bd" stroke-width="3" marker-end="url(#arrow)">
