@@ -59,7 +59,7 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. From `services/api`, run `pnpm db:info`. Expect successful history through
    V0136 and only V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0147.3 pending. Run
+   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0147.4 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -79,7 +79,7 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through [V0147.3](#upgrade-from-v0144). Old writers are incompatible.
+   Keep them offline through [V0147.4](#upgrade-from-v0144). Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become
@@ -210,7 +210,7 @@ load on demand. Resume workers from the matching release before accepting import
 
 Verify a restorable backup and drain and stop the services and jobs in step 4
 of [Upgrade from V0136](#upgrade-from-v0136). From `services/api`, apply
-V0144.1 through V0147.3 together with `pnpm db:migrate`. Keep services offline if
+V0144.1 through V0147.4 together with `pnpm db:migrate`. Keep services offline if
 any phase fails. Resolve the failure and retry before deploying matching
 API, worker and client builds. V0145 permanently drops Live selections and
 defaults. For rollback, follow the restore procedure below.
@@ -233,6 +233,12 @@ Compare checkpoint IDs and export pins before and after migration. If the
 QV generation guard fails, inspect newer calculations for retained survey
 or ranking references before retrying. Do not delete those references to
 force the upgrade.
+
+V0147.4 replaces the cleanup function called by older export workers. If
+upgrading from V0147.3 alone, stop or upgrade the export worker before
+applying V0147.4 to avoid repeated cleanup errors. The migration does not
+delete export references. Pending work accumulates until the separate
+[deletion job](../../../deletion-worker/README.md#export-references) runs.
 
 Check pending results before and after workers resume:
 

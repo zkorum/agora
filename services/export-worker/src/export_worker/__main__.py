@@ -6,12 +6,11 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Event, Thread
-from time import monotonic
 from typing import Protocol, assert_never, runtime_checkable
 
 import boto3
 from botocore.config import Config
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine, make_url
 
 from .capture import capture
@@ -194,19 +193,10 @@ def main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
     delay = 1
-    next_prune = 0.0
     ready = False
     failures = 0
     try:
         while not stop.is_set():
-            if monotonic() >= next_prune:
-                try:
-                    with engine.begin() as conn:
-                        pruned = conn.scalar(select(func.prune_one_export_conversation()))
-                    next_prune = monotonic() + (1 if pruned else 30)
-                except Exception as exc:
-                    log.warning("Export cleanup deferred: %s", error_summary(exc))
-                    next_prune = monotonic() + 30
             try:
                 job = claim(engine)
                 if not ready or failures:

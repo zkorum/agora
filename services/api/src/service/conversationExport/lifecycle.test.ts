@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { eq, TransactionRollbackError } from "drizzle-orm";
+import { eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { pushTestSchema } from "../../../tests/pushTestSchema.js";
 import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -116,6 +116,7 @@ describe("export lifecycle with a stale replica", () => {
                     "V0134.1__revoke_survey_write_ins.sql",
                     "V0144.1__restore_closing_results.sql",
                     "V0146.2__pin_closing_exports.sql",
+                    "V0147.4__prepare_export_reference_cleanup.sql",
                 ]) {
                     await pool.query(
                         await readFile(
@@ -501,13 +502,25 @@ describe("export lifecycle with a stale replica", () => {
                             createdAt: when,
                         })
                         .returning();
-                    return view.id;
+                    return { viewId: view.id, inputSnapshotId: input.id };
                 };
-                const originalViewId = await publishView({
+                const original = await publishView({
                     revision: 1,
                     count: 1,
                 });
-                await publishView({ revision: 2, count: 0 });
+                const originalViewId = original.viewId;
+                const obsolete = await publishView({ revision: 2, count: 1 });
+                await publishView({ revision: 3, count: 0 });
+                const sources = await tx
+                    .insert(schema.analysisExportVoteSourceTable)
+                    .values(
+                        [original, obsolete].map(({ inputSnapshotId }) => ({
+                            inputSnapshotId,
+                            participantIndex: 0,
+                            opinionIndex: 0,
+                        })),
+                    )
+                    .returning();
                 const finalizedAt = new Date("2026-01-03T00:00:00Z");
                 const [{ voteBufferEpoch }] = await tx
                     .update(conversationTable)
@@ -572,6 +585,13 @@ describe("export lifecycle with a stale replica", () => {
                         pinnedClosing: true,
                     },
                 ]);
+                const [batch] = await tx.execute<{ ids: string[] }>(
+                    sql`select public.prepare_export_reference_cleanup()::text[] as ids`,
+                );
+                expect(batch.ids).toHaveLength(1);
+                expect(
+                    sources.find((row) => String(row.id) === batch.ids[0]),
+                ).toMatchObject({ inputSnapshotId: obsolete.inputSnapshotId });
                 tx.rollback();
             });
         } catch (error) {
