@@ -10,10 +10,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from agora_analysis_worker_shared.generated_models import PolisConversationConfig
-from sqlalchemy import insert, select, tuple_
+from sqlalchemy import func, insert, select, tuple_
 
 from credit_voting_worker.generated_models import (
-    AnalysisInputMode,
     Conversation,
     ConversationAnalysisClose,
     ConversationType,
@@ -236,18 +235,18 @@ def save_ranking_configuration(
     return revision
 
 
-def active_capture(session: Session, conversation: Conversation, mode: AnalysisInputMode):
+def active_capture(session: Session, conversation: Conversation):
     close = ConversationAnalysisClose
-    generation = (
-        close.source_revision if mode == AnalysisInputMode.closing else close.served_result_revision
-    )
     query = (
         select(close.id, QvInputSnapshot.id)
         .select_from(close)
         .join(
             QvCalculation,
             (QvCalculation.conversation_id == close.conversation_id)
-            & (QvCalculation.generation == generation),
+            & (
+                QvCalculation.generation
+                == func.coalesce(close.served_result_revision, close.source_revision)
+            ),
         )
         .join(
             QvInputSnapshot,
@@ -259,13 +258,12 @@ def active_capture(session: Session, conversation: Conversation, mode: AnalysisI
             close.close_epoch == conversation.vote_buffer_epoch,
             close.source_revision == conversation.closing_target_revision,
             close.finalized_at == conversation.closed_finalized_at,
+            close.minimum_closing_result_revision == func.coalesce(close.served_result_revision, 0),
             QvCalculation.status == "ready",
         )
     )
     if not conversation.is_closed or not conversation.vote_buffer_drained:
         return None
-    if mode == AnalysisInputMode.live:
-        query = query.where(close.served_input_mode == mode, close.selected_input_mode == mode)
     return session.execute(query).tuples().one_or_none()
 
 
@@ -276,11 +274,9 @@ def enqueue_plural_batch(
     expected_revision: int,
     close_id: int,
     snapshot_id: UUID,
-    mode: AnalysisInputMode,
     request_id: UUID,
     mapping_views: Mapping[int, int],
 ) -> int:
-    """Submit authorized source selections; retry with the same request ID."""
     conversation = lock_conversation(session, conversation_id)
     if conversation is None:
         raise InvalidInputError("QV activity unavailable")
@@ -297,9 +293,14 @@ def enqueue_plural_batch(
             existing.config_revision,
             existing.close_id,
             existing.snapshot_id,
-            existing.input_mode,
             existing_views,
-        ) != (conversation_id, expected_revision, close_id, snapshot_id, mode, dict(mapping_views)):
+        ) != (
+            conversation_id,
+            expected_revision,
+            close_id,
+            snapshot_id,
+            dict(mapping_views),
+        ):
             raise InvalidInputError("Ranking request ID already used")
         return existing.id
     current = current_configuration(session, conversation_id)
@@ -307,7 +308,7 @@ def enqueue_plural_batch(
         current is None
         or not current.enabled
         or current.revision != expected_revision
-        or active_capture(session, conversation, mode) != (close_id, snapshot_id)
+        or active_capture(session, conversation) != (close_id, snapshot_id)
     ):
         raise InvalidInputError("QV ranking request no longer current")
     if mapping_views:
@@ -335,7 +336,6 @@ def enqueue_plural_batch(
             config_revision=expected_revision,
             close_id=close_id,
             snapshot_id=snapshot_id,
-            input_mode=mode,
         )
         .returning(QvPluralBatch.id)
     ).one()
@@ -353,25 +353,23 @@ def enqueue_plural_batch(
         .all()
     )
     pins: dict[int, int] = {}
-    if mode == AnalysisInputMode.closing:
-        pin = QvPluralMappingInput
-        rows = session.execute(
-            select(pin.mapping_conversation_id, pin.candidate_id)
-            .distinct(pin.mapping_conversation_id)
-            .join(QvPluralBatch, QvPluralBatch.id == pin.batch_id)
-            .where(
-                QvPluralBatch.close_id == close_id,
-                QvPluralBatch.snapshot_id == snapshot_id,
-                QvPluralBatch.input_mode == mode,
-                QvPluralBatch.status == "ready",
-                tuple_(pin.mapping_conversation_id, pin.view_snapshot_id).in_(
-                    list(mapping_views.items())
-                ),
-                pin.candidate_id.is_not(None),
-            )
-            .order_by(pin.mapping_conversation_id, QvPluralBatch.id)
-        ).tuples()
-        pins.update({mapping: candidate for mapping, candidate in rows if candidate is not None})
+    pin = QvPluralMappingInput
+    rows = session.execute(
+        select(pin.mapping_conversation_id, pin.candidate_id)
+        .distinct(pin.mapping_conversation_id)
+        .join(QvPluralBatch, QvPluralBatch.id == pin.batch_id)
+        .where(
+            QvPluralBatch.close_id == close_id,
+            QvPluralBatch.snapshot_id == snapshot_id,
+            QvPluralBatch.status == "ready",
+            tuple_(pin.mapping_conversation_id, pin.view_snapshot_id).in_(
+                list(mapping_views.items())
+            ),
+            pin.candidate_id.is_not(None),
+        )
+        .order_by(pin.mapping_conversation_id, QvPluralBatch.id)
+    ).tuples()
+    pins.update({mapping: candidate for mapping, candidate in rows if candidate is not None})
     pins.update(
         preferred_mapping_candidates(
             session=session,

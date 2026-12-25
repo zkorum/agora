@@ -1749,70 +1749,12 @@ export class Dto {
             isClosed: z.boolean(),
         })
         .strict();
-    static closedAnalysisInputMode = z.enum(["closing", "live"]);
+    static closingResultStatus = z.enum(["ready", "pending", "failed"]);
     static communityResultsVisibility = z.enum([
         "everyone",
         "while_closed",
         "facilitators_only",
     ]);
-    static publishedMappingResultPreferenceVersion = z
-        .object({
-            lifecycleVersion: z.uuid(),
-            isClosed: z.boolean(),
-            scope: z.enum(["future", "current_and_future"]),
-            defaultInputMode: Dto.closedAnalysisInputMode,
-            selectionRevision: z.number().int().nonnegative().optional(),
-        })
-        .strict();
-    static publishedMappingResultPreference = z
-        .object({
-            version: Dto.publishedMappingResultPreferenceVersion,
-            isLocked: z.boolean(),
-            currentResult: z
-                .object({
-                    status: z.enum(["ready", "pending", "failed"]),
-                    servedInputMode: Dto.closedAnalysisInputMode,
-                    requestedInputMode: Dto.closedAnalysisInputMode,
-                })
-                .strict()
-                .optional(),
-        })
-        .strict();
-    static savePublishedMappingResultPreference = z
-        .object({
-            conversationSlugId: zodSlugId,
-            expected: Dto.publishedMappingResultPreferenceVersion,
-            inputMode: Dto.closedAnalysisInputMode,
-        })
-        .strict();
-    private static closedAnalysisSelectionBase = z
-        .object({
-            closeId: z.number().int().positive(),
-            selectionRevision: z.number().int().nonnegative(),
-            isSwitchable: z.boolean(),
-            servedInputMode: Dto.closedAnalysisInputMode,
-        })
-        .strict();
-    static closedAnalysisSelection = z.discriminatedUnion("status", [
-        Dto.closedAnalysisSelectionBase.extend({ status: z.literal("ready") }),
-        Dto.closedAnalysisSelectionBase.extend({
-            status: z.enum(["pending", "failed"]),
-            requestedInputMode: Dto.closedAnalysisInputMode,
-        }),
-    ]);
-    static setClosedAnalysisInputModeRequest = z
-        .object({
-            conversationSlugId: zodSlugId,
-            closeId: z.number().int().positive(),
-            selectionRevision: z.number().int().nonnegative(),
-            inputMode: Dto.closedAnalysisInputMode,
-        })
-        .strict();
-    static setClosedAnalysisInputModeResponse =
-        Dto.closedAnalysisSelectionBase.pick({
-            closeId: true,
-            selectionRevision: true,
-        });
     private static checkpointSlugId = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
     private static descriptionCursor = z
         .string()
@@ -1831,7 +1773,7 @@ export class Dto {
                     action: Dto.descriptionAction,
                 })
                 .optional(),
-            closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
+            closingResultStatus: Dto.closingResultStatus.optional(),
             frameKey: Dto.analysisFrameKey.optional(),
             conversationViewSnapshot:
                 Dto.analysisConversationViewSnapshot.optional(),
@@ -1967,6 +1909,7 @@ export class Dto {
             kind: z.literal("report"),
             isClosed: z.boolean(),
             hasSurvey: z.boolean(),
+            closingResultStatus: Dto.closingResultStatus.optional(),
             hasUnansweredOpinions: z.boolean().optional(),
             checkpoints: z.array(
                 Dto.analysisCheckpoint
@@ -1983,7 +1926,6 @@ export class Dto {
                 .extend({
                     options: z.array(zodMappingReportOption),
                 }),
-            servedInputMode: Dto.closedAnalysisInputMode.optional(),
             surveyFrame: z.string().optional(),
             frame: z
                 .strictObject({
@@ -6798,7 +6740,7 @@ export class Dto {
     static comparisonResultsResponse = z.object({
         rankings: z.array(Dto.comparisonResultItem),
         rankingStatsSnapshotId: z.int().positive().optional(),
-        closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
+        closingResultStatus: Dto.closingResultStatus.optional(),
         counters: Dto.analysisFrameCounters.optional(),
     });
     static rankingStatsCheckpointsRequest = z
@@ -6878,6 +6820,7 @@ export class Dto {
             method: z.enum(["pairwise", "bws"]),
             hasSurvey: z.boolean().optional(),
             isClosed: z.boolean(),
+            closingResultStatus: Dto.closingResultStatus.optional(),
             checkpoints: z.array(Dto.comparisonReportCheckpoint),
             frame: z
                 .strictObject({
@@ -6885,7 +6828,6 @@ export class Dto {
                     ranking: z.array(Dto.comparisonResultItem),
                     surveyFrame: z.string().optional(),
                     counts: Dto.comparisonReportCounts,
-                    servedInputMode: Dto.closedAnalysisInputMode.optional(),
                 })
                 .optional(),
         }),
@@ -6931,7 +6873,6 @@ export class Dto {
             generation: z.number().int().positive(),
             calculationId: z.uuid(),
             refreshStatus: z.enum(["calculating", "failed"]).optional(),
-            closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
             capturedAt: zodDateTimeFlexible,
             participantCount: z.number().int().nonnegative(),
             items: z.array(
@@ -6999,7 +6940,6 @@ export class Dto {
                     mapping: z
                         .strictObject({
                             checkpointAt: z.iso.datetime(),
-                            inputMode: z.enum(["live", "closing"]),
                             groupCount: z.int().positive(),
                             participantCount: z.int().nonnegative().optional(),
                             groups: z
@@ -8547,9 +8487,6 @@ export class Dto {
                 setup: Dto.publishedMappingChanges
                     .extend({
                         visibility: Dto.publishedVisibilityChange,
-                        resultPreference: Dto.savePublishedMappingResultPreference
-                            .omit({ conversationSlugId: true })
-                            .optional(),
                     })
                     .refine(
                         ({ newSeedOpinionList, seedOpinionChanges, ...changes }) =>
@@ -8906,18 +8843,6 @@ export type UpdateLanguagePreferencesRequest = z.infer<
 >;
 export type AnalysisFrameKey = z.infer<typeof Dto.analysisFrameKey>;
 export type AnalysisFrameManifest = z.infer<typeof Dto.analysisFrameManifest>;
-export type SetClosedAnalysisInputModeRequest = z.infer<
-    typeof Dto.setClosedAnalysisInputModeRequest
->;
-export type SetClosedAnalysisInputModeResponse = z.infer<
-    typeof Dto.setClosedAnalysisInputModeResponse
->;
-export type ClosedAnalysisInputMode = z.infer<
-    typeof Dto.closedAnalysisInputMode
->;
-export type ClosedAnalysisSelection = z.infer<
-    typeof Dto.closedAnalysisSelection
->;
 export type AnalysisFrameGroups = z.infer<typeof Dto.analysisFrameGroups>;
 export type AnalysisFrameContent = z.infer<typeof Dto.analysisFrameContent>;
 export type AnalysisFrameGroupLabels = z.infer<

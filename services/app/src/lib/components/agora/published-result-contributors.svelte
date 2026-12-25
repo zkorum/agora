@@ -4,11 +4,7 @@
 
   import { refreshActivityReports } from "#lib/api/activity-report-cache.js";
   import { publishedGatheringSetupOptions } from "#lib/api/published-gathering.js";
-  import {
-    mappingResultPreferenceKey,
-    mappingResultPreferenceOptions,
-    participationSettingsOptions,
-  } from "#lib/api/published-mapping-setup.js";
+  import { participationSettingsOptions } from "#lib/api/published-mapping-setup.js";
   import { resultsVisibilityOptions } from "#lib/api/results-visibility.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import * as m from "#lib/paraglide/messages.js";
@@ -18,10 +14,7 @@
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { getPublishedPreviewSettings } from "./published-preview-settings.svelte.js";
-  import {
-    reviewResultPreference,
-    reviewVisibility,
-  } from "./published-result-review.js";
+  import { reviewVisibility } from "./published-result-review.js";
 
   let {
     conversationSlugId,
@@ -35,7 +28,7 @@
   const session = getProjectManagementSession();
   const cache = useQueryClient();
   const visit = getActivityPreviewVisit();
-  const { visibility, mappingPreference } = getPublishedPreviewSettings();
+  const { visibility } = getPublishedPreviewSettings();
   const scope = $derived({
     client: session.client,
     getUserId: () => session.userId,
@@ -47,7 +40,6 @@
   const visibilityOptions = $derived(
     resultsVisibilityOptions({ ...scope, method: visibilityMethod }),
   );
-  const preferenceOptions = $derived(mappingResultPreferenceOptions(scope));
   let mounted = true;
   onDestroy(() => {
     mounted = false;
@@ -56,9 +48,6 @@
     !mounted || !session.client || session.userId !== userId;
   function discardVisibility() {
     visibility.set(undefined);
-  }
-  function discardPreference() {
-    mappingPreference.set(undefined);
   }
 
   onDestroy(
@@ -122,45 +111,6 @@
             conversationSlugId,
             method: visibilityMethod,
             mode: "reset",
-          }),
-        ]);
-      },
-    }),
-  );
-  onDestroy(
-    visit.registerPublished({
-      section: "resultPreference",
-      method: () => "polis",
-      dirty: () => !!mappingPreference.current,
-      disabled: () => disabled() || method !== "polis",
-      discard: discardPreference,
-      async review() {
-        const edit = mappingPreference.current;
-        if (!edit) return { kind: "satisfied" };
-        const options = preferenceOptions;
-        await cache.cancelQueries({ queryKey: options.queryKey, exact: true });
-        if (disabled() || method !== "polis" || options !== preferenceOptions)
-          throw new SessionChangedError();
-        const saved = await cache.query(options);
-        if (disabled() || options !== preferenceOptions)
-          throw new SessionChangedError();
-        if (saved === "unavailable")
-          return {
-            kind: "blocked",
-            message: m.participant_conversation_not_found(),
-          };
-        return reviewResultPreference({ edit, saved, undo: discardPreference });
-      },
-      async saved() {
-        await Promise.all([
-          cache.resetQueries({
-            queryKey: [mappingResultPreferenceKey, userId, conversationSlugId],
-          }),
-          refreshActivityReports({
-            cache,
-            conversationSlugId,
-            method: "mapping",
-            mode: "invalidate",
           }),
         ]);
       },

@@ -12,11 +12,7 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
-import { log } from "@/app.js";
-import {
-    reconcileOpinionVoteCounters,
-    scheduleConversationAnalysisRefresh,
-} from "@/shared-backend/conversationCounters.js";
+import { reconcileOpinionVoteCounters } from "@/shared-backend/conversationCounters.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -36,7 +32,6 @@ import {
 import type { Dto } from "@/shared/types/dto.js";
 import { zodComparisonAnswer } from "@/shared/types/zod.js";
 import { restoreComparisonEngine } from "@/shared/utils/comparisonEngine.js";
-import type { Valkey } from "@/shared-backend/valkey.js";
 import { getDeviceStatus } from "./authUtil.js";
 import { lockGatheringIdentity } from "./gatheringAccess.js";
 import {
@@ -45,8 +40,6 @@ import {
 } from "./closedAnalysisQueries.js";
 import { lockRankingScoringConfig } from "./comparison.js";
 import { comparisonCatalog } from "./comparisonBallot.js";
-import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
-import { transitionQvCalculation } from "./qvLifecycle.js";
 import { buildQvOwnerResponseQuery } from "./qvQueries.js";
 import { clearClosedQvBallot } from "./qvResponses.js";
 
@@ -333,7 +326,7 @@ async function withdrawComparisonAnswer({
     target: ComparisonTarget;
     userId: string;
     now: Date;
-}): Promise<boolean> {
+}): Promise<void> {
     const config = await lockRankingScoringConfig({ db: tx, conversationId });
     const responses = await tx
         .select({
@@ -346,7 +339,7 @@ async function withdrawComparisonAnswer({
     const response = responses.at(0);
     if (!config || !response) throw httpErrors.conflict("Ballot unavailable");
     if (await comparisonWithdrawn({ tx, conversationId, userId, target }))
-        return false;
+        return;
     const catalog = await comparisonCatalog({
         tx,
         conversationId,
@@ -418,7 +411,6 @@ async function withdrawComparisonAnswer({
             updatedAt: now,
         })
         .where(eq(comparisonResponseTable.id, response.id));
-    return true;
 }
 
 export async function withdrawClosedVotes({
@@ -427,149 +419,111 @@ export async function withdrawClosedVotes({
     userId,
     request,
     now,
-    valkey,
 }: {
     db: PostgresJsDatabase;
     didWrite: string;
     userId: string;
     request: z.infer<typeof Dto.closedVoteWithdrawalRequest>;
     now: Date;
-    valkey?: Valkey;
 }): Promise<z.infer<typeof Dto.closedVoteWithdrawalResponse>> {
     if (userId !== request.expectedViewerId)
         throw httpErrors.conflict("Viewer changed; confirm withdrawal again");
-    const comparisonRefreshId = await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            // Recheck the signed owner under account → device → conversation locks.
-            await tx
-                .select({ id: userTable.id })
-                .from(userTable)
-                .where(eq(userTable.id, userId))
-                .for("share");
-            await tx
-                .select({ didWrite: deviceTable.didWrite })
-                .from(deviceTable)
-                .where(eq(deviceTable.didWrite, didWrite))
-                .for("share");
-            const device = await getDeviceStatus({ db: tx, didWrite, now });
-            if (
-                !device.isKnown ||
-                device.userId !== userId ||
-                (device.isRegistered && !device.isLoggedIn)
-            )
-                throw httpErrors.unauthorized("Voting identity unavailable");
+    await getPrimaryDatabase(db).transaction(async (tx) => {
+        await tx
+            .select({ id: userTable.id })
+            .from(userTable)
+            .where(eq(userTable.id, userId))
+            .for("share");
+        await tx
+            .select({ didWrite: deviceTable.didWrite })
+            .from(deviceTable)
+            .where(eq(deviceTable.didWrite, didWrite))
+            .for("share");
+        const device = await getDeviceStatus({ db: tx, didWrite, now });
+        if (
+            !device.isKnown ||
+            device.userId !== userId ||
+            (device.isRegistered && !device.isLoggedIn)
+        )
+            throw httpErrors.unauthorized("Voting identity unavailable");
 
-            const scope = (
-                await tx
-                    .select({
-                        id: conversationTable.id,
-                        closeEpoch: conversationTable.voteBufferEpoch,
-                        conversationType: conversationTable.conversationType,
-                        prioritizationType:
-                            conversationTable.prioritizationType,
-                    })
-                    .from(conversationTable)
-                    .where(
-                        finalizedVoteWithdrawalCondition({
-                            db: tx,
-                            conversationSlugId: request.conversationSlugId,
-                        }),
-                    )
-                    .for("no key update")
-            ).at(0);
-            if (scope?.closeEpoch !== request.closeEpoch)
-                throw httpErrors.conflict(
-                    "Conversation close changed; confirm withdrawal again",
-                );
-            const owner = { conversationId: scope.id, userId };
-            if (scope.conversationType === "polis") {
-                if (!("target" in request) || request.target.kind !== "mapping")
-                    throw httpErrors.conflict("Select one vote");
-                const votes = await mappingVote({
-                    tx,
-                    ...owner,
-                    opinionSlugId: request.target.opinionSlugId,
-                }).for("update", { of: voteTable });
-                const vote = votes.at(0);
-                if (
-                    !vote ||
-                    (vote.currentContentId === null &&
-                        vote.withdrawnAt === null)
-                )
-                    throw httpErrors.conflict("Vote unavailable");
-                if (vote.currentContentId === null) return undefined;
-                // The vote buffer is sealed and drained. There is no older write
-                // that can revive these pointers, and no sealed input is touched.
-                const withdrawn = await tx
-                    .update(voteTable)
-                    .set({
-                        currentContentId: null,
-                        withdrawnAt: now,
-                        updatedAt: now,
-                    })
-                    .where(eq(voteTable.id, vote.id))
-                    .returning({ opinionId: voteTable.opinionId });
-                if (withdrawn.length > 0) {
-                    await reconcileOpinionVoteCounters({
+        const scope = (
+            await tx
+                .select({
+                    id: conversationTable.id,
+                    closeEpoch: conversationTable.voteBufferEpoch,
+                    conversationType: conversationTable.conversationType,
+                    prioritizationType: conversationTable.prioritizationType,
+                })
+                .from(conversationTable)
+                .where(
+                    finalizedVoteWithdrawalCondition({
                         db: tx,
-                        opinionIds: withdrawn.map(({ opinionId }) => opinionId),
-                    });
-                    await scheduleConversationAnalysisRefresh({
-                        db: tx,
-                        conversationId: scope.id,
-                        log,
-                    });
-                }
-            } else if (scope.prioritizationType === "comparisons") {
-                if (
-                    !("target" in request) ||
-                    request.target.kind !== "comparison"
-                )
-                    throw httpErrors.conflict("Select one comparison");
-                if (
-                    await withdrawComparisonAnswer({
-                        tx,
-                        ...owner,
-                        now,
                         conversationSlugId: request.conversationSlugId,
-                        target: request.target,
-                    })
+                    }),
                 )
-                    return scope.id;
-            } else if (scope.prioritizationType === "qv") {
-                if ("target" in request)
-                    throw httpErrors.conflict("Voting method changed");
-                const bindings = await readyQvClose(tx)
-                    .innerJoin(
-                        conversationTable,
-                        currentAnalysisCloseCondition(),
-                    )
-                    .where(eq(conversationTable.id, scope.id));
-                const bound = bindings.at(0);
-                if (bound === undefined)
-                    throw httpErrors.conflict("No complete closing result");
-                if (await clearClosedQvBallot({ tx, ...owner, request, now })) {
-                    await transitionQvCalculation({
-                        db: tx,
-                        conversationId: scope.id,
-                        conversationSlugId: request.conversationSlugId,
-                        action: "refresh",
-                        closeId: bound.id,
-                    });
-                }
-            } else {
-                throw httpErrors.conflict(
-                    "Voting method does not support this withdrawal",
-                );
+                .for("no key update")
+        ).at(0);
+        if (scope?.closeEpoch !== request.closeEpoch)
+            throw httpErrors.conflict(
+                "Conversation close changed; confirm withdrawal again",
+            );
+        const owner = { conversationId: scope.id, userId };
+        if (scope.conversationType === "polis") {
+            if (!("target" in request) || request.target.kind !== "mapping")
+                throw httpErrors.conflict("Select one vote");
+            const votes = await mappingVote({
+                tx,
+                ...owner,
+                opinionSlugId: request.target.opinionSlugId,
+            }).for("update", { of: voteTable });
+            const vote = votes.at(0);
+            if (
+                !vote ||
+                (vote.currentContentId === null && vote.withdrawnAt === null)
+            )
+                throw httpErrors.conflict("Vote unavailable");
+            if (vote.currentContentId === null) return;
+            const withdrawn = await tx
+                .update(voteTable)
+                .set({
+                    currentContentId: null,
+                    withdrawnAt: now,
+                    updatedAt: now,
+                })
+                .where(eq(voteTable.id, vote.id))
+                .returning({ opinionId: voteTable.opinionId });
+            if (withdrawn.length > 0) {
+                await reconcileOpinionVoteCounters({
+                    db: tx,
+                    opinionIds: withdrawn.map(({ opinionId }) => opinionId),
+                });
             }
-            return undefined;
-        },
-    );
-    if (comparisonRefreshId !== undefined)
-        await scheduleRankingStatsRefresh({
-            valkey,
-            conversationId: comparisonRefreshId,
-            conversationSlugId: request.conversationSlugId,
-        });
+        } else if (scope.prioritizationType === "comparisons") {
+            if (!("target" in request) || request.target.kind !== "comparison")
+                throw httpErrors.conflict("Select one comparison");
+            await withdrawComparisonAnswer({
+                tx,
+                ...owner,
+                now,
+                conversationSlugId: request.conversationSlugId,
+                target: request.target,
+            });
+        } else if (scope.prioritizationType === "qv") {
+            if ("target" in request)
+                throw httpErrors.conflict("Voting method changed");
+            const bindings = await readyQvClose(tx)
+                .innerJoin(conversationTable, currentAnalysisCloseCondition())
+                .where(eq(conversationTable.id, scope.id));
+            const bound = bindings.at(0);
+            if (bound === undefined)
+                throw httpErrors.conflict("No complete closing result");
+            await clearClosedQvBallot({ tx, ...owner, request, now });
+        } else {
+            throw httpErrors.conflict(
+                "Voting method does not support this withdrawal",
+            );
+        }
+    });
     return { success: true };
 }

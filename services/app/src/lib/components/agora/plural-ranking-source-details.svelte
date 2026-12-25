@@ -150,14 +150,10 @@
     {@const coverage = sourceCoverage(detail.sourceIndex)}
     {#if detail.kind === "mapping"}
       {#if detail.mappingInput}
-        {@const { mode, groupCount, solution } = detail.mappingInput}
-        <p class="my-3 text-sm"
-          >{mode === "closing"
-            ? m.result_inputs_closing()
-            : m.result_inputs_live()} · {m.polis_controls_groups({
-            count: fmt(groupCount),
-          })}</p
-        >
+        {@const { groupCount, solution } = detail.mappingInput}
+        <p class="my-3 text-sm">
+          {m.polis_controls_groups({ count: fmt(groupCount) })}
+        </p>
         {#if solution}
           {#if solution.checkpointName}<p class="mb-1 text-sm"
               >{m.polis_controls_checkpoint_status({

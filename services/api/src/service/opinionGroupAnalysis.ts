@@ -34,7 +34,6 @@ import {
     type SQL,
     type SQLWrapper,
 } from "drizzle-orm";
-import { hasSwitchablePolisCloseEvidence } from "@/shared-backend/analysisScheduler.js";
 import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
@@ -42,7 +41,7 @@ import type {
     AnalysisViewOption as LegacyAnalysisViewOption,
     AnalysisViewOptionCandidate,
     AnalysisViewState as LegacyAnalysisViewState,
-    ClosedAnalysisSelection,
+    AnalysisFrameManifest,
 } from "@/shared/types/dto.js";
 import type { AnalysisView } from "@/shared/types/zod.js";
 import {
@@ -56,11 +55,11 @@ import {
 } from "./analysisDescriptionReadiness.js";
 import {
     currentAnalysisCloseCondition,
-    hasFailedPolisWork,
+    getClosingResultStatus,
+    hasFailedClosingAnalysis,
     polisCheckpointReplacement,
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
-import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 
 // Only the Vue wire schema still describes commercially locked selections.
 export type AnalysisViewOption = Exclude<
@@ -85,20 +84,17 @@ function activatedPolisLiveViewCondition() {
     );
 }
 
-export function publishedPolisLiveView({
+function publishedPolisLiveView({
     db,
     conversationId,
-    revision,
 }: {
     db: ReplicaDatabase;
-    conversationId: number | SQLWrapper;
-    revision: number | SQLWrapper | undefined;
+    conversationId: number;
 }) {
     const snapshot = analysisSnapshotTable;
     const view = conversationViewSnapshotTable;
     return db
         .select({
-            id: view.id,
             snapshotId: view.analysisSnapshotId,
             resultId: sql<number>`${analysisSnapshotResultTable.id}`.as(
                 "result_id",
@@ -134,9 +130,6 @@ export function publishedPolisLiveView({
         .where(
             and(
                 eq(snapshot.conversationId, conversationId),
-                revision === undefined
-                    ? undefined
-                    : eq(snapshot.dataGeneration, revision),
                 eq(analysisSpecTable.analysisFamily, "opinion_groups"),
                 activatedPolisLiveViewCondition(),
             ),
@@ -155,7 +148,6 @@ export async function getDiscoverRoutingSnapshotId({
     const live = publishedPolisLiveView({
         db,
         conversationId,
-        revision: undefined,
     }).as("live_result");
     const rows = await db
         .select({
@@ -242,7 +234,7 @@ export interface OpinionGroupAnalysisSelection {
     viewState: AnalysisViewState;
     displayableGroupCounts: number[];
     conversationViewSnapshot?: AnalysisConversationViewSnapshot;
-    closedAnalysisSelection?: ClosedAnalysisSelection;
+    closingResultStatus?: AnalysisFrameManifest["closingResultStatus"];
     surveySource?: PolisSurveySource;
     emptyReason?: string;
 }
@@ -921,11 +913,8 @@ export function servedPolisViewQueries(
         .select({
             id: close.id,
             conversationId: close.conversationId,
-            servedInputMode: close.servedInputMode,
+            minimumClosingResultRevision: close.minimumClosingResultRevision,
             servedResultRevision: close.servedResultRevision,
-            selectedInputMode: close.selectedInputMode,
-            requestedResultRevision: close.requestedResultRevision,
-            selectionRevision: close.selectionRevision,
         })
         .from(close)
         .where(
@@ -1006,31 +995,16 @@ export function servedPolisViewQueries(
             ),
         )
         .innerJoinLateral(boundView, sql`true`)
-        .where(
-            and(
-                eq(analysisSpecTable.analysisFamily, "opinion_groups"),
-                eq(currentClose.servedInputMode, "closing"),
-            ),
-        )
+        .where(eq(analysisSpecTable.analysisFamily, "opinion_groups"))
         .orderBy(desc(boundView.createdAt), desc(boundView.id))
         .limit(1);
-    const liveView = publishedPolisLiveView({
-        db,
-        conversationId: currentClose.conversationId,
-        revision: currentClose.servedResultRevision,
-    }).as("served_polis_live_view");
-    const liveViewId = db
-        .select({ id: liveView.id })
-        .from(currentClose)
-        .innerJoinLateral(liveView, sql`true`)
-        .where(eq(currentClose.servedInputMode, "live"));
     return {
         currentClose,
         ordinaryFilter: and(
             notExists(currentCloseQuery),
             activatedPolisLiveViewCondition(),
         ),
-        closedFilter: eq(view.id, finalizedViewId.unionAll(liveViewId)),
+        closedFilter: eq(view.id, finalizedViewId),
     };
 }
 
@@ -1116,23 +1090,13 @@ async function readServedPolisResult(scope: PolisResultScope) {
     const rows = await db
         .select({
             result: getColumns(served),
-            close: {
-                closeId: currentClose.id,
-                selectionRevision: currentClose.selectionRevision,
-                selectedInputMode: currentClose.selectedInputMode,
-                servedInputMode: currentClose.servedInputMode,
-                requestedResultRevision: currentClose.requestedResultRevision,
-                servedResultRevision: currentClose.servedResultRevision,
-            },
-            failed: sql<boolean>`${hasFailedPolisWork({
+            minimumClosingResultRevision:
+                currentClose.minimumClosingResultRevision,
+            servedResultRevision: currentClose.servedResultRevision,
+            failed: sql<boolean>`${hasFailedClosingAnalysis({
                 db,
                 conversationId: currentClose.conversationId,
-                revision: currentClose.requestedResultRevision,
-                usesClosingInputs: sql`(${eq(currentClose.selectedInputMode, "closing")})`,
-            })}`,
-            isSwitchable: sql<boolean>`${hasSwitchablePolisCloseEvidence({
-                db,
-                closeId: currentClose.id,
+                revision: currentClose.minimumClosingResultRevision,
             })}`,
         })
         .from(served)
@@ -1143,13 +1107,14 @@ async function readServedPolisResult(scope: PolisResultScope) {
     const row = rows.at(0);
     return {
         result: row?.result,
-        closedAnalysisSelection: row?.close
-            ? describeClosedAnalysisSelection({
-                  ...row.close,
-                  failed: row.failed,
-                  isSwitchable: row.isSwitchable,
-              })
-            : undefined,
+        closingResultStatus:
+            row && row.minimumClosingResultRevision !== null
+                ? getClosingResultStatus({
+                      target: row.minimumClosingResultRevision,
+                      published: row.servedResultRevision,
+                      failed: row.failed,
+                  })
+                : undefined,
     };
 }
 
@@ -1163,7 +1128,7 @@ export async function getOpinionGroupAnalysisSelection({
     const scope = { db, selector };
     const requestedView = getRequestedAnalysisView({ analysisView });
     let result: PolisResultRow | undefined;
-    let closedAnalysisSelection: ClosedAnalysisSelection | undefined;
+    let closingResultStatus: AnalysisFrameManifest["closingResultStatus"];
     if (target.kind === "checkpoint") {
         const checkpoint = await resolvePolisCheckpoint({
             ...scope,
@@ -1196,8 +1161,7 @@ export async function getOpinionGroupAnalysisSelection({
             ),
         });
     } else {
-        ({ result, closedAnalysisSelection } =
-            await readServedPolisResult(scope));
+        ({ result, closingResultStatus } = await readServedPolisResult(scope));
     }
     if (!result) {
         const emptyContext = await getEmptyAnalysisSelectionContext({
@@ -1227,7 +1191,7 @@ export async function getOpinionGroupAnalysisSelection({
                   aggregateSnapshotId: result.surveyAggregateSnapshotId,
                   canUseRetiredSurvey:
                       target.kind === "checkpoint" ||
-                      closedAnalysisSelection?.servedInputMode === "closing",
+                      closingResultStatus !== undefined,
               }
             : result.closeReplacementGeneration !== null
               ? {
@@ -1242,7 +1206,7 @@ export async function getOpinionGroupAnalysisSelection({
         return createEmptyAnalysisViewSelection({
             requestedView,
             conversationViewSnapshot,
-            closedAnalysisSelection,
+            closingResultStatus,
             surveySource,
             emptyReason: "No displayable analysis is available yet.",
         });
@@ -1270,7 +1234,7 @@ export async function getOpinionGroupAnalysisSelection({
             viewState,
             displayableGroupCounts,
             conversationViewSnapshot,
-            closedAnalysisSelection,
+            closingResultStatus,
             surveySource,
             emptyReason: `Agora could not form ${groupCount} meaningful groups for this checkpoint.`,
         };
@@ -1315,7 +1279,7 @@ export async function getOpinionGroupAnalysisSelection({
             useSystemDescriptions,
         },
         conversationViewSnapshot,
-        closedAnalysisSelection,
+        closingResultStatus,
         surveySource,
         viewState,
         displayableGroupCounts,
@@ -1325,14 +1289,14 @@ export async function getOpinionGroupAnalysisSelection({
 function createEmptyAnalysisViewSelection({
     requestedView,
     conversationViewSnapshot,
-    closedAnalysisSelection,
+    closingResultStatus,
     surveySource,
     emptyReason,
     options = [],
 }: {
     requestedView: AnalysisView;
     conversationViewSnapshot?: AnalysisConversationViewSnapshot;
-    closedAnalysisSelection?: ClosedAnalysisSelection;
+    closingResultStatus?: AnalysisFrameManifest["closingResultStatus"];
     surveySource?: PolisSurveySource;
     emptyReason: string;
     options?: AnalysisViewOption[];
@@ -1340,7 +1304,7 @@ function createEmptyAnalysisViewSelection({
     return {
         candidate: undefined,
         conversationViewSnapshot,
-        closedAnalysisSelection,
+        closingResultStatus,
         surveySource,
         emptyReason,
         displayableGroupCounts: [],

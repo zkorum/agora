@@ -18,7 +18,7 @@ import type { ConfirmDialogActions } from "src/components/ui-library/ZKConfirmDi
 import ZKConfirmDialog from "src/components/ui-library/ZKConfirmDialog.vue";
 import type { UserVote } from "src/composables/opinion/types";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
-import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
+import { refreshClosingResults } from "src/utils/analysis/refreshClosingResults";
 import { useBackendVoteApi } from "src/utils/api/vote";
 import { getUserVotesQueryKey } from "src/utils/query/conversationQueryKeys";
 import { useViewerQueryScope } from "src/utils/query/viewerScope";
@@ -210,7 +210,7 @@ async function withdraw(): Promise<void> {
     }
     await Promise.all([
       ...filters.map((filter) => queryClient.invalidateQueries(filter)),
-      refreshClosedAnalysisSelection({ queryClient, conversationSlugId }),
+      refreshClosingResults({ queryClient, conversationSlugId }),
     ]);
   } finally {
     if (isCurrent()) withdrawing.value = false;

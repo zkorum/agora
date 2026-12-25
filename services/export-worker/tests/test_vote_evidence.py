@@ -110,7 +110,7 @@ def test_counted_revision_controls_both_votes_and_new_roster_members(
         analysis_snapshot_id=1,
         survey_aggregate_snapshot_id=None,
         result_id=1,
-        input_mode=m.AnalysisInputMode.live,
+        pinned_closing=False,
         outcome=m.AnalysisResultOutcomeEnum.success,
         total_participant_count=1,
         total_vote_count=1,

@@ -5876,7 +5876,7 @@ test("Mapping recovers from an unavailable fixed count without losing picker foc
   await expect(trigger).toBeFocused();
 });
 
-test("Mapping preserves votes for hidden checkpoint statements and deleted Closing inputs", async ({
+test("Mapping preserves votes for hidden checkpoint statements and statements deleted after close", async ({
   page,
   projectApi,
 }) => {
@@ -5894,13 +5894,14 @@ test("Mapping preserves votes for hidden checkpoint statements and deleted Closi
     hiddenOpinionCount: 0,
     isClosed: false,
   };
+  let closingResultStatus: "pending" | "ready" = "pending";
   await page.route(`**${mappingReportPath}`, (route) => {
     const historical = route.request().postData()?.includes(checkpointSlugId);
     return route.fulfill({
       json: {
         kind: "report",
         isClosed: true,
-        servedInputMode: historical ? undefined : "closing",
+        closingResultStatus: historical ? undefined : closingResultStatus,
         hasSurvey: false,
         checkpoints: [
           {
@@ -5937,6 +5938,8 @@ test("Mapping preserves votes for hidden checkpoint statements and deleted Closi
   );
   const hidden = page.getByRole("button", { name: en.statement_moderated });
   await expect(hidden).toContainText(`${en.authoring_agree}: 2 (100%)`);
+  const pending = page.getByText(en.closing_result_pending);
+  await expect(pending).toHaveCount(0);
   await hidden.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText(en.statement_moderated)).toBeVisible();
@@ -5949,6 +5952,9 @@ test("Mapping preserves votes for hidden checkpoint statements and deleted Closi
   await expect(
     page.getByRole("button", { name: en.statement_deleted }),
   ).toContainText(`${en.authoring_agree}: 2 (100%)`);
+  await expect(pending).toBeVisible();
+  closingResultStatus = "ready";
+  await expect(pending).toHaveCount(0);
 });
 
 test("Mapping shows overall votes and unvoted statements before groups form", async ({

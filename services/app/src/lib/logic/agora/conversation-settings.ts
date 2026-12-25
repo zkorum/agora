@@ -5,8 +5,6 @@ import type { RankingConfig } from "./plural-voting.js";
 import type { PrioritizationMethod } from "./prioritization-method.js";
 import type { CreateProjectInput } from "./project-creation.js";
 
-export type ResultInputMode = "closing" | "live";
-
 /** Staged editor values used to construct a participant-visible practice activity. */
 export interface ConversationEditorSettings {
   title: string;

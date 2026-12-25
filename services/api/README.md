@@ -55,7 +55,7 @@ export GEOGRAPHY_EDITION='<reviewed-sha256>'
 pnpm geography:prepare
 ```
 
-Apply [Flyway](database/flyway/README.md#upgrade-from-v0136) through V0144 and
+Apply [Flyway](database/flyway/README.md#upgrade-from-v0136) through V0147.3 and
 deploy the matching API and export worker everywhere before importing.
 Older readers can expose partial editions or omit inherited areas. Set
 `CONNECTION_STRING` to a direct PostgreSQL writer connection in the same shell.

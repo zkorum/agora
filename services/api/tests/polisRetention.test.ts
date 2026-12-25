@@ -25,8 +25,8 @@ import {
     withdrawClosedVotes,
 } from "../src/service/closedVoteWithdrawal.js";
 import { zodSSEConversationAnalysisUpdatedData } from "../src/shared/types/sse.js";
-import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
+import { fetchCommentStatsByConversationSlugId } from "../src/service/comment.js";
 import { analysisCheckpointSlugId } from "../src/service/analysisCheckpointSlugId.js";
 import { getDiscoverRoutingSnapshotId } from "../src/service/opinionGroupAnalysis.js";
 import { getFilteredUserComments } from "../src/service/user.js";
@@ -354,257 +354,285 @@ describe("complete retained Polis evidence contracts", () => {
         return { close, refs };
     }
 
-    it.each(["visible", "moved"])("invalidates Live inputs after survey withdrawal with a %s statement", async (visibility) => {
-        const f = await closingFixture();
-        const { close } = await bindInitialClose({ fixture: f });
-        const conversationId = f.parent.id;
-        const conversationSlugId = f.parent.slugId;
-        const participantId = first(f.users);
-        const now = new Date();
-        await db
-            .update(schema.conversationTable)
-            .set({ participationMode: "guest" })
-            .where(eq(schema.conversationTable.id, conversationId));
-        await db.insert(schema.deviceTable).values({
-            didWrite: "did:test:withdraw",
-            userId: participantId,
-            userAgent: "Vitest",
-            sessionExpiry: new Date(now.getTime() + 60_000),
-        });
-        await db.transaction(async (tx) => {
-            await setSurveyConfigForConversation({
-                db: tx,
-                conversationSlugId,
-                conversationId,
-                now,
-                surveyConfig: {
-                    questions: [
-                        {
-                            questionType: "choice",
-                            choiceDisplay: "list",
-                            displayOrder: 0,
-                            questionText: "Choose an option",
-                            isRequired: false,
-                            isPublicAggregateSuppressionEnabled: false,
-                            constraints: {
-                                type: "choice",
-                                minSelections: 1,
-                                maxSelections: 1,
-                            },
-                            options: [
-                                {
-                                    optionText: "Yes",
-                                    displayOrder: 0,
-                                },
-                                {
-                                    optionText: "No",
-                                    displayOrder: 1,
-                                },
-                            ],
-                        },
-                    ],
-                },
-                sourceLanguageMetadata: {
-                    sourceLanguageCode: null,
-                    sourceLanguageConfidence: null,
-                    sourceLanguageProvider: null,
-                    sourceRawLanguageCode: null,
-                },
-            });
-        });
-        const survey = await getActiveSurveyConfigRecord({
-            db,
-            conversationId,
-        });
-        if (survey === undefined) throw new Error("Missing survey fixture");
-        const question = first(survey.questions);
-        const [response] = await db
-            .insert(schema.surveyResponseTable)
-            .values({ participantId, conversationId, completedAt: now })
-            .returning();
-        const [answer] = await db
-            .insert(schema.surveyAnswerTable)
-            .values({
-                surveyResponseId: response.id,
-                surveyQuestionId: question.id,
-                answeredQuestionSemanticVersion:
-                    question.currentSemanticVersion,
-                conversationId,
-            })
-            .returning();
-        await db.insert(schema.surveyAnswerOptionTable).values({
-            surveyAnswerId: answer.id,
-            surveyQuestionId: question.id,
-            surveyQuestionOptionId: first(question.options).id,
-        });
-        const { opinionId, opinionContentId } = await seedOpinion({
-            db,
-            conversationId,
-            conversationContentId: f.contentId,
-            authorId: participantId,
-            slugId: "withdraw",
-            content: "A statement",
-        });
-        const [vote] = await db
-            .insert(schema.voteTable)
-            .values({
-                authorId: participantId,
-                opinionId,
-            })
-            .returning();
-        const [voteContent] = await db
-            .insert(schema.voteContentTable)
-            .values({
-                voteId: vote.id,
-                opinionContentId,
-                vote: "agree",
-            })
-            .returning();
-        await db
-            .update(schema.voteTable)
-            .set({ currentContentId: voteContent.id })
-            .where(eq(schema.voteTable.id, vote.id));
-        if (visibility === "moved") {
-            await db.insert(schema.opinionModerationTable).values({
-                opinionId,
-                moderationAction: "move",
-                moderationReason: "other",
-            });
-        }
-
-        expect(
-            await withdrawSurveyResponse({
-                db,
-                conversationSlugId,
-                didWrite: "did:test:withdraw",
-                userAgent: "Vitest",
-                now,
-                currentDisplayLanguage: "en",
-                skipEmailUpdateConsent: true,
-                getEmailUpdateOnboardingAction: () =>
-                    Promise.resolve(undefined),
-            }),
-        ).toMatchObject({ success: true });
-
-        expect(
-            await db.select().from(schema.conversationAnalysisCloseTable),
-        ).toEqual([close]);
-        expect(
-            await db.select().from(schema.polisConversationConfigTable),
-        ).toMatchObject([
-            { analysisDataGeneration: 3, analysisInvalidationGeneration: 3 },
-        ]);
-        expect(await db.select().from(schema.voteTable)).toMatchObject([
-            { id: vote.id, currentContentId: voteContent.id },
-        ]);
-        expect(
+    it.each(["visible", "moved"])(
+        "preserves published numbers without scheduling work after survey and vote withdrawal with a %s statement",
+        async (visibility) => {
+            const f = await closingFixture();
+            const { close } = await bindInitialClose({ fixture: f });
+            const conversationId = f.parent.id;
+            const conversationSlugId = f.parent.slugId;
+            const participantId = first(f.users);
+            const now = new Date();
             await db
-                .select()
-                .from(schema.analysisInputParticipantEligibilityTable),
-        ).toContainEqual(
-            expect.objectContaining({
-                inputSnapshotId: f.snapshot.inputSnapshotId,
+                .update(schema.conversationTable)
+                .set({ participationMode: "guest" })
+                .where(eq(schema.conversationTable.id, conversationId));
+            await db.insert(schema.deviceTable).values({
+                didWrite: "did:test:withdraw",
                 userId: participantId,
-            }),
-        );
-        expect(
-            await db.select().from(schema.polisAnalysisCloseGenerationTable),
-        ).toEqual([]);
-
-        const owner = { db, conversationSlugId, userId: participantId };
-        const other = await seedOpinion({
-            db,
-            conversationId,
-            conversationContentId: f.contentId,
-            authorId: participantId,
-            slugId: "keepvote",
-            content: "Another statement",
-        });
-        const [kept] = await db
-            .insert(schema.voteTable)
-            .values({
+                userAgent: "Vitest",
+                sessionExpiry: new Date(now.getTime() + 60_000),
+            });
+            await db.transaction(async (tx) => {
+                await setSurveyConfigForConversation({
+                    db: tx,
+                    conversationSlugId,
+                    conversationId,
+                    now,
+                    surveyConfig: {
+                        questions: [
+                            {
+                                questionType: "choice",
+                                choiceDisplay: "list",
+                                displayOrder: 0,
+                                questionText: "Choose an option",
+                                isRequired: false,
+                                isPublicAggregateSuppressionEnabled: false,
+                                constraints: {
+                                    type: "choice",
+                                    minSelections: 1,
+                                    maxSelections: 1,
+                                },
+                                options: [
+                                    {
+                                        optionText: "Yes",
+                                        displayOrder: 0,
+                                    },
+                                    {
+                                        optionText: "No",
+                                        displayOrder: 1,
+                                    },
+                                ],
+                            },
+                        ],
+                    },
+                    sourceLanguageMetadata: {
+                        sourceLanguageCode: null,
+                        sourceLanguageConfidence: null,
+                        sourceLanguageProvider: null,
+                        sourceRawLanguageCode: null,
+                    },
+                });
+            });
+            const survey = await getActiveSurveyConfigRecord({
+                db,
+                conversationId,
+            });
+            if (survey === undefined) throw new Error("Missing survey fixture");
+            const question = first(survey.questions);
+            const [response] = await db
+                .insert(schema.surveyResponseTable)
+                .values({ participantId, conversationId, completedAt: now })
+                .returning();
+            const [answer] = await db
+                .insert(schema.surveyAnswerTable)
+                .values({
+                    surveyResponseId: response.id,
+                    surveyQuestionId: question.id,
+                    answeredQuestionSemanticVersion:
+                        question.currentSemanticVersion,
+                    conversationId,
+                })
+                .returning();
+            await db.insert(schema.surveyAnswerOptionTable).values({
+                surveyAnswerId: answer.id,
+                surveyQuestionId: question.id,
+                surveyQuestionOptionId: first(question.options).id,
+            });
+            const { opinionId, opinionContentId } = await seedOpinion({
+                db,
+                conversationId,
+                conversationContentId: f.contentId,
                 authorId: participantId,
-                opinionId: other.opinionId,
-            })
-            .returning();
-        const [keptContent] = await db
-            .insert(schema.voteContentTable)
-            .values({
-                voteId: kept.id,
-                opinionContentId: other.opinionContentId,
-                vote: "pass",
-            })
-            .returning();
-        await db
-            .update(schema.voteTable)
-            .set({ currentContentId: keptContent.id })
-            .where(eq(schema.voteTable.id, kept.id));
-        await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
-            available: true,
-            closeEpoch: close.closeEpoch,
-        });
-        const withdrawal = {
-            db,
-            userId: participantId,
-            didWrite: "did:test:withdraw",
-            now,
-            request: {
-                conversationSlugId,
-                expectedViewerId: participantId,
-                closeEpoch: close.closeEpoch,
-                target: { kind: "mapping" as const, opinionSlugId: "withdraw" },
-            },
-        };
-        await expect(
-            withdrawClosedVotes({
-                ...withdrawal,
+                slugId: "withdraw",
+                content: "A statement",
+            });
+            const [vote] = await db
+                .insert(schema.voteTable)
+                .values({
+                    authorId: participantId,
+                    opinionId,
+                })
+                .returning();
+            const [voteContent] = await db
+                .insert(schema.voteContentTable)
+                .values({
+                    voteId: vote.id,
+                    opinionContentId,
+                    vote: "agree",
+                })
+                .returning();
+            await db
+                .update(schema.voteTable)
+                .set({ currentContentId: voteContent.id })
+                .where(eq(schema.voteTable.id, vote.id));
+            if (visibility === "moved") {
+                await db.insert(schema.opinionModerationTable).values({
+                    opinionId,
+                    moderationAction: "move",
+                    moderationReason: "other",
+                });
+            }
+
+            expect(
+                await withdrawSurveyResponse({
+                    db,
+                    conversationSlugId,
+                    didWrite: "did:test:withdraw",
+                    userAgent: "Vitest",
+                    now,
+                    currentDisplayLanguage: "en",
+                    skipEmailUpdateConsent: true,
+                    getEmailUpdateOnboardingAction: () =>
+                        Promise.resolve(undefined),
+                }),
+            ).toMatchObject({ success: true });
+
+            expect(
+                await db.select().from(schema.conversationAnalysisCloseTable),
+            ).toEqual([close]);
+            const expectUnchangedPublication = async () => {
+                expect(
+                    await db.select().from(schema.polisConversationConfigTable),
+                ).toMatchObject([{ analysisDataGeneration: 2 }]);
+                expect(
+                    await db.select().from(schema.analysisWorkStateTable),
+                ).toEqual([]);
+                expect(
+                    await fetchCommentStatsByConversationSlugId({
+                        db,
+                        conversationSlugId,
+                    }),
+                ).toMatchObject({
+                    conversationViewSnapshotId: f.view.id,
+                    participantCount: 2,
+                    voteCount: 2,
+                    opinionCount: 2,
+                });
+            };
+            await expectUnchangedPublication();
+            expect(await db.select().from(schema.voteTable)).toMatchObject([
+                { id: vote.id, currentContentId: voteContent.id },
+            ]);
+            expect(
+                await db
+                    .select()
+                    .from(schema.analysisInputParticipantEligibilityTable),
+            ).toContainEqual(
+                expect.objectContaining({
+                    inputSnapshotId: f.snapshot.inputSnapshotId,
+                    userId: participantId,
+                }),
+            );
+            expect(
+                await db
+                    .select()
+                    .from(schema.polisAnalysisCloseGenerationTable),
+            ).toEqual([]);
+
+            const owner = { db, conversationSlugId, userId: participantId };
+            const other = await seedOpinion({
+                db,
+                conversationId,
+                conversationContentId: f.contentId,
+                authorId: participantId,
+                slugId: "keepvote",
+                content: "Another statement",
+            });
+            const [kept] = await db
+                .insert(schema.voteTable)
+                .values({
+                    authorId: participantId,
+                    opinionId: other.opinionId,
+                })
+                .returning();
+            const [keptContent] = await db
+                .insert(schema.voteContentTable)
+                .values({
+                    voteId: kept.id,
+                    opinionContentId: other.opinionContentId,
+                    vote: "pass",
+                })
+                .returning();
+            await db
+                .update(schema.voteTable)
+                .set({ currentContentId: keptContent.id })
+                .where(eq(schema.voteTable.id, kept.id));
+            await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual(
+                {
+                    available: true,
+                    closeEpoch: close.closeEpoch,
+                },
+            );
+            const withdrawal = {
+                db,
+                userId: participantId,
+                didWrite: "did:test:withdraw",
+                now,
                 request: {
                     conversationSlugId,
                     expectedViewerId: participantId,
                     closeEpoch: close.closeEpoch,
+                    target: {
+                        kind: "mapping" as const,
+                        opinionSlugId: "withdraw",
+                    },
                 },
-            }),
-        ).rejects.toMatchObject({ statusCode: 409 });
-        await expect(
-            withdrawClosedVotes({
-                ...withdrawal,
-                request: { ...withdrawal.request, closeEpoch: randomUUID() },
-            }),
-        ).rejects.toMatchObject({ statusCode: 409 });
-        await expect(
-            readClosedVoteWithdrawalOutcome(withdrawal),
-        ).resolves.toEqual({ withdrawn: false });
-        await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
-            success: true,
-        });
-        await expect(
-            readClosedVoteWithdrawalOutcome(withdrawal),
-        ).resolves.toEqual({ withdrawn: true });
-        await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
-            success: true,
-        });
-        await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
-            available: true,
-            closeEpoch: close.closeEpoch,
-        });
-        const votes = await db
-            .select()
-            .from(schema.voteTable)
-            .orderBy(schema.voteTable.id);
-        expect(votes).toMatchObject([
-            { id: vote.id, currentContentId: null },
-            { id: kept.id, currentContentId: keptContent.id },
-        ]);
-        expect(first(votes).withdrawnAt).toBeInstanceOf(Date);
-        expect(
-            await db.select().from(schema.conversationAnalysisCloseTable),
-        ).toEqual([close]);
-        expect(
-            await db.select().from(schema.polisConversationConfigTable),
-        ).toMatchObject([{ analysisDataGeneration: 4 }]);
-    });
+            };
+            await expect(
+                withdrawClosedVotes({
+                    ...withdrawal,
+                    request: {
+                        conversationSlugId,
+                        expectedViewerId: participantId,
+                        closeEpoch: close.closeEpoch,
+                    },
+                }),
+            ).rejects.toMatchObject({ statusCode: 409 });
+            await expect(
+                withdrawClosedVotes({
+                    ...withdrawal,
+                    request: {
+                        ...withdrawal.request,
+                        closeEpoch: randomUUID(),
+                    },
+                }),
+            ).rejects.toMatchObject({ statusCode: 409 });
+            await expect(
+                readClosedVoteWithdrawalOutcome(withdrawal),
+            ).resolves.toEqual({ withdrawn: false });
+            await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
+                success: true,
+            });
+            await expect(
+                readClosedVoteWithdrawalOutcome(withdrawal),
+            ).resolves.toEqual({ withdrawn: true });
+            await expect(withdrawClosedVotes(withdrawal)).resolves.toEqual({
+                success: true,
+            });
+            await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual(
+                {
+                    available: true,
+                    closeEpoch: close.closeEpoch,
+                },
+            );
+            const votes = await db
+                .select()
+                .from(schema.voteTable)
+                .orderBy(schema.voteTable.id);
+            expect(votes).toMatchObject([
+                { id: vote.id, currentContentId: null },
+                { id: kept.id, currentContentId: keptContent.id },
+            ]);
+            expect(first(votes).withdrawnAt).toBeInstanceOf(Date);
+            expect(
+                await db.select().from(schema.conversationAnalysisCloseTable),
+            ).toEqual([close]);
+            await expectUnchangedPublication();
+        },
+    );
 
-    it("schedules ordinary Live work without retained evidence and binds only Closing work once evidence exists", async () => {
+    it("requires retained evidence for closed moderation and resumes ordinary work after reopening", async () => {
         const f = await closingFixture();
         const conversationId = f.parent.id;
         const [close] = await db
@@ -618,7 +646,7 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationId,
                 moderationChanged: true,
             }),
-        ).toMatchObject({ dataGeneration: 3, scheduledSpecCount: 1 });
+        ).toMatchObject({ scheduledSpecCount: 0 });
         const bindings = schema.polisAnalysisCloseGenerationTable;
         expect(await db.select().from(bindings)).toEqual([]);
         await db.insert(schema.polisAnalysisCloseTable).values({
@@ -635,18 +663,17 @@ describe("complete retained Polis evidence contracts", () => {
                 moderationChanged: true,
             }),
         ).toMatchObject({
-            dataGeneration: 5,
-            scheduledSpecCount: 2,
+            dataGeneration: 3,
+            scheduledSpecCount: 1,
         });
         expect(await db.select().from(bindings)).toMatchObject([
-            { closeId: close.id, conversationId, dataGeneration: 4 },
+            { closeId: close.id, conversationId, dataGeneration: 3 },
         ]);
-        expect(await db.select().from(schema.analysisWorkStateTable)).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({ usesClosingInputs: false }),
-                expect.objectContaining({ usesClosingInputs: true }),
-            ]),
-        );
+        expect(
+            await db.select().from(schema.analysisWorkStateTable),
+        ).toMatchObject([
+            { usesClosingInputs: true, opinionGroupSpecId: f.spec.id },
+        ]);
         expect(
             first(await db.select().from(schema.conversationTable))
                 .closingTargetRevision,
@@ -657,9 +684,7 @@ describe("complete retained Polis evidence contracts", () => {
             ),
         ).toMatchObject({
             ...close,
-            requestedResultRevision: 4,
-            minimumClosingResultRevision: 4,
-            selectionRevision: 1,
+            minimumClosingResultRevision: 3,
         });
         await expect(
             db
@@ -691,19 +716,19 @@ describe("complete retained Polis evidence contracts", () => {
                         conversationId,
                         moderationChanged: true,
                     }),
-                ).toMatchObject({ dataGeneration: 7 });
+                ).toMatchObject({ dataGeneration: 4 });
                 throw rolledBack;
             }),
         ).rejects.toBe(rolledBack);
         expect(
             first(await db.select().from(schema.polisConversationConfigTable))
                 .analysisDataGeneration,
-        ).toBe(5);
+        ).toBe(3);
         expect(
             first(
                 await db.select().from(schema.conversationAnalysisCloseTable),
             ),
-        ).toMatchObject({ requestedResultRevision: 4, selectionRevision: 1 });
+        ).toMatchObject({ minimumClosingResultRevision: 3 });
         await db
             .update(schema.conversationTable)
             .set({
@@ -720,8 +745,16 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationId,
                 moderationChanged: true,
             }),
-        ).toMatchObject({ dataGeneration: 6, scheduledSpecCount: 1 });
+        ).toMatchObject({ dataGeneration: 4, scheduledSpecCount: 1 });
         expect(await db.select().from(bindings)).toHaveLength(1);
+        expect(
+            await db.select().from(schema.analysisWorkStateTable),
+        ).toContainEqual(
+            expect.objectContaining({
+                usesClosingInputs: false,
+                opinionGroupSpecId: f.spec.id,
+            }),
+        );
     });
 
     it("certifies an identity-free Closing projection only against its bound close", async () => {
@@ -752,7 +785,7 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationId,
                 moderationChanged: true,
             }),
-        ).toMatchObject({ dataGeneration: dataGeneration + 1 });
+        ).toMatchObject({ dataGeneration });
 
         // A different complete capture in the same conversation and source revision
         // is not evidence from the original close.
@@ -794,20 +827,20 @@ describe("complete retained Polis evidence contracts", () => {
             cause: { constraint_name: "analysis_closing_input_identity_free" },
         });
 
-        const liveCapture = await capture({
+        const unboundCapture = await capture({
             conversationId,
             dataGeneration: 4,
             participantCount: 1,
             opinionCount: 1,
         });
         await expect(
-            certify({ ...certificate, inputId: liveCapture.id }),
+            certify({ ...certificate, inputId: unboundCapture.id }),
         ).rejects.toMatchObject({
             cause: { constraint_name: "analysis_baseline_scope" },
         });
     });
 
-    it("keeps Closing work current when ordinary Live inputs change", async () => {
+    it("keeps pending moderation work unchanged when ordinary inputs change", async () => {
         const f = await closingFixture();
         const { close } = await bindInitialClose({ fixture: f });
         const conversationId = f.parent.id;
@@ -820,12 +853,8 @@ describe("complete retained Polis evidence contracts", () => {
                 log,
                 conversationId,
             }),
-        ).toMatchObject({ dataGeneration: 3, scheduledSpecCount: 1 });
-        expect(await readClose()).toMatchObject({
-            minimumClosingResultRevision: 0,
-            requestedResultRevision: null,
-            servedResultRevision: null,
-        });
+        ).toMatchObject({ scheduledSpecCount: 0 });
+        expect(await readClose()).toEqual(close);
         expect(
             await scheduleAnalysisUpdate({
                 db,
@@ -833,27 +862,25 @@ describe("complete retained Polis evidence contracts", () => {
                 conversationId,
                 moderationChanged: true,
             }),
-        ).toMatchObject({ dataGeneration: 5, scheduledSpecCount: 2 });
+        ).toMatchObject({ dataGeneration: 3, scheduledSpecCount: 1 });
         expect(await readClose()).toMatchObject({
-            minimumClosingResultRevision: 4,
-            requestedResultRevision: 4,
+            minimumClosingResultRevision: 3,
             servedResultRevision: null,
         });
 
-        await db
-            .update(table)
-            .set({ selectedInputMode: "live" })
-            .where(eq(table.id, close.id));
+        const pending = await db.select().from(schema.analysisWorkStateTable);
         expect(
             await scheduleAnalysisUpdate({
                 db,
                 log,
                 conversationId,
             }),
-        ).toMatchObject({ dataGeneration: 6, scheduledSpecCount: 1 });
+        ).toMatchObject({ scheduledSpecCount: 0 });
+        expect(await db.select().from(schema.analysisWorkStateTable)).toEqual(
+            pending,
+        );
         expect(await readClose()).toMatchObject({
-            minimumClosingResultRevision: 4,
-            requestedResultRevision: 6,
+            minimumClosingResultRevision: 3,
             servedResultRevision: null,
         });
     });
@@ -1021,100 +1048,6 @@ describe("complete retained Polis evidence contracts", () => {
             explanation: "Restricted reason",
         });
         await expect(readProfile()).resolves.toEqual([]);
-    });
-
-    it("switches to ready Live immediately and reuses pending Live work across repeated switches", async () => {
-        const f = await closingFixture();
-        const { close } = await bindInitialClose({ fixture: f });
-        const [actor, outsider] = f.users;
-        await grantProjectManager({
-            projectId: f.parent.projectId,
-            userId: actor,
-        });
-        const selectMode = {
-            db,
-            request: {
-                conversationSlugId: f.parent.slugId,
-                closeId: close.id,
-                selectionRevision: 0,
-                inputMode: "live",
-            },
-            userId: actor,
-        } satisfies Parameters<typeof setClosedAnalysisInputMode>[0];
-        await expect(
-            setClosedAnalysisInputMode({ ...selectMode, userId: outsider }),
-        ).rejects.toMatchObject({ statusCode: 403 });
-        const table = schema.conversationAnalysisCloseTable;
-        const readClose = async () => first(await db.select().from(table));
-        const switchTo = async ({
-            inputMode,
-            selectionRevision,
-        }: Pick<
-            Parameters<typeof setClosedAnalysisInputMode>[0]["request"],
-            "inputMode" | "selectionRevision"
-        >) =>
-            await setClosedAnalysisInputMode({
-                ...selectMode,
-                request: {
-                    ...selectMode.request,
-                    inputMode,
-                    selectionRevision,
-                },
-            });
-        await expect(
-            setClosedAnalysisInputMode(selectMode),
-        ).resolves.toMatchObject({
-            selectionRevision: 1,
-        });
-        expect(await readClose()).toMatchObject({
-            servedInputMode: "live",
-            servedResultRevision: close.sourceRevision,
-        });
-        await switchTo({ inputMode: "closing", selectionRevision: 1 });
-        const live = await scheduleAnalysisUpdate({
-            db,
-            log,
-            conversationId: f.parent.id,
-        });
-        const repeated = await Promise.all([
-            switchTo({ inputMode: "live", selectionRevision: 2 }),
-            switchTo({ inputMode: "live", selectionRevision: 2 }),
-        ]);
-        expect(repeated.map((value) => value.selectionRevision)).toEqual([
-            3, 3,
-        ]);
-        expect(await readClose()).toMatchObject({
-            selectedInputMode: "live",
-            requestedResultRevision: live.dataGeneration,
-            servedInputMode: "closing",
-            servedResultRevision: null,
-        });
-        await expect(
-            switchTo({ inputMode: "closing", selectionRevision: 2 }),
-        ).rejects.toMatchObject({ statusCode: 409 });
-        await expect(
-            switchTo({ inputMode: "closing", selectionRevision: 3 }),
-        ).resolves.toMatchObject({ selectionRevision: 4 });
-        expect(await readClose()).toMatchObject({
-            selectedInputMode: "closing",
-            servedInputMode: "closing",
-            requestedResultRevision: null,
-            servedResultRevision: null,
-        });
-        await expect(
-            switchTo({ inputMode: "live", selectionRevision: 4 }),
-        ).resolves.toMatchObject({ selectionRevision: 5 });
-        expect(await readClose()).toMatchObject({
-            selectedInputMode: "live",
-            requestedResultRevision: live.dataGeneration,
-            servedInputMode: "closing",
-        });
-        expect(
-            await db.select().from(schema.polisAnalysisCloseGenerationTable),
-        ).toEqual([]);
-        expect(
-            await db.select().from(schema.polisConversationConfigTable),
-        ).toMatchObject([{ analysisDataGeneration: live.dataGeneration }]);
     });
 
     async function bindSecondSpec({
@@ -1375,7 +1308,7 @@ describe("complete retained Polis evidence contracts", () => {
         };
     }
 
-    it("follows the served Mapping survey back to an older result while the closing checkpoint stays readable", async () => {
+    it("keeps the published Mapping survey and checkpoint despite a newer ordinary view", async () => {
         const f = await closingFixture();
         const [variant] = await db
             .insert(schema.opinionGroupVariantTable)
@@ -1391,7 +1324,7 @@ describe("complete retained Polis evidence contracts", () => {
             .update(view)
             .set({ surveyAggregateSnapshotId: saved.aggregateId })
             .where(eq(view.id, f.view.id));
-        const { close } = await bindInitialClose({ fixture: f });
+        await bindInitialClose({ fixture: f });
         await db.insert(view).values({
             ...splitRow(f.view).values,
             surveyAggregateSnapshotId: null,
@@ -1408,22 +1341,6 @@ describe("complete retained Polis evidence contracts", () => {
             conversationSlugId: f.parent.slugId,
             snapshotId: f.view.id,
         });
-        const [userId] = f.users;
-        await grantProjectManager({ projectId: f.parent.projectId, userId });
-        const selection = {
-            conversationSlugId: f.parent.slugId,
-            closeId: close.id,
-        };
-        const live = await setClosedAnalysisInputMode({
-            db,
-            userId,
-            request: { ...selection, inputMode: "live", selectionRevision: 0 },
-        });
-        await expect(readActivitySurveyReport(request)).resolves.toMatchObject({
-            kind: "report",
-            hasSurvey: false,
-            rows: [],
-        });
         const checkpoint = await readActivitySurveyReport({
             ...request,
             mapping: { checkpointSlugId },
@@ -1432,15 +1349,6 @@ describe("complete retained Polis evidence contracts", () => {
             kind: "report",
             hasSurvey: true,
             rows: [{ scope: "overall", count: 1 }],
-        });
-        await setClosedAnalysisInputMode({
-            db,
-            userId,
-            request: {
-                ...selection,
-                inputMode: "closing",
-                selectionRevision: live.selectionRevision,
-            },
         });
         if (checkpoint.kind !== "report")
             throw new Error("Missing closing survey");
@@ -2007,13 +1915,11 @@ describe("complete retained Polis evidence contracts", () => {
         });
     });
 
-    it.runIf(process.env.AGORA_TEST_PYTHON_WORKER === "true").each([
-        { inputMode: "closing", retainsSurveyChoices: false },
-        { inputMode: "closing", retainsSurveyChoices: true },
-        { inputMode: "live", retainsSurveyChoices: false },
-    ] as const)(
-        "publishes $inputMode after unlinking (retained survey choices: $retainsSurveyChoices)",
-        async ({ inputMode, retainsSurveyChoices }) => {
+    it
+        .runIf(process.env.AGORA_TEST_PYTHON_WORKER === "true")
+        .each([false, true])(
+        "publishes moderation after unlinking (retained survey choices: %s)",
+        async (retainsSurveyChoices) => {
             const original = await closingFixture();
             const [variant] = await db
                 .insert(schema.opinionGroupVariantTable)
@@ -2022,36 +1928,26 @@ describe("complete retained Polis evidence contracts", () => {
                     groupCount: 2,
                 })
                 .returning();
-            const survey =
-                inputMode === "closing"
-                    ? await seedFrozenSurvey({
-                          fixture: original,
-                          opinionGroupVariantId: variant.id,
-                          retainsSurveyChoices,
-                      })
-                    : undefined;
-            const f =
-                survey === undefined
-                    ? original
-                    : {
-                          ...original,
-                          view: first(
-                              await db
-                                  .update(schema.conversationViewSnapshotTable)
-                                  .set({
-                                      surveyAggregateSnapshotId:
-                                          survey.aggregateId,
-                                  })
-                                  .where(
-                                      eq(
-                                          schema.conversationViewSnapshotTable
-                                              .id,
-                                          original.view.id,
-                                      ),
-                                  )
-                                  .returning(),
-                          ),
-                      };
+            const survey = await seedFrozenSurvey({
+                fixture: original,
+                opinionGroupVariantId: variant.id,
+                retainsSurveyChoices,
+            });
+            const f = {
+                ...original,
+                view: first(
+                    await db
+                        .update(schema.conversationViewSnapshotTable)
+                        .set({ surveyAggregateSnapshotId: survey.aggregateId })
+                        .where(
+                            eq(
+                                schema.conversationViewSnapshotTable.id,
+                                original.view.id,
+                            ),
+                        )
+                        .returning(),
+                ),
+            };
             const { close } = await bindInitialClose({ fixture: f });
             const secondSpec = await bindSecondSpec({
                 fixture: f,
@@ -2078,25 +1974,13 @@ describe("complete retained Polis evidence contracts", () => {
                         f.snapshot.inputSnapshotId,
                     ),
                 );
-            if (inputMode === "live") {
-                await db
-                    .update(schema.conversationAnalysisCloseTable)
-                    .set({ selectedInputMode: "live" })
-                    .where(
-                        eq(schema.conversationAnalysisCloseTable.id, close.id),
-                    );
-            }
-            const ordinary = await scheduleAnalysisUpdate({
+            const { dataGeneration: revision } = await scheduleAnalysisUpdate({
                 db,
                 log,
                 conversationId,
-                moderationChanged: inputMode === "closing",
+                moderationChanged: true,
             });
             const generations = schema.polisAnalysisCloseGenerationTable;
-            const revision =
-                inputMode === "closing"
-                    ? first(await db.select().from(generations)).dataGeneration
-                    : ordinary.dataGeneration;
             await db.insert(schema.opinionTable).values([
                 { conversationId, slugId: "erased01", deletedAt: new Date() },
                 { conversationId, slugId: "erased02", deletedAt: new Date() },
@@ -2110,9 +1994,7 @@ describe("complete retained Polis evidence contracts", () => {
                 "from sqlalchemy import create_engine",
                 "from sqlalchemy.orm import Session",
                 "from agora_analysis_worker_shared.analysis_compute import CandidateAssessment, ComputedGroupOpinionStats, ComputedOpinionGroup, ComputedOpinionGroupCandidate, ComputedRepresentativeOpinion, compute_analysis_bundle",
-                "from agora_analysis_worker_shared.db import capture_closing_analysis_input, claim_work_items_and_fetch_inputs_batch, fetch_claimable_work_conversation_ids, fetch_opinion_group_configs, persist_analysis_baselines_batch, persist_computed_analysis_results_batch, persist_empty_vote_matrix_results_batch",
-                "from agora_analysis_worker_shared.input_snapshot import prepare_input_snapshot",
-                "from agora_analysis_worker_shared.retained_inputs import LiveAnalysisResultInput, prepare_analysis_baseline",
+                "from agora_analysis_worker_shared.db import capture_closing_analysis_input, claim_work_items_and_fetch_inputs_batch, fetch_claimable_work_conversation_ids, fetch_opinion_group_configs, persist_computed_analysis_results_batch",
                 "from agora_analysis_worker_shared.generated_models import AnalysisResultOutcomeEnum, PolisAnalysisCloseGeneration, VoteEnumSimple",
                 "engine = create_engine(os.environ['AGORA_TEST_POSTGRES_DSN'])",
                 `conversation_id = ${String(conversationId)}`,
@@ -2120,45 +2002,32 @@ describe("complete retained Polis evidence contracts", () => {
                 "    assert set(fetch_claimable_work_conversation_ids(engine, limit=5, analysis_engine_epoch=1)) == {conversation_id}",
                 "    batch = claim_work_items_and_fetch_inputs_batch(engine, worker_id='test-worker', conversation_ids=[conversation_id], lease_ttl_seconds=60, limit=1, analysis_engine_epoch=1)",
                 "    (claim,) = batch.claims",
-                "    if claim.uses_closing_inputs:",
-                "        assert not batch.inputs_by_conversation_id",
-                "        with Session(engine) as session, session.begin():",
-                "            result, capture = capture_closing_analysis_input(session=session, claim=claim)",
-                "        with Session(engine) as session, session.begin():",
-                "            assert capture_closing_analysis_input(session=session, claim=claim) == (result, capture)",
-                "        config = fetch_opinion_group_configs(engine, opinion_group_spec_ids=[claim.opinion_group_spec_id])[claim.opinion_group_spec_id]",
-                "        computed = compute_analysis_bundle(snapshot=result.numerical, config=config)",
+                "    assert claim.uses_closing_inputs",
+                "    assert not batch.inputs_by_conversation_id",
+                "    with Session(engine) as session, session.begin():",
+                "        result, capture = capture_closing_analysis_input(session=session, claim=claim)",
+                "    with Session(engine) as session, session.begin():",
+                "        assert capture_closing_analysis_input(session=session, claim=claim) == (result, capture)",
+                "    config = fetch_opinion_group_configs(engine, opinion_group_spec_ids=[claim.opinion_group_spec_id])[claim.opinion_group_spec_id]",
+                "    computed = compute_analysis_bundle(snapshot=result.numerical, config=config)",
                 ...(retainsSurveyChoices
                     ? [
-                          "        success = AnalysisResultOutcomeEnum.success",
-                          "        groups = []",
-                          "        for index in range(2):",
-                          "            representative = ComputedRepresentativeOpinion(index, VoteEnumSimple.agree, 0.9, 1, {})",
-                          "            stats = ComputedGroupOpinionStats(index, 1, 0, 0, representative)",
-                          "            groups.append(ComputedOpinionGroup(str(index), index, [index], [representative], [stats]))",
-                          "        candidate = ComputedOpinionGroupCandidate(opinion_group_variant_id=config.variants[0].id, group_count=2, outcome=success, outcome_reason=None, raw_output=None, groups=groups, assessment=CandidateAssessment(0.5, 0, 1, 0.5, None), opinion_metrics=[])",
-                          "        computed = replace(computed, outcome=success, outcome_reason=None, candidates=[candidate])",
+                          "    success = AnalysisResultOutcomeEnum.success",
+                          "    groups = []",
+                          "    for index in range(2):",
+                          "        representative = ComputedRepresentativeOpinion(index, VoteEnumSimple.agree, 0.9, 1, {})",
+                          "        stats = ComputedGroupOpinionStats(index, 1, 0, 0, representative)",
+                          "        groups.append(ComputedOpinionGroup(str(index), index, [index], [representative], [stats]))",
+                          "    candidate = ComputedOpinionGroupCandidate(opinion_group_variant_id=config.variants[0].id, group_count=2, outcome=success, outcome_reason=None, raw_output=None, groups=groups, assessment=CandidateAssessment(0.5, 0, 1, 0.5, None), opinion_metrics=[])",
+                          "    computed = replace(computed, outcome=success, outcome_reason=None, candidates=[candidate])",
                       ]
                     : []),
-                "        persist_computed_analysis_results_batch(engine, claims=[claim], stored_input_snapshots_by_conversation_id={conversation_id: capture}, inputs_by_conversation_id={conversation_id: result}, bundles_by_conversation_id={conversation_id: computed}, ai_generation_expected=False)",
-                "    else:",
-                "        inputs = batch.inputs_by_conversation_id[conversation_id]",
-                "        assert not inputs.complete.votes and not inputs.complete.opinions",
-                "        prepared = prepare_input_snapshot(conversation_id=conversation_id, data_generation=claim.data_generation, rows=inputs.complete.votes, opinion_rows=inputs.complete.opinions)",
-                "        baseline = prepare_analysis_baseline(effective=prepared, complete=prepared, source_counts=inputs.source_counts)",
-                "        stored = persist_analysis_baselines_batch(engine, baselines=[baseline])",
-                "        persist_empty_vote_matrix_results_batch(engine, claims=[claim], stored_input_snapshots_by_conversation_id=stored, inputs_by_conversation_id={conversation_id: LiveAnalysisResultInput(numerical=prepared, counters=inputs.counters)})",
-                "    return claim",
+                "    persist_computed_analysis_results_batch(engine, claims=[claim], stored_input_snapshots_by_conversation_id={conversation_id: capture}, inputs_by_conversation_id={conversation_id: result}, bundles_by_conversation_id={conversation_id: computed}, ai_generation_expected=False)",
                 "try:",
-                "    closing_count = 0",
-                "    while fetch_claimable_work_conversation_ids(engine, limit=5, analysis_engine_epoch=1):",
-                "        claim = run_spec()",
-                "        if claim.uses_closing_inputs:",
-                "            closing_count += 1",
-                "            if closing_count == 1:",
-                "                with Session(engine) as session:",
-                `                    assert session.get_one(PolisAnalysisCloseGeneration, (conversation_id, ${String(revision)})).published_at is None`,
-                `    assert closing_count == ${inputMode === "closing" ? "2" : "0"}`,
+                "    run_spec()",
+                "    with Session(engine) as session:",
+                `        assert session.get_one(PolisAnalysisCloseGeneration, (conversation_id, ${String(revision)})).published_at is None`,
+                "    run_spec()",
                 "    assert not fetch_claimable_work_conversation_ids(engine, limit=5, analysis_engine_epoch=1)",
                 "finally:",
                 "    engine.dispose()",
@@ -2189,12 +2058,9 @@ describe("complete retained Polis evidence contracts", () => {
                         ),
                 ),
             ).toMatchObject({
-                baselineInputSnapshotId:
-                    inputMode === "closing"
-                        ? f.snapshot.inputSnapshotId
-                        : derived.id,
-                participantIndices: inputMode === "closing" ? [0, 1] : [],
-                opinionIndices: inputMode === "closing" ? [0, 1] : [],
+                baselineInputSnapshotId: f.snapshot.inputSnapshotId,
+                participantIndices: [0, 1],
+                opinionIndices: [0, 1],
             });
             expect(
                 await db
@@ -2220,160 +2086,117 @@ describe("complete retained Polis evidence contracts", () => {
             const served = first(
                 await db.select().from(schema.conversationAnalysisCloseTable),
             );
-            if (inputMode === "closing") {
-                const published = await db.select().from(generations);
-                expect(published).toMatchObject([
-                    { inputSnapshotId: derived.id },
-                ]);
-                expect(first(published).publishedAt).toBeInstanceOf(Date);
-                expect(replacements).toHaveLength(2);
-                expect(served).toMatchObject({
-                    servedInputMode: "closing",
-                    servedResultRevision: revision,
-                    requestedResultRevision: revision,
-                    selectionRevision: 2,
-                });
-                const closingEvents = events
-                    .map((event) =>
-                        zodSSEConversationAnalysisUpdatedData.parse(
-                            event.payload,
-                        ),
-                    )
-                    .filter(
-                        (event) =>
-                            event.conversationViewSnapshotId ===
-                            first(replacements).id,
-                    );
-                expect(closingEvents).toHaveLength(1);
-                expect(first(closingEvents)).toMatchObject({
-                    conversationViewSnapshotId: first(replacements).id,
-                    checkpointChanged: false,
-                });
-                const servedView = first(replacements);
-                const originalView = first(
-                    await db
-                        .select()
-                        .from(schema.polisAnalysisCloseTable)
-                        .where(
-                            eq(
-                                schema.polisAnalysisCloseTable
-                                    .opinionGroupSpecId,
-                                servedView.opinionGroupSpecId,
-                            ),
-                        ),
+            const published = await db.select().from(generations);
+            expect(published).toMatchObject([{ inputSnapshotId: derived.id }]);
+            expect(first(published).publishedAt).toBeInstanceOf(Date);
+            expect(replacements).toHaveLength(2);
+            expect(served).toMatchObject({
+                servedResultRevision: revision,
+                minimumClosingResultRevision: revision,
+            });
+            const closingEvents = events
+                .map((event) =>
+                    zodSSEConversationAnalysisUpdatedData.parse(event.payload),
+                )
+                .filter(
+                    (event) =>
+                        event.conversationViewSnapshotId ===
+                        first(replacements).id,
                 );
-                const surveyRead = {
-                    db,
-                    conversationSlugId: f.parent.slugId,
-                    analysisView: undefined,
-                    accessLevel: "public",
-                    displayLanguage: "en",
-                } satisfies Omit<
-                    Parameters<typeof fetchSurveyAggregatedResults>[0],
-                    "checkpointViewSnapshotId"
-                >;
-                const frozen = await fetchSurveyAggregatedResults({
-                    ...surveyRead,
-                    checkpointViewSnapshotId: undefined,
-                });
-                if (retainsSurveyChoices) {
-                    expect(frozen.source).toMatchObject({
-                        kind: "polis_frame",
-                        viewSnapshotId: servedView.id,
-                    });
-                    expect(frozen.source).toHaveProperty(
-                        "candidateId",
-                        expect.any(Number),
-                    );
-                    expect(frozen.suppressedRows).toMatchObject([
-                        { scope: "overall", count: 1 },
-                        { scope: "cluster", clusterId: "0", count: 0 },
-                        { scope: "cluster", clusterId: "1", count: 1 },
-                    ]);
-                } else {
-                    expect(frozen.source).toEqual({
-                        kind: "original_close",
-                        viewSnapshotId: servedView.id,
-                        originalViewSnapshotId:
-                            originalView.originalViewSnapshotId,
-                    });
-                    expect(frozen.suppressedRows).toMatchObject([
-                        { scope: "overall", count: 1 },
-                    ]);
-                }
-                expect(frozen.fullRows).toBeUndefined();
-
-                const closingCheckpoint = await fetchSurveyAggregatedResults({
-                    ...surveyRead,
-                    checkpointViewSnapshotId: f.view.id,
-                });
-                const anchoredView = first(
-                    replacements.filter(
-                        (row) => row.opinionGroupSpecId === f.spec.id,
-                    ),
-                );
-                expect(closingCheckpoint.source).toMatchObject({
-                    kind: retainsSurveyChoices
-                        ? "polis_frame"
-                        : "original_close",
-                    viewSnapshotId: anchoredView.id,
-                });
-                expect(closingCheckpoint.suppressedRows).toEqual(
-                    frozen.suppressedRows,
-                );
-                expect(first(closingEvents).closingCheckpointIds).toContain(
-                    f.view.id,
-                );
-                if (survey === undefined)
-                    throw new Error("Missing retained survey fixture");
-                const originalSurvey = await db
+            expect(closingEvents).toHaveLength(1);
+            expect(first(closingEvents)).toMatchObject({
+                conversationViewSnapshotId: first(replacements).id,
+                checkpointChanged: false,
+            });
+            const servedView = first(replacements);
+            const originalView = first(
+                await db
                     .select()
-                    .from(schema.surveyAggregateResultTable)
+                    .from(schema.polisAnalysisCloseTable)
                     .where(
                         eq(
-                            schema.surveyAggregateResultTable.candidateId,
-                            survey.candidateId,
+                            schema.polisAnalysisCloseTable.opinionGroupSpecId,
+                            servedView.opinionGroupSpecId,
                         ),
-                    );
-                expect(originalSurvey).toMatchObject([
-                    { scope: "opinion_group", fullCount: 1 },
+                    ),
+            );
+            const surveyRead = {
+                db,
+                conversationSlugId: f.parent.slugId,
+                analysisView: undefined,
+                accessLevel: "public",
+                displayLanguage: "en",
+            } satisfies Omit<
+                Parameters<typeof fetchSurveyAggregatedResults>[0],
+                "checkpointViewSnapshotId"
+            >;
+            const frozen = await fetchSurveyAggregatedResults({
+                ...surveyRead,
+                checkpointViewSnapshotId: undefined,
+            });
+            if (retainsSurveyChoices) {
+                expect(frozen.source).toMatchObject({
+                    kind: "polis_frame",
+                    viewSnapshotId: servedView.id,
+                });
+                expect(frozen.source).toHaveProperty(
+                    "candidateId",
+                    expect.any(Number),
+                );
+                expect(frozen.suppressedRows).toMatchObject([
+                    { scope: "overall", count: 1 },
+                    { scope: "cluster", clusterId: "0", count: 0 },
+                    { scope: "cluster", clusterId: "1", count: 1 },
                 ]);
             } else {
-                expect(await db.select().from(generations)).toEqual([]);
-                expect(replacements).toEqual([]);
-                expect(served).toMatchObject({
-                    servedInputMode: "live",
-                    servedResultRevision: revision,
-                    requestedResultRevision: revision,
+                expect(frozen.source).toEqual({
+                    kind: "original_close",
+                    viewSnapshotId: servedView.id,
+                    originalViewSnapshotId: originalView.originalViewSnapshotId,
                 });
-                const ordinaryViews = await db
-                    .select({ activatedAt: view.activatedAt })
-                    .from(view)
-                    .innerJoin(
-                        schema.analysisSnapshotTable,
-                        eq(
-                            view.analysisSnapshotId,
-                            schema.analysisSnapshotTable.id,
-                        ),
-                    )
-                    .where(
-                        eq(
-                            schema.analysisSnapshotTable.dataGeneration,
-                            revision,
-                        ),
-                    );
-                expect(ordinaryViews).toHaveLength(2);
-                for (const row of ordinaryViews)
-                    expect(row.activatedAt).toBeInstanceOf(Date);
+                expect(frozen.suppressedRows).toMatchObject([
+                    { scope: "overall", count: 1 },
+                ]);
             }
+            expect(frozen.fullRows).toBeUndefined();
+
+            const closingCheckpoint = await fetchSurveyAggregatedResults({
+                ...surveyRead,
+                checkpointViewSnapshotId: f.view.id,
+            });
+            const anchoredView = first(
+                replacements.filter(
+                    (row) => row.opinionGroupSpecId === f.spec.id,
+                ),
+            );
+            expect(closingCheckpoint.source).toMatchObject({
+                kind: retainsSurveyChoices ? "polis_frame" : "original_close",
+                viewSnapshotId: anchoredView.id,
+            });
+            expect(closingCheckpoint.suppressedRows).toEqual(
+                frozen.suppressedRows,
+            );
+            expect(first(closingEvents).closingCheckpointIds).toContain(
+                f.view.id,
+            );
+            const originalSurvey = await db
+                .select()
+                .from(schema.surveyAggregateResultTable)
+                .where(
+                    eq(
+                        schema.surveyAggregateResultTable.candidateId,
+                        survey.candidateId,
+                    ),
+                );
+            expect(originalSurvey).toMatchObject([
+                { scope: "opinion_group", fullCount: 1 },
+            ]);
             for (const replacement of replacements) {
                 expect(replacement.activatedAt).toBeNull();
                 expect(replacement.surveyAggregateSnapshotId).toEqual(
                     retainsSurveyChoices ? expect.any(Number) : null,
                 );
-                expect(replacement.voteCount).toBe(
-                    inputMode === "closing" ? 2 : 0,
-                );
+                expect(replacement.voteCount).toBe(2);
             }
             expect(
                 await db
@@ -2383,7 +2206,7 @@ describe("complete retained Polis evidence contracts", () => {
             const opinions = await db
                 .select()
                 .from(schema.analysisSnapshotOpinionTable);
-            expect(opinions).toHaveLength(inputMode === "closing" ? 4 : 0);
+            expect(opinions).toHaveLength(4);
             expect(
                 opinions.every((opinion) => opinion.opinionContentId === null),
             ).toBe(true);
@@ -2391,22 +2214,15 @@ describe("complete retained Polis evidence contracts", () => {
         40_000,
     );
 
-    it("seals shared selection and native references without changing the closing graph", async () => {
+    it("binds the original result without changing the closing graph", async () => {
         const f = await closingFixture();
         const { close, refs } = await bindInitialClose({ fixture: f });
-        expect(close.selectedInputMode).toBe("closing");
+        expect(close.minimumClosingResultRevision).toBe(0);
+        expect(close.servedResultRevision).toBeNull();
         expect(refs.originalViewSnapshotId).toBe(f.view.id);
         expect(
             first(await db.select().from(schema.conversationViewSnapshotTable)),
         ).toEqual(f.view);
-        await db
-            .update(schema.conversationAnalysisCloseTable)
-            .set({ selectedInputMode: "live" })
-            .where(eq(schema.conversationAnalysisCloseTable.id, close.id));
-        expect(
-            first(await db.select().from(schema.conversationAnalysisCloseTable))
-                .selectedInputMode,
-        ).toBe("live");
         await expect(
             db
                 .insert(schema.conversationAnalysisCloseTable)
@@ -2442,7 +2258,8 @@ describe("complete retained Polis evidence contracts", () => {
             const close = first(
                 await db.select().from(schema.conversationAnalysisCloseTable),
             );
-            expect(close.selectedInputMode).toBe("closing");
+            expect(close.minimumClosingResultRevision).toBe(0);
+            expect(close.servedResultRevision).toBeNull();
             expect(close.closeEpoch).toBe(f.parent.voteBufferEpoch);
             expect(close.sourceRevision).toBe(2);
             expect(
@@ -2478,7 +2295,7 @@ describe("complete retained Polis evidence contracts", () => {
         { name: "revision", change: { closingTargetRevision: 3 } },
         { name: "finalization", change: { closedFinalizedAt: new Date(0) } },
     ])(
-        "fences selection after parent invalidation: $name",
+        "rejects recalculation after parent invalidation: $name",
         async ({ change }) => {
             const f = await closingFixture();
             const { close } = await bindInitialClose({ fixture: f });
@@ -2486,7 +2303,7 @@ describe("complete retained Polis evidence contracts", () => {
             await expect(
                 db
                     .update(schema.conversationAnalysisCloseTable)
-                    .set({ selectedInputMode: "live" })
+                    .set({ minimumClosingResultRevision: 3 })
                     .where(
                         eq(schema.conversationAnalysisCloseTable.id, close.id),
                     ),
@@ -2496,15 +2313,8 @@ describe("complete retained Polis evidence contracts", () => {
         },
     );
 
-    it("rejects rebinding or deleting close provenance and defaulting a new close to Live", async () => {
+    it("rejects rebinding or deleting close provenance", async () => {
         const f = await closingFixture();
-        await expect(
-            db
-                .insert(schema.conversationAnalysisCloseTable)
-                .values({ ...f.closeValues, selectedInputMode: "live" }),
-        ).rejects.toMatchObject({
-            cause: { constraint_name: "analysis_close_initial_mode" },
-        });
         const { close } = await bindInitialClose({ fixture: f });
         await expect(
             db

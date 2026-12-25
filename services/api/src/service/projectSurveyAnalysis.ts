@@ -15,14 +15,10 @@ import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversati
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import { scheduleQvStatsRefresh } from "@/shared-backend/qvStatsRefresh.js";
 import {
-    comparisonAnalysisCloseTable,
-    conversationAnalysisCloseTable,
     conversationParticipantTable,
     conversationTable,
     rankingConversationConfigTable,
 } from "@/shared-backend/schema.js";
-import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
-import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 import {
     wakeRankingStatsRefreshes,
     type RankingRefreshTarget,
@@ -96,11 +92,7 @@ export async function invalidateProjectComparisonInputs(
         .for("no key update");
     if (comparisons.length === 0) return [];
 
-    // Fence in-flight scores and leave durable work for reconciliation. The
-    // ranking trigger retargets pending closes, never finalized Closing inputs.
     const next = sql`${config.scoringInputRevision} + 1`;
-    const close = conversationAnalysisCloseTable;
-    const native = comparisonAnalysisCloseTable;
     return await db
         .update(config)
         .set({
@@ -112,20 +104,10 @@ export async function invalidateProjectComparisonInputs(
         .where(
             and(
                 eq(config.id, activity.rankingConfigId),
+                isNull(activity.closedFinalizedAt),
                 inArray(
                     activity.id,
                     comparisons.map((row) => row.id),
-                ),
-                // Legacy finalized activities have no independent Live result.
-                or(
-                    isNull(activity.closedFinalizedAt),
-                    exists(
-                        db
-                            .select({ id: close.id })
-                            .from(close)
-                            .innerJoin(native, eq(native.closeId, close.id))
-                            .where(currentAnalysisCloseCondition()),
-                    ),
                 ),
             ),
         )
@@ -205,7 +187,6 @@ export async function refreshProjectSurveyAnalysis({
     }
     if (qvIds.length > 0) {
         await scheduleQvStatsRefresh({ db, conversationIds: qvIds });
-        await refreshClosedQvLiveInputs({ db, conversationIds: qvIds });
     }
     if (change.userId !== undefined && !change.writeInOnly)
         await queueProjectSurveyUpdatedEvents(change);

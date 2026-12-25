@@ -35,6 +35,7 @@
       />
 
       <div class="analysis-content">
+        <ClosingResultNotice :status="closingResultStatus" />
         <div
           v-if="showAnalysisControls"
           class="analysis-controls"
@@ -61,16 +62,8 @@
             />
           </div>
 
-          <ClosedAnalysisInputControl
-            v-if="closedSelection"
-            :selection="closedSelection"
-            :can-switch="canSwitchClosedInputs"
-            :saving="savingClosedInputs"
-            :save-failed="closedInputSaveFailed"
-            @select-mode="selectClosedInputMode"
-          />
           <AnalysisPlaybackButton
-            v-else-if="showAnalysisPlaybackButton"
+            v-if="showAnalysisPlaybackButton"
             :is-playing="isLiveAnalysis && !isLivePaused"
             :disabled="isLiveAnalysis && !isLivePaused && !canPauseLiveFrame"
             :pause-label="t('pauseAtLatestCheckpoint')"
@@ -391,7 +384,7 @@
 <script setup lang="ts">
 import { useQueryClient, type UseQueryReturnType } from "@tanstack/vue-query";
 import AnalysisPlaybackButton from "src/components/post/analysis/common/AnalysisPlaybackButton.vue";
-import ClosedAnalysisInputControl from "src/components/post/analysis/common/ClosedAnalysisInputControl.vue";
+import ClosingResultNotice from "src/components/post/analysis/common/ClosingResultNotice.vue";
 import AsyncStateHandler from "src/components/ui/AsyncStateHandler.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
@@ -400,7 +393,6 @@ import ZKBottomDialogBackButton from "src/components/ui-library/ZKBottomDialogBa
 import ZKBottomDialogContainer from "src/components/ui-library/ZKBottomDialogContainer.vue";
 import ZKChip from "src/components/ui-library/ZKChip.vue";
 import ZKDropdownSelectorButton from "src/components/ui-library/ZKDropdownSelectorButton.vue";
-import { useClosedAnalysisSelection } from "src/composables/conversation/useClosedAnalysisSelection";
 import type { ConversationActionBarStats } from "src/composables/conversation/useConversationActionBarStats";
 import type { ConversationScrollContext } from "src/composables/conversation/useConversationParentState";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
@@ -424,7 +416,6 @@ import {
   parseCheckpointQuery,
 } from "src/utils/analysis/analysisRoute";
 import { getLiveAnalysisClosedTransitionAction } from "src/utils/analysis/liveAnalysisClosedTransition";
-import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
 import { useMappingDescriptions } from "src/utils/analysis/useMappingDescriptions";
 import type { AnalysisData } from "src/utils/api/comment/comment";
 import { frameKeyQueryPart } from "src/utils/api/comment/useCommentQueries";
@@ -497,7 +488,6 @@ const props = withDefaults(
     reportRouteOverride?: RouteLocationRaw;
     isLiveAnalysisPaused: boolean;
     isConversationClosed: boolean;
-    canEditConversation: boolean;
     isFinalizing: boolean;
     navigateToDiscoverTab: () => void;
     conversationScrollContext: ConversationScrollContext;
@@ -676,24 +666,12 @@ const hasInvalidRouteAnalysisView = computed(
 const selectedRouteCheckpoint = computed(() =>
   parseCheckpointQuery({ query: route.query })
 );
-const closedSelection = computed(() =>
+const closingResultStatus = computed(() =>
   selectedRouteCheckpoint.value === undefined && props.isConversationClosed
-    ? activeAnalysisData.value?.manifest?.closedAnalysisSelection
+    ? activeAnalysisData.value?.manifest?.closingResultStatus
     : undefined
 );
 const queryClient = useQueryClient();
-const {
-  canSwitch: canSwitchClosedInputs,
-  saving: savingClosedInputs,
-  saveFailed: closedInputSaveFailed,
-  selectMode: selectClosedInputMode,
-} = useClosedAnalysisSelection({
-  slug: () => props.conversationSlugId,
-  selection: closedSelection,
-  canEdit: () => props.canEditConversation,
-  refresh: async (conversationSlugId) =>
-    await refreshClosedAnalysisSelection({ queryClient, conversationSlugId }),
-});
 
 const surveyFrameMismatch = computed(() => {
   if (!props.hasSurvey || !activeAnalysisData.value) return false;
@@ -853,9 +831,9 @@ const isLatestCheckpointLive = computed(() => {
   if (
     props.isConversationClosed &&
     checkpoint.isClosed &&
-    closedSelection.value
+    closingResultStatus.value !== undefined
   ) {
-    return closedSelection.value.servedInputMode === "closing";
+    return true;
   }
 
   if (liveViewSnapshotId === undefined) {
@@ -972,10 +950,7 @@ const analysisViewOptions = computed(() => {
 });
 
 const showAnalysisControls = computed(
-  () =>
-    analysisViewOptions.value.length > 0 ||
-    showAnalysisPlaybackButton.value ||
-    closedSelection.value?.isSwitchable === true
+  () => analysisViewOptions.value.length > 0 || showAnalysisPlaybackButton.value
 );
 
 const modeAnalysisViewOptions = computed(() =>

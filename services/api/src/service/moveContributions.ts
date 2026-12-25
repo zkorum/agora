@@ -129,7 +129,6 @@ async function moveComparisonItems(batch: Batch) {
         .update(close)
         .set({
             minimumClosingResultRevision: config.scoringInputRevision,
-            requestedResultRevision: config.scoringInputRevision,
         })
         .from(conversationTable)
         .innerJoin(config, eq(config.id, conversationTable.rankingConfigId))

@@ -59,8 +59,6 @@ async function hasExportableOpinion({
         .limit(1);
 
     if (rows.length !== 0) return true;
-    // A served checkpoint can retain counted columns after their statements
-    // are deleted, even when a newer, unserved Live view has no statements.
     const report = await getOpinionGroupAnalysisSelection({
         db,
         conversationId,
@@ -168,8 +166,7 @@ async function createGeneration({
                 format: options.format,
                 includeVotes: options.includeVotes,
                 viewSnapshotId: snapshot?.id,
-                pinnedInputMode:
-                    report?.closedAnalysisSelection?.servedInputMode,
+                pinnedClosing: target.isClosed,
                 snapshotPinned:
                     snapshot !== undefined ||
                     (target.isClosed && !waitingForClose),

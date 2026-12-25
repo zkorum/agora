@@ -525,8 +525,7 @@ export function useAnalysisQuery({
         analysisQueryKey: resolvedQueryKey,
         viewerScope: resolvedViewerScope,
         refreshManifest:
-          previousAnalysis?.manifest?.closedAnalysisSelection?.status ===
-          "pending",
+          previousAnalysis?.manifest?.closingResultStatus === "pending",
       });
 
       const snapshot = analysisData.conversationViewSnapshot;
@@ -534,7 +533,7 @@ export function useAnalysisQuery({
         !signal.aborted &&
         resolvedCheckpointViewSnapshotId === undefined &&
         snapshot !== undefined &&
-        analysisData.manifest?.closedAnalysisSelection === undefined
+        analysisData.manifest?.closingResultStatus === undefined
       ) {
         updateConversationQueryCache({
           queryClient,
@@ -562,10 +561,8 @@ export function useAnalysisQuery({
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
     ),
     staleTime: () => getAnalysisStaleTime(toValue(voteCount)),
-    // Poll only an active pending read as a fallback for missed events and
-    // terminal worker failures. The backend alone decides whether to retry.
     refetchInterval: (query) =>
-      query.state.data?.manifest?.closedAnalysisSelection?.status === "pending"
+      query.state.data?.manifest?.closingResultStatus === "pending"
         ? 10_000
         : false,
     // Note: When votes/comments happen, markAnalysisAsStale() is called

@@ -26,7 +26,7 @@ import {
     userTable,
 } from "@/shared-backend/schema.js";
 import { readComparisonCheckpoints } from "./comparison.js";
-import { comparisonSurveyFrame } from "./comparisonCloseSelection.js";
+import { comparisonSurveyFrame } from "./comparisonSnapshots.js";
 import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "@/shared/shared.js";
 import type { Dto } from "@/shared/types/dto.js";
 import type {

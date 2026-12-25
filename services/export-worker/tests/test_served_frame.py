@@ -9,7 +9,7 @@ from export_worker.capture import served_frame
 from export_worker.jobs import Job, latest_export_view
 
 
-def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_db):
+def test_export_tracks_published_result_across_close_replacement_and_reopen(postgres_db):
     models = (
         m.Conversation,
         m.PolisConversationConfig,
@@ -123,7 +123,7 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
             assert conversation is not None
             selected = latest_export_view(session, conversation=conversation)
             assert selected is not None
-            view_id, mode = selected
+            view_id, pinned_closing = selected
             return Job(
                 generation_id=1,
                 request_id=1,
@@ -138,7 +138,7 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
                 attempt=1,
                 snapshot_id=view_id,
                 disclosure_revision=0,
-                input_mode=mode,
+                pinned_closing=pinned_closing,
             )
 
         def result(job: Job):
@@ -146,9 +146,14 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
             assert frame.total_participant_count == job.snapshot_id
             assert frame.total_vote_count == job.snapshot_id + 1
             assert frame.total_statement_count == frame.moderated_statement_count == 2
-            return frame.analysis_snapshot_id, frame.input_mode, frame.survey_aggregate_snapshot_id
+            return (
+                frame.analysis_snapshot_id,
+                frame.pinned_closing,
+                frame.survey_aggregate_snapshot_id,
+            )
 
-        assert result(pin()) == (3, "live", None)
+        historical = pin()
+        assert result(historical) == (3, False, None)
         session.execute(
             update(m.Conversation).values(
                 is_closed=True,
@@ -163,13 +168,12 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
                 close_epoch=epoch,
                 source_revision=1,
                 finalized_at=now,
-                selected_input_mode="closing",
-                served_input_mode="closing",
-                requested_result_revision=2,
+                minimum_closing_result_revision=2,
             )
         )
-        # A close without a bound Polis publication still serves the active Live view.
-        assert result(pin()) == (3, "live", None)
+        conversation = session.get(m.Conversation, 1)
+        assert conversation is not None
+        assert latest_export_view(session, conversation=conversation) is None
         session.execute(
             insert(m.PolisAnalysisClose).values(
                 close_id=1,
@@ -186,25 +190,18 @@ def test_export_tracks_published_result_across_close_switch_and_reopen(postgres_
             )
         )
         original = pin()
-        assert result(original) == (1, "closing", 10)
+        assert result(original) == (1, True, 10)
         session.execute(update(m.PolisAnalysisCloseGeneration).values(published_at=now))
         session.execute(
             update(m.ConversationAnalysisClose).values(
                 served_result_revision=2,
-                selected_input_mode="live",
-                requested_result_revision=3,
+                minimum_closing_result_revision=3,
             )
         )
         replacement = pin()
-        assert result(replacement) == (2, "closing", 10)
-        session.execute(
-            update(m.ConversationAnalysisClose).values(
-                served_input_mode="live",
-                served_result_revision=1,
-            )
-        )
-        assert result(pin()) == (1, "live", 10)
+        assert result(replacement) == (2, True, 10)
+        assert result(historical) == (3, False, None)
         session.execute(update(m.Conversation).values(is_closed=False))
-        assert result(pin()) == (3, "live", None)
-        assert result(original) == (1, "closing", 10)
-        assert result(replacement) == (2, "closing", 10)
+        assert result(pin()) == (3, False, None)
+        assert result(original) == (1, True, 10)
+        assert result(replacement) == (2, True, 10)

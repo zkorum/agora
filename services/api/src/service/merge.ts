@@ -45,7 +45,6 @@ import { setRetainedParticipantAccountHidden } from "@/shared-backend/retainedPa
 import { gatheringResponseTable } from "@/shared-backend/schema.js";
 import type { LogContext } from "@/shared-backend/logPrivacy.js";
 import { recordIdentityChangedUsers } from "./authSession.js";
-import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 import { reconcilePrivateResponses } from "./mergeResponses.js";
 import { accountGatheringChoices } from "./guestConflicts.js";
 
@@ -440,7 +439,7 @@ export async function mergeGuestIntoVerifiedUser({
         )
         .returning({ opinionId: voteTable.opinionId });
 
-    const surveyQvIds = await reconcilePrivateResponses({
+    await reconcilePrivateResponses({
         db,
         guestUserId,
         verifiedUserId,
@@ -477,7 +476,7 @@ export async function mergeGuestIntoVerifiedUser({
             ),
         );
 
-    const qvIds = await mergeQvResponses({
+    await mergeQvResponses({
         db,
         guestUserId,
         verifiedUserId,
@@ -664,10 +663,6 @@ export async function mergeGuestIntoVerifiedUser({
             ),
         );
 
-    await refreshClosedQvLiveInputs({
-        db,
-        conversationIds: [...new Set([...qvIds, ...surveyQvIds])],
-    });
     await reconcileOpinionVoteCounters({
         db,
         opinionIds: [...transferredVotes, ...retiredVotes].map(

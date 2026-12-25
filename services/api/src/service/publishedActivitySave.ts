@@ -31,7 +31,6 @@ import { lockGatheringConversation } from "./gatheringAccess.js";
 import { applyPublishedQvItems } from "./managementLinks.js";
 import { applyPublishedActivitySurvey } from "./publishedActivitySurvey.js";
 import { applyPublishedComparisonChanges } from "./publishedComparisonSetup.js";
-import { savePublishedMappingResultPreference } from "./publishedMappingResultPreference.js";
 import {
     applyPublishedMappingSetup,
     recordPublishedActivitySave,
@@ -133,8 +132,7 @@ async function applySetup({
 
     switch (request.method) {
         case "polis": {
-            const { visibility, resultPreference, ...setup } =
-                request.setup ?? {};
+            const { visibility, ...setup } = request.setup ?? {};
             if (Object.keys(setup).length) {
                 const applied = await applyPublishedMappingSetup({
                     db,
@@ -145,12 +143,6 @@ async function applySetup({
                 workIds.push(...applied.workIds);
                 refresh = applied.refresh;
             }
-            if (resultPreference)
-                await savePublishedMappingResultPreference({
-                    db,
-                    userId,
-                    request: { conversationSlugId, ...resultPreference },
-                });
             if (visibility)
                 await manageMappingResultsVisibility({
                     ...scope,

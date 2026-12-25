@@ -62,11 +62,7 @@
       },
       {
         label: m.draft_preview_analysis(),
-        items: summary.filter(
-          (item) =>
-            item.section === "visibility" ||
-            item.section === "resultPreference",
-        ),
+        items: summary.filter((item) => item.section === "visibility"),
       },
     ].filter((group) => group.items.length);
   });

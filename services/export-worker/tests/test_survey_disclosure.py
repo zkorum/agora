@@ -413,7 +413,7 @@ def test_frozen_group_counts_require_the_same_complete_partition(postgres_db, tm
         vote_count=10,
         input_id=1,
         computed_at=now,
-        input_mode=m.AnalysisInputMode.closing,
+        pinned_closing=True,
         ai_labeling_enabled=False,
     )
     with Session(postgres_db) as session, session.begin():

@@ -20,7 +20,6 @@ import { mappingLabelsKey, mappingReportKey } from "./mapping-report.js";
 import { projectManagementListKey } from "./project-management-cache.js";
 import { projectManagementOverviewKey } from "./project-management-overview.js";
 import { managedGatheringResponsesKey } from "./published-gathering.js";
-import { mappingResultPreferenceKey } from "./published-mapping-setup.js";
 import { qvResultsKey } from "./published-qv.js";
 import type { VisibilityMethod } from "./results-visibility.js";
 
@@ -165,15 +164,9 @@ export function refreshAfterActivityLifecycle({
   method: VisibilityMethod;
   isClosed: boolean;
 }) {
-  if (method === "mapping" || method === "gathering") {
+  if (method === "gathering") {
     void cache.invalidateQueries({
-      queryKey: [
-        method === "mapping"
-          ? mappingResultPreferenceKey
-          : managedGatheringResponsesKey,
-        userId,
-        conversationSlugId,
-      ],
+      queryKey: [managedGatheringResponsesKey, userId, conversationSlugId],
     });
   }
   const project = {

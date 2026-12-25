@@ -2629,7 +2629,7 @@ function createAnalysisFrameManifest({
 
     return {
         frameKey,
-        closedAnalysisSelection: selection.closedAnalysisSelection,
+        closingResultStatus: selection.closingResultStatus,
         conversationViewSnapshot: selection.conversationViewSnapshot,
         counters,
         emptyReason: selection.emptyReason,

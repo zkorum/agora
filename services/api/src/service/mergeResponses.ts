@@ -207,7 +207,7 @@ export async function reconcilePrivateResponses({
     const projectIds = transferable.flatMap((row) =>
         row.projectId === null ? [] : [row.projectId],
     );
-    if (!projectIds.length) return [];
+    if (!projectIds.length) return;
     const activeProjectIds = transferable.flatMap((row) =>
         row.projectId === null || row.withdrawnAt !== null
             ? []
@@ -233,5 +233,4 @@ export async function reconcilePrivateResponses({
         );
     const conversationIds = qv.map((row) => row.id);
     await scheduleQvStatsRefresh({ db, conversationIds });
-    return conversationIds;
 }

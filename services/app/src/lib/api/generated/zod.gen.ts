@@ -19281,6 +19281,11 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
         kind: z.enum(['report']),
         isClosed: z.boolean(),
         hasSurvey: z.boolean(),
+        closingResultStatus: z.enum([
+            'ready',
+            'pending',
+            'failed'
+        ]).optional(),
         hasUnansweredOpinions: z.boolean().optional(),
         checkpoints: z.array(z.object({
             createdAt: z.iso.datetime({ offset: true }),
@@ -19385,7 +19390,6 @@ export const zPostApiV1ConversationParticipantMappingReportResponse = z.union([
                 })
             ]))
         }),
-        servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),
         frame: z.object({
             descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
@@ -19607,6 +19611,11 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
         kind: z.enum(['report']),
         isClosed: z.boolean(),
         hasSurvey: z.boolean(),
+        closingResultStatus: z.enum([
+            'ready',
+            'pending',
+            'failed'
+        ]).optional(),
         hasUnansweredOpinions: z.boolean().optional(),
         checkpoints: z.array(z.object({
             createdAt: z.iso.datetime({ offset: true }),
@@ -19711,7 +19720,6 @@ export const zPostApiV1ConversationManagementMappingReportResponse = z.union([
                 })
             ]))
         }),
-        servedInputMode: z.enum(['closing', 'live']).optional(),
         surveyFrame: z.string().optional(),
         frame: z.object({
             descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
@@ -22612,22 +22620,10 @@ export const zPostApiV1RankingBwsResultsResponse = z.object({
             externalUrl: z.null().nullable()
         })])),
     rankingStatsSnapshotId: z.int().lte(9007199254740991).optional(),
-    closedAnalysisSelection: z.union([
-        z.object({
-            closeId: z.int().lte(9007199254740991),
-            selectionRevision: z.int().gte(0).lte(9007199254740991),
-            isSwitchable: z.boolean(),
-            servedInputMode: z.enum(['closing', 'live']),
-            status: z.enum(['ready'])
-        }),
-        z.object({
-            closeId: z.int().lte(9007199254740991),
-            selectionRevision: z.int().gte(0).lte(9007199254740991),
-            isSwitchable: z.boolean(),
-            servedInputMode: z.enum(['closing', 'live']),
-            status: z.enum(['pending', 'failed']),
-            requestedInputMode: z.enum(['closing', 'live'])
-        })
+    closingResultStatus: z.enum([
+        'ready',
+        'pending',
+        'failed'
     ]).optional(),
     counters: z.object({
         opinionCount: z.int().gte(0).lte(9007199254740991),
@@ -22740,22 +22736,10 @@ export const zPostApiV1PrioritizationComparisonsResultsResponse = z.object({
             externalUrl: z.null().nullable()
         })])),
     rankingStatsSnapshotId: z.int().lte(9007199254740991).optional(),
-    closedAnalysisSelection: z.union([
-        z.object({
-            closeId: z.int().lte(9007199254740991),
-            selectionRevision: z.int().gte(0).lte(9007199254740991),
-            isSwitchable: z.boolean(),
-            servedInputMode: z.enum(['closing', 'live']),
-            status: z.enum(['ready'])
-        }),
-        z.object({
-            closeId: z.int().lte(9007199254740991),
-            selectionRevision: z.int().gte(0).lte(9007199254740991),
-            isSwitchable: z.boolean(),
-            servedInputMode: z.enum(['closing', 'live']),
-            status: z.enum(['pending', 'failed']),
-            requestedInputMode: z.enum(['closing', 'live'])
-        })
+    closingResultStatus: z.enum([
+        'ready',
+        'pending',
+        'failed'
     ]).optional(),
     counters: z.object({
         opinionCount: z.int().gte(0).lte(9007199254740991),
@@ -22846,6 +22830,11 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
         method: z.enum(['pairwise', 'bws']),
         hasSurvey: z.boolean().optional(),
         isClosed: z.boolean(),
+        closingResultStatus: z.enum([
+            'ready',
+            'pending',
+            'failed'
+        ]).optional(),
         checkpoints: z.array(z.object({
             checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
             createdAt: z.iso.datetime({ offset: true }),
@@ -22967,8 +22956,7 @@ export const zPostApiV1ConversationParticipantComparisonsReportResponse = z.unio
                 participantCount: z.int().gte(0).lte(9007199254740991),
                 totalComparisonCount: z.int().gte(0).lte(9007199254740991),
                 totalParticipantCount: z.int().gte(0).lte(9007199254740991)
-            }),
-            servedInputMode: z.enum(['closing', 'live']).optional()
+            })
         }).optional()
     })
 ]);
@@ -22987,6 +22975,11 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
         method: z.enum(['pairwise', 'bws']),
         hasSurvey: z.boolean().optional(),
         isClosed: z.boolean(),
+        closingResultStatus: z.enum([
+            'ready',
+            'pending',
+            'failed'
+        ]).optional(),
         checkpoints: z.array(z.object({
             checkpointSlugId: z.string().regex(/^[A-Za-z0-9_-]{8}$/),
             createdAt: z.iso.datetime({ offset: true }),
@@ -23108,8 +23101,7 @@ export const zPostApiV1ConversationManagementComparisonsReportResponse = z.union
                 participantCount: z.int().gte(0).lte(9007199254740991),
                 totalComparisonCount: z.int().gte(0).lte(9007199254740991),
                 totalParticipantCount: z.int().gte(0).lte(9007199254740991)
-            }),
-            servedInputMode: z.enum(['closing', 'live']).optional()
+            })
         }).optional()
     })
 ]);
@@ -23773,23 +23765,6 @@ export const zPostApiV1PrioritizationQvResultsResponse = z.union([
         generation: z.int().lte(9007199254740991),
         calculationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         refreshStatus: z.enum(['calculating', 'failed']).optional(),
-        closedAnalysisSelection: z.union([
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['ready'])
-            }),
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['pending', 'failed']),
-                requestedInputMode: z.enum(['closing', 'live'])
-            })
-        ]).optional(),
         capturedAt: z.iso.datetime({ offset: true }),
         participantCount: z.int().gte(0).lte(9007199254740991),
         items: z.array(z.object({
@@ -23892,23 +23867,6 @@ export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
         generation: z.int().lte(9007199254740991),
         calculationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         refreshStatus: z.enum(['calculating', 'failed']).optional(),
-        closedAnalysisSelection: z.union([
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['ready'])
-            }),
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['pending', 'failed']),
-                requestedInputMode: z.enum(['closing', 'live'])
-            })
-        ]).optional(),
         capturedAt: z.iso.datetime({ offset: true }),
         participantCount: z.int().gte(0).lte(9007199254740991),
         items: z.array(z.object({
@@ -24011,7 +23969,6 @@ export const zPostApiV1ConversationParticipantQvResultsResponse = z.union([
                     }).optional(),
                     mapping: z.object({
                         checkpointAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
-                        inputMode: z.enum(['live', 'closing']),
                         groupCount: z.int().lte(9007199254740991),
                         participantCount: z.int().gte(0).lte(9007199254740991).optional(),
                         groups: z.array(z.object({
@@ -24067,23 +24024,6 @@ export const zPostApiV1ConversationManagementQvResultsResponse = z.union([
         generation: z.int().lte(9007199254740991),
         calculationId: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
         refreshStatus: z.enum(['calculating', 'failed']).optional(),
-        closedAnalysisSelection: z.union([
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['ready'])
-            }),
-            z.object({
-                closeId: z.int().lte(9007199254740991),
-                selectionRevision: z.int().gte(0).lte(9007199254740991),
-                isSwitchable: z.boolean(),
-                servedInputMode: z.enum(['closing', 'live']),
-                status: z.enum(['pending', 'failed']),
-                requestedInputMode: z.enum(['closing', 'live'])
-            })
-        ]).optional(),
         capturedAt: z.iso.datetime({ offset: true }),
         participantCount: z.int().gte(0).lte(9007199254740991),
         items: z.array(z.object({
@@ -24186,7 +24126,6 @@ export const zPostApiV1ConversationManagementQvResultsResponse = z.union([
                     }).optional(),
                     mapping: z.object({
                         checkpointAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
-                        inputMode: z.enum(['live', 'closing']),
                         groupCount: z.int().lte(9007199254740991),
                         participantCount: z.int().gte(0).lte(9007199254740991).optional(),
                         groups: z.array(z.object({
@@ -32422,14 +32361,6 @@ export const zPostApiV1ConversationOpenResponse = z.union([
 /**
  * Default Response
  */
-export const zPostApiV1ConversationAnalysisInputModeSetResponse = z.object({
-    closeId: z.int().lte(9007199254740991),
-    selectionRevision: z.int().gte(0).lte(9007199254740991)
-});
-
-/**
- * Default Response
- */
 export const zPostApiV1ConversationManagementPreviewContextResponse = z.object({
     linkedGathering: z.boolean(),
     project: z.object({
@@ -34147,29 +34078,6 @@ export const zPostApiV1ProjectManagementShareReadResponse = z.union([
 export const zPostApiV1ProjectManagementShareListingResponse = z.object({
     directoryVisibility: z.enum(['listed', 'unlisted']),
     publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional()
-});
-
-/**
- * Default Response
- */
-export const zPostApiV1ConversationManagementMappingResultPreferenceGetResponse = z.object({
-    version: z.object({
-        lifecycleVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
-        isClosed: z.boolean(),
-        scope: z.enum(['future', 'current_and_future']),
-        defaultInputMode: z.enum(['closing', 'live']),
-        selectionRevision: z.int().gte(0).lte(9007199254740991).optional()
-    }),
-    isLocked: z.boolean(),
-    currentResult: z.object({
-        status: z.enum([
-            'ready',
-            'pending',
-            'failed'
-        ]),
-        servedInputMode: z.enum(['closing', 'live']),
-        requestedInputMode: z.enum(['closing', 'live'])
-    }).optional()
 });
 
 /**

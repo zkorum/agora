@@ -46,7 +46,6 @@ export function currentQvCalculationCondition() {
     );
 }
 
-/** Bound closes serve the selected publication; only legacy closes use the current pointer. */
 export function servedQvCalculationCondition() {
     const close = conversationAnalysisCloseTable;
     return and(
@@ -111,11 +110,9 @@ export function servedQvCaptureQuery({
     return db
         .select({
             closeId: conversationAnalysisCloseTable.id,
-            mode: conversationAnalysisCloseTable.servedInputMode,
-            requestedMode: conversationAnalysisCloseTable.selectedInputMode,
             servedRevision: conversationAnalysisCloseTable.servedResultRevision,
-            requestedRevision:
-                conversationAnalysisCloseTable.requestedResultRevision,
+            targetRevision:
+                conversationAnalysisCloseTable.minimumClosingResultRevision,
             snapshotId: qvInputSnapshotTable.id,
             surveyReport: qvInputSnapshotTable.surveyReport,
             projectMatches: capturedProjectMatches(),

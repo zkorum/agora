@@ -26,6 +26,7 @@
   import AnalysisList from "./analysis-list.svelte";
   import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
+  import ClosingResultNotice from "./closing-result-notice.svelte";
   import { comparisonCheckpointLabel } from "./comparison-report-presentation.js";
   import LiveRankingRow from "./live-ranking-row.svelte";
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
@@ -490,19 +491,15 @@
             {...problem}
           />
         {/if}
+        {#if checkpointSlugId === undefined && current?.isClosed}
+          <ClosingResultNotice status={current.closingResultStatus} />
+        {/if}
         {#if frame && current}
           <p class="mt-1 text-sm text-ink-light">
             {current.method === "bws"
               ? m.comparison_analysis_bws_description()
               : m.comparison_analysis_pairwise_description()}
           </p>
-          {#if frame.servedInputMode}
-            <p class="text-sm text-ink-light">
-              {frame.servedInputMode === "closing"
-                ? m.result_inputs_closing()
-                : m.result_inputs_live()}
-            </p>
-          {/if}
           <AnalysisList
             rows={frame.ranking}
             text={rankingText}

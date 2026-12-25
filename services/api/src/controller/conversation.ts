@@ -2,7 +2,6 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { setClosedAnalysisInputMode } from "@/service/closedAnalysisSelection.js";
 import type { createConversationWriteService } from "@/service/conversationWrite.js";
 import { requireConversationCapabilityBySlug } from "@/service/organizationAuthorization.js";
 import { closeConversation, openConversation } from "@/service/post.js";
@@ -173,24 +172,6 @@ export const conversationRoutes: FastifyPluginCallbackZod<
                 db,
                 conversationSlugId,
                 valkey: queueValkeyRef.current,
-            });
-        },
-    );
-
-    api.post(
-        "/analysis/input-mode/set",
-        {
-            schema: {
-                body: Dto.setClosedAnalysisInputModeRequest,
-                response: { 200: Dto.setClosedAnalysisInputModeResponse },
-            },
-        },
-        async (request, reply) => {
-            reply.header("Cache-Control", "no-store");
-            return await setClosedAnalysisInputMode({
-                db,
-                request: request.body,
-                userId: await auth.requireAuthenticatedUserId(request),
             });
         },
     );

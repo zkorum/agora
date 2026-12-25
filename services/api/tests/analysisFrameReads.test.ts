@@ -812,19 +812,8 @@ describe("published analysis frame reads", () => {
         );
         expect(initial).toMatchObject({
             frameKey: frame.frameKey,
-            closedAnalysisSelection: {
-                closeId: close.id,
-                selectionRevision: 0,
-                servedInputMode: "closing",
-                status: "ready",
-            },
+            closingResultStatus: "ready",
         });
-        expect(
-            Dto.closedAnalysisSelection.safeParse({
-                ...initial.closedAnalysisSelection,
-                requestedInputMode: "live",
-            }).success,
-        ).toBe(false);
         await expect(
             fetchAnalysisFrameGroupLabelsByFrameKey({
                 ...read,
@@ -836,30 +825,21 @@ describe("published analysis frame reads", () => {
         await db
             .update(closeTable)
             .set({
-                requestedResultRevision: 2,
+                minimumClosingResultRevision: 2,
                 servedResultRevision: 2,
-                selectionRevision: 2,
             })
             .where(eq(closeTable.id, close.id));
         await db
             .update(closeTable)
             .set({
-                selectedInputMode: "live",
-                requestedResultRevision: 3,
-                selectionRevision: 3,
+                minimumClosingResultRevision: 3,
             })
             .where(eq(closeTable.id, close.id));
         expect(
             await fetchAnalysisFrameManifestByConversationSlugId(read),
         ).toMatchObject({
             frameKey: replacement,
-            closedAnalysisSelection: {
-                closeId: close.id,
-                selectionRevision: 3,
-                requestedInputMode: "live",
-                servedInputMode: "closing",
-                status: "pending",
-            },
+            closingResultStatus: "pending",
         });
         const inputs = await getPolisRankingInputs({
             db,
@@ -875,19 +855,14 @@ describe("published analysis frame reads", () => {
             opinionGroupSpecId,
             nonRetryableGeneration: 3,
             nonRetryableAnalysisEngineEpoch: 1,
+            usesClosingInputs: true,
         });
         expect(
             await fetchAnalysisFrameManifestByConversationSlugId(read),
         ).toMatchObject({
             frameKey: replacement,
-            closedAnalysisSelection: {
-                requestedInputMode: "live",
-                servedInputMode: "closing",
-                status: "failed",
-            },
+            closingResultStatus: "failed",
         });
-        // Reuse the fixture's ordinary snapshot for a second activated view.
-        // No stored close generation or checkpoint reason is involved.
         const [liveView] = await db
             .insert(schema.conversationViewSnapshotTable)
             .values({ ...frame.viewValues, isClosed: true })
@@ -901,49 +876,6 @@ describe("published analysis frame reads", () => {
                 .frameKey,
         ).toEqual(replacement);
         await expectPublishedCounts(replacement.conversationViewSnapshotId);
-        await db
-            .update(closeTable)
-            .set({
-                servedInputMode: "live",
-                requestedResultRevision: 1,
-                servedResultRevision: 1,
-                selectionRevision: 4,
-            })
-            .where(eq(closeTable.id, close.id));
-        expect(
-            await fetchAnalysisFrameManifestByConversationSlugId(read),
-        ).toMatchObject({
-            frameKey: newer,
-            closedAnalysisSelection: {
-                selectionRevision: 4,
-                servedInputMode: "live",
-                status: "ready",
-            },
-        });
-        // Switching back to a previously published result can lower the
-        // snapshot id while increasing the selection revision.
-        await expectPublishedCounts(liveView.id);
-        await db
-            .update(closeTable)
-            .set({
-                selectedInputMode: "closing",
-                servedInputMode: "closing",
-                requestedResultRevision: 2,
-                servedResultRevision: 2,
-                selectionRevision: 5,
-            })
-            .where(eq(closeTable.id, close.id));
-        await expectPublishedCounts(replacement.conversationViewSnapshotId);
-        expect(
-            await fetchAnalysisFrameManifestByConversationSlugId(read),
-        ).toMatchObject({
-            frameKey: replacement,
-            closedAnalysisSelection: {
-                selectionRevision: 5,
-                servedInputMode: "closing",
-                status: "ready",
-            },
-        });
         expect(
             (
                 await fetchAnalysisFrameGroupLabelsByFrameKey({
@@ -959,12 +891,26 @@ describe("published analysis frame reads", () => {
         const historical =
             await fetchAnalysisFrameManifestByConversationSlugId(closingLink);
         const lastClosingFrame = await stage(4, 1);
+        await db
+            .update(closeTable)
+            .set({ minimumClosingResultRevision: 4 })
+            .where(eq(closeTable.id, close.id));
         expect(
             await fetchAnalysisCheckpointsByConversationSlugId(read),
         ).toMatchObject([
             { conversationViewSnapshotId: originalViewId, participantCount: 2 },
         ]);
         await publish(4);
+        await db
+            .update(closeTable)
+            .set({ servedResultRevision: 4 })
+            .where(eq(closeTable.id, close.id));
+        expect(
+            await fetchAnalysisFrameManifestByConversationSlugId(read),
+        ).toMatchObject({
+            frameKey: lastClosingFrame,
+            closingResultStatus: "ready",
+        });
         const closingFrame = {
             ...lastClosingFrame,
             mode: "checkpoint",
@@ -973,7 +919,7 @@ describe("published analysis frame reads", () => {
             ...replacement,
             mode: "checkpoint",
         });
-        expect(historical.closedAnalysisSelection).toBeUndefined();
+        expect(historical.closingResultStatus).toBeUndefined();
         expect(
             (await fetchAnalysisFrameManifestByConversationSlugId(closingLink))
                 .frameKey,
@@ -1013,10 +959,10 @@ describe("published analysis frame reads", () => {
                 closedFinalizedAt: null,
             })
             .where(eq(schema.conversationTable.id, conversationId));
-        expect(
-            (await fetchAnalysisFrameManifestByConversationSlugId(read))
-                .frameKey,
-        ).toEqual(newer);
+        const reopened =
+            await fetchAnalysisFrameManifestByConversationSlugId(read);
+        expect(reopened.frameKey).toEqual(newer);
+        expect(reopened.closingResultStatus).toBeUndefined();
         expect(
             (await fetchAnalysisFrameManifestByConversationSlugId(closingLink))
                 .frameKey,

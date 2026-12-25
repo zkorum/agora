@@ -36,7 +36,7 @@ import {
     latestConversationDisplaySnapshot,
 } from "./conversationDisplayCounts.js";
 import { conversationEngagementScore } from "./recommendationSystem.js";
-import { servedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { servedComparisonStatsSnapshot } from "./comparisonSnapshots.js";
 import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 import { effectiveConversationIndexing } from "./conversationDiscovery.js";
 import { polisAndBwsCondition } from "./conversationMethodFilter.js";

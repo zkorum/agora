@@ -1,10 +1,7 @@
 import { createContext } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 
-import type {
-  MappingResultPreference,
-  ParticipationSettings,
-} from "#lib/api/published-mapping-setup.js";
+import type { ParticipationSettings } from "#lib/api/published-mapping-setup.js";
 import type { ResultsVisibility } from "#lib/api/results-visibility.js";
 
 import type { ProjectSurvey } from "../../../../../shared/src/projectSurvey.js";
@@ -48,24 +45,12 @@ function createSettings() {
     expected: ResultsVisibility;
     value: ResultsVisibility;
   }>();
-  const mappingPreference = slot<{
-    expected: MappingResultPreference["version"];
-    requestedInputMode?: MappingResultPreference["version"]["defaultInputMode"];
-    inputMode: MappingResultPreference["version"]["defaultInputMode"];
-  }>();
   const plural = slot<{ revision: number; draft: QvPluralDraft }>();
-  const sections = [
-    participation,
-    survey,
-    visibility,
-    mappingPreference,
-    plural,
-  ];
+  const sections = [participation, survey, visibility, plural];
   return {
     participation,
     survey,
     visibility,
-    mappingPreference,
     plural,
     get dirty() {
       return sections.some((section) => section.current !== undefined);

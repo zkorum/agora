@@ -7600,6 +7600,7 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
         kind: 'report';
         isClosed: boolean;
         hasSurvey: boolean;
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         hasUnansweredOpinions?: boolean;
         checkpoints: Array<{
             createdAt: string;
@@ -7656,7 +7657,6 @@ export type PostApiV1ConversationParticipantMappingReportResponses = {
                 };
             }>;
         };
-        servedInputMode?: 'closing' | 'live';
         surveyFrame?: string;
         frame?: {
             descriptionCursor: string;
@@ -7822,6 +7822,7 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
         kind: 'report';
         isClosed: boolean;
         hasSurvey: boolean;
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         hasUnansweredOpinions?: boolean;
         checkpoints: Array<{
             createdAt: string;
@@ -7878,7 +7879,6 @@ export type PostApiV1ConversationManagementMappingReportResponses = {
                 };
             }>;
         };
-        servedInputMode?: 'closing' | 'live';
         surveyFrame?: string;
         frame?: {
             descriptionCursor: string;
@@ -10231,20 +10231,7 @@ export type PostApiV1RankingBwsResultsResponses = {
             externalUrl: null;
         }>;
         rankingStatsSnapshotId?: number;
-        closedAnalysisSelection?: {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'ready';
-        } | {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'pending' | 'failed';
-            requestedInputMode: 'closing' | 'live';
-        };
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         counters?: {
             opinionCount: number;
             voteCount: number;
@@ -10335,20 +10322,7 @@ export type PostApiV1PrioritizationComparisonsResultsResponses = {
             externalUrl: null;
         }>;
         rankingStatsSnapshotId?: number;
-        closedAnalysisSelection?: {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'ready';
-        } | {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'pending' | 'failed';
-            requestedInputMode: 'closing' | 'live';
-        };
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         counters?: {
             opinionCount: number;
             voteCount: number;
@@ -10470,6 +10444,7 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
         method: 'pairwise' | 'bws';
         hasSurvey?: boolean;
         isClosed: boolean;
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         checkpoints: Array<{
             checkpointSlugId: string;
             createdAt: string;
@@ -10551,7 +10526,6 @@ export type PostApiV1ConversationParticipantComparisonsReportResponses = {
                 totalComparisonCount: number;
                 totalParticipantCount: number;
             };
-            servedInputMode?: 'closing' | 'live';
         };
     };
 };
@@ -10581,6 +10555,7 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
         method: 'pairwise' | 'bws';
         hasSurvey?: boolean;
         isClosed: boolean;
+        closingResultStatus?: 'ready' | 'pending' | 'failed';
         checkpoints: Array<{
             checkpointSlugId: string;
             createdAt: string;
@@ -10662,7 +10637,6 @@ export type PostApiV1ConversationManagementComparisonsReportResponses = {
                 totalComparisonCount: number;
                 totalParticipantCount: number;
             };
-            servedInputMode?: 'closing' | 'live';
         };
     };
 };
@@ -11314,20 +11288,6 @@ export type PostApiV1PrioritizationQvResultsResponses = {
         generation: number;
         calculationId: string;
         refreshStatus?: 'calculating' | 'failed';
-        closedAnalysisSelection?: {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'ready';
-        } | {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'pending' | 'failed';
-            requestedInputMode: 'closing' | 'live';
-        };
         capturedAt: string;
         participantCount: number;
         items: Array<{
@@ -11411,20 +11371,6 @@ export type PostApiV1ConversationParticipantQvResultsResponses = {
         generation: number;
         calculationId: string;
         refreshStatus?: 'calculating' | 'failed';
-        closedAnalysisSelection?: {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'ready';
-        } | {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'pending' | 'failed';
-            requestedInputMode: 'closing' | 'live';
-        };
         capturedAt: string;
         participantCount: number;
         items: Array<{
@@ -11491,7 +11437,6 @@ export type PostApiV1ConversationParticipantQvResultsResponses = {
                 };
                 mapping?: {
                     checkpointAt: string;
-                    inputMode: 'live' | 'closing';
                     groupCount: number;
                     participantCount?: number;
                     groups?: Array<{
@@ -11548,20 +11493,6 @@ export type PostApiV1ConversationManagementQvResultsResponses = {
         generation: number;
         calculationId: string;
         refreshStatus?: 'calculating' | 'failed';
-        closedAnalysisSelection?: {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'ready';
-        } | {
-            closeId: number;
-            selectionRevision: number;
-            isSwitchable: boolean;
-            servedInputMode: 'closing' | 'live';
-            status: 'pending' | 'failed';
-            requestedInputMode: 'closing' | 'live';
-        };
         capturedAt: string;
         participantCount: number;
         items: Array<{
@@ -11628,7 +11559,6 @@ export type PostApiV1ConversationManagementQvResultsResponses = {
                 };
                 mapping?: {
                     checkpointAt: string;
-                    inputMode: 'live' | 'closing';
                     groupCount: number;
                     participantCount?: number;
                     groups?: Array<{
@@ -19502,30 +19432,6 @@ export type PostApiV1ConversationOpenResponses = {
 
 export type PostApiV1ConversationOpenResponse = PostApiV1ConversationOpenResponses[keyof PostApiV1ConversationOpenResponses];
 
-export type PostApiV1ConversationAnalysisInputModeSetData = {
-    body: {
-        conversationSlugId: string;
-        closeId: number;
-        selectionRevision: number;
-        inputMode: 'closing' | 'live';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/analysis/input-mode/set';
-};
-
-export type PostApiV1ConversationAnalysisInputModeSetResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        closeId: number;
-        selectionRevision: number;
-    };
-};
-
-export type PostApiV1ConversationAnalysisInputModeSetResponse = PostApiV1ConversationAnalysisInputModeSetResponses[keyof PostApiV1ConversationAnalysisInputModeSetResponses];
-
 export type PostApiV1ConversationManagementPreviewContextData = {
     body: {
         conversationSlugId: string;
@@ -19752,16 +19658,6 @@ export type PostApiV1ConversationManagementActivitySaveData = {
             visibility?: {
                 expected: 'everyone' | 'while_closed' | 'facilitators_only';
                 visibility: 'everyone' | 'while_closed' | 'facilitators_only';
-            };
-            resultPreference?: {
-                expected: {
-                    lifecycleVersion: string;
-                    isClosed: boolean;
-                    scope: 'future' | 'current_and_future';
-                    defaultInputMode: 'closing' | 'live';
-                    selectionRevision?: number;
-                };
-                inputMode: 'closing' | 'live';
             };
         };
     } | {
@@ -21817,38 +21713,6 @@ export type PostApiV1ProjectManagementShareListingResponses = {
 };
 
 export type PostApiV1ProjectManagementShareListingResponse = PostApiV1ProjectManagementShareListingResponses[keyof PostApiV1ProjectManagementShareListingResponses];
-
-export type PostApiV1ConversationManagementMappingResultPreferenceGetData = {
-    body: {
-        conversationSlugId: string;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/conversation/management/mapping/result-preference/get';
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceGetResponses = {
-    /**
-     * Default Response
-     */
-    200: {
-        version: {
-            lifecycleVersion: string;
-            isClosed: boolean;
-            scope: 'future' | 'current_and_future';
-            defaultInputMode: 'closing' | 'live';
-            selectionRevision?: number;
-        };
-        isLocked: boolean;
-        currentResult?: {
-            status: 'ready' | 'pending' | 'failed';
-            servedInputMode: 'closing' | 'live';
-            requestedInputMode: 'closing' | 'live';
-        };
-    };
-};
-
-export type PostApiV1ConversationManagementMappingResultPreferenceGetResponse = PostApiV1ConversationManagementMappingResultPreferenceGetResponses[keyof PostApiV1ConversationManagementMappingResultPreferenceGetResponses];
 
 export type PostApiV1ConversationManagementParticipationModeGetData = {
     body: {

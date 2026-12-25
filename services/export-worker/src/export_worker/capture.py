@@ -152,7 +152,7 @@ class ServedFrame:
     input_id: int
     computed_at: datetime
     ai_labeling_enabled: bool
-    input_mode: m.AnalysisInputMode
+    pinned_closing: bool
 
     def statement_scope(self) -> ColumnElement[bool]:
         return and_(
@@ -229,7 +229,7 @@ def served_frame(session: Session, *, job: Job) -> ServedFrame:
     )
     if row is None:
         raise SnapshotIncomplete
-    return ServedFrame(job.conversation_id, *row, input_mode=job.input_mode)
+    return ServedFrame(job.conversation_id, *row, pinned_closing=job.pinned_closing)
 
 
 def parse_activity_metadata(value: object) -> tuple[str, Project]:
@@ -1360,9 +1360,7 @@ def capture(engine: Engine, *, replica: Engine | None, job: Job, out: Capture) -
             checkpoint_votes(session, out=out, frame=frame, statement_ids=ids)
     return {
         **activity,
-        "inputMode": "Closing inputs"
-        if frame.input_mode == m.AnalysisInputMode.closing
-        else "Live inputs",
+        "inputMode": "Closing inputs" if frame.pinned_closing else "Live inputs",
         "computedAt": utc(frame.computed_at),
         "countedVoters": frame.participant_count,
         "totalParticipantCount": frame.total_participant_count,

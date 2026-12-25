@@ -40,7 +40,6 @@
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import PublishedActivitySurvey from "./published-activity-survey.svelte";
-  import PublishedMappingResultPreference from "./published-mapping-result-preference.svelte";
   import {
     changedParticipation,
     changeParticipationApproval,
@@ -60,7 +59,6 @@
     conversationSlugId,
     projectSlugId,
     publicSlug,
-    showMappingResultPreference = false,
     resultsSettings,
   }: {
     setupQuery: CreateQueryResult;
@@ -69,7 +67,6 @@
     conversationSlugId: string;
     projectSlugId: string;
     publicSlug?: string;
-    showMappingResultPreference?: boolean;
     resultsSettings?: Snippet;
   } = $props();
   const session = getProjectManagementSession();
@@ -339,9 +336,6 @@
         <section id={`${id}-analysis`} tabindex="-1">
           <h2 class="text-lg font-semibold">{m.draft_preview_analysis()}</h2>
           {@render toolbar.analysis?.()}
-          {#if showMappingResultPreference}
-            <PublishedMappingResultPreference {conversationSlugId} {userId} />
-          {/if}
           {@render resultsSettings?.()}
         </section>
         <section id={`${id}-email-updates`} tabindex="-1">

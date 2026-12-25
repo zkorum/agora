@@ -18,8 +18,6 @@ import type {
   FetchCommentStatsResponse,
   FetchNextUnansweredOpinionResponse,
   GetOpinionBySlugIdListResponse,
-  SetClosedAnalysisInputModeRequest,
-  SetClosedAnalysisInputModeResponse,
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
 import type { AnalysisView } from "src/shared/types/zod";
@@ -302,32 +300,6 @@ export function useBackendCommentApi() {
     return Dto.getOpinionBySlugIdListResponse.parse(response.data);
   }
 
-  async function setClosedAnalysisInputMode({
-    request,
-    isCurrent,
-  }: {
-    request: SetClosedAnalysisInputModeRequest;
-    isCurrent: () => boolean;
-  }): Promise<SetClosedAnalysisInputModeResponse> {
-    await waitForAuthInitialization();
-    const { url, options } =
-      await DefaultApiAxiosParamCreator().apiV1ConversationAnalysisInputModeSetPost(
-        request
-      );
-    const encodedUcan = await buildEncodedUcan(url, options);
-    if (!isCurrent())
-      throw new DOMException("Analysis selection changed", "AbortError");
-    const response = await DefaultApiFactory(
-      undefined,
-      undefined,
-      api
-    ).apiV1ConversationAnalysisInputModeSetPost(
-      request,
-      createRawAxiosRequestConfig({ encodedUcan })
-    );
-    return Dto.setClosedAnalysisInputModeResponse.parse(response.data);
-  }
-
   async function analysisReadConfig({
     scope,
     requestArgs,
@@ -475,7 +447,6 @@ export function useBackendCommentApi() {
     deleteCommentBySlugId,
     fetchOpinionsBySlugIdList,
     fetchAnalysisFrameManifest,
-    setClosedAnalysisInputMode,
     fetchAnalysisFrameContent,
     fetchAnalysisFrameGroupLabels,
     fetchAnalysisCheckpoints,

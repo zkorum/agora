@@ -31,6 +31,7 @@
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
+  import ClosingResultNotice from "./closing-result-notice.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import { focusAnalysisSection } from "./focus-analysis-section.js";
   import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
@@ -335,7 +336,7 @@
               }
             : undefined,
           opinions: report.opinions,
-          servedInputMode: report.servedInputMode,
+          isClosed: report.isClosed,
           liveOpinions: paused ? allowedReport?.opinions : undefined,
           selectedText,
           checkpoint: checkpointSlugId !== undefined,
@@ -661,12 +662,8 @@
     <ActivitySkeleton view="analysis" />
   {:else if report && presentation && section !== "survey"}
     {@render reportError()}
-    {#if report.servedInputMode}
-      <p class="text-sm text-ink-base">
-        {report.servedInputMode === "closing"
-          ? m.result_inputs_closing()
-          : m.result_inputs_live()}
-      </p>
+    {#if checkpointSlugId === undefined && report.isClosed}
+      <ClosingResultNotice status={report.closingResultStatus} />
     {/if}
     {#key frameSelection}
       <MappingReportResults

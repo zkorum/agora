@@ -29,7 +29,6 @@ def fetch_ready_sibling_conversation_ids(
     claims: Sequence[ClaimedWorkItem],
     analysis_engine_epoch: int,
 ) -> list[int]:
-    """Find work sharing a popped conversation key after its other mode committed."""
     if not claims:
         return []
 
@@ -60,8 +59,6 @@ def fetch_ready_sibling_conversation_ids(
             vote_buffer_ready_for_analysis(),
             ~active_lease,
             generation > AnalysisWorkState.last_completed_data_generation,
-            # A Closing claim can finish after reopening. Its bound revision
-            # disappears, but Live can already have new inputs.
             or_(
                 Conversation.is_closed.is_(False),
                 closing_retry_ready_condition(data_generation=generation),

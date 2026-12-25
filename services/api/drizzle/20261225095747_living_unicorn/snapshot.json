@@ -1,0 +1,311 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "e0bb31c4-5859-4e88-a1a0-76a232e6e6ca",
+  "prevIds": [
+    "f2b14443-bb0b-4e98-96ba-3bc3671cc8e1"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "qv_plural_result"
+      ],
+      "writes": [
+        "s|fk|public.qv_plural_result.qv_plural_result_A1iRW8kVRZnn_fkey",
+        "n|fk|public.qv_plural_result.qv_plural_result_A1iRW8kVRZnn_fkey",
+        "e|fk|public.qv_plural_result.qv_plural_result_A1iRW8kVRZnn_fkey",
+        "n|con|public.qv_plural_result.qv_plural_result_A1iRW8kVRZnn_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_result",
+        "n|sch|public",
+        "e|col|public.qv_plural_result.batch_id",
+        "e|col|public.qv_plural_result.snapshot_id",
+        "e|col|public.qv_plural_result.input_mode"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "qv_plural_result",
+        "plural_result_frozen_unique"
+      ],
+      "writes": [
+        "s|idx|public.plural_result_frozen_unique",
+        "n|idx|public.plural_result_frozen_unique",
+        "e|idx|public.plural_result_frozen_unique",
+        "n|rel|public.plural_result_frozen_unique"
+      ],
+      "reads": [
+        "e|tbl|public.qv_plural_result",
+        "n|sch|public",
+        "e|col|public.qv_plural_result.option_id",
+        "e|col|public.qv_plural_result.snapshot_id"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "pinned_input_mode"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.pinned_input_mode",
+        "n|col|public.conversation_export_generation.pinned_input_mode",
+        "e|col|public.conversation_export_generation.pinned_input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "qv_plural_batch",
+        "input_mode"
+      ],
+      "writes": [
+        "s|col|public.qv_plural_batch.input_mode",
+        "n|col|public.qv_plural_batch.input_mode",
+        "e|col|public.qv_plural_batch.input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_batch",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "qv_plural_result",
+        "input_mode"
+      ],
+      "writes": [
+        "s|col|public.qv_plural_result.input_mode",
+        "n|col|public.qv_plural_result.input_mode",
+        "e|col|public.qv_plural_result.input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_result",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "qv_plural_result"
+      ],
+      "writes": [
+        "s|uq|public.qv_plural_result.plural_result_frozen_unique",
+        "n|uq|public.qv_plural_result.plural_result_frozen_unique",
+        "e|uq|public.qv_plural_result.plural_result_frozen_unique",
+        "n|con|public.qv_plural_result.plural_result_frozen_unique",
+        "n|rel|public.plural_result_frozen_unique"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_result",
+        "n|sch|public",
+        "n|col|public.qv_plural_result.option_id",
+        "n|col|public.qv_plural_result.snapshot_id"
+      ]
+    },
+    {
+      "statementType": "alter_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "qv_plural_batch"
+      ],
+      "writes": [
+        "s|uq|public.qv_plural_batch.plural_batch_capture_unique"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_batch",
+        "n|sch|public",
+        "n|col|public.qv_plural_batch.id",
+        "n|col|public.qv_plural_batch.snapshot_id",
+        "e|col|public.qv_plural_batch.id",
+        "e|col|public.qv_plural_batch.snapshot_id",
+        "e|col|public.qv_plural_batch.input_mode"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.qv_plural_batch.id.input_mode.snapshot_id"
+      ],
+      "sqlHash": "24aff5cab28f2b8c"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "qv_plural_batch",
+        "plural_batch_scope_idx"
+      ],
+      "writes": [
+        "s|idx|public.plural_batch_scope_idx",
+        "n|idx|public.plural_batch_scope_idx",
+        "e|idx|public.plural_batch_scope_idx",
+        "n|rel|public.plural_batch_scope_idx"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_batch",
+        "n|sch|public",
+        "n|col|public.qv_plural_batch.close_id",
+        "n|col|public.qv_plural_batch.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "qv_plural_result"
+      ],
+      "writes": [
+        "s|fk|public.qv_plural_result.qv_plural_result_PxNULnGfZPrR_fkey",
+        "n|fk|public.qv_plural_result.qv_plural_result_PxNULnGfZPrR_fkey",
+        "e|fk|public.qv_plural_result.qv_plural_result_PxNULnGfZPrR_fkey",
+        "n|con|public.qv_plural_result.qv_plural_result_PxNULnGfZPrR_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.qv_plural_result",
+        "n|sch|public",
+        "n|tbl|public.qv_plural_batch",
+        "n|sch|public",
+        "n|col|public.qv_plural_result.batch_id",
+        "n|col|public.qv_plural_result.snapshot_id",
+        "n|col|public.qv_plural_batch.id",
+        "n|col|public.qv_plural_batch.snapshot_id",
+        "e|uniqueness|public.qv_plural_batch.id.snapshot_id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "analysis_input_mode"
+      ],
+      "writes": [
+        "s|enum|public.analysis_input_mode",
+        "n|enum|public.analysis_input_mode",
+        "e|enum|public.analysis_input_mode",
+        "n|type|public.analysis_input_mode"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "qv_plural_result",
+        "name": "qv_plural_result_PxNULnGfZPrR_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "batch_id",
+          "snapshot_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "qv_plural_batch",
+        "columnsTo": [
+          "id",
+          "snapshot_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "qv_plural_result",
+        "name": "plural_result_frozen_unique",
+        "nameExplicit": true,
+        "columns": [
+          "option_id",
+          "snapshot_id"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"analysis_input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_export_generation\",\"pinned_input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"qv_plural_batch\",\"input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"qv_plural_result\",\"input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"plural_result_frozen_unique\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"qv_plural_result\",\"qv_plural_result_A1iRW8kVRZnn_fkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"plural_batch_scope_idx\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "close_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "uniques\u0000[\"public\",\"qv_plural_batch\",\"plural_batch_capture_unique\"]",
+      "set": {
+        "columns": [
+          "id",
+          "snapshot_id"
+        ]
+      }
+    }
+  ]
+}

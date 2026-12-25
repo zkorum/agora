@@ -34,7 +34,7 @@ import { useNotificationStore } from "src/stores/notification";
 import { useOpinionRedactionStore } from "src/stores/opinionRedaction";
 import { useOpinionUpdatesStore } from "src/stores/opinionUpdates";
 import { useUserStore } from "src/stores/user";
-import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
+import { refreshClosingResults } from "src/utils/analysis/refreshClosingResults";
 import { useBackendAuthApi } from "src/utils/api/auth";
 import type { AnalysisData } from "src/utils/api/comment/analysisData";
 import { useBackendCommentApi } from "src/utils/api/comment/comment";
@@ -1399,7 +1399,7 @@ export function useRealtimeSSE({
                   : typeof key[3] === "number" &&
                     data.closingCheckpointIds?.includes(key[3]) === true,
             });
-            void refreshClosedAnalysisSelection({
+            void refreshClosingResults({
               queryClient,
               conversationSlugId: data.conversationSlugId,
               includeLatest: data.closedSelectionChanged === true,
@@ -1417,7 +1417,7 @@ export function useRealtimeSSE({
               conversationSlugId: data.conversationSlugId,
               matchesQueryKey: (key) => key[3] === undefined,
             });
-            void refreshClosedAnalysisSelection({
+            void refreshClosingResults({
               queryClient,
               conversationSlugId: data.conversationSlugId,
             });
@@ -2044,7 +2044,7 @@ export function useRealtimeSSE({
     };
 
     if (data.isClosed) {
-      void refreshClosedAnalysisSelection({
+      void refreshClosingResults({
         queryClient,
         conversationSlugId: data.conversationSlugId,
       });
@@ -2174,7 +2174,7 @@ export function useRealtimeSSE({
   ): Promise<void> {
     liveAnalysisCatchUpController.clearConversation({ conversationSlugId });
     signalComparisonCloseRefresh({ queryClient, conversationSlugId });
-    await refreshClosedAnalysisSelection({
+    await refreshClosingResults({
       queryClient,
       conversationSlugId,
       closingCheckpointIds: "all",

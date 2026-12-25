@@ -13,12 +13,10 @@ from sqlalchemy.orm import Session, aliased
 
 from scoring_worker.db import ComparisonRow, pending_closing_work
 from scoring_worker.generated_models import (
-    AnalysisInputMode,
     ComparisonAnalysisClose,
     ComparisonInputBaseline,
     Conversation,
     ConversationAnalysisClose,
-    RankingConversationConfig,
     RankingConversationStatsItem,
     RankingConversationStatsSnapshot,
     RankingInputAnswer,
@@ -255,12 +253,8 @@ def _finish(
             binding.closing_stats_snapshot_id = snapshot.id
             binding.processed_closing_revision = target.revision
             binding.failed_closing_revision = None
-            if close.selected_input_mode == AnalysisInputMode.closing:
-                binding.served_stats_snapshot_id = snapshot.id
-                close.served_input_mode = AnalysisInputMode.closing
-                close.served_result_revision = target.revision
-                close.requested_result_revision = target.revision
-        _notify_selection(
+            close.served_result_revision = target.revision
+        _notify_closing_result(
             session=session,
             parent=parent,
             binding=binding,
@@ -269,62 +263,7 @@ def _finish(
         )
 
 
-def record_failed_live_result(
-    connection: Connection, *, conversation_id: int, revision: int
-) -> bool:
-    """Only deterministic errors for this still-current bound generation are terminal."""
-    with (
-        connection.begin(),
-        Session(connection, join_transaction_mode="create_savepoint") as session,
-        session.begin(),
-    ):
-        parent = session.scalar(
-            select(Conversation)
-            .where(
-                Conversation.id == conversation_id,
-                Conversation.is_closed.is_(True),
-                Conversation.current_content_id.is_not(None),
-                Conversation.closed_finalized_at.is_not(None),
-            )
-            .with_for_update(key_share=True)
-        )
-        if parent is None:
-            return False
-        row = session.execute(
-            select(ConversationAnalysisClose, ComparisonAnalysisClose)
-            .join(
-                ComparisonAnalysisClose,
-                ComparisonAnalysisClose.close_id == ConversationAnalysisClose.id,
-            )
-            .join(
-                RankingConversationConfig, RankingConversationConfig.id == parent.ranking_config_id
-            )
-            .where(
-                ConversationAnalysisClose.conversation_id == parent.id,
-                ConversationAnalysisClose.close_epoch == parent.vote_buffer_epoch,
-                ConversationAnalysisClose.source_revision == parent.closing_target_revision,
-                ConversationAnalysisClose.finalized_at == parent.closed_finalized_at,
-                RankingConversationConfig.scoring_input_revision == revision,
-                RankingConversationConfig.processed_scoring_input_revision < revision,
-            )
-            .with_for_update(of=RankingConversationConfig)
-        ).one_or_none()
-        if row is None:
-            return False
-        close, binding = row
-        binding.failed_live_revision = revision
-        if close.selected_input_mode == AnalysisInputMode.live:
-            _notify_selection(
-                session=session,
-                parent=parent,
-                binding=binding,
-                close=close,
-                checkpoint_changed=False,
-            )
-        return True
-
-
-def _notify_selection(
+def _notify_closing_result(
     *,
     session: Session,
     parent: Conversation,
@@ -332,8 +271,7 @@ def _notify_selection(
     close: ConversationAnalysisClose,
     checkpoint_changed: bool,
 ) -> None:
-    close.selection_revision += 1
-    served = session.get_one(RankingConversationStatsSnapshot, binding.served_stats_snapshot_id)
+    served = session.get_one(RankingConversationStatsSnapshot, binding.closing_stats_snapshot_id)
     session.add(
         RealtimeEventOutbox(
             event_type="conversation_ranking_stats_updated",
@@ -345,7 +283,7 @@ def _notify_selection(
                 "closedSelectionChanged": True,
                 "comparisonCloseSelectionVersion": {
                     "closeId": close.id,
-                    "selectionRevision": close.selection_revision,
+                    "selectionRevision": close.served_result_revision or 0,
                 },
                 "opinionCount": served.item_count,
                 "totalOpinionCount": served.total_item_count,

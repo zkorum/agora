@@ -16,7 +16,6 @@ import {
 const MERGE_RESPONSE_BATCH_SIZE = 100;
 const ALLOCATION_INSERT_BATCH_SIZE = 1000;
 
-/** Account/conversation locks are held by the account lifecycle caller. */
 export async function setQvAccountHidden({
     db,
     userId,
@@ -25,7 +24,7 @@ export async function setQvAccountHidden({
     db: PostgresTransaction;
     userId: string;
     hiddenAt: Date;
-}): Promise<number[]> {
+}): Promise<void> {
     const participants = db
         .select({ id: conversationParticipantTable.id })
         .from(conversationParticipantTable)
@@ -41,15 +40,11 @@ export async function setQvAccountHidden({
         )
         .returning({
             conversationId: qvResponseTable.conversationId,
-            currentVersionId: qvResponseTable.currentVersionId,
         });
     await scheduleQvStatsRefresh({
         db,
         conversationIds: changed.map((row) => row.conversationId),
     });
-    return changed.flatMap(({ conversationId, currentVersionId }) =>
-        currentVersionId === null ? [] : [conversationId],
-    );
 }
 
 async function retireResponses({
@@ -173,7 +168,6 @@ export async function retireQvAccountInputs({
     return responses.length;
 }
 
-/** Keep the destination's saved response, otherwise transfer the complete guest response. Never combine credits. */
 export async function mergeQvResponses({
     db,
     guestUserId,
@@ -184,7 +178,7 @@ export async function mergeQvResponses({
     guestUserId: string;
     verifiedUserId: string;
     now: Date;
-}): Promise<number[]> {
+}): Promise<void> {
     const sources = await db
         .select({
             response: qvResponseTable,
@@ -226,7 +220,6 @@ export async function mergeQvResponses({
         db,
         conversationIds,
     });
-    return conversationIds;
 }
 
 /** Caller holds both accounts and the source conversation scope. Bound every

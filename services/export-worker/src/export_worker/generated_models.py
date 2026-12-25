@@ -57,11 +57,6 @@ class AnalysisFamilyEnum(StrEnum):
     opinion_groups = "opinion_groups"
 
 
-class AnalysisInputMode(StrEnum):
-    closing = "closing"
-    live = "live"
-
-
 class SpokenLanguageCode(StrEnum):
     af = "af"
     ak = "ak"
@@ -553,25 +548,7 @@ class ConversationAnalysisClose(Base):
     conversation_id: Mapped[int] = mapped_column(Integer)
     close_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid)
     source_revision: Mapped[int] = mapped_column(BigInteger)
-    selected_input_mode: Mapped[AnalysisInputMode] = mapped_column(
-        SaEnum(
-            AnalysisInputMode,
-            name="analysis_input_mode",
-            values_callable=_enum_values,
-            native_enum=True,
-        ),
-    )
-    requested_result_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    served_input_mode: Mapped[AnalysisInputMode] = mapped_column(
-        SaEnum(
-            AnalysisInputMode,
-            name="analysis_input_mode",
-            values_callable=_enum_values,
-            native_enum=True,
-        ),
-    )
     served_result_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    selection_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
     minimum_closing_result_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
     finalized_at: Mapped[datetime] = mapped_column(DateTime)
 
@@ -694,14 +671,7 @@ class ConversationExportGeneration(Base):
     view_snapshot_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     snapshot_pinned: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     waiting_closing_epoch: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
-    pinned_input_mode: Mapped[AnalysisInputMode] = mapped_column(
-        SaEnum(
-            AnalysisInputMode,
-            name="analysis_input_mode",
-            values_callable=_enum_values,
-            native_enum=True,
-        ),
-    )
+    pinned_closing: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     lease_token: Mapped[uuid_pkg.UUID | None] = mapped_column(Uuid, nullable=True)
     lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -884,14 +854,6 @@ class Conversation(Base):
     vote_buffer_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
     vote_buffer_drained: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closing_target_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    default_closed_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
-        Boolean,
-        server_default=text("false"),
-    )
-    closing_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
-        Boolean,
-        server_default=text("false"),
-    )
     closed_finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_event_ticket: Mapped[EventSlug | None] = mapped_column(

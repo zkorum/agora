@@ -600,14 +600,6 @@ class Conversation(Base):
     vote_buffer_epoch: Mapped[uuid_pkg.UUID] = mapped_column(Uuid, default=uuid_pkg.uuid4)
     vote_buffer_drained: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     closing_target_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    default_closed_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
-        Boolean,
-        server_default=text("false"),
-    )
-    closing_analysis_uses_live_inputs: Mapped[bool] = mapped_column(
-        Boolean,
-        server_default=text("false"),
-    )
     closed_finalized_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     is_edited: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     requires_event_ticket: Mapped[EventSlug | None] = mapped_column(

@@ -2008,7 +2008,8 @@ describe("vote ownership, live eligibility and closing publication", () => {
             const checkpoints = await db
                 .select()
                 .from(schema.conversationViewSnapshotCheckpointReasonTable);
-            expect(close.selectedInputMode).toBe("closing");
+            expect(close.minimumClosingResultRevision).toBe(0);
+            expect(close.servedResultRevision).toBeNull();
             expect(close.sourceRevision).toBe(1);
             expect(close.closeEpoch).toBe(conversation.voteBufferEpoch);
             expect(refs).toHaveLength(specs.length);

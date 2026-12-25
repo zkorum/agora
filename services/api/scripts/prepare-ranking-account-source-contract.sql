@@ -14,7 +14,7 @@ BEGIN
         SELECT config.id
         FROM ranking_conversation_config config
         JOIN conversation scope ON scope.ranking_config_id = config.id
-        WHERE EXISTS (
+        WHERE scope.closed_finalized_at IS NULL AND (EXISTS (
             SELECT 1 FROM comparison_response result
             WHERE result.conversation_id = scope.id
               AND result.participant_id = NEW.id
@@ -22,7 +22,7 @@ BEGIN
             SELECT 1 FROM ranking_item item
             WHERE item.conversation_id = scope.id AND item.author_id = NEW.id
               AND NOT item.is_seed AND item.current_content_id IS NOT NULL
-        )
+        ))
         ORDER BY scope.id
     LOOP
         UPDATE ranking_conversation_config config

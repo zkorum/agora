@@ -5,17 +5,12 @@ import type { ActivityReportScope } from "./activity-report-scope.js";
 import { retireParticipantSurvey } from "./activity-survey-report.js";
 import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
-import type { Client } from "./generated/client/index.js";
 import {
-  postApiV1ConversationAnalysisInputModeSet,
   postApiV1ConversationManagementQvResults,
   postApiV1ConversationManagementQvSetup,
   postApiV1ConversationParticipantQvResults,
 } from "./generated/sdk.gen.js";
-import type {
-  PostApiV1ConversationAnalysisInputModeSetData,
-  PostApiV1ConversationManagementQvSetupResponse,
-} from "./generated/types.gen.js";
+import type { PostApiV1ConversationManagementQvSetupResponse } from "./generated/types.gen.js";
 import {
   type PublishedActivityRead,
   publishedManagementOptions,
@@ -29,21 +24,6 @@ export type PublishedQvSetup = Exclude<
   PostApiV1ConversationManagementQvSetupResponse,
   string
 >;
-
-export async function selectQvAnalysisInput({
-  client,
-  body,
-}: {
-  client: Client;
-  body: PostApiV1ConversationAnalysisInputModeSetData["body"];
-}) {
-  const { data } = await postApiV1ConversationAnalysisInputModeSet({
-    client,
-    body,
-    throwOnError: true,
-  });
-  return data;
-}
 
 export function publishedQvSetupOptions(scope: PublishedActivityRead) {
   return publishedManagementOptions({

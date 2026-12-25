@@ -17,7 +17,6 @@ import {
     queueOpinionRedactedEvent,
     queueSourceInvalidationEvent,
 } from "./realtimeEventOutbox.js";
-import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 
 interface ConversationSourceChanges {
     slugId: string;
@@ -74,14 +73,10 @@ export async function excludeAccountFromLiveInputs({
                 isNull(rankingItemTable.accountHiddenAt),
             ),
         );
-    const qvBallotConversationIds = await setQvAccountHidden({
+    await setQvAccountHidden({
         db,
         userId,
         hiddenAt,
-    });
-    await refreshClosedQvLiveInputs({
-        db,
-        conversationIds: qvBallotConversationIds,
     });
 
     const votedOpinions = await db

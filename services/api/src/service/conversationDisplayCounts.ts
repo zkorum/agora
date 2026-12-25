@@ -35,7 +35,7 @@ import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 import { servedPolisViewQueries } from "./opinionGroupAnalysis.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
 import { discoverableProjectConversation } from "./explore/activity.js";
-import { servedComparisonStatsSnapshot } from "./comparisonCloseSelection.js";
+import { servedComparisonStatsSnapshot } from "./comparisonSnapshots.js";
 import type { z } from "zod";
 import type { zodComparisonCloseSelectionVersion } from "@/shared/types/zod.js";
 
@@ -148,8 +148,8 @@ function buildConversationDisplayCountsQuery({
                 latestSnapshot.conversationViewSnapshotId,
             rankingStatsSnapshotId: ranking.id,
             comparisonCloseId: comparisonAnalysisCloseTable.closeId,
-            comparisonSelectionRevision:
-                conversationAnalysisCloseTable.selectionRevision,
+            servedResultRevision:
+                conversationAnalysisCloseTable.servedResultRevision,
             qvStatsRevision: qvLiveStatsTable.revision,
             qvCalculationStatus: qvCalculationTable.status,
             qvGeneration: qvCalculationStateTable.generation,
@@ -378,7 +378,7 @@ async function readDisplayCountBatch({
             qvCalculationStatus,
             conversationType,
             comparisonCloseId,
-            comparisonSelectionRevision,
+            servedResultRevision,
             closedFinalizedAt,
             ...counts
         } = row;
@@ -400,12 +400,11 @@ async function readDisplayCountBatch({
                   }),
             rankingStatsSnapshotId: row.rankingStatsSnapshotId ?? undefined,
             comparisonCloseSelectionVersion:
-                comparisonCloseId === null ||
-                comparisonSelectionRevision === null
+                comparisonCloseId === null
                     ? undefined
                     : {
                           closeId: comparisonCloseId,
-                          selectionRevision: comparisonSelectionRevision,
+                          selectionRevision: servedResultRevision ?? 0,
                       },
             qvStatsRevision: row.qvStatsRevision ?? undefined,
             qvLifecycle:

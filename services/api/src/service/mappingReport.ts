@@ -294,6 +294,7 @@ export async function readMappingReport({
                 kind: "report",
                 isClosed,
                 hasSurvey,
+                closingResultStatus: manifest.closingResultStatus,
                 hasUnansweredOpinions:
                     live && audience.kind === "participant" && audience.userId
                         ? await hasUnansweredOpinions({
@@ -317,8 +318,6 @@ export async function readMappingReport({
                     resolvedGroupCount: view.resolvedGroupCount,
                     options: mappingReportOptions(view.options),
                 },
-                servedInputMode:
-                    manifest.closedAnalysisSelection?.servedInputMode,
             } satisfies z.infer<typeof Dto.mappingReportResponse>;
             const frameKey = manifest.frameKey;
             if (!frameKey || !snapshot) {

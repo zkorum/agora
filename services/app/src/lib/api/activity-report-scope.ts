@@ -36,8 +36,6 @@ export type ActivityReportScope =
     })
   | (PublishedActivityRead & { audience: "participant" | "management" });
 
-// An unlisted activity can become visible or finish tallying without an
-// event. Only an unavailable result without a reason represents a failed read.
 export function reportRefetchInterval({
   state: { status, data },
 }: {
@@ -46,6 +44,8 @@ export function reportRefetchInterval({
   if (status !== "success" || !data || data.kind === "missing-checkpoint")
     return false;
   if (data.kind === "unavailable" && !("reason" in data)) return false;
+  if ("closingResultStatus" in data && data.closingResultStatus === "pending")
+    return 3000;
   return 15000;
 }
 

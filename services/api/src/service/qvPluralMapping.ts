@@ -10,7 +10,6 @@ import {
     opinionGroupTable as group,
     opinionGroupVariantTable as variant,
     polisAnalysisCloseGenerationTable as generation,
-    polisAnalysisCloseTable as original,
     qvPluralMappingInputTable as pin,
 } from "@/shared-backend/schema.js";
 import type { Dto } from "@/shared/types/dto.js";
@@ -38,8 +37,6 @@ export async function loadPluralMappings({
             candidateId: candidate.id,
             title: content.title,
             checkpointAt: view.createdAt,
-            replacement: view.closeReplacementGeneration,
-            originalClose: original.closeId,
             participantCount: view.participantCount,
             groupCount: variant.groupCount,
             key: group.key,
@@ -58,13 +55,6 @@ export async function loadPluralMappings({
             and(
                 eq(content.id, view.conversationContentId),
                 eq(content.conversationId, view.conversationId),
-            ),
-        )
-        .leftJoin(
-            original,
-            and(
-                eq(original.conversationId, view.conversationId),
-                eq(original.originalViewSnapshotId, view.id),
             ),
         )
         .leftJoin(
@@ -123,10 +113,6 @@ export async function loadPluralMappings({
             mapping: {
                 groupCount: row.groupCount,
                 checkpointAt: row.checkpointAt.toISOString(),
-                inputMode:
-                    row.originalClose !== null || row.replacement !== null
-                        ? "closing"
-                        : "live",
                 participantCount: row.participantCount,
                 groups: [],
             },

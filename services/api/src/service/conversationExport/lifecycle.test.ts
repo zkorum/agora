@@ -92,9 +92,19 @@ describe("export lifecycle with a stale replica", () => {
             const pool = new Pool({ ...connection, user: connection.username });
             try {
                 await pushTestSchema(drizzleNodePostgres({ client: pool }));
+                await pool.query(
+                    await readFile(
+                        new URL(
+                            "../../../scripts/prepare-polis-retention-contract.sql",
+                            import.meta.url,
+                        ),
+                        "utf8",
+                    ),
+                );
                 await pool.query(`
                     CREATE TABLE project_survey_revision (project_id integer);
                     CREATE TABLE project_survey_answer (write_in_version uuid);
+                    ALTER TABLE conversation_analysis_close ADD COLUMN served_input_mode text;
                     ALTER TABLE survey_answer ADD COLUMN text_value_html text, ADD COLUMN text_value_plain_text text;
                     ALTER TABLE survey_answer_option ADD COLUMN text_value_plain_text text;
                 `);
@@ -104,6 +114,8 @@ describe("export lifecycle with a stale replica", () => {
                     "V0120.9__retain_served_export_inputs.sql",
                     "V0123.3__retire_survey_text_trigger_dependencies.sql",
                     "V0134.1__revoke_survey_write_ins.sql",
+                    "V0144.1__restore_closing_results.sql",
+                    "V0146.2__pin_closing_exports.sql",
                 ]) {
                     await pool.query(
                         await readFile(
@@ -117,6 +129,7 @@ describe("export lifecycle with a stale replica", () => {
                 }
                 await pool.query(`
                     DROP TABLE project_survey_revision, project_survey_answer;
+                    ALTER TABLE conversation_analysis_close DROP COLUMN served_input_mode;
                     ALTER TABLE survey_answer DROP COLUMN text_value_html, DROP COLUMN text_value_plain_text;
                     ALTER TABLE survey_answer_option DROP COLUMN text_value_plain_text;
                 `);
@@ -406,7 +419,7 @@ describe("export lifecycle with a stale replica", () => {
         ).toMatchObject([{ eventType: "native_export_notification" }]);
     });
 
-    it("admits a counted Closing report even when no statements remain in Live", async () => {
+    it("pins the retained closing report after all statements are deleted", async () => {
         try {
             await primary.transaction(async (tx) => {
                 const conversationId = 1;
@@ -517,6 +530,16 @@ describe("export lifecycle with a stale replica", () => {
                         finalizedAt,
                     })
                     .returning();
+                await tx
+                    .insert(
+                        schema.conversationViewSnapshotCheckpointReasonTable,
+                    )
+                    .values({
+                        conversationViewSnapshotId: originalViewId,
+                        conversationId,
+                        opinionGroupSpecId: spec.id,
+                        reason: "conversation_closed",
+                    });
                 await tx.insert(schema.polisAnalysisCloseTable).values({
                     closeId: close.id,
                     conversationId,
@@ -546,7 +569,7 @@ describe("export lifecycle with a stale replica", () => {
                 ).toMatchObject([
                     {
                         viewSnapshotId: originalViewId,
-                        pinnedInputMode: "closing",
+                        pinnedClosing: true,
                     },
                 ]);
                 tx.rollback();
@@ -829,15 +852,21 @@ describe("export lifecycle with a stale replica", () => {
 
     it("rechecks results visibility before signing a previously prepared public bundle", async () => {
         const request = { db, exportSlugId: "export1", userId: USER_ID };
-        await primary.update(conversationTable)
+        await primary
+            .update(conversationTable)
             .set({ communityResultsVisibility: "while_closed" })
             .where(eq(conversationTable.slugId, "convo01"));
-        expect(await getConversationExportStatus(request)).not.toHaveProperty("bundle");
+        expect(await getConversationExportStatus(request)).not.toHaveProperty(
+            "bundle",
+        );
         expect(mocks.sign).not.toHaveBeenCalled();
-        await primary.update(conversationTable)
+        await primary
+            .update(conversationTable)
             .set({ isClosed: true })
             .where(eq(conversationTable.slugId, "convo01"));
-        expect(await getConversationExportStatus(request)).toHaveProperty("bundle.downloadUrl");
+        expect(await getConversationExportStatus(request)).toHaveProperty(
+            "bundle.downloadUrl",
+        );
     });
 
     it("withholds the owner download after permission is revoked", async () => {

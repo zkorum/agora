@@ -1,9 +1,9 @@
 import { QueryClient, QueryObserver } from "@tanstack/vue-query";
 import { expect, it } from "vitest";
 
-import { refreshClosedAnalysisSelection } from "./refreshClosedAnalysisSelection";
+import { refreshClosingResults } from "./refreshClosingResults";
 
-it("invalidates selected results without touching exact checkpoint caches", async () => {
+it("invalidates current results without touching exact checkpoint caches", async () => {
   const queryClient = new QueryClient();
   const conversationSlugId = "closed01";
   const keys = [
@@ -23,7 +23,7 @@ it("invalidates selected results without touching exact checkpoint caches", asyn
     queryFn: () => lateResponse.promise,
   });
   expect(queryClient.getQueryState(analysisKey)?.fetchStatus).toBe("fetching");
-  await refreshClosedAnalysisSelection({ queryClient, conversationSlugId });
+  await refreshClosingResults({ queryClient, conversationSlugId });
   lateResponse.resolve({ loaded: false });
   await expect(inFlight).resolves.toEqual({ loaded: true });
   expect(queryClient.getQueryData(analysisKey)).toEqual({ loaded: true });
@@ -49,7 +49,7 @@ it("refreshes the updated closing link without invalidating earlier history or L
     ["analysisCheckpoints", "other001"],
   ];
   for (const key of keys) queryClient.setQueryData(key, { loaded: true });
-  await refreshClosedAnalysisSelection({
+  await refreshClosingResults({
     queryClient,
     conversationSlugId,
     closingCheckpointIds: [8],
@@ -84,7 +84,7 @@ it("recovers a missed replacement on reconnect despite a fresh cached manifest",
           : replacement.queryFn,
     }).subscribe(() => undefined);
   const unsubscribe = [analysis, survey].map(observe);
-  await refreshClosedAnalysisSelection({
+  await refreshClosingResults({
     queryClient,
     conversationSlugId,
     closingCheckpointIds: "all",

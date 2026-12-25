@@ -20,7 +20,7 @@ class ServedFrame:
     computed_at: datetime
     survey_aggregate_snapshot_id: int | None
     view_id: int
-    input_mode: m.AnalysisInputMode
+    pinned_closing: bool
 
 
 def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | None:
@@ -28,7 +28,7 @@ def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | Non
     inputs = m.AnalysisInputSnapshot
     conversation, close = m.Conversation, m.ConversationAnalysisClose
     publication = session.execute(
-        select(close.id, close.served_input_mode, close.served_result_revision)
+        select(close.id, close.served_result_revision)
         .join(conversation, conversation.id == close.conversation_id)
         .where(
             conversation.id == conversation_id,
@@ -40,9 +40,6 @@ def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | Non
             close.close_epoch == conversation.vote_buffer_epoch,
             close.source_revision == conversation.closing_target_revision,
             close.finalized_at == conversation.closed_finalized_at,
-            select(m.PolisAnalysisClose.close_id)
-            .where(m.PolisAnalysisClose.close_id == close.id)
-            .exists(),
         )
     ).one_or_none()
     query = (
@@ -77,17 +74,14 @@ def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | Non
             m.AnalysisSpec.analysis_family == "opinion_groups",
         )
     )
-    mode = publication.served_input_mode if publication else m.AnalysisInputMode.live
     aggregate_id = view.survey_aggregate_snapshot_id.label("survey_aggregate_snapshot_id")
-    if publication is None or mode == m.AnalysisInputMode.live:
-        query = query.where(
-            view.activated_at.is_not(None), view.close_replacement_generation.is_(None)
+    if publication is None:
+        query = query.join(conversation, conversation.id == view.conversation_id).where(
+            ~conversation.is_closed,
+            view.activated_at.is_not(None),
+            view.close_replacement_generation.is_(None),
         )
-        if publication is not None:
-            query = query.where(snap.data_generation == publication.served_result_revision)
     else:
-        # Bind to this close's original view or its explicitly published replacement.
-        # A newer requested revision must not affect the export until it is served.
         binding = m.PolisAnalysisClose
         query = query.join(
             binding,
@@ -129,4 +123,4 @@ def served_frame(session: Session, *, conversation_id: int) -> ServedFrame | Non
         .tuples()
         .one_or_none()
     )
-    return ServedFrame(*row, input_mode=mode) if row is not None else None
+    return ServedFrame(*row, pinned_closing=publication is not None) if row is not None else None

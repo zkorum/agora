@@ -20,7 +20,7 @@ import { readComparisonCheckpointSnapshot } from "./comparison.js";
 import {
     comparisonCounters,
     readServedComparisonSnapshot,
-} from "./comparisonCloseSelection.js";
+} from "./comparisonSnapshots.js";
 import { enqueueRankingRefreshes } from "./comparisonQueue.js";
 import {
     wakeProjectSurveyAnalysis,
@@ -87,7 +87,6 @@ import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
-import { refreshClosedQvLiveInputs } from "./qvLifecycle.js";
 import { buildQvOwnerResponseQuery } from "./qvQueries.js";
 import { enqueueConversationForMathWork } from "@/shared-backend/analysisScheduler.js";
 import { shouldRecomputeAnalysisForSurveyConfigChange } from "@/shared-backend/surveyAnalysis.js";
@@ -348,6 +347,7 @@ async function lockSurveyParticipantWrite({
     conversationId,
     didWrite,
     admission,
+    withdrawingActivityAnswers = false,
 }: {
     db: PostgresTransaction;
     conversationId: number;
@@ -355,6 +355,7 @@ async function lockSurveyParticipantWrite({
     admission:
         | { participantId: string; participationMode: ParticipationMode }
         | undefined;
+    withdrawingActivityAnswers?: boolean;
 }) {
     const owner = await lockGatheringIdentity({
         tx: db,
@@ -364,12 +365,13 @@ async function lockSurveyParticipantWrite({
     if (!owner) throw httpErrors.unauthorized("Survey owner unavailable");
     if (admission && owner.userId !== admission.participantId)
         throw httpErrors.conflict("Identity changed");
-    const conversations = await db
+    const scope = db
         .select({
             mode: getEffectiveConversationParticipationMode(
                 projectTable.participationMode,
             ),
             isClosed: conversationTable.isClosed,
+            finalizedAt: conversationTable.closedFinalizedAt,
         })
         .from(conversationTable)
         .innerJoin(
@@ -384,8 +386,10 @@ async function lockSurveyParticipantWrite({
                 isNull(conversationTable.deletedAt),
                 isNull(projectTable.deletedAt),
             ),
-        )
-        .for("key share");
+        );
+    const conversations = withdrawingActivityAnswers
+        ? await scope.for("no key update", { of: conversationTable })
+        : await scope.for("key share");
     const conversation = conversations.at(0);
     if (!conversation) throw httpErrors.notFound("Conversation not found");
     if (admission) {
@@ -402,7 +406,10 @@ async function lockSurveyParticipantWrite({
         if (!identity.success)
             throw httpErrors.unauthorized("Survey owner unavailable");
     }
-    return owner.userId;
+    return {
+        userId: owner.userId,
+        finalized: conversation.finalizedAt !== null,
+    };
 }
 
 export function needsSurveyPublication({
@@ -432,10 +439,6 @@ export async function scheduleConversationAnalysisForSurveyChange({
     if (conversation.conversationType === "prioritizing") {
         if (conversation.prioritizationType === "qv") {
             await scheduleQvStatsRefresh({
-                db,
-                conversationIds: [conversation.conversationId],
-            });
-            await refreshClosedQvLiveInputs({
                 db,
                 conversationIds: [conversation.conversationId],
             });
@@ -1557,7 +1560,6 @@ export async function readMappingSurveyResults({
         conversationId,
         target,
         analysisView,
-        displayLanguage,
     });
     if (
         !surveySource ||
@@ -1586,7 +1588,7 @@ export async function readMappingSurveyResults({
                 ? snapshot.source.candidateId
                 : undefined,
         displayLanguage,
-        useSystemDescriptions: candidate?.useSystemDescriptions ?? false,
+        useSystemDescriptions: candidate?.aiLabelingEnabled ?? false,
     });
 
     const visibleRows = aggregateRows.fullRows ?? aggregateRows.suppressedRows;
@@ -2050,11 +2052,13 @@ export async function withdrawSurveyResponse({
     const conversation = buildSurveyAnalysisRefreshContext(metadata);
 
     const surveyTransition = await db.transaction(async (tx) => {
-        const userId = await lockSurveyParticipantWrite({
+        const { userId, finalized } = await lockSurveyParticipantWrite({
             db: tx,
             conversationId: conversation.conversationId,
             didWrite,
             admission: undefined,
+            withdrawingActivityAnswers:
+                projectId === undefined && review?.scope !== "project",
         });
         const walkthrough = await loadWalkthrough({
             db: tx,
@@ -2184,8 +2188,11 @@ export async function withdrawSurveyResponse({
                         ?.optionSlugIds.length ?? 0) > 0,
             );
         const analysisRefreshScheduled =
-            removesPolisSurveyChoices ||
-            surveyAllowsExistingParticipation(previousSurveyState)
+            (!finalized ||
+                (conversation.conversationType === "prioritizing" &&
+                    conversation.prioritizationType === "qv")) &&
+            (removesPolisSurveyChoices ||
+                surveyAllowsExistingParticipation(previousSurveyState))
                 ? await scheduleConversationAnalysisForParticipantSurveyTransition(
                       {
                           db: tx,

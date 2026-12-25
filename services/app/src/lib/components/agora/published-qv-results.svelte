@@ -3,8 +3,7 @@
 
   import { refreshLiveReportQueries } from "#lib/api/activity-report-cache.js";
   import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
-  import { activitySurveyReportKey } from "#lib/api/activity-survey-report.js";
-  import { qvResultsKey, qvResultsOptions } from "#lib/api/published-qv.js";
+  import { qvResultsOptions } from "#lib/api/published-qv.js";
   import type { QvSession } from "#lib/api/qv-ballot.js";
   import {
     isTransientReadFailure,
@@ -43,7 +42,6 @@
   import ParticipantActionBar from "./participant-action-bar.svelte";
   import { isInitialReportRead } from "./participant-activity-report.js";
   import PrioritizationHelp from "./prioritization-help.svelte";
-  import QvAnalysisInputSelection from "./qv-analysis-input-selection.svelte";
   import QvPluralResultSources from "./qv-plural-result-sources.svelte";
   import { qvResultDisplay, rankingContent } from "./ranking-content.js";
   import { provideReportTranslations } from "./report-translations.svelte.js";
@@ -81,9 +79,6 @@
   let tabs = $state.raw<{ reveal: (section: string) => Promise<void> }>();
   const cache = useQueryClient();
   const options = $derived(qvResultsOptions(scope));
-  const managedConversationSlugId = $derived(
-    scope.audience === "management" ? scope.conversationSlugId : undefined,
-  );
   // Share the action bar's cache and polling, but recheck on Analysis entry:
   // a Plural batch can finish after the Raw calculation's last event.
   const query = createQuery(() =>
@@ -168,14 +163,6 @@
   const tallyStatus = $derived(
     results?.status === "ready" ? results.refreshStatus : results?.status,
   );
-  const selection = $derived(
-    results?.status === "ready" ? results.closedAnalysisSelection : undefined,
-  );
-  const mode = $derived(
-    selection?.servedInputMode === "live"
-      ? m.result_inputs_live()
-      : m.result_inputs_closing(),
-  );
   const readyResults = $derived(
     results?.status === "ready" ? results : undefined,
   );
@@ -252,30 +239,6 @@
       maximumFractionDigits: 2,
     }),
   );
-
-  async function readSelection() {
-    const { queryKey } = options;
-    await cache.cancelQueries({ queryKey, exact: true });
-    if (queryKey !== options.queryKey) return undefined;
-    const { data } = await query.refetch({ throwOnError: true });
-    if (queryKey === options.queryKey && data?.status === "ready")
-      return data.closedAnalysisSelection;
-  }
-
-  function invalidateOtherReports() {
-    const current = options.queryKey;
-    void cache.invalidateQueries({
-      predicate: ({ queryKey }) =>
-        queryKey[0] === qvResultsKey &&
-        queryKey[2] === managedConversationSlugId &&
-        (queryKey[1] !== current[1] ||
-          queryKey[3] !== current[3] ||
-          queryKey[4] !== current[4]),
-    });
-    void cache.invalidateQueries({
-      queryKey: [activitySurveyReportKey, scope.conversationSlugId],
-    });
-  }
 </script>
 
 {#snippet communityHelp()}
@@ -307,18 +270,6 @@
       />
     {/if}
   {/snippet}
-
-  {#if managedConversationSlugId && selection?.isSwitchable}
-    {#key `${managedConversationSlugId}:${selection.closeId}`}
-      <QvAnalysisInputSelection
-        conversationSlugId={managedConversationSlugId}
-        {selection}
-        stale={query.isError}
-        readFresh={readSelection}
-        onchanged={invalidateOtherReports}
-      />
-    {/key}
-  {/if}
 
   {#if initialLoading}
     <ActivitySkeleton view="analysis" />
@@ -445,10 +396,10 @@
       <ReadRetry
         message={showRetry
           ? m.participant_conversation_load_error()
-          : results?.status === "ready" && selection
+          : results?.status === "ready"
             ? tallyStatus === "calculating"
-              ? m.result_inputs_pending({ mode })
-              : m.result_inputs_failed({ mode })
+              ? m.closing_result_pending()
+              : m.closing_result_failed()
             : tallyStatus === "calculating"
               ? m.participant_conversation_loading()
               : m.authoring_action_failed()}

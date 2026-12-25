@@ -11,7 +11,6 @@ from sqlalchemy.orm import Session
 from agora_analysis_worker_shared.analysis_lifecycle import finalize_closed_analysis
 from agora_analysis_worker_shared.generated_models import (
     AnalysisFamilyEnum,
-    AnalysisInputMode,
     AnalysisResultOutcomeEnum,
     AnalysisSnapshot,
     AnalysisSnapshotResult,
@@ -149,7 +148,8 @@ def test_finalization_seals_one_shared_close_and_all_native_references(engine: E
     with Session(engine) as session, session.begin():
         finalize_closed_analysis(session, conversation_ids=[1])
         close = session.scalars(select(ConversationAnalysisClose)).one()
-        assert close.selected_input_mode == AnalysisInputMode.closing
+        assert close.minimum_closing_result_revision == 0
+        assert close.served_result_revision is None
         assert close.close_epoch == session.get_one(Conversation, 1).vote_buffer_epoch
         assert close.source_revision == 1
         refs = session.scalars(select(PolisAnalysisClose)).all()
@@ -183,7 +183,7 @@ def test_finalization_seals_one_shared_close_and_all_native_references(engine: E
         "scope",
     ],
 )
-def test_incomplete_or_ineligible_close_does_not_create_selection_or_partial_references(
+def test_incomplete_or_ineligible_close_does_not_create_partial_references(
     engine: Engine,
     invalidation: Literal[
         "deleted",
@@ -231,11 +231,10 @@ def test_incomplete_or_ineligible_close_does_not_create_selection_or_partial_ref
             assert session.scalar(select(func.count()).select_from(model)) == 0
 
 
-def test_reclose_defaults_to_closing_without_rebinding_the_previous_close(engine: Engine) -> None:
+def test_reclose_preserves_the_previous_close(engine: Engine) -> None:
     with Session(engine) as session, session.begin():
         finalize_closed_analysis(session, conversation_ids=[1])
         previous = session.scalars(select(ConversationAnalysisClose)).one()
-        previous.selected_input_mode = AnalysisInputMode.live
         previous_epoch = previous.close_epoch
         conversation = session.get_one(Conversation, 1)
         conversation.is_closed = False
@@ -254,8 +253,7 @@ def test_reclose_defaults_to_closing_without_rebinding_the_previous_close(engine
             select(ConversationAnalysisClose).order_by(ConversationAnalysisClose.id)
         ).all()
         assert len(closes) == 2
-        assert closes[0].selected_input_mode == AnalysisInputMode.live
-        assert closes[1].selected_input_mode == AnalysisInputMode.closing
+        assert [close.source_revision for close in closes] == [1, 2]
         assert closes[1].close_epoch == conversation.vote_buffer_epoch != previous_epoch
         refs = session.scalars(
             select(PolisAnalysisClose).where(PolisAnalysisClose.close_id == previous.id)

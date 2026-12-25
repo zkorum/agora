@@ -51,14 +51,7 @@
           @click="toggleAnalysisPlayback()"
         />
       </div>
-      <ClosedAnalysisInputControl
-        v-if="closedSelection !== undefined"
-        :selection="closedSelection"
-        :can-switch="canSwitch"
-        :saving="saving"
-        :save-failed="saveFailed"
-        @select-mode="selectMode"
-      />
+      <ClosingResultNotice :status="closingResultStatus" />
     </div>
 
     <ShortcutBar
@@ -315,7 +308,7 @@ import {
 import type { CheckpointTimelineItem } from "src/components/post/analysis/CheckpointTimeline.types";
 import CheckpointTimeline from "src/components/post/analysis/CheckpointTimeline.vue";
 import AnalysisPlaybackButton from "src/components/post/analysis/common/AnalysisPlaybackButton.vue";
-import ClosedAnalysisInputControl from "src/components/post/analysis/common/ClosedAnalysisInputControl.vue";
+import ClosingResultNotice from "src/components/post/analysis/common/ClosingResultNotice.vue";
 import ShortcutBar from "src/components/post/analysis/shortcutBar/ShortcutBar.vue";
 import {
   type SurveyTabTranslations,
@@ -326,7 +319,6 @@ import CommunityResultsRestricted from "src/components/post/CommunityResultsRest
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
 import ZKBottomDialogContainer from "src/components/ui-library/ZKBottomDialogContainer.vue";
-import { useClosedAnalysisSelection } from "src/composables/conversation/useClosedAnalysisSelection";
 import type { ConversationActionBarStats } from "src/composables/conversation/useConversationActionBarStats";
 import type {
   ConversationScrollContext,
@@ -335,9 +327,9 @@ import type {
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import { useTabNavigation } from "src/composables/ui/useTabNavigation";
 import type {
-  ClosedAnalysisSelection,
   ComparisonLoadResponse,
   ComparisonResultItem,
+  ComparisonResultsResponse,
   PrioritizationItem,
   RankingStatsCheckpointReason,
   RankingStatsCheckpointsResponse,
@@ -539,7 +531,7 @@ interface RankingFrame {
   rankingStatsSnapshotId: number | undefined;
   resultItems: ComparisonListItem[];
   actionBarStats: ConversationActionBarStats | undefined;
-  selection: ClosedAnalysisSelection | undefined;
+  closingResultStatus: ComparisonResultsResponse["closingResultStatus"];
 }
 
 interface PausedRankingFrame extends RankingFrame {
@@ -828,22 +820,14 @@ const resultsRestricted = computed(
     isCommunityResultsRestricted(checkpointsQuery.error.value) ||
     isCommunityResultsRestricted(surveyResultsQuery.error.value)
 );
-const closedSelection = computed(() =>
+const closingResultStatus = computed(() =>
   selectedCheckpointId.value === undefined &&
   props.conversationData.metadata.isClosed &&
   props.conversationData.metadata.isFinalizing !== true
-    ? currentFrame.value?.selection
+    ? currentFrame.value?.closingResultStatus
     : undefined
 );
 const closeRefresh = useComparisonCloseRefresh(conversationSlugId);
-const { canSwitch, saving, saveFailed, selectMode } =
-  useClosedAnalysisSelection({
-    slug: conversationSlugId,
-    selection: closedSelection,
-    canEdit: () =>
-      props.conversationData.interaction.conversationCapabilities.canEdit,
-    refresh: refreshClose,
-  });
 const activeResultItems = computed(
   () =>
     pausedLiveFrame.value?.resultItems ?? currentFrame.value?.resultItems ?? []
@@ -1182,7 +1166,7 @@ async function performResultsFetch({
       rankingStatsSnapshotId: response.data.rankingStatsSnapshotId,
       resultItems: loadedResultItems,
       actionBarStats: response.data.counters,
-      selection: response.data.closedAnalysisSelection,
+      closingResultStatus: response.data.closingResultStatus,
     };
     hasError.value = false;
   } else if (currentFrame.value === undefined) {

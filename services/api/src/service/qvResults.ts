@@ -24,7 +24,6 @@ import {
     type ContentDisplayRequest,
 } from "./displayContent.js";
 import { resolveConversationTranslationDisplayPreferences } from "./conversationTranslationDisplay.js";
-import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 import {
     currentAnalysisCloseCondition,
     readableAnalysisConversationCondition,
@@ -140,7 +139,11 @@ async function readQvReport({
         const close = conversationAnalysisCloseTable;
         const references = await tx
             .select({
-                close,
+                boundClose: {
+                    id: close.id,
+                    targetRevision: close.minimumClosingResultRevision,
+                    servedRevision: close.servedResultRevision,
+                },
                 projectId: projectTable.id,
                 state: {
                     generation: qvCalculationStateTable.generation,
@@ -203,14 +206,16 @@ async function readQvReport({
             calculation,
             accepted,
             snapshot,
-            close: boundClose,
+            boundClose,
         } = current;
         if (state === null || calculation === null)
             throw httpErrors.serviceUnavailable(
                 "Calculation state unavailable",
             );
         const refreshStatus =
-            calculation.status === "ready"
+            calculation.status === "ready" ||
+            (boundClose !== null &&
+                boundClose.targetRevision === (boundClose.servedRevision ?? 0))
                 ? undefined
                 : calculation.status === "failed"
                   ? "failed"
@@ -232,15 +237,6 @@ async function readQvReport({
             throw httpErrors.serviceUnavailable(
                 "Calculation input unavailable",
             );
-        const closedAnalysisSelection =
-            boundClose === null
-                ? undefined
-                : describeClosedAnalysisSelection({
-                      ...boundClose,
-                      closeId: boundClose.id,
-                      isSwitchable: true,
-                      failed: refreshStatus === "failed",
-                  });
         const capturedRows = await tx
             .select({
                 item: {
@@ -370,7 +366,6 @@ async function readQvReport({
                       projectId: current.projectId,
                       closeId: boundClose.id,
                       snapshotId: snapshot.id,
-                      inputMode: boundClose.servedInputMode,
                       publicAudience: audience.kind === "participant",
                       visibleItems: new Set(
                           rows.map(({ item }) => item.itemSlugId),
@@ -386,7 +381,6 @@ async function readQvReport({
             generation: state.generation,
             calculationId: accepted.id,
             ...(refreshStatus === undefined ? {} : { refreshStatus }),
-            closedAnalysisSelection,
             capturedAt: snapshot.capturedAt,
             participantCount: snapshot.participantCount,
             ...plural,

@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 from agora_analysis_worker_shared.db import ClaimedWorkItem
 from agora_analysis_worker_shared.generated_models import (
-    AnalysisInputMode,
     AnalysisWorkState,
     Base,
     Conversation,
@@ -24,7 +23,7 @@ from math_updater.followup import fetch_ready_sibling_conversation_ids
 
 
 @pytest.mark.parametrize("finished_closing", [False, True])
-def test_completion_wakes_only_runnable_work_in_the_other_mode(finished_closing: bool) -> None:
+def test_completion_wakes_only_work_eligible_after_close_or_reopen(finished_closing: bool) -> None:
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine)
     now = datetime.now(UTC)
@@ -90,8 +89,6 @@ def test_completion_wakes_only_runnable_work_in_the_other_mode(finished_closing:
                     source_revision=2,
                     minimum_closing_result_revision=3,
                     finalized_at=now,
-                    selected_input_mode=AnalysisInputMode.live,
-                    served_input_mode=AnalysisInputMode.closing,
                 ),
                 PolisAnalysisClose(
                     close_id=4,
@@ -103,6 +100,11 @@ def test_completion_wakes_only_runnable_work_in_the_other_mode(finished_closing:
             ]
         )
         session.commit()
+        if finished_closing:
+            assert followups() == []
+            conversation.is_closed = False
+            conversation.closed_finalized_at = None
+            session.commit()
         assert followups() == [10]
 
         sibling.running_data_generation = sibling_generation

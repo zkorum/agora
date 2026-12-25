@@ -185,7 +185,6 @@
           projectSlugId={setup.projectSlugId}
           {publicSlug}
           {userId}
-          showMappingResultPreference={method === "polis"}
         >
           {#snippet resultsSettings()}
             <ResultsVisibilitySettings

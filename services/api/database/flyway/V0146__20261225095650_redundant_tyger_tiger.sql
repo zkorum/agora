@@ -1,0 +1,1 @@
+ALTER TABLE "conversation_export_generation" ADD COLUMN "pinned_closing" boolean DEFAULT false NOT NULL;
