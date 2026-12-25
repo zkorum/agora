@@ -1,0 +1,14 @@
+/var/log/nginx/*.log {
+    daily
+    rotate 14
+    dateext
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0640 root root
+    sharedscripts
+    postrotate
+        /usr/bin/docker kill --signal=USR1 agora_nginx
+    endscript
+}
