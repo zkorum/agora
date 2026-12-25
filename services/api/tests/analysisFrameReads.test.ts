@@ -1312,6 +1312,16 @@ describe("published analysis frame reads", () => {
         if (report.kind !== "report" || !report.frame)
             throw new Error("Missing frame");
         expect(report.frame.descriptionAction).toBe("automatic");
+        const manifest = await fetchAnalysisFrameManifestByConversationSlugId({
+            db: scope.db,
+            conversationSlugId,
+            displayLanguage,
+            includeDescriptionAction: true,
+        });
+        expect(manifest.descriptions).toMatchObject({
+            action: report.frame.descriptionAction,
+            descriptionCursor: report.frame.descriptionCursor,
+        });
         const request = {
             audience: scope.audience.kind,
             conversationSlugId,

@@ -157,6 +157,7 @@ export const opinionAnalysisRoutes: FastifyPluginCallbackZod<
 
             return await fetchAnalysisFrameManifestByConversationSlugId({
                 db,
+                includeDescriptionAction: request.body.includeDescriptionAction,
                 conversationSlugId: request.body.conversationSlugId,
                 personalizationUserId,
                 displayLanguage: getRequestDisplayLanguage(request),

@@ -26,6 +26,7 @@ import {
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
+import { mappingDescriptionAction } from "./mappingDescriptionAction.js";
 import {
     type AnalysisViewOption,
     normalizedClarity,
@@ -232,43 +233,6 @@ export async function requestMappingGroupDescriptions({
     );
 }
 
-async function descriptionAction({
-    tx,
-    descriptions,
-    options,
-}: {
-    tx: PostgresTransaction;
-    descriptions: Awaited<ReturnType<typeof readAnalysisFrameDescriptions>>;
-    options: readonly AnalysisViewOption[];
-}): Promise<"automatic" | "generate" | "pending" | undefined> {
-    if (!descriptions.needsDescriptionRequest) return undefined;
-    const { frameKey, groupDescriptionDisplay } = descriptions.groupLabels;
-    const pending = await tx
-        .select({ id: localeRequests.id })
-        .from(localeRequests)
-        .where(
-            and(
-                eq(localeRequests.candidateId, frameKey.candidateId),
-                eq(localeRequests.locale, descriptions.locale),
-            ),
-        );
-    if (pending.length) return "pending";
-    const preferred = options.find(
-        (option) => option.view === "facilitator_preference",
-    );
-    const main =
-        preferred?.status === "unavailable"
-            ? options.find((option) => option.view === "auto")
-            : preferred;
-    const isMain =
-        main &&
-        main.status !== "unavailable" &&
-        main.candidate.candidateId === frameKey.candidateId;
-    return isMain || groupDescriptionDisplay.displayedLocale !== null
-        ? "automatic"
-        : "generate";
-}
-
 export async function readMappingReport({
     db,
     conversationSlugId,
@@ -386,11 +350,18 @@ export async function readMappingReport({
                 ...report,
                 opinions,
                 frame: {
-                    descriptionAction: await descriptionAction({
-                        tx,
-                        descriptions,
-                        options: view.options,
-                    }),
+                    descriptionAction: descriptions.needsDescriptionRequest
+                        ? await mappingDescriptionAction({
+                              db: tx,
+                              candidateId: frameKey.candidateId,
+                              locale: descriptions.locale,
+                              hasEnglish:
+                                  descriptions.groupLabels
+                                      .groupDescriptionDisplay
+                                      .displayedLocale !== null,
+                              options: view.options,
+                          })
+                        : undefined,
                     descriptionCursor: mappingDescriptionCursor({
                         conversationSlugId,
                         frameKey,

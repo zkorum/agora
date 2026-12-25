@@ -1,6 +1,9 @@
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 
 export interface OpinionGroupTabTranslations {
+  generateDescriptions: string;
+  preparingDescriptions: string;
+  retryDescriptions: string;
   groupsTitle: string;
   groupsSubtitle: string;
   groupsSubtitlePendingAi: string;
@@ -16,6 +19,9 @@ export const opinionGroupTabTranslations: Record<
   OpinionGroupTabTranslations
 > = {
   en: {
+    generateDescriptions: "Generate group descriptions",
+    preparingDescriptions: "Preparing group descriptions…",
+    retryDescriptions: "Try again",
     groupsTitle: "Opinion groups",
     groupsSubtitle: "Groups are formed from voting patterns, without analyzing statement content. An LLM then reads each group's statements to generate a name and summary.",
     groupsSubtitlePendingAi: "Groups are formed from voting patterns, without analyzing statement content. LLM-generated names and summaries are still being generated for these groups.",
@@ -26,6 +32,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "Select group",
   },
   de: {
+    generateDescriptions: "Gruppenbeschreibungen erstellen",
+    preparingDescriptions: "Gruppenbeschreibungen werden erstellt…",
+    retryDescriptions: "Erneut versuchen",
     groupsTitle: "Meinungsgruppen",
     groupsSubtitle:
       "Gruppen werden aus Abstimmungsmustern gebildet, ohne den Inhalt der Aussagen zu analysieren. Ein LLM liest dann die Aussagen jeder Gruppe, um einen Namen und eine Zusammenfassung zu generieren.",
@@ -41,6 +50,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "Gruppe auswählen",
   },
   hi: {
+    generateDescriptions: "समूहों के विवरण तैयार करें",
+    preparingDescriptions: "समूहों के विवरण तैयार हो रहे हैं…",
+    retryDescriptions: "फिर से प्रयास करें",
     groupsTitle: "मत समूह",
     groupsSubtitle:
       "समूह मतदान पैटर्न से बनते हैं, कथन की सामग्री का विश्लेषण किए बिना। फिर एक LLM प्रत्येक समूह के कथनों को पढ़कर एक नाम और सारांश उत्पन्न करता है।",
@@ -56,6 +68,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "समूह चुनें",
   },
   ar: {
+    generateDescriptions: "إنشاء أوصاف المجموعات",
+    preparingDescriptions: "جارٍ إعداد أوصاف المجموعات…",
+    retryDescriptions: "حاول مرة أخرى",
     groupsTitle: "مجموعات الرأي",
     groupsSubtitle: "تُنشأ المجموعات من طريقة تصويت الناس، وليس من لغة المقترحات أو محتواها. ثم يقرأ نموذج LLM مقترحات كل مجموعة لإنشاء اسم وملخص.",
     groupsSubtitlePendingAi: "تُنشأ المجموعات من طريقة تصويت الناس، وليس من لغة المقترحات أو محتواها. لا تزال الأسماء والملخصات المولدة بواسطة LLM قيد الإنشاء لهذه المجموعات.",
@@ -66,6 +81,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "اختر مجموعة",
   },
   es: {
+    generateDescriptions: "Generar descripciones de los grupos",
+    preparingDescriptions: "Preparando las descripciones de los grupos…",
+    retryDescriptions: "Intentar de nuevo",
     groupsTitle: "Grupos de opinión",
     groupsSubtitle: "Los grupos se forman a partir de cómo votan las personas, no del idioma ni del contenido de las proposiciones. Luego, un LLM lee las proposiciones de cada grupo para generar un nombre y un resumen.",
     groupsSubtitlePendingAi: "Los grupos se forman a partir de cómo votan las personas, no del idioma ni del contenido de las proposiciones. Los nombres y resúmenes generados por LLM aún se están generando para estos grupos.",
@@ -76,6 +94,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "Seleccionar grupo",
   },
   fa: {
+    generateDescriptions: "تولید توضیحات گروه‌ها",
+    preparingDescriptions: "در حال آماده‌سازی توضیحات گروه‌ها…",
+    retryDescriptions: "تلاش دوباره",
     groupsTitle: "گروه‌های نظر",
     groupsSubtitle: "گروه‌ها از روی نحوه رأی دادن افراد شکل می‌گیرند، نه از زبان یا محتوای گزاره‌ها. سپس یک LLM گزاره‌های هر گروه را می‌خواند تا نام و خلاصه تولید کند.",
     groupsSubtitlePendingAi: "گروه‌ها از روی نحوه رأی دادن افراد شکل می‌گیرند، نه از زبان یا محتوای گزاره‌ها. نام‌ها و خلاصه‌های تولیدشده با LLM برای این گروه‌ها هنوز در حال تولید است.",
@@ -86,6 +107,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "انتخاب گروه",
   },
   fr: {
+    generateDescriptions: "Générer les descriptions des groupes",
+    preparingDescriptions: "Préparation des descriptions des groupes…",
+    retryDescriptions: "Réessayer",
     groupsTitle: "Groupes d'opinion",
     groupsSubtitle: "Les groupes sont formés selon la manière dont les personnes votent, sans analyser le contenu des propositions. Ensuite, un LLM lit les propositions de chaque groupe pour générer un nom et un résumé.",
     groupsSubtitlePendingAi: "Les groupes sont formés selon la manière dont les personnes votent, sans analyser le contenu des propositions. Les noms et résumés générés par LLM sont encore en cours de génération pour ces groupes.",
@@ -96,6 +120,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "Sélectionner un groupe",
   },
   "zh-Hans": {
+    generateDescriptions: "生成群组描述",
+    preparingDescriptions: "正在生成群组描述…",
+    retryDescriptions: "重试",
     groupsTitle: "意见群组",
     groupsSubtitle: "群组根据人们的投票方式形成，而不是根据陈述的语言或内容形成。随后 LLM 会阅读每个群组的陈述，以生成名称和总结。",
     groupsSubtitlePendingAi: "群组根据人们的投票方式形成，而不是根据陈述的语言或内容形成。这些群组的 LLM 生成名称和总结仍在生成中。",
@@ -106,6 +133,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "选择群组",
   },
   "zh-Hant": {
+    generateDescriptions: "產生群組說明",
+    preparingDescriptions: "正在產生群組說明…",
+    retryDescriptions: "重試",
     groupsTitle: "意見群組",
     groupsSubtitle: "群組根據人們的投票方式形成，而不是根據陳述的語言或內容形成。隨後 LLM 會閱讀每個群組的陳述，以產生名稱和摘要。",
     groupsSubtitlePendingAi: "群組根據人們的投票方式形成，而不是根據陳述的語言或內容形成。這些群組的 LLM 產生名稱和摘要仍在產生中。",
@@ -116,6 +146,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "選擇群組",
   },
   he: {
+    generateDescriptions: "יצירת תיאורים לקבוצות",
+    preparingDescriptions: "תיאורי הקבוצות בהכנה…",
+    retryDescriptions: "לנסות שוב",
     groupsTitle: "קבוצות דעה",
     groupsSubtitle: "קבוצות נוצרות לפי האופן שבו אנשים מצביעים, ולא לפי השפה או התוכן של ההצהרות. לאחר מכן LLM קורא את ההצהרות של כל קבוצה כדי ליצור שם וסיכום.",
     groupsSubtitlePendingAi: "קבוצות נוצרות לפי האופן שבו אנשים מצביעים, ולא לפי השפה או התוכן של ההצהרות. שמות וסיכומי LLM עבור הקבוצות האלה עדיין נוצרים.",
@@ -126,6 +159,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "בחירת קבוצה",
   },
   ja: {
+    generateDescriptions: "グループの説明を生成",
+    preparingDescriptions: "グループの説明を準備中…",
+    retryDescriptions: "もう一度試す",
     groupsTitle: "意見グループ",
     groupsSubtitle: "グループは、発言の言語や内容ではなく、人々の投票のしかたから形成されます。その後、LLM が各グループの発言を読み取り、名前とサマリーを生成します。",
     groupsSubtitlePendingAi: "グループは、発言の言語や内容ではなく、人々の投票のしかたから形成されます。これらのグループでは、LLM 生成の名前と要約をまだ生成中です。",
@@ -136,6 +172,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "グループを選択",
   },
   ky: {
+    generateDescriptions: "Топтордун сүрөттөмөлөрүн түзүү",
+    preparingDescriptions: "Топтордун сүрөттөмөлөрү даярдалууда…",
+    retryDescriptions: "Кайра аракет кылуу",
     groupsTitle: "Пикир топтору",
     groupsSubtitle: "Топтор билдирүүлөрдүн тилине же мазмунуна эмес, адамдардын кантип добуш бергенине жараша түзүлөт. Андан кийин LLM ар бир топтун билдирүүлөрүн окуп, ат жана корутунду түзөт.",
     groupsSubtitlePendingAi: "Топтор билдирүүлөрдүн тилине же мазмунуна эмес, адамдардын кантип добуш бергенине жараша түзүлөт. Бул топтор үчүн LLM түзгөн аталыштар жана корутундулар дагы эле түзүлүүдө.",
@@ -146,6 +185,9 @@ export const opinionGroupTabTranslations: Record<
     selectGroup: "Топ тандоо",
   },
   ru: {
+    generateDescriptions: "Создать описания групп",
+    preparingDescriptions: "Подготовка описаний групп…",
+    retryDescriptions: "Попробовать снова",
     groupsTitle: "Группы мнений",
     groupsSubtitle: "Группы формируются по тому, как люди голосуют, а не по языку или содержанию утверждений. Затем LLM читает утверждения каждой группы, чтобы создать название и сводку.",
     groupsSubtitlePendingAi: "Группы формируются по тому, как люди голосуют, а не по языку или содержанию утверждений. Названия и сводки, созданные LLM, для этих групп всё ещё генерируются.",

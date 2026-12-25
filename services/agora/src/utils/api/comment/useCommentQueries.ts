@@ -125,7 +125,7 @@ type CompleteAnalysisData = AnalysisData & {
   divisive: AnalysisFrameOpinionList;
 };
 
-function frameKeyQueryPart(
+export function frameKeyQueryPart(
   frameKey: AnalysisFrameKey
 ): readonly (number | string)[] {
   return [
@@ -427,7 +427,11 @@ export async function fetchAnalysisDataWithCache({
     }),
   ]);
 
-  if (manifest.aiLabelsExpected && analysisQueryKey !== undefined) {
+  if (
+    manifest.aiLabelsExpected &&
+    manifest.descriptions?.action !== "generate" &&
+    analysisQueryKey !== undefined
+  ) {
     scheduleFrameLabelCatchUp({
       queryClient,
       fetchAnalysisFrameGroupLabels,

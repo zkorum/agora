@@ -1687,6 +1687,7 @@ export class Dto {
     static fetchAnalysisFrameManifestRequest = z
         .object({
             conversationSlugId: zodSlugId,
+            includeDescriptionAction: z.boolean().optional(),
             analysisView: zodAnalysisView.optional(),
             checkpointViewSnapshotId: z.number().int().positive().optional(),
             freshness: Dto.analysisFreshnessRequest.nullable().default(null),
@@ -1812,8 +1813,24 @@ export class Dto {
             closeId: true,
             selectionRevision: true,
         });
+    private static checkpointSlugId = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
+    private static descriptionCursor = z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,256}$/);
+    private static descriptionAction = z.enum([
+        "automatic",
+        "generate",
+        "pending",
+    ]);
     static analysisFrameManifest = z
         .object({
+            descriptions: z
+                .strictObject({
+                    descriptionCursor: Dto.descriptionCursor,
+                    checkpointSlugId: Dto.checkpointSlugId.optional(),
+                    action: Dto.descriptionAction,
+                })
+                .optional(),
             closedAnalysisSelection: Dto.closedAnalysisSelection.optional(),
             frameKey: Dto.analysisFrameKey.optional(),
             conversationViewSnapshot:
@@ -1913,19 +1930,19 @@ export class Dto {
     static fetchAnalysisCheckpointsResponse = z.array(Dto.analysisCheckpoint);
     static mappingReportLabelsRequest = z.strictObject({
         conversationSlugId: zodSlugId,
-        descriptionCursor: z.string().regex(/^[A-Za-z0-9_-]{1,256}$/),
+        descriptionCursor: Dto.descriptionCursor,
     });
     static mappingReportLabelsResponse = Dto.analysisFrameGroupLabels.omit({
         frameKey: true,
     });
-    private static checkpointSlugId = z.string().regex(/^[A-Za-z0-9_-]{8}$/);
     static mappingReportRequest = z.strictObject({
         conversationSlugId: zodSlugId,
         analysisView: zodAnalysisView.optional(),
         checkpointSlugId: Dto.checkpointSlugId.optional(),
     });
     static mappingDescriptionsRequest = Dto.mappingReportRequest.extend({
-        descriptionCursor: Dto.mappingReportLabelsRequest.shape.descriptionCursor,
+        descriptionCursor:
+            Dto.mappingReportLabelsRequest.shape.descriptionCursor,
         audience: z.enum(["participant", "management"]),
     });
     static mappingDescriptionsResponse = z.strictObject({
@@ -1972,9 +1989,7 @@ export class Dto {
                 .strictObject({
                     descriptionCursor:
                         Dto.mappingReportLabelsRequest.shape.descriptionCursor,
-                    descriptionAction: z
-                        .enum(["automatic", "generate", "pending"])
-                        .optional(),
+                    descriptionAction: Dto.descriptionAction.optional(),
                     groups: z.partialRecord(
                         zodPolisKey,
                         Dto.analysisFrameGroup

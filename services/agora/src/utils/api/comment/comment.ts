@@ -373,6 +373,7 @@ export function useBackendCommentApi() {
   ): Promise<AnalysisFrameManifest> {
     const requestParams: ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequest =
       {
+        includeDescriptionAction: true,
         conversationSlugId: params.conversationSlugId,
         analysisView: params.analysisView,
         checkpointViewSnapshotId: params.checkpointViewSnapshotId,

@@ -14534,6 +14534,7 @@ export interface ApiV1OpinionFetchAnalysisFrameGroupsByFramePostRequest {
     'freshness'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequestFreshness | null;
 }
 export interface ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200Response {
+    'descriptions'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptions;
     'closedAnalysisSelection'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseClosedAnalysisSelection;
     'frameKey'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey;
     'conversationViewSnapshot'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseConversationViewSnapshot;
@@ -14931,6 +14932,20 @@ export interface ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200Resp
     'hiddenOpinionCount': number;
     'isClosed': boolean;
 }
+export interface ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptions {
+    'descriptionCursor': string;
+    'checkpointSlugId'?: string;
+    'action': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptionsActionEnum;
+}
+
+export const ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptionsActionEnum = {
+    Automatic: 'automatic',
+    Generate: 'generate',
+    Pending: 'pending',
+} as const;
+
+export type ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptionsActionEnum = typeof ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptionsActionEnum[keyof typeof ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseDescriptionsActionEnum];
+
 export interface ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKey {
     'mode': ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseFrameKeyModeEnum;
     'conversationViewSnapshotId': number;
@@ -14947,6 +14962,7 @@ export type ApiV1OpinionFetchAnalysisFrameManifestByConversationPost200ResponseF
 
 export interface ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequest {
     'conversationSlugId': string;
+    'includeDescriptionAction'?: boolean;
     'analysisView'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequestAnalysisViewEnum;
     'checkpointViewSnapshotId'?: number;
     'freshness'?: ApiV1OpinionFetchAnalysisFrameManifestByConversationPostRequestFreshness | null;

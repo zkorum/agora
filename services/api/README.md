@@ -131,7 +131,7 @@ for Compose inputs and image versions.
 For reader-requested Mapping group descriptions and translations, configure
 `QUEUE_VALKEY_URL` for rate limiting. Staging and production also require
 `TURNSTILE_ENABLED`, the matching secret and allowed hostnames, and
-`VITE_TURNSTILE_SITE_KEY` at Svelte build time. Existing descriptions remain
+`VITE_TURNSTILE_SITE_KEY` when building Svelte or Vue. Existing descriptions remain
 readable if verification is unavailable.
 
 | Topic | Guide |

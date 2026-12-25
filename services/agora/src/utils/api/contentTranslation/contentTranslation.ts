@@ -77,6 +77,32 @@ export function useBackendContentTranslationApi() {
     }
   }
 
+  async function requestMappingDescriptions({
+    request,
+    signal,
+  }: {
+    request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    signal: AbortSignal;
+  }) {
+    const { url, options } =
+      await DefaultApiAxiosParamCreator().apiV1ParticipantMappingDescriptionsRequestPost(
+        request
+      );
+    const response = await verified({
+      signal,
+      send: async (token) => {
+        const encodedUcan = await buildEncodedUcan(url, options);
+        throwIfAborted(signal);
+        return await endpoints.apiV1ParticipantMappingDescriptionsRequestPost(
+          request,
+          token,
+          createRawAxiosRequestConfig({ encodedUcan, signal })
+        );
+      },
+    });
+    return Dto.mappingDescriptionsResponse.parse(response.data);
+  }
+
   async function requestContentTranslation(
     params: RequestContentTranslationParams,
     signal?: AbortSignal
@@ -150,6 +176,7 @@ export function useBackendContentTranslationApi() {
   }
 
   return {
+    requestMappingDescriptions,
     requestContentTranslation,
     fetchConversationContent,
     fetchProjectContent,

@@ -233,6 +233,11 @@ interface SelectableSnapshotCandidateOption extends SnapshotCandidateOption {
 }
 
 export interface OpinionGroupAnalysisSelection {
+    missingDescriptions?: {
+        createdAt: Date;
+        locale: SupportedDisplayLanguageCodes;
+        hasEnglish: boolean;
+    };
     candidate: SelectedOpinionGroupCandidate | undefined;
     viewState: AnalysisViewState;
     displayableGroupCounts: number[];
@@ -835,6 +840,7 @@ function polisResultQuery({
                 polisConversationConfigTable.facilitatorPreferenceRevision,
             aiLabelingEnabled: polisConversationConfigTable.aiLabelingEnabled,
             viewSnapshotId: sql<number>`${view.id}`.as("view_snapshot_id"),
+            viewCreatedAt: view.createdAt,
             surveyAggregateSnapshotId: view.surveyAggregateSnapshotId,
             closeReplacementGeneration: view.closeReplacementGeneration,
             participantCount: view.participantCount,
@@ -1287,6 +1293,16 @@ export async function getOpinionGroupAnalysisSelection({
     });
 
     return {
+        missingDescriptions:
+            descriptionReadiness.english.expected &&
+            descriptionReadiness.requested.status !== "ready"
+                ? {
+                      createdAt: result.viewCreatedAt,
+                      locale: requestedLocale,
+                      hasEnglish:
+                          descriptionReadiness.english.status === "ready",
+                  }
+                : undefined,
         candidate: {
             conversationId: result.conversationId,
             viewSnapshotId: result.viewSnapshotId,

@@ -50433,6 +50433,9 @@
                                         "type": "string",
                                         "maxLength": 10
                                     },
+                                    "includeDescriptionAction": {
+                                        "type": "boolean"
+                                    },
                                     "analysisView": {
                                         "type": "string",
                                         "enum": [
@@ -50510,6 +50513,32 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
+                                        "descriptions": {
+                                            "type": "object",
+                                            "properties": {
+                                                "descriptionCursor": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                                },
+                                                "checkpointSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{8}$"
+                                                },
+                                                "action": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "automatic",
+                                                        "generate",
+                                                        "pending"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "descriptionCursor",
+                                                "action"
+                                            ],
+                                            "additionalProperties": false
+                                        },
                                         "closedAnalysisSelection": {
                                             "oneOf": [
                                                 {

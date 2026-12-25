@@ -38,6 +38,35 @@
         />
 
         <template v-if="clusterList.length > 1">
+          <div
+            v-if="descriptionControl"
+            class="description-action"
+            :aria-busy="
+              descriptionControl.kind === 'generate' &&
+              descriptionControl.sending
+            "
+          >
+            <ZKButton
+              v-if="descriptionControl.kind === 'generate'"
+              button-type="compactButton"
+              flat
+              color="primary"
+              :loading="descriptionControl.sending"
+              @click="descriptionControl.submit()"
+            >
+              {{
+                t(
+                  descriptionControl.failed
+                    ? "retryDescriptions"
+                    : "generateDescriptions"
+                )
+              }}
+            </ZKButton>
+            <div v-else role="status" class="row items-center q-gutter-x-sm">
+              <q-spinner size="1em" aria-hidden="true" />
+              <span>{{ t("preparingDescriptions") }}</span>
+            </div>
+          </div>
           <p v-if="isImbalanced" class="imbalance-notice">
             <q-icon name="mdi-information-outline" size="0.9rem" />
             {{ t("imbalanceNotice") }}
@@ -124,9 +153,11 @@ import {
   voteLegendTranslations,
 } from "src/components/ui/VoteLegend.i18n";
 import VoteLegend from "src/components/ui/VoteLegend.vue";
+import ZKButton from "src/components/ui-library/ZKButton.vue";
 import type { ConversationScrollContext } from "src/composables/conversation/useConversationParentState";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
 import type { PolisClusters, PolisKey } from "src/shared/types/zod";
+import type { MappingDescriptionControl } from "src/utils/analysis/useMappingDescriptions";
 import { isClustersImbalanced } from "src/utils/component/opinion";
 import { computed, ref, watch } from "vue";
 
@@ -153,6 +184,7 @@ import {
 type ClusterItem = NonNullable<PolisClusters[PolisKey]>;
 
 const props = defineProps<{
+  descriptionControl: MappingDescriptionControl;
   conversationSlugId: string;
   conversationAuthorUsername: string;
   conversationOrganizationName: string;
@@ -246,7 +278,10 @@ const groupsSubtitle = computed(() => {
     return t("groupsSubtitleNoAi");
   }
 
-  if (hasMissingAiGeneratedContent.value) {
+  if (
+    hasMissingAiGeneratedContent.value &&
+    props.descriptionControl?.kind === "preparing"
+  ) {
     return t("groupsSubtitlePendingAi");
   }
 
@@ -268,7 +303,11 @@ const currentAiSummary = computed(() => currentCluster.value?.aiSummary);
 
 const showCurrentGroupAiPendingNotice = computed(() => {
   const cluster = currentCluster.value;
-  if (!props.aiLabelingEnabled || cluster === undefined) {
+  if (
+    !props.aiLabelingEnabled ||
+    cluster === undefined ||
+    props.descriptionControl
+  ) {
     return false;
   }
 
@@ -355,6 +394,15 @@ function selectPreviousDisplayMode(): void {
 </script>
 
 <style lang="scss" scoped>
+.description-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  color: $grey-8;
+  font-size: 0.875rem;
+}
+
 .groups-subtitle {
   font-size: 0.85rem;
   color: #6d6a74;

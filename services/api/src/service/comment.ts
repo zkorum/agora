@@ -56,6 +56,8 @@ import {
     mappingDescriptionCursor,
     type parseMappingDescriptionCursor,
 } from "./mappingDescriptionCursor.js";
+import { mappingDescriptionAction } from "./mappingDescriptionAction.js";
+import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
 import {
     getAnalysisFrameOpinionListScoreSql,
     mappingOutcomeFields,
@@ -2663,24 +2665,52 @@ export async function readAnalysisFrameManifest({
         target.kind === "checkpoint" ? "checkpoint" : "live";
     return {
         manifest: createAnalysisFrameManifest({ selection, frameMode }),
+        missingDescriptions: selection.missingDescriptions,
         frameMode,
         surveySource: selection.surveySource,
     };
 }
 
-// Only Vue uses the legacy access flag.
 export async function fetchAnalysisFrameManifestByConversationSlugId(
     request: AnalysisFrameRead & {
+        includeDescriptionAction?: boolean;
         checkpointViewSnapshotId?: number;
         personalizationUserId?: string;
     },
 ): Promise<AnalysisFrameManifest> {
-    const { manifest } = await readAnalysisFrameManifest({
+    const { manifest, missingDescriptions } = await readAnalysisFrameManifest({
         ...request,
         target: polisResultTarget(request),
     });
+    const { conversationSlugId, checkpointViewSnapshotId } = request;
+    const { frameKey } = manifest;
     return {
         ...manifest,
+        descriptions:
+            request.includeDescriptionAction && frameKey && missingDescriptions
+                ? {
+                      descriptionCursor: mappingDescriptionCursor({
+                          conversationSlugId,
+                          frameKey,
+                          createdAt: missingDescriptions.createdAt,
+                      }),
+                      checkpointSlugId:
+                          checkpointViewSnapshotId === undefined
+                              ? undefined
+                              : analysisCheckpointSlugId({
+                                    method: "mapping",
+                                    conversationSlugId,
+                                    snapshotId: checkpointViewSnapshotId,
+                                }),
+                      action: await mappingDescriptionAction({
+                          db: request.db,
+                          candidateId: frameKey.candidateId,
+                          locale: missingDescriptions.locale,
+                          hasEnglish: missingDescriptions.hasEnglish,
+                          options: manifest.analysisViewResolution.options,
+                      }),
+                  }
+                : undefined,
         hasVotedOnAllAvailableOpinions:
             request.checkpointViewSnapshotId === undefined &&
             request.personalizationUserId !== undefined &&
