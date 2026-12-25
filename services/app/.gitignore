@@ -6,6 +6,7 @@ node_modules
 .netlify
 .wrangler
 test-results
+/test-results-ses_*/
 playwright-report
 /.svelte-kit
 /build
