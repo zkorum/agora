@@ -1,13 +1,24 @@
 import type { locales } from "#lib/paraglide/runtime.js";
 import { toLocale } from "#lib/paraglide/runtime.js";
 
-import { getComparisonFaq } from "./faq-comparison-content";
+import { getComparisonFaq } from "./faq-comparison-content.js";
+import { facilitationSkillHref } from "./links.js";
 
 export interface FaqItem {
   question: string;
   answer: string;
+  bullets?: {
+    lead: string;
+    description: string;
+    preview?: PrioritizingMethod;
+  }[];
+  closingLead?: string;
+  closing?: string;
   comparison?: FaqComparison;
+  prioritizingGuide?: boolean;
 }
+
+export type PrioritizingMethod = "pairwise" | "best-worst" | "quadratic";
 
 export interface FaqComparison {
   firstColumnLabel: string;
@@ -42,26 +53,76 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Who is Agora for?",
             answer:
-              "Agora is for facilitators, event organizers, civic engagement teams, community managers, companies, DAOs, NGOs, public institutions, and any group that needs to understand people across differences.",
+              "Any group that wants to hear everyone, find common ground and move forward together, whether it's making a decision, setting priorities or just collecting ideas.",
+            bullets: [
+              {
+                lead: "Organizations:",
+                description:
+                  "bring out your team's best ideas and agree on what matters most",
+              },
+              {
+                lead: "Communities & events:",
+                description:
+                  "turn audiences into participants, for livelier events and deeper conversations",
+              },
+              {
+                lead: "Civic engagement:",
+                description:
+                  "bring many perspectives together to find ideas that work across divides",
+              },
+              {
+                lead: "Policy and research:",
+                description:
+                  "work through conflicting interests and align stakeholders on a way forward",
+              },
+            ],
           },
           {
             question:
-              "How do I choose between Conversation Mode and Prioritization Mode?",
+              "How do I choose between Gathering, Mapping and Prioritizing?",
             answer:
-              "Use Conversation Mode when the question is still open and you want to gather perspectives, map disagreement, and find common ground. Use Prioritization Mode when you already have proposals and need a ranked list of what matters most. [Read the Facilitation Guide](/resources/facilitation-guide).",
+              "Most questions can work in any of the three. The difference is what you get back. Say you're asking residents how to improve their neighborhood:",
+            bullets: [
+              {
+                lead: "Prioritizing gives you a ranked list.",
+                description:
+                  "Residents add ideas and rank them, for example by comparing them in pairs. You end up with a clear list of what people want most.",
+              },
+              {
+                lead: "Mapping gives you a map of opinions.",
+                description:
+                  "Residents write short statements and respond agree, disagree or unsure to each other's. You see where views split and where there's common ground across groups.",
+              },
+              {
+                lead: "Gathering gives you a pool of proposals.",
+                description:
+                  "It works like a classic call for proposals: residents submit ideas without reacting to each other's yet. You can review them and merge duplicates before moving on to mapping, prioritizing or quadratic voting. It's less engaging, though, because participants can't react right away.",
+              },
+            ],
+            closing: `Each step works on its own, and you can also combine them. [Download the AI skill](${facilitationSkillHref}) or [read the facilitation guide](/resources/facilitation-guide).`,
           },
           {
-            question: "We've reached consensus. What happens next?",
+            question: "How does moderation work?",
+            answer: [
+              "You can moderate participant input at any time, with a reason. Moderated content stops receiving votes and is left out of new analyses. The content and your reason stay visible only in the Moderation History, so participants can see what was moderated and why. You can undo this. If someone keeps causing problems, you can restrict what they can do.",
+              "Participants can also report content such as spam, misleading information, harassment, private information, or illegal content. You see the reason and explanation, but not who sent the report. Agora also reviews reports separately.",
+            ].join("\n\n"),
+            closingLead: "Need more control?",
+            closing:
+              "You can choose to approve contributions before they appear, for the whole project or a single activity. This slows participation, because people have to wait for your approval, so we recommend it only when you need it.",
+          },
+          {
+            question: "Is Agora free to use?",
             answer:
-              "Consensus shows what the group can support, but not what to do first. Move the strongest consensus and bridging proposals into Prioritization Mode, which uses [Solidago](https://solidago.tournesol.app/) for ranked voting. Participants rank the options, and Agora produces a shared priority list that can guide a roadmap, budget, action plan, or final decision. [See how a 30-person team used this process to co-write its AI charter](/resources/ai-charter-workshop).",
+              "Yes, Agora is free to use for now. AI-assisted activity creation and translation come with a limited usage allowance to keep operating costs manageable. For customized project setup, [request a quote](mailto:hello@zkorum.com).",
           },
         ],
       },
       {
-        title: "How Consensus Works",
+        title: "How Mapping Works",
         items: [
           {
-            question: "How does Agora find common ground?",
+            question: "How does Agora map opinions?",
             answer:
               "Participants vote agree, disagree, or unsure on statements. Agora then maps patterns in those votes, not the wording of the statements, to show where people cluster, where they diverge, and which statements receive support across different opinion groups. To build the map, Agora uses [Red Dwarf](https://github.com/polis-community/red-dwarf), an open-source machine-learning library, not a large language model (LLM). The analysis is deterministic: the same votes and settings produce the same map. That reproducibility makes the results easier to verify and more reliable for this task than relying on an LLM alone.",
           },
@@ -82,9 +143,48 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
               "No. Agora identifies opinion groups and finds common ground through deterministic analysis of voting patterns, not generative AI. Once the groups are identified, Mistral Large draws on the statements that best represent each group to give it a name and summarize its views. The names and summaries help explain the results; they don’t determine them. The original statements remain visible under each group, and conversation owners can turn off AI summaries.",
           },
           {
-            question: "How does Prioritization Mode work?",
+            question: "We've reached consensus. What happens next?",
             answer:
-              "Today, Agora uses best–worst voting: participants see small sets of proposals and pick the most and least important in each set. [Solidago](https://solidago.tournesol.app/) combines those choices into a shared ranking. We’re working on adding quadratic voting as another option.",
+              "Consensus shows what the group can support, but not what to do first. Move the strongest consensus and bridging proposals into Prioritizing. Participants rank the options, and Agora produces a shared priority list that can guide a roadmap, budget, action plan, or final decision. [See how a 30-person team used this process to co-write its AI charter](/resources/ai-charter-workshop).",
+          },
+        ],
+      },
+      {
+        title: "How Prioritizing Works",
+        items: [
+          {
+            question: "What methods can I use to prioritize?",
+            answer:
+              "Agora offers three methods. Click on each name below to try:",
+            bullets: [
+              {
+                lead: "Pairwise voting:",
+                description:
+                  "participants choose between two proposals at a time. It's the quickest and simplest way to vote.",
+                preview: "pairwise",
+              },
+              {
+                lead: "Best–worst voting:",
+                description:
+                  "participants pick the most and least important proposals from a small set. Each vote gives more information than a pairwise choice.",
+                preview: "best-worst",
+              },
+              {
+                lead: "Quadratic voting:",
+                description:
+                  "participants spread a limited budget of credits across proposals, showing not only what they prefer but how strongly.",
+                preview: "quadratic",
+              },
+            ],
+            prioritizingGuide: true,
+          },
+          {
+            question: "What is Plural Voting?",
+            answer: [
+              "Plural Voting is an optional, experimental ranking for quadratic voting. It gives more weight to proposals that people from different groups support, so an idea backed by one large group doesn't automatically come first.",
+              "The groups can come from a survey question, such as age or region, or from the opinion groups in a Mapping activity. Everyone votes as usual, and organizers can compare the Plural Voting ranking with the original one, which stays visible.",
+              "It uses [Connection-Oriented Cluster Match (COCM)](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507).",
+            ].join("\n\n"),
           },
         ],
       },
@@ -92,20 +192,22 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
         title: "Privacy & Trust",
         items: [
           {
+            question: "Who can see my data and how I voted?",
+            answer:
+              "You take part under a username, which doesn't have to be your real name. Public results show totals, not how each person voted. We don't use advertising cookies or sell your data for advertising. Organizers can access more detail for their own projects. Our [Privacy Policy](https://www.agoracitizen.app/legal/privacy/) explains who can see what.",
+          },
+          {
             question:
-              "How does Agora protect privacy with zero-knowledge proofs?",
-            answer:
-              "[Zero-knowledge proofs (ZKP)](https://en.wikipedia.org/wiki/Zero-knowledge_proof) let participants prove eligibility or uniqueness without revealing any personal data. For example, proving your age group to Agora without revealing your actual age. Currently Agora supports [ZK Passport](https://rarimo.com/), which allows you to prove citizenship, age, and gender anonymously. Contact us if you want to discover and configure other identity systems such as anonymous proof of event attendance, GPS location, or even WiFi connection.",
+              "How does Agora verify eligibility without revealing personal data?",
+            answer: [
+              "Some projects need to check who is taking part. For these, Agora is compatible with [zero-knowledge proofs](https://en.wikipedia.org/wiki/Zero-knowledge_proof), which let you prove something about yourself without revealing the data behind it. For example, you can prove you're over 18 without sharing your date of birth.",
+              "In past projects, participants have proven their citizenship, that they attended an event, or that they have an email address at a specific university or company. We set up the right proof for each project, so [contact us](mailto:hello@zkorum.com) to discuss yours.",
+            ].join("\n\n"),
           },
           {
-            question: "Is participation on Agora anonymous?",
+            question: "Does Agora offer end-to-end encryption?",
             answer:
-              "Agora supports privacy-preserving participation, but anonymity depends on the setup and on what people write. [Why ZKPs alone are not enough to protect privacy](/resources/why-zk-proofs-alone-arent-enough).",
-          },
-          {
-            question: "How does moderation work?",
-            answer:
-              "Anyone can report content such as spam, misleading, antisocial, sexual, doxxing, or illegal content. Conversation creators and moderators can act on reports, and moderation actions are recorded in moderation history.",
+              "End-to-end encryption is coming. It isn't available yet, and we'll explain what it covers when it launches.",
           },
           {
             question: "Is Agora GDPR compliant?",
@@ -119,8 +221,11 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
         items: [
           {
             question: "Is Agora open source?",
-            answer:
-              "Yes. Agora's code is available on [GitHub](https://github.com/zkorum/agora) under open-source licenses. We encourage auditing, feedback, and contributions from the community. We uphold the vision that democracy needs digital infrastructure that anyone can use, modify, and improve. Our product roadmap is open too. [Help shape what we build next](https://www.agoracitizen.app/conversation/nRAynpw).",
+            answer: [
+              "Yes. Agora's code is available on [GitHub](https://github.com/zkorum/agora) under open-source licenses. We welcome audits, feedback, and contributions.",
+              "Agora also builds on other open-source projects. Mapping uses [Red Dwarf](https://github.com/polis-community/red-dwarf), an opinion-mapping library that we help develop. It is directly inspired by [Pol.is](https://github.com/compdemocracy/polis), which is open source under the AGPL license. For pairwise comparison and best–worst scaling, Prioritizing uses [Solidago](https://solidago.tournesol.app/), developed by Tournesol ([https://tournesol.app/](https://tournesol.app/)).",
+              "We believe democracy needs digital infrastructure that anyone can use, modify, and improve. Our roadmap is open too: [help shape what we build next](https://www.agoracitizen.app/conversation/nRAynpw).",
+            ].join("\n\n"),
           },
           {
             question: "Can Agora work with other tools?",

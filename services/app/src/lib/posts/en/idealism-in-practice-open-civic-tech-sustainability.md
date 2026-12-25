@@ -32,7 +32,7 @@ Real deployments taught us what came next.
 
 As Jean-Lou and other facilitators used Agora, a question naturally emerged: after a group reaches consensus, what next?
 
-[Prioritization Mode](https://www.agoracitizen.network/resources/facilitation-guide) is our answer: participants compare small sets of options, and Agora produces a shared ranking. Conversation Mode shows where a group agrees; Prioritization Mode shows what matters most now. See it in action in [Can 30 People Agree on AI Rules in a Day?](https://www.agoracitizen.network/resources/ai-charter-workshop), a workshop we ran with Jean-Lou in which an AI startup co-wrote and prioritized its own AI charter.
+[Prioritizing](https://www.agoracitizen.network/resources/facilitation-guide) is our answer: participants compare small sets of options, and Agora produces a shared ranking. Mapping shows where a group agrees; Prioritizing shows what matters most now. See it in action in [Can 30 People Agree on AI Rules in a Day?](https://www.agoracitizen.network/resources/ai-charter-workshop), a workshop we ran with Jean-Lou in which an AI startup co-wrote and prioritized its own AI charter.
 
 Each deployment shaped the product, and each feature then served every facilitator, not only the client who asked for it.
 

@@ -32,7 +32,7 @@ Agoraの会話では、参加者が短い意見に「同意」「わからない
 
 Jean-Louや他のファシリテーターがAgoraを使う中で、自然な問いが生まれました。合意に達した後、何をすべきでしょうか。
 
-[優先順位付けモード](https://www.agoracitizen.network/resources/facilitation-guide)が私たちの答えです。参加者は毎回、少数の選択肢を比較し、Agoraが全体の順位をまとめます。会話モードでは何に合意しているかがわかり、優先順位付けモードでは今何が最も重要かがわかります。[30人が1日でAI利用ルールに合意できるか？](https://www.agoracitizen.network/resources/ai-charter-workshop)では、Jean-Louと行ったワークショップで、スタートアップのメンバーが自分たちでAI利用憲章を作り、その内容に優先順位を付けた過程を紹介しています。
+[Prioritizing](https://www.agoracitizen.network/resources/facilitation-guide)が私たちの答えです。参加者は毎回、少数の選択肢を比較し、Agoraが全体の順位をまとめます。Mappingでは何に合意しているかがわかり、Prioritizingでは今何が最も重要かがわかります。[30人が1日でAI利用ルールに合意できるか？](https://www.agoracitizen.network/resources/ai-charter-workshop)では、Jean-Louと行ったワークショップで、スタートアップのメンバーが自分たちでAI利用憲章を作り、その内容に優先順位を付けた過程を紹介しています。
 
 導入のたびに製品が磨かれ、追加された機能は、それを求めた顧客だけでなく、すべてのファシリテーターが利用できるようになりました。
 

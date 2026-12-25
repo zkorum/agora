@@ -45,19 +45,14 @@ test("a hidden mobile header is immediately visible when tabbing into it", async
   ).toBe(0);
 });
 
-test("the root shows the landing page and links to both audiences", async ({
+test("the root shows the landing page and links to the app", async ({
   page,
 }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/");
-  await expect(page.getByText(messages.hero_tagline)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Wisdom of the crowd, without the noise" })).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: messages.hero_cta_primary }).first(),
-  ).toHaveAttribute("href", "#facilitators");
-  await expect(
-    page.getByRole("link", { name: messages.hero_cta_secondary }).first(),
-  ).toHaveAttribute("href", "#citizens");
+  await expect(page.getByRole("link", { name: "Open app" }).first()).toHaveAttribute("href", "https://www.agoracitizen.app/");
 });
 
 test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({

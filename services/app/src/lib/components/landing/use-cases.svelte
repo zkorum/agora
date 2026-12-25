@@ -1,103 +1,76 @@
 <script lang="ts">
-  import businessIllustration from "#lib/assets/landing/use-cases/businesses.svg";
-  import civicIllustration from "#lib/assets/landing/use-cases/civic-participation.svg";
-  import eventsIllustration from "#lib/assets/landing/use-cases/events-conferences.svg";
-  import web3Illustration from "#lib/assets/landing/use-cases/web3-dao.svg";
+  import { landingCopy } from "$components/landing/landing-copy.js";
+  import events from "#lib/assets/use-cases/communities-and-events.webp";
+  import organizations from "#lib/assets/use-cases/organizations.webp";
+  import policymaking from "#lib/assets/use-cases/policymaking.webp";
+  import consultations from "#lib/assets/use-cases/public-consultations.webp";
   import * as m from "#lib/paraglide/messages.js";
-  import SectionHeading from "$ui/landing/section-heading.svelte";
-  import Chip from "$ui/shared/chip.svelte";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
+  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
-  const useCases = [
-    {
-      chip: () => m.usecases_public_consultation_chip(),
-      tagline: () => m.usecases_public_consultation_tagline(),
-      examples: () => m.usecases_public_consultation_examples(),
-      image: civicIllustration,
-    },
-    {
-      chip: () => m.usecases_events_chip(),
-      tagline: () => m.usecases_events_tagline(),
-      examples: () => m.usecases_events_examples(),
-      image: eventsIllustration,
-    },
-    {
-      chip: () => m.usecases_web3_chip(),
-      tagline: () => m.usecases_web3_tagline(),
-      examples: () => m.usecases_web3_examples(),
-      image: web3Illustration,
-    },
-    {
-      chip: () => m.usecases_businesses_chip(),
-      tagline: () => m.usecases_businesses_tagline(),
-      examples: () => m.usecases_businesses_examples(),
-      image: businessIllustration,
-    },
-  ];
+  import { type UseCase, useCases } from "./use-case-content.js";
+
+  const illustrations = {
+    "policy-and-research": policymaking,
+    "civic-engagement": consultations,
+    organizations,
+    "communities-and-events": events,
+  } satisfies Record<UseCase["slug"], string>;
 </script>
 
-<section id="usecases" class="px-8 py-20">
+<section
+  id="usecases"
+  class="
+    scroll-mt-24 px-4 py-20
+    sm:px-8
+  "
+>
   <div class="mx-auto max-w-[1120px]">
-    <SectionHeading label={m.usecases_label()} class="mb-8" />
+    <Text element="h2" size="base" weight="bold">
+      <GradientText>{m.usecases_label()}</GradientText>
+    </Text>
+    <Text size="base" class="mt-2 mb-8 text-secondary-foreground">
+      {landingCopy.landing_use_cases_intro}
+    </Text>
 
-    <div
-      class="
-        grid grid-cols-1 justify-items-center gap-x-5 gap-y-10
-        xl:grid-cols-2 xl:justify-items-start
-      "
-    >
-      {#each useCases as useCase (useCase.image)}
-        <div
+    <div class="grid gap-5 lg:grid-cols-2">
+      {#each useCases as useCase (useCase.slug)}
+        <a
+          href={localizeHref(`/use-cases/${useCase.slug}`)}
           class="
-            flex w-full max-w-[560px] flex-col items-center gap-4
-            sm:flex-row sm:items-start sm:gap-6
+            group grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-4 rounded-2xl
+            border border-gradient-border-light-purple bg-background p-3
+            transition-colors hover:border-primary-light
+            focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-base
+            sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6
           "
         >
-          <div
-            class="
-              size-[160px] shrink-0 overflow-hidden rounded-2xl
-              bg-linear-[115deg] from-gradient-light-purple from-46%
-              to-gradient-light-blue
-              sm:size-[192px]
-            "
-          >
-            <img
-              src={useCase.image}
-              alt=""
-              aria-hidden="true"
-              width="192"
-              height="192"
-              loading="lazy"
-              class="size-full"
-            />
-          </div>
-          <div
-            class="
-              flex min-w-0 flex-col gap-[6px] self-stretch
-              sm:pt-6
-              xl:min-w-[323px]
-            "
-          >
-            <Chip
-              class="
-                self-center
-                sm:self-start
-              ">{useCase.chip()}</Chip
-            >
-            <Text size="base" weight="semibold">
-              {useCase.tagline()}
+          <img
+            src={illustrations[useCase.slug]}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width="480"
+            height="480"
+            class="aspect-square h-auto w-full rounded-xl object-cover"
+          />
+          <div class="min-w-0 py-2">
+            <Text element="h3" size="lg" weight="bold">
+              <GradientText>{useCase.label()}</GradientText>
             </Text>
-            <ul
-              class="
-                list-disc ps-6 text-base tracking-ui text-secondary-foreground
-              "
+            <Text size="base" class="mt-1 text-secondary-foreground">
+              {useCase.description()}
+            </Text>
+            <Text
+              size="sm"
+              weight="semibold"
+              class="mt-3 text-primary-dark group-hover:underline"
             >
-              {#each useCase.examples().split("|") as example, j (j)}
-                <li>{example}</li>
-              {/each}
-            </ul>
+              {landingCopy.landing_view_use_case}
+            </Text>
           </div>
-        </div>
+        </a>
       {/each}
     </div>
   </div>

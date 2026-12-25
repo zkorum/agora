@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" role="img" aria-labelledby="title desc">
   <title id="title">टीम के अनुभव से बदलते समय के अनुरूप एआई चार्टर तक</title>
-  <desc id="desc">चार चरण: शुरुआती सर्वेक्षण, चर्चा मोड, प्राथमिकता निर्धारण मोड और नियमित रूप से समीक्षा किया जाने वाला चार्टर।</desc>
+  <desc id="desc">चार चरण: शुरुआती सर्वेक्षण, Mapping, Prioritizing और नियमित रूप से समीक्षा किया जाने वाला चार्टर।</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f8f6ff"/>
@@ -34,14 +34,14 @@
 
     <rect x="355" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="#d8d2ec" stroke-width="2"/>
     <text x="380" y="290" fill="#756f8e" font-size="17" font-weight="600">दिन भर</text>
-    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">चर्चा</text>
+    <text x="380" y="335" fill="#2d226c" font-size="25" font-weight="700">Mapping</text>
     <text x="380" y="375" fill="#55506d" font-size="18">25 प्रतिभागी</text>
     <text x="380" y="403" fill="#55506d" font-size="18">730 मत</text>
     <text x="380" y="431" fill="#55506d" font-size="18">10 कथनों पर सहमति</text>
 
     <rect x="630" y="245" width="230" height="210" rx="22" fill="#ffffff" stroke="url(#accent)" stroke-width="4"/>
     <text x="655" y="290" fill="#756f8e" font-size="17" font-weight="600">दिन के अंत में</text>
-    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">प्राथमिकता निर्धारण</text>
+    <text x="655" y="335" fill="#2d226c" font-size="25" font-weight="700">Prioritizing</text>
     <text x="655" y="375" fill="#55506d" font-size="18">सहमति वाले कथनों से</text>
     <text x="655" y="403" fill="#55506d" font-size="18">टीम ने अपनी साझा</text>
     <text x="655" y="431" fill="#55506d" font-size="18">प्राथमिकताएँ तय कीं</text>
