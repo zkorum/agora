@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "提出した投票内容が削除されます。アンケートの回答は変更されません。",
   "participant_qv_withdraw_closed_help": "投票を取り消しても、公開済みの集計結果やアンケートの回答は変わりません。アクティビティが再開された場合、この投票は集計されません。",
   "participant_mapping_withdraw_title": "この投票を取り消しますか？",
-  "participant_mapping_change_title": "投票を「{choice}」に変更しますか？",
   "participant_comparison_withdraw_title": "この比較を取り消しますか？",
   "participant_comparison_change_title": "この回答を変更しますか？",
   "participant_vote_withdraw_help": "今回の選択を取り消しても、公開済みの結果は変わりません。アクティビティが再開された場合、今回の選択は集計から除外され、再度投票できるようになります。",

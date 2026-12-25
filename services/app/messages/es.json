@@ -649,7 +649,6 @@
   "participant_qv_withdraw_help": "Se eliminará la papeleta que enviaste. Tus respuestas a las encuestas no cambiarán.",
   "participant_qv_withdraw_closed_help": "Si retiras tu papeleta, no cambiarán los totales publicados ni tus respuestas a las encuestas. Si se reabre la actividad, esta papeleta no contará.",
   "participant_mapping_withdraw_title": "¿Retirar este voto?",
-  "participant_mapping_change_title": "¿Cambiar tu voto a «{choice}»?",
   "participant_comparison_withdraw_title": "¿Retirar esta comparación?",
   "participant_comparison_change_title": "¿Cambiar esta respuesta?",
   "participant_vote_withdraw_help": "Si retiras tu elección, los resultados publicados no cambiarán. Si se reabre la actividad, esta elección no contará y podrás volver a votar.",

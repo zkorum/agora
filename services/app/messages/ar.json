@@ -649,7 +649,6 @@
   "participant_qv_withdraw_help": "ستُزال ورقة اقتراعك المقدّمة. ستبقى إجاباتك على الاستبيانات كما هي.",
   "participant_qv_withdraw_closed_help": "لن يغيّر سحب ورقة اقتراعك أعداد الأصوات المنشورة أو إجاباتك عن أسئلة الاستبيان. إذا أُعيد فتح النشاط، فلن تُحتسب هذه الورقة.",
   "participant_mapping_withdraw_title": "هل تريد سحب هذا الصوت؟",
-  "participant_mapping_change_title": "هل تريد تغيير صوتك إلى «{choice}»؟",
   "participant_comparison_withdraw_title": "هل تريد سحب هذه المقارنة؟",
   "participant_comparison_change_title": "هل تريد تغيير هذه الإجابة؟",
   "participant_vote_withdraw_help": "لن يغيّر سحب اختيارك النتائج المنشورة. إذا أُعيد فتح النشاط، فلن يُحتسب هذا الاختيار وستتمكن من التصويت مجددًا.",

@@ -1411,6 +1411,7 @@ export const zodOpinionItem = z
     .strict();
 export const zodDisplayedOpinionItem = zodOpinionItem.extend({
     displayContent: zodOpinionDisplayedContent,
+    voteCountsVisible: z.boolean().optional(),
 });
 const zodAnalysisOpinionContent = z.discriminatedUnion("status", [
     z

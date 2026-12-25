@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "Ihr abgegebener Stimmzettel wird entfernt. Ihre Antworten auf die Umfragen bleiben erhalten.",
   "participant_qv_withdraw_closed_help": "Wenn Sie Ihren Stimmzettel zurückziehen, bleiben die veröffentlichten Stimmenzahlen und Ihre Antworten auf die Umfragen unverändert. Wird die Aktivität wieder geöffnet, zählt dieser Stimmzettel nicht mehr.",
   "participant_mapping_withdraw_title": "Diese Stimme zurückziehen?",
-  "participant_mapping_change_title": "Stimme in „{choice}“ ändern?",
   "participant_comparison_withdraw_title": "Diesen Vergleich zurückziehen?",
   "participant_comparison_change_title": "Diese Antwort ändern?",
   "participant_vote_withdraw_help": "Wenn Sie Ihre Auswahl zurückziehen, bleiben die veröffentlichten Ergebnisse unverändert. Wird die Aktivität wieder geöffnet, zählt diese Auswahl nicht mehr und Sie können erneut abstimmen.",

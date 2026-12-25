@@ -11093,6 +11093,7 @@ export interface ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOn
     'isEdited'?: boolean;
     'management'?: ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagement;
     'displayContent': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent;
+    'voteCountsVisible'?: boolean;
 }
 export interface ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent {
     'sourceVersion': string;

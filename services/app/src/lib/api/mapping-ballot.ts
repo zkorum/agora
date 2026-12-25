@@ -50,7 +50,11 @@ export interface BallotUpdate extends MappingChoice {
 type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
-  admit: (onpresent: () => boolean) => Promise<boolean>;
+  optimistic: boolean;
+  admit: (input: {
+    onpresent: () => boolean;
+    previous: BallotUpdate | undefined;
+  }) => Promise<boolean>;
   reject: (result: {
     superseded: boolean;
     denial?: Denial;
@@ -187,7 +191,6 @@ export function createMappingBallot({
     const { opinionSlugId, sourceVersion, choice } = intent;
     function reject(reason: { denial: Denial } | { error: unknown }) {
       const superseded = pending.has(opinionSlugId);
-      if (superseded) update(opinionSlugId, receipts.get(opinionSlugId));
       intent.reject({ superseded, ...reason });
     }
     let accepted = false;
@@ -253,10 +256,14 @@ export function createMappingBallot({
     try {
       let ready = false;
       try {
-        ready = await intent.admit(() => {
-          if (stopped() || retired.has(slug) || pending.has(slug)) return false;
-          update(slug, receipts.get(slug));
-          return true;
+        ready = await intent.admit({
+          previous: receipts.get(slug),
+          onpresent() {
+            if (stopped() || retired.has(slug) || pending.has(slug))
+              return false;
+            update(slug, receipts.get(slug));
+            return true;
+          },
         });
       } catch (error) {
         if (!signal.aborted && !retired.has(slug)) {
@@ -329,7 +336,7 @@ export function createMappingBallot({
     choose(intent: Intent) {
       const { opinionSlugId, sourceVersion, choice } = intent;
       pending.set(opinionSlugId, intent);
-      if (!choice || running.has(opinionSlugId))
+      if (!choice || intent.optimistic || running.has(opinionSlugId))
         update(opinionSlugId, {
           opinionSlugId,
           sourceVersion,

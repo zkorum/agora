@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "आपका जमा किया हुआ मतपत्र हटा दिया जाएगा। सर्वेक्षण के आपके उत्तर नहीं बदलेंगे।",
   "participant_qv_withdraw_closed_help": "मतपत्र वापस लेने से वोटों की प्रकाशित कुल संख्या या सर्वेक्षण के आपके उत्तर नहीं बदलेंगे। अगर गतिविधि फिर से खुलती है, तो इस मतपत्र के वोट नहीं गिने जाएँगे।",
   "participant_mapping_withdraw_title": "यह वोट वापस लें?",
-  "participant_mapping_change_title": "अपना वोट बदलकर “{choice}” करें?",
   "participant_comparison_withdraw_title": "यह तुलना वापस लें?",
   "participant_comparison_change_title": "यह जवाब बदलें?",
   "participant_vote_withdraw_help": "अपनी पसंद वापस लेने से प्रकाशित परिणाम नहीं बदलेंगे। अगर गतिविधि फिर से खुलती है, तो यह पसंद नहीं गिनी जाएगी और आप दोबारा वोट दे सकेंगे।",

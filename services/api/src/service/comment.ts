@@ -164,10 +164,12 @@ import {
 interface LatestConversationOpinionCountSnapshot {
     participantCount: number;
     analysisSnapshotId: number | null;
+    voteCountsVisible: boolean;
 }
 
 interface OpinionDisplayCounts {
     numParticipants: number;
+    voteCountsVisible: boolean;
     numAgrees: number;
     numDisagrees: number;
     numPasses: number;
@@ -362,13 +364,14 @@ async function fetchLatestConversationOpinionCountSnapshot({
     }
 
     const snapshot = snapshotRows[0];
-    // Legacy clients require numeric counts. Use the existing no-snapshot
-    // representation for restricted results, including individual links.
+    const voteCountsVisible =
+        getCommunityResultsRestriction(snapshot) === undefined;
     return {
         participantCount: snapshot.participantCount,
-        analysisSnapshotId: getCommunityResultsRestriction(snapshot)
-            ? null
-            : snapshot.analysisSnapshotId,
+        voteCountsVisible,
+        analysisSnapshotId: voteCountsVisible
+            ? snapshot.analysisSnapshotId
+            : null,
     };
 }
 
@@ -386,15 +389,14 @@ async function fetchOpinionDisplayCounts({
         conversationId,
     });
 
-    if (snapshot.analysisSnapshotId === null) {
-        // Keep counts snapshot-only. Do not fall back to live opinion counters.
-        return {
-            numParticipants: snapshot.participantCount,
-            numAgrees: 0,
-            numDisagrees: 0,
-            numPasses: 0,
-        };
-    }
+    const display = {
+        numParticipants: snapshot.participantCount,
+        voteCountsVisible: snapshot.voteCountsVisible,
+        numAgrees: 0,
+        numDisagrees: 0,
+        numPasses: 0,
+    };
+    if (snapshot.analysisSnapshotId === null) return display;
 
     const countRows = await db
         .select({
@@ -414,22 +416,7 @@ async function fetchOpinionDisplayCounts({
         )
         .limit(1);
 
-    if (countRows.length === 0) {
-        return {
-            numParticipants: snapshot.participantCount,
-            numAgrees: 0,
-            numDisagrees: 0,
-            numPasses: 0,
-        };
-    }
-
-    const counts = countRows[0];
-    return {
-        numParticipants: snapshot.participantCount,
-        numAgrees: counts.numAgrees,
-        numDisagrees: counts.numDisagrees,
-        numPasses: counts.numPasses,
-    };
+    return { ...display, ...countRows[0] };
 }
 
 interface GetCommentSlugIdLastCursorProps {
@@ -1014,6 +1001,7 @@ export async function fetchOpinionsByPostId({
             opinionSlugId: opinionResponse.commentSlugId,
             createdAt: opinionResponse.createdAt,
             numParticipants: latestCountSnapshot.participantCount,
+            voteCountsVisible: latestCountSnapshot.voteCountsVisible,
             numDisagrees: opinionResponse.numDisagrees ?? 0,
             numAgrees: opinionResponse.numAgrees ?? 0,
             numPasses: opinionResponse.numPasses ?? 0,
@@ -1382,10 +1370,7 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionSlugId: commentResponse.commentSlugId,
             createdAt: commentResponse.createdAt,
             updatedAt: commentResponse.updatedAt,
-            numParticipants: counts.numParticipants,
-            numDisagrees: counts.numDisagrees,
-            numAgrees: counts.numAgrees,
-            numPasses: counts.numPasses,
+            ...counts,
             username: commentResponse.username,
             moderation: moderationProperties,
             isSeed: commentResponse.isSeed,

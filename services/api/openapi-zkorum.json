@@ -37776,6 +37776,9 @@
                                                                                 "additionalProperties": false
                                                                             }
                                                                         ]
+                                                                    },
+                                                                    "voteCountsVisible": {
+                                                                        "type": "boolean"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -39404,6 +39407,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -40276,6 +40282,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -40837,6 +40846,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -41534,6 +41546,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -42220,6 +42235,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -42741,6 +42759,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -113871,6 +113892,9 @@
                                                                         "additionalProperties": false
                                                                     }
                                                                 ]
+                                                            },
+                                                            "voteCountsVisible": {
+                                                                "type": "boolean"
                                                             }
                                                         },
                                                         "required": [
@@ -114298,6 +114322,9 @@
                                                                         "additionalProperties": false
                                                                     }
                                                                 ]
+                                                            },
+                                                            "voteCountsVisible": {
+                                                                "type": "boolean"
                                                             }
                                                         },
                                                         "required": [

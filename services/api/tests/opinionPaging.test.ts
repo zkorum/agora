@@ -167,6 +167,26 @@ describe("opinion paging and unanswered progress", () => {
         expect([...second.items.keys()]).toEqual(["opinion1"]);
     });
 
+    it("distinguishes empty public tallies from withheld counts", async () => {
+        const first = async () =>
+            (await fetchPage({ db, cursor: null, limit: 1 })).items.get(
+                "opinion3",
+            );
+        const empty = { numAgrees: 0, numDisagrees: 0, numPasses: 0 };
+        expect(await first()).toMatchObject({
+            ...empty,
+            voteCountsVisible: true,
+        });
+        await db
+            .update(conversationTable)
+            .set({ communityResultsVisibility: "while_closed" })
+            .where(eq(conversationTable.slugId, conversationSlugId));
+        expect(await first()).toMatchObject({
+            ...empty,
+            voteCountsVisible: false,
+        });
+    });
+
     it("paginates only the viewer's statements without requiring a vote", async () => {
         const first = await fetchPage({
             db,

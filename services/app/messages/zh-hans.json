@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "你提交的选票将被移除。问卷回答不会改变。",
   "participant_qv_withdraw_closed_help": "撤回选票不会改变已发布的总票数或你的问卷回答。如果活动重新开放，这张选票将不再计入结果。",
   "participant_mapping_withdraw_title": "撤回这一票？",
-  "participant_mapping_change_title": "将投票改为“{choice}”？",
   "participant_comparison_withdraw_title": "撤回这次比较？",
   "participant_comparison_change_title": "更改这个回答？",
   "participant_vote_withdraw_help": "撤回这次选择不会改变已发布的结果。如果活动重新开放，这次选择将不再计入结果，届时你才能重新投票。",

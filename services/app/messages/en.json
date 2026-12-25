@@ -562,7 +562,6 @@
   "participant_qv_withdraw_help": "This removes your submitted ballot. Your survey answers stay as they are.",
   "participant_qv_withdraw_closed_help": "Withdrawing your ballot won’t change the published totals or your survey answers. If the activity reopens, this ballot won’t count.",
   "participant_mapping_withdraw_title": "Withdraw this vote?",
-  "participant_mapping_change_title": "Change your vote to “{choice}”?",
   "participant_comparison_withdraw_title": "Withdraw this comparison?",
   "participant_comparison_change_title": "Change this answer?",
   "participant_vote_withdraw_help": "Withdrawing your choice won’t change the published results. If the activity reopens, this choice won’t count and you can vote again.",

@@ -5392,6 +5392,7 @@ export type PostApiV1ConversationParticipantFeedbackResponses = {
                         canRequestAlternate: boolean;
                     } | null;
                 };
+                voteCountsVisible?: boolean;
             };
         } | {
             kind: 'prioritizationItem';
@@ -5746,6 +5747,7 @@ export type PostApiV1OpinionCreateResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         };
         loginStatus: {
             isKnown: true;
@@ -5896,6 +5898,7 @@ export type PostApiV1OpinionEditResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         };
     } | {
         success: false;
@@ -6007,6 +6010,7 @@ export type PostApiV1OpinionNextUnansweredResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         };
         remainingCount: number;
     } | {
@@ -6128,6 +6132,7 @@ export type PostApiV1OpinionFetchPageResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         }>;
         nextCursor: {
             kind: 'created';
@@ -6265,6 +6270,7 @@ export type PostApiV1OpinionFetchBySlugIdListResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         };
         conversationSlugId: string;
         isOwn: boolean;
@@ -6362,6 +6368,7 @@ export type PostApiV1OpinionFetchHiddenPageResponses = {
                     canRequestAlternate: boolean;
                 } | null;
             };
+            voteCountsVisible?: boolean;
         }>;
         nextCursor: {
             kind: 'created';

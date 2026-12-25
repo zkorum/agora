@@ -649,7 +649,6 @@
   "participant_qv_withdraw_help": "פתק ההצבעה שהגשת יוסר. התשובות שלך לסקרים לא ישתנו.",
   "participant_qv_withdraw_closed_help": "ביטול ההצבעה לא ישנה את סך הקולות שפורסם או את התשובות שלך לסקרים. אם הפעילות תיפתח מחדש, פתק ההצבעה הזה לא ייספר.",
   "participant_mapping_withdraw_title": "לבטל את ההצבעה הזו?",
-  "participant_mapping_change_title": "לשנות את ההצבעה ל״{choice}״?",
   "participant_comparison_withdraw_title": "לבטל את ההשוואה הזו?",
   "participant_comparison_change_title": "לשנות את התשובה הזו?",
   "participant_vote_withdraw_help": "ביטול הבחירה שלך לא ישנה את התוצאות שפורסמו. רק אם הפעילות תיפתח מחדש יהיה אפשר להצביע שוב, והבחירה שבוטלה לא תיספר.",

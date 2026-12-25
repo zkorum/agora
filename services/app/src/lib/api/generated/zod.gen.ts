@@ -17145,7 +17145,8 @@ export const zPostApiV1ConversationParticipantFeedbackResponse = z.object({
                             canRequestAlternate: z.boolean()
                         }).nullable()
                     })
-                ])
+                ]),
+                voteCountsVisible: z.boolean().optional()
             })
         }),
         z.object({
@@ -17456,7 +17457,8 @@ export const zPostApiV1OpinionCreateResponse = z.union([
                         canRequestAlternate: z.boolean()
                     }).nullable()
                 })
-            ])
+            ]),
+            voteCountsVisible: z.boolean().optional()
         }),
         loginStatus: z.object({
             isKnown: z.literal(true),
@@ -17677,7 +17679,8 @@ export const zPostApiV1OpinionEditResponse = z.union([
                         canRequestAlternate: z.boolean()
                     }).nullable()
                 })
-            ])
+            ]),
+            voteCountsVisible: z.boolean().optional()
         })
     }),
     z.object({
@@ -17820,7 +17823,8 @@ export const zPostApiV1OpinionNextUnansweredResponse = z.union([
                         canRequestAlternate: z.boolean()
                     }).nullable()
                 })
-            ])
+            ]),
+            voteCountsVisible: z.boolean().optional()
         }),
         remainingCount: z.int().lte(9007199254740991)
     }),
@@ -17949,7 +17953,8 @@ export const zPostApiV1OpinionFetchPageResponse = z.object({
                     canRequestAlternate: z.boolean()
                 }).nullable()
             })
-        ])
+        ]),
+        voteCountsVisible: z.boolean().optional()
     })),
     nextCursor: z.union([
         z.object({
@@ -18111,7 +18116,8 @@ export const zPostApiV1OpinionFetchBySlugIdListResponse = z.array(z.object({
                     canRequestAlternate: z.boolean()
                 }).nullable()
             })
-        ])
+        ]),
+        voteCountsVisible: z.boolean().optional()
     }),
     conversationSlugId: z.string().max(10),
     isOwn: z.boolean()
@@ -18236,7 +18242,8 @@ export const zPostApiV1OpinionFetchHiddenPageResponse = z.object({
                     canRequestAlternate: z.boolean()
                 }).nullable()
             })
-        ])
+        ]),
+        voteCountsVisible: z.boolean().optional()
     })),
     nextCursor: z.union([
         z.object({

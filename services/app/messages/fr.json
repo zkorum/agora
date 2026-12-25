@@ -635,7 +635,6 @@
   "participant_qv_withdraw_help": "Votre bulletin sera retiré. Vos réponses aux questionnaires resteront inchangées.",
   "participant_qv_withdraw_closed_help": "Le retrait de votre bulletin ne modifiera ni les totaux publiés ni vos réponses aux questionnaires. Si l’activité est rouverte, ce bulletin ne comptera plus.",
   "participant_mapping_withdraw_title": "Retirer ce vote ?",
-  "participant_mapping_change_title": "Changer votre vote pour « {choice} » ?",
   "participant_comparison_withdraw_title": "Retirer cette comparaison ?",
   "participant_comparison_change_title": "Modifier cette réponse ?",
   "participant_vote_withdraw_help": "Le retrait de votre choix ne modifiera pas les résultats publiés. Si l’activité est rouverte, ce choix ne comptera plus et vous pourrez à nouveau voter.",

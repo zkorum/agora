@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "你提交的選票將被移除。問卷回答不會改變。",
   "participant_qv_withdraw_closed_help": "撤回選票不會改變已發布的總票數或你的問卷回答。若活動重新開放，這張選票將不再計入結果。",
   "participant_mapping_withdraw_title": "撤回這一票？",
-  "participant_mapping_change_title": "將投票改為「{choice}」？",
   "participant_comparison_withdraw_title": "撤回這次比較？",
   "participant_comparison_change_title": "變更這個回答？",
   "participant_vote_withdraw_help": "撤回這次選擇不會改變已發布的結果。若活動重新開放，這次選擇將不再計入結果，屆時你才能再次投票。",

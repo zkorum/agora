@@ -2029,14 +2029,18 @@ for (const closed of [false, true]) {
     const dialog = page.getByRole("dialog", {
       name: en.participant_mapping_withdraw_title,
     });
-    await dialog
-      .getByRole("button", { name: en.project_create_cancel })
-      .click();
-    await expect(agree).toBeChecked();
-    await expect(agree).toBeFocused();
-    expect(writes).toHaveLength(0);
-    await agree.click();
-    await dialog.getByRole("button", { name: en.auth_confirm }).click();
+    if (closed) {
+      await dialog
+        .getByRole("button", { name: en.project_create_cancel })
+        .click();
+      await expect(agree).toBeChecked();
+      await expect(agree).toBeFocused();
+      expect(writes).toHaveLength(0);
+      await agree.click();
+      await dialog.getByRole("button", { name: en.auth_confirm }).click();
+    } else {
+      await expect(dialog).toHaveCount(0);
+    }
     await expect(agree).toBeDisabled();
     await expect(agree).not.toBeChecked();
     await expect(disagree).toBeChecked();
@@ -2359,6 +2363,89 @@ test("an edit retry never restores retired wording or an unlinked author", async
   await expect(page.getByText(/gardener/)).toHaveCount(0);
 });
 
+test("a first Mapping vote updates public counts through rapid corrections and keeps restricted counts hidden", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  const items = ["trees", "buses"].map((opinionSlugId) => ({
+    ...mappingStatement({ opinionSlugId, text: opinionSlugId }),
+    numAgrees: 0,
+    numDisagrees: 0,
+    voteCountsVisible: opinionSlugId === "trees",
+  }));
+  await page.route("**/opinion/fetch-page", (route) =>
+    route.fulfill({ json: { items, nextCursor: null } }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/participant/onboarding/status", (route) =>
+    route.fulfill({ json: { status: "ready" } }),
+  );
+  const release = Promise.withResolvers<undefined>();
+  const writes: string[] = [];
+  await page.route("**/vote/cast", async (route) => {
+    writes.push(
+      z
+        .object({ chosenOption: z.string() })
+        .parse(route.request().postDataJSON()).chosenOption,
+    );
+    await release.promise;
+    await route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: "/activity/activity" });
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  const tally = page.getByRole("img", { name: /Agree: \d+%/ });
+  try {
+    await agree.first().click();
+    await expect(tally).toHaveAccessibleName(/Agree: 100%/);
+    await expect.poll(() => writes).toEqual(["agree"]);
+    await page
+      .getByRole("radio", { name: en.authoring_disagree, exact: true })
+      .first()
+      .click();
+    await expect(tally).toHaveAccessibleName(/Disagree: 100%/);
+    const unsure = page
+      .getByRole("radio", { name: en.authoring_unsure, exact: true })
+      .first();
+    await unsure.click();
+    await expect(tally).toHaveAccessibleName(/Unsure: 100%/);
+    await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
+    for (const stream of getActivityStreams(projectApi))
+      stream.write(
+        `event: opinion_vote_counts_updated\ndata: ${JSON.stringify({
+          conversationSlugId: "activity",
+          opinionVoteCounts: [
+            {
+              opinionSlugId: "trees",
+              numParticipants: 1,
+              numAgrees: 0,
+              numDisagrees: 1,
+              numPasses: 0,
+            },
+          ],
+          timestamp: Date.now(),
+        })}\n\n`,
+      );
+    await expect(tally).toHaveAccessibleName(/Disagree: 50%, Unsure: 50%/);
+    await unsure.click();
+    await expect(tally).toHaveCount(0);
+    expect(writes).toEqual(["agree"]);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect.poll(() => writes).toEqual(["agree", "cancel"]);
+  await agree.last().click();
+  await expect(agree.last()).toBeChecked();
+  await expect(tally).toHaveCount(0);
+});
+
 test("older vote deliveries cannot roll back a selected statement's tally", async ({
   page,
   projectApi,
@@ -2662,7 +2749,7 @@ test("removing a linked statement announces it and keeps the current turn", asyn
   await expect(page.getByText(en.mapping_preview_complete)).toBeVisible();
 });
 
-test("Mapping allows quick corrections after a slow guest handoff, then asks on review", async ({
+test("Mapping allows quick corrections after a slow guest handoff and on review", async ({
   page,
   projectApi,
 }) => {
@@ -2739,15 +2826,9 @@ test("Mapping allows quick corrections after a slow guest handoff, then asks on 
     .click();
   await expect(disagree).toBeChecked();
   await agree.click();
-  await expect(
-    page.getByRole("dialog", {
-      name: en.participant_mapping_change_title.replace(
-        "{choice}",
-        en.authoring_agree,
-      ),
-    }),
-  ).toBeVisible();
-  expect(choices).toEqual(["agree", "disagree"]);
+  await expect(agree).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => choices).toEqual(["agree", "disagree", "agree"]);
 });
 
 test("a lost vote reply can be checked after auto-advance without voting twice", async ({
@@ -2928,21 +3009,8 @@ test("the first guest vote keeps its breakdown through a slow history read and r
     name: en.authoring_disagree,
     exact: true,
   });
-  const change = page.getByRole("dialog", {
-    name: en.participant_mapping_change_title.replace(
-      "{choice}",
-      en.authoring_disagree,
-    ),
-  });
   await disagree.click();
-  await expect(change).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(agree).toBeChecked();
-  await expect(page.getByText(en.participant_mapping_vote_failed)).toHaveCount(
-    0,
-  );
-  await disagree.click();
-  await change.getByRole("button", { name: en.auth_confirm }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByText(en.participant_mapping_vote_failed),
   ).toBeVisible();
@@ -3191,7 +3259,7 @@ test("Mapping explains when a statement disappears during onboarding", async ({
   expect(casts).toBe(0);
 });
 
-test("onboarding never changes an account's existing vote without confirmation", async ({
+test("onboarding preserves an account's existing vote until the participant chooses again", async ({
   page,
   projectApi,
 }) => {
@@ -3238,9 +3306,10 @@ test("onboarding never changes an account's existing vote without confirmation",
   await expect(page.getByRole("radio", { checked: true })).toHaveAccessibleName(
     en.authoring_disagree,
   );
-  await agree.click();
-  await expect(page.getByRole("dialog")).toBeVisible();
   expect(casts).toBe(0);
+  await agree.click();
+  await expect(agree).toBeChecked();
+  await expect.poll(() => casts).toBe(1);
 });
 
 test("a first guest survey answer resumes the vote even if Discover reorders the list", async ({

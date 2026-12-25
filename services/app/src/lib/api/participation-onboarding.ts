@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { activeSessionOptions } from "./active-session.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -61,6 +62,33 @@ export function forgetParticipationStatus({
   });
 }
 
+const recentStatusMs = 30_000;
+
+export function hasRecentAdmission({
+  cache,
+  ...scope
+}: ParticipationRead & { cache: QueryClient }) {
+  const active = cache.getQueryData(activeSessionOptions(scope).queryKey);
+  if (
+    !active ||
+    ("userId" in active ? active.userId : undefined) !== scope.viewerId
+  )
+    return false;
+  const { queryKey } = participationStatusOptions({
+    ...scope,
+    sessionKind: active.kind,
+    allowRecentStatus: true,
+  });
+  const state = cache.getQueryState(queryKey);
+  return (
+    state?.status === "success" &&
+    state.fetchStatus === "idle" &&
+    !state.isInvalidated &&
+    state.data?.status === "ready" &&
+    Date.now() - state.dataUpdatedAt < recentStatusMs
+  );
+}
+
 export function participationStatusOptions({
   client,
   conversationSlugId,
@@ -85,7 +113,7 @@ export function participationStatusOptions({
       allowRecentStatus &&
       state.status === "success" &&
       state.fetchStatus === "idle"
-        ? 30_000
+        ? recentStatusMs
         : 0,
     queryFn: async ({ signal }) => {
       const { data } = await postApiV1ConversationParticipantOnboardingStatus({

@@ -653,7 +653,6 @@
   "participant_qv_withdraw_help": "برگهٔ رأی ارسالی شما حذف می‌شود. پاسخ‌های شما به نظرسنجی‌ها تغییری نمی‌کند.",
   "participant_qv_withdraw_closed_help": "با پس گرفتن برگهٔ رأی، مجموع رأی‌ها در نتایج منتشرشده و پاسخ‌هایتان به نظرسنجی‌ها تغییری نمی‌کنند. اگر فعالیت دوباره باز شود، این برگهٔ رأی شمرده نمی‌شود.",
   "participant_mapping_withdraw_title": "این رأی را پس می‌گیرید؟",
-  "participant_mapping_change_title": "رأی خود را به «{choice}» تغییر می‌دهید؟",
   "participant_comparison_withdraw_title": "این مقایسه را پس می‌گیرید؟",
   "participant_comparison_change_title": "این پاسخ را تغییر می‌دهید؟",
   "participant_vote_withdraw_help": "با پس گرفتن انتخابتان، نتایج منتشرشده تغییری نمی‌کنند. اگر فعالیت دوباره باز شود، این انتخاب دیگر شمرده نمی‌شود و می‌توانید دوباره رأی دهید.",
