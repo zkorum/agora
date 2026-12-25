@@ -2,7 +2,7 @@ import type { z } from "zod";
 import type { Dto } from "./types/dto.js";
 
 const FALLBACK_GRACE_MS = 700;
-const TRANSLATING_GRACE_MS = 2500;
+const TRANSLATING_GRACE_MS = 4000;
 export const OPINION_GROUP_TRANSLATION_CHECK_MS = 450;
 export const OPINION_GROUP_DESCRIPTION_FEEDBACK_MS = 30_000;
 

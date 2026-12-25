@@ -230,7 +230,7 @@ it("extends only active translations, keeps revealed English and caps rapid repl
     await vi.advanceTimersByTimeAsync(550);
     expect(Object.keys(hiddenFallbackLabels?.value ?? {})).toEqual(["0"]);
     update("Second", "processing");
-    await vi.advanceTimersByTimeAsync(1499);
+    await vi.advanceTimersByTimeAsync(2999);
     expect(hiddenFallbackLabels?.value?.["0"]).toBeDefined();
     await vi.advanceTimersByTimeAsync(1);
     expect(hiddenFallbackLabels?.value).toBeUndefined();

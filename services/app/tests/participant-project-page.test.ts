@@ -5948,9 +5948,9 @@ test("Mapping waits longer only for English labels with an active translation", 
   await page.goto("/activity/activity?tab=analysis&view=groups");
   await checked;
   await expect(page.getByText("Cyclists").first()).toBeVisible();
-  await page.clock.fastForward(800);
+  await page.clock.fastForward(2800);
   await expect(page.getByText("Walkers").first()).toBeHidden();
-  await page.clock.fastForward(2500);
+  await page.clock.fastForward(1500);
   await expect(page.getByText("Walkers").first()).toBeVisible();
 });
 
