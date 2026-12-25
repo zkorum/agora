@@ -1017,7 +1017,7 @@ export async function tryFlushVotes({
     }
 }
 
-async function finishConversationClose({
+export async function finishConversationClose({
     transitioned,
     voteBuffer,
     valkey,

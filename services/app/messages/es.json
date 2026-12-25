@@ -1139,7 +1139,7 @@
   "linked_picker_no_sources": "No hay actividades compatibles que puedas elegir como origen en este proyecto.",
   "linked_picker_amend_help": "Elige una recopilación anterior y las respuestas que los participantes podrán revisar.",
   "linked_picker_mapping_help": "Elige las respuestas originales de la recopilación que servirán de base para redactar las afirmaciones del mapeo.",
-  "linked_mapping_generation_preparing": "Preparando borradores de afirmaciones a partir de las respuestas seleccionadas…",
+  "linked_mapping_generation_preparing": "Generando afirmaciones vinculadas… Puedes seguir editando el borrador y guardarlo.",
   "linked_mapping_generation_limit": "Se alcanzó el límite de procesamiento. Elige menos respuestas para generar afirmaciones.",
   "linked_mapping_generation_stopped": "No se puede reintentar esta solicitud. Cambia la selección de respuestas para empezar de nuevo.",
   "linked_mapping_generation_rate_limit": "Demasiadas solicitudes para generar afirmaciones. Inténtalo más tarde.",

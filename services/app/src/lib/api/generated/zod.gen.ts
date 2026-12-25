@@ -27908,6 +27908,7 @@ export const zPostApiV1ConversationDraftLinkedReviewResponse = z.object({
         z.object({
             kind: z.enum(['selected']),
             sourceTitle: z.string(),
+            canCloseSource: z.boolean().optional(),
             selection: z.union([
                 z.object({
                     sourceConversationSlugId: z.string().max(10),
@@ -34294,7 +34295,12 @@ export const zPostApiV1ConversationManagementResolveResponse = z.object({
         'comparisons',
         'qv'
     ]),
-    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
+    projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
+    closableSource: z.object({
+        id: z.string().max(10),
+        title: z.string(),
+        conversationType: z.enum(['gathering', 'polis'])
+    }).optional()
 });
 
 /**

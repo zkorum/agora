@@ -1125,7 +1125,7 @@
   "linked_picker_no_sources": "Ce projet ne contient aucune activité source compatible.",
   "linked_picker_amend_help": "Choisissez une collecte antérieure et les réponses que les participants pourront réviser.",
   "linked_picker_mapping_help": "Choisissez les réponses originales de la collecte qui serviront à rédiger les propositions de la cartographie.",
-  "linked_mapping_generation_preparing": "Préparation des propositions à partir des réponses sélectionnées…",
+  "linked_mapping_generation_preparing": "Génération des propositions liées… Vous pouvez continuer à modifier votre brouillon et l’enregistrer.",
   "linked_mapping_generation_limit": "La limite de traitement est atteinte. Sélectionnez moins de réponses pour générer des propositions.",
   "linked_mapping_generation_stopped": "Impossible de relancer cette demande. Modifiez la sélection de réponses pour recommencer.",
   "linked_mapping_generation_rate_limit": "Trop de demandes de génération de propositions. Réessayez plus tard.",

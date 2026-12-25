@@ -1052,7 +1052,7 @@
   "linked_picker_no_sources": "No compatible source activities in this project.",
   "linked_picker_amend_help": "Choose an earlier Gathering and the responses participants can revise.",
   "linked_picker_mapping_help": "Choose the original Gathering responses to use as the source for draft Mapping statements.",
-  "linked_mapping_generation_preparing": "Preparing draft statements from the selected responses…",
+  "linked_mapping_generation_preparing": "Generating linked statements… You can keep editing and save your draft.",
   "linked_mapping_generation_limit": "The processing limit was reached. Choose fewer responses to generate statements.",
   "linked_mapping_generation_stopped": "This request can’t be retried. Change the selected responses to start again.",
   "linked_mapping_generation_rate_limit": "Too many requests to generate statements. Try again later.",

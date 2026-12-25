@@ -2,8 +2,10 @@
   import { useQueryClient } from "@tanstack/svelte-query";
   import { onDestroy, onMount, untrack } from "svelte";
 
+  import { refreshAfterSourceClose } from "#lib/api/activity-report-cache.js";
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { refreshDraftOverview } from "#lib/api/draft-cache.js";
+  import { linkedSourceCatalogOptions } from "#lib/api/linked-draft.js";
   import { managementConversationMethodOptions } from "#lib/api/management-conversation-method.js";
   import {
     confirmPublishedActivitySave,
@@ -11,6 +13,7 @@
   } from "#lib/api/published-activity-save.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     combinePublishedReviews,
     type PublishedContributor,
@@ -24,6 +27,8 @@
   import { showSuccessToast } from "$ui/shared/toast.js";
 
   import { getActivityPreviewVisit } from "./activity-preview-visit.svelte.js";
+  import CloseActivityRows from "./close-activity-rows.svelte";
+  import { createCloseActivitySelection } from "./close-activity-selection.svelte.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import { getManagementToolbar } from "./management-toolbar.js";
@@ -75,6 +80,12 @@
   let abandoning = $state(false);
   let pendingRefresh: readonly PublishedContributor[] = [];
   let saveConfirmed = false;
+  const selection = createCloseActivitySelection();
+  let offeredId: string | undefined;
+  let offer = $state.raw<Awaited<ReturnType<typeof reviewSource>>>();
+  const selectedSource = $derived(
+    offer && selection.includes(offer.source.id) ? offer.source : undefined,
+  );
 
   function close() {
     if (!active() || busy) return;
@@ -138,33 +149,71 @@
     const visibilityChanged =
       preferences?.isIndexed !== undefined ||
       preferences?.shareWhenClosed !== undefined;
-    if (visibilityChanged && !setupChanged) {
+    const { userId } = session;
+    const closedSource = saveConfirmed ? selectedSource : undefined;
+    if (closedSource && offer && userId) {
+      refreshAfterSourceClose({
+        cache,
+        userId,
+        projectSlugId: offer.projectSlugId,
+        source: closedSource,
+      });
+    } else if (visibilityChanged && !setupChanged) {
       const { projectSlugId } = toolbar;
-      const { userId } = session;
       if (projectSlugId && userId)
         refreshDraftOverview({ cache, userId, projectSlugId });
     }
-    if (setupChanged || visibilityChanged)
+    if (setupChanged || visibilityChanged || closedSource)
       void cache.invalidateQueries({ queryKey: ["participant-project-page"] });
     result = { kind: "satisfied" };
     for (const part of pendingRefresh) part.discard();
     await refresh();
   }
 
+  async function reviewSource() {
+    const { projectSlugId } = toolbar;
+    if (projectSlugId) {
+      const catalog = linkedSourceCatalogOptions({
+        client: session.client,
+        getUserId: () => session.userId,
+        onSessionError: session.reportSessionError,
+        locale: getDisplayLocale(),
+        projectSlugId,
+      });
+      const current = cache
+        .getQueryData(catalog.queryKey)
+        ?.find(({ id }) => id === conversationSlugId);
+      if (current && !current.linkedConversation) return;
+    }
+    const resolved = await recheckManagement("review-source");
+    if (resolved?.closableSource)
+      return {
+        projectSlugId: resolved.projectSlugId,
+        source: resolved.closableSource,
+      };
+  }
+
   async function review() {
     if (!opening || !active() || busy || receipt) return;
     busy = true;
-    // Preserve the keyboard user's Retry target while re-reading a failed review.
     if (result?.kind !== "blocked") result = undefined;
     try {
       const parts = opening.parts.filter((part) => part.dirty());
-      const sections = await Promise.all(
-        parts.map(async (part) => ({
-          section: part.section,
-          review: await part.review(),
-        })),
-      );
+      const [sections, source] = await Promise.all([
+        Promise.all(
+          parts.map(async (part) => ({
+            section: part.section,
+            review: await part.review(),
+          })),
+        ),
+        parts.length ? reviewSource() : undefined,
+      ]);
       if (!active()) return;
+      offer = source;
+      if (offer && offeredId !== offer.source.id) {
+        offeredId = offer.source.id;
+        selection.reset([offer.source.id]);
+      }
       result = combinePublishedReviews(sections);
       if (result.kind === "satisfied") await finish();
     } catch (error) {
@@ -174,32 +223,31 @@
     }
   }
 
-  // A save can be forbidden by a policy lock. Only the signed Setup
-  // resolution can retire this activity's management reads and staged edits.
-  async function recheckManagement() {
+  async function recheckManagement(purpose: "review-source" | "save-access") {
     if (!active() || !session.userId || !session.client) return;
     const options = managementConversationMethodOptions({
       client: session.client,
       getUserId: () => (active() ? session.userId : undefined),
       body: { conversationSlugId, section: "setup" },
-      onSessionError(error) {
-        session.reportSessionError(error);
-        if (active() && hasHttpStatus(error, [401, 403, 404])) {
-          // Clear visit-local settings before the denied page unmounts contributors.
-          visit.discard();
-          visit.closeReview();
-        }
-      },
+      onSessionError: session.reportSessionError,
     });
-    // Neither join a pre-save bookmark read nor replace its confirmed data
-    // with an error if the access check itself is unavailable.
-    const queryKey = [...options.queryKey, "save-access"];
+    const queryKey = [...options.queryKey, purpose];
     const cancel = () => void cache.cancelQueries({ queryKey, exact: true });
     lifetime.signal.addEventListener("abort", cancel);
     try {
-      await cache.query({ ...options, queryKey, gcTime: 0 });
-    } catch {
-      // Keep the original rejection or unconfirmed receipt for a read-only retry.
+      const resolved = await cache.query({
+        ...options,
+        queryKey,
+        select: undefined,
+        gcTime: 0,
+      });
+      if (resolved !== "unavailable") return resolved;
+      if (active()) {
+        visit.discard();
+        visit.closeReview();
+      }
+    } catch (error) {
+      if (purpose === "review-source") throw error;
     } finally {
       lifetime.signal.removeEventListener("abort", cancel);
     }
@@ -220,7 +268,13 @@
       return;
     const changes = receipt
       ? undefined
-      : { method: opening.method, ...result.change };
+      : {
+          method: opening.method,
+          ...result.change,
+          ...(selectedSource && {
+            closeSourceConversationSlugId: selectedSource.id,
+          }),
+        };
     let staleSurvey = false;
     busy = true;
     try {
@@ -243,7 +297,7 @@
       if (!saved) {
         receipt = target;
         if (hasHttpStatus(receiptError, [401, 403, 404]))
-          await recheckManagement();
+          await recheckManagement("save-access");
         return;
       }
       receipt = undefined;
@@ -262,7 +316,8 @@
         };
         return;
       }
-      if (hasHttpStatus(error, [403, 404])) await recheckManagement();
+      if (hasHttpStatus(error, [403, 404]))
+        await recheckManagement("save-access");
       staleSurvey = !!changes?.survey && hasHttpStatus(error, 409);
       fail(error);
     } finally {
@@ -410,6 +465,13 @@
             </ul>
           </section>
         {/each}
+        {#if offer}
+          <CloseActivityRows
+            sources={[offer.source]}
+            {selection}
+            disabled={busy || confirming || !!receipt}
+          />
+        {/if}
       </div>
     {:else if result?.kind === "blocked" || result?.kind === "repair"}
       <p role="alert">{result.message}</p>

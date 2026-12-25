@@ -934,6 +934,7 @@
       {#if draftResult.publicationOwners.length}
         <DraftPublication
           result={draftResult}
+          {linked}
           method={"allowOpposition" in draft.change ? "qv" : "comparisons"}
           disabled={pending ||
             !!keptSettings ||

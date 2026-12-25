@@ -5191,6 +5191,7 @@ export type ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOfSourceTy
 export interface ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1 {
     'kind': ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1KindEnum;
     'sourceTitle': string;
+    'canCloseSource'?: boolean;
     'selection': ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1Selection;
     'needsRefresh': boolean;
     'mappingSuggestions'?: Array<ApiV1ConversationDraftLinkedReviewPost200ResponseReviewOneOf1MappingSuggestionsInner>;
@@ -6015,6 +6016,7 @@ export interface ApiV1ConversationDraftQvPublishPostRequest {
     'draftSlugId': string;
     'expectedRevision': number;
     'organizationSlugId'?: string;
+    'closeSourceConversationSlugId'?: string;
 }
 /**
  * @type ApiV1ConversationDraftQvResolvePost200Response
@@ -9004,6 +9006,7 @@ export type ApiV1ConversationManagementActivitySavePostRequest = ApiV1Conversati
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf {
     'conversationSlugId': string;
     'saveId': string;
+    'closeSourceConversationSlugId'?: string;
     'participation'?: ApiV1ConversationManagementActivitySavePostRequestOneOfParticipation;
     'survey'?: ApiV1ConversationManagementActivitySavePostRequestOneOfSurvey;
     'method': ApiV1ConversationManagementActivitySavePostRequestOneOfMethodEnum;
@@ -9019,6 +9022,7 @@ export type ApiV1ConversationManagementActivitySavePostRequestOneOfMethodEnum = 
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf1 {
     'conversationSlugId': string;
     'saveId': string;
+    'closeSourceConversationSlugId'?: string;
     'participation'?: ApiV1ConversationManagementActivitySavePostRequestOneOfParticipation;
     'survey'?: ApiV1ConversationManagementActivitySavePostRequestOneOfSurvey;
     'method': ApiV1ConversationManagementActivitySavePostRequestOneOf1MethodEnum;
@@ -9098,6 +9102,7 @@ export interface ApiV1ConversationManagementActivitySavePostRequestOneOf1SetupCo
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2 {
     'conversationSlugId': string;
     'saveId': string;
+    'closeSourceConversationSlugId'?: string;
     'participation'?: ApiV1ConversationManagementActivitySavePostRequestOneOfParticipation;
     'survey'?: ApiV1ConversationManagementActivitySavePostRequestOneOfSurvey;
     'method': ApiV1ConversationManagementActivitySavePostRequestOneOf2MethodEnum;
@@ -9122,6 +9127,7 @@ export interface ApiV1ConversationManagementActivitySavePostRequestOneOf2SetupAd
 export interface ApiV1ConversationManagementActivitySavePostRequestOneOf3 {
     'conversationSlugId': string;
     'saveId': string;
+    'closeSourceConversationSlugId'?: string;
     'participation'?: ApiV1ConversationManagementActivitySavePostRequestOneOfParticipation;
     'survey'?: ApiV1ConversationManagementActivitySavePostRequestOneOf3Survey;
     'method': ApiV1ConversationManagementActivitySavePostRequestOneOf3MethodEnum;
@@ -10345,6 +10351,7 @@ export interface ApiV1ConversationManagementQvSetupPost200ResponseAnyOf {
 export interface ApiV1ConversationManagementResolvePost200Response {
     'method': ApiV1ConversationManagementResolvePost200ResponseMethodEnum;
     'projectSlugId': string;
+    'closableSource'?: ApiV1ConversationManagementResolvePost200ResponseClosableSource;
 }
 
 export const ApiV1ConversationManagementResolvePost200ResponseMethodEnum = {
@@ -10355,6 +10362,19 @@ export const ApiV1ConversationManagementResolvePost200ResponseMethodEnum = {
 } as const;
 
 export type ApiV1ConversationManagementResolvePost200ResponseMethodEnum = typeof ApiV1ConversationManagementResolvePost200ResponseMethodEnum[keyof typeof ApiV1ConversationManagementResolvePost200ResponseMethodEnum];
+
+export interface ApiV1ConversationManagementResolvePost200ResponseClosableSource {
+    'id': string;
+    'title': string;
+    'conversationType': ApiV1ConversationManagementResolvePost200ResponseClosableSourceConversationTypeEnum;
+}
+
+export const ApiV1ConversationManagementResolvePost200ResponseClosableSourceConversationTypeEnum = {
+    Gathering: 'gathering',
+    Polis: 'polis',
+} as const;
+
+export type ApiV1ConversationManagementResolvePost200ResponseClosableSourceConversationTypeEnum = typeof ApiV1ConversationManagementResolvePost200ResponseClosableSourceConversationTypeEnum[keyof typeof ApiV1ConversationManagementResolvePost200ResponseClosableSourceConversationTypeEnum];
 
 export interface ApiV1ConversationManagementResolvePostRequest {
     'conversationSlugId': string;

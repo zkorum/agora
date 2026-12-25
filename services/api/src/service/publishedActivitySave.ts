@@ -28,7 +28,8 @@ import {
     manageGatheringResultsVisibility,
 } from "./gathering.js";
 import { lockGatheringConversation } from "./gatheringAccess.js";
-import { applyPublishedQvItems } from "./managementLinks.js";
+import { applyPublishedQvItems, lockLinkedSourceForClose } from "./managementLinks.js";
+import { closeConversationInTransaction, finishConversationClose } from "./post.js";
 import { applyPublishedActivitySurvey } from "./publishedActivitySurvey.js";
 import { applyPublishedComparisonChanges } from "./publishedComparisonSetup.js";
 import {
@@ -250,7 +251,6 @@ export async function savePublishedActivity({
                     ...scope,
                     changesParticipation: participation !== undefined,
                 });
-                // Recheck membership, moderation, project and method after any lock wait.
                 const { activity } = await loadSurveyActivity(scope);
                 if (
                     activity.projectId !== lockedProjectId ||
@@ -294,7 +294,19 @@ export async function savePublishedActivity({
                     workIds.push(...applied.workIds);
                     refresh ||= applied.refresh;
                 }
-                // Schedule once from the final inputs, even when both sections changed.
+                const source = request.closeSourceConversationSlugId
+                    ? await lockLinkedSourceForClose({
+                          tx,
+                          targetId: activity.conversationId,
+                          projectId: lockedProjectId,
+                          sourceSlugId: request.closeSourceConversationSlugId,
+                      })
+                    : undefined;
+                const sourceClose = source && !source.closed
+                    ? await closeConversationInTransaction({ tx, conversationSlugId: source.slugId })
+                    : undefined;
+                if (sourceClose && !sourceClose.transitioned && sourceClose.reason === "not_allowed")
+                    throw httpErrors.conflict("Linked source cannot be closed");
                 const conversation =
                     buildSurveyAnalysisRefreshContext(activity);
                 const wake =
@@ -304,6 +316,7 @@ export async function savePublishedActivity({
                         conversation,
                     }));
                 return {
+                    sourceClose,
                     workIds,
                     conversation: wake ? conversation : undefined,
                 };
@@ -311,7 +324,8 @@ export async function savePublishedActivity({
     });
     if ("success" in result)
         throw httpErrors.conflict("Seed statement changed");
-    // Workers may observe the save only after the receipt and all sections commit.
+    if (result.sourceClose?.transitioned)
+        await finishConversationClose({ transitioned: result.sourceClose, voteBuffer, valkey });
     if (result.conversation)
         await wakeScheduledConversationAnalysisForSurveyChange({
             conversation: result.conversation,

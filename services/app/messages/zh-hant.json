@@ -1143,7 +1143,7 @@
   "linked_picker_no_sources": "這個專案中沒有可作為來源的活動。",
   "linked_picker_amend_help": "選擇先前的收集活動，以及參與者可以修改的回應。",
   "linked_picker_mapping_help": "從收集活動中選擇原始回應，作為草擬觀點映射陳述的依據。",
-  "linked_mapping_generation_preparing": "正在根據所選回應草擬陳述…",
+  "linked_mapping_generation_preparing": "正在產生關聯陳述…你可以繼續編輯並儲存草稿。",
   "linked_mapping_generation_limit": "已達處理上限。請減少所選回應的數量，再產生陳述。",
   "linked_mapping_generation_stopped": "無法重試此要求。請變更所選回應後重新開始。",
   "linked_mapping_generation_rate_limit": "產生陳述的要求過多。請稍後再試。",

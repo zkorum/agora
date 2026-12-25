@@ -312,10 +312,7 @@
           <li><bdi>{choice.label.trim()}</bdi></li>
         {/each}
       </ul>
-      <fieldset class="grid min-w-0 gap-2">
-        <legend class="mb-2 font-semibold">{m.project_detail_polis()}</legend>
-        <CloseActivityRows sources={offers} {selection} />
-      </fieldset>
+      <CloseActivityRows sources={offers} {selection} {disabled} />
     </div>
   {/if}
   {#snippet footer()}

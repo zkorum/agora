@@ -30,7 +30,8 @@
   let {
     projectSlugId,
     targetType,
-    sourceId,
+    currentSource,
+    selected,
     sourceTitle,
     clear,
     busy,
@@ -43,7 +44,8 @@
   }: {
     projectSlugId: string;
     targetType: LinkedConversationType;
-    sourceId: string | undefined;
+    currentSource: LinkedConversationSource | undefined;
+    selected: boolean;
     sourceTitle: string | undefined;
     clear: boolean;
     busy: boolean;
@@ -66,21 +68,25 @@
     }),
     enabled: !clear,
   }));
-  const choices = $derived(
-    !catalog.isError || isTransientReadFailure(catalog.error)
-      ? (catalog.data ?? []).filter(
-          (item) =>
-            item.status !== "draft" &&
-            compatibleLinkedSource({
-              sourceType: item.conversationType,
-              targetType,
-            }),
-        )
-      : [],
-  );
-  let choice = $derived(sourceId);
+  const choices = $derived.by(() => {
+    if (catalog.isError && !isTransientReadFailure(catalog.error)) return [];
+    const sources = (catalog.data ?? []).filter(
+      (item) =>
+        item.status !== "draft" &&
+        compatibleLinkedSource({
+          sourceType: item.conversationType,
+          targetType,
+        }),
+    );
+    return currentSource &&
+      !sources.some((item) => item.id === currentSource.id)
+      ? [currentSource, ...sources]
+      : sources;
+  });
+  let choice = $derived(currentSource?.id);
+  const unchangedGathering = $derived(targetType === "gathering" && selected);
   const source = $derived(
-    choice === sourceId
+    unchangedGathering && choice === currentSource?.id
       ? undefined
       : choices.find((item) => item.id === choice),
   );
@@ -102,7 +108,7 @@
       else
         onconfirm({
           sourceType: "gathering",
-          sourceConversationSlugId: source.slugId,
+          sourceConversationSlugId: source.id,
           closeSourceOnPublish: false,
         });
     }
@@ -152,7 +158,7 @@
             placeholder={m.linked_picker_choose()}
             items={choices.map((item) => ({
               value: item.id,
-              disabled: item.id === sourceId,
+              disabled: unchangedGathering && item.id === currentSource?.id,
               label: item.title || m.project_workspace_activity_untitled(),
               description: conversationKinds[item.conversationType].label(),
             }))}
@@ -164,7 +170,7 @@
           {/if}
         {/if}
       {/if}
-      {#if !clear && targetType === "polis" && sourceId}
+      {#if !clear && targetType === "polis" && selected && choice !== currentSource?.id}
         <p>{m.linked_mapping_source_change()}</p>
       {/if}
       {@render feedback()}

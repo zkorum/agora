@@ -2356,6 +2356,7 @@ export function createConversationDraftService({
             .select({
                 conversationId: conversationTable.id,
                 slugId: conversationTable.slugId,
+                isClosed: conversationTable.isClosed,
                 title: conversationContentTable.title,
                 body: conversationContentTable.body,
                 sourceLanguageCode: conversationContentTable.sourceLanguageCode,
@@ -2517,6 +2518,12 @@ export function createConversationDraftService({
         const communityResultsVisibility =
             readDraftCommunityResultsVisibility(stored.content);
         const selection = stored.linkedConversation;
+        if (
+            byBookmark &&
+            request.closeSourceConversationSlugId !== undefined &&
+            request.closeSourceConversationSlugId !== selection?.sourceConversationSlugId
+        )
+            throw httpErrors.conflict("Linked source changed");
         const draftContent = readDraftContent({
             content: stored.content,
             conversationType: draft.conversationType,
@@ -2669,7 +2676,13 @@ export function createConversationDraftService({
                                       tx,
                                       userId,
                                       draftId,
-                                      selection,
+                                      selection: byBookmark
+                                          ? {
+                                                ...selection,
+                                                closeSourceOnPublish:
+                                                    request.closeSourceConversationSlugId !== undefined,
+                                            }
+                                          : selection,
                                       targetType: draft.conversationType,
                                       items: linkedItems ?? [],
                                   }),
@@ -3049,7 +3062,7 @@ export function createConversationDraftService({
                         return { ...bookmark, review: { ...base, needsRefresh: true } };
                     throw error;
                 }
-                return { ...bookmark, review: { ...base, needsRefresh: false,
+                return { ...bookmark, review: { ...base, needsRefresh: false, canCloseSource: !source.isClosed,
                     linkedItems: draft.linkedPrioritizingItems, mappingSuggestions: draft.mappingSuggestions,
                     mappingGeneration: draft.mappingGeneration && {
                         ...draft.mappingGeneration,

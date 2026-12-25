@@ -1143,7 +1143,7 @@
   "linked_picker_no_sources": "In diesem Projekt steht keine passende Quellaktivität zur Auswahl.",
   "linked_picker_amend_help": "Wählen Sie eine frühere Ideensammlung und die Antworten aus, die Teilnehmende überarbeiten können.",
   "linked_picker_mapping_help": "Wählen Sie die ursprünglichen Antworten aus der Ideensammlung als Grundlage für die Aussagen im Meinungsbild.",
-  "linked_mapping_generation_preparing": "Aus den ausgewählten Antworten werden Entwürfe für Aussagen erstellt …",
+  "linked_mapping_generation_preparing": "Verknüpfte Aussagen werden erstellt … Sie können Ihren Entwurf weiter bearbeiten und speichern.",
   "linked_mapping_generation_limit": "Das Verarbeitungslimit ist erreicht. Wählen Sie weniger Antworten aus, um Aussagen zu erstellen.",
   "linked_mapping_generation_stopped": "Dieser Vorgang kann nicht wiederholt werden. Ändern Sie die Auswahl der Antworten, um neu zu starten.",
   "linked_mapping_generation_rate_limit": "Zu viele Anfragen zum Erstellen von Aussagen. Versuchen Sie es später erneut.",

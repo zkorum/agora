@@ -87311,6 +87311,9 @@
                                                         "sourceTitle": {
                                                             "type": "string"
                                                         },
+                                                        "canCloseSource": {
+                                                            "type": "boolean"
+                                                        },
                                                         "selection": {
                                                             "oneOf": [
                                                                 {
@@ -89096,6 +89099,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -91415,6 +91422,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -94205,6 +94216,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -95887,6 +95902,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -115603,6 +115622,10 @@
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
                                             "participation": {
                                                 "type": "object",
                                                 "properties": {
@@ -116239,6 +116262,10 @@
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
                                             "participation": {
                                                 "type": "object",
                                                 "properties": {
@@ -116839,6 +116866,10 @@
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
                                             "participation": {
                                                 "type": "object",
                                                 "properties": {
@@ -117342,6 +117373,10 @@
                                                 "type": "string",
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
                                             },
                                             "participation": {
                                                 "type": "object",
@@ -126891,6 +126926,31 @@
                                         "projectSlugId": {
                                             "type": "string",
                                             "pattern": "^[A-Za-z0-9_-]{7}$"
+                                        },
+                                        "closableSource": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "maxLength": 10
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "conversationType": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "gathering",
+                                                        "polis"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "title",
+                                                "conversationType"
+                                            ],
+                                            "additionalProperties": false
                                         }
                                     },
                                     "required": [

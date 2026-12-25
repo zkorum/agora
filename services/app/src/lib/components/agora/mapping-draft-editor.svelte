@@ -147,6 +147,7 @@
   let linkedEditor = $state<{
     blocksPublication(): boolean;
     changeSelection(): void;
+    generationFeedback(): Snippet;
   }>();
   let removalReview = $state<{
     confirm(
@@ -173,6 +174,33 @@
   type LocalChanges = MappingDraftChanges & { removedSeeds?: Seed[] };
   const local: LocalChanges = $derived(staged?.changes ?? {});
   const linkedReview = $derived(linkedReviewForPreview(linked));
+  const generation = $derived(
+    linkedReview?.kind === "selected"
+      ? linkedReview.mappingGeneration
+      : undefined,
+  );
+  const generatedRevision = $derived(
+    linked.data?.review.kind === "selected" &&
+      linked.data.review.mappingGeneration?.status === "ready" &&
+      draft &&
+      linked.data.revision > draft.revision
+      ? linked.data.revision
+      : undefined,
+  );
+  function refreshLinkedDraft() {
+    void query.refetch();
+    if (previewVisit.open) void previewQuery.refetch();
+  }
+  function syncGeneratedDraft() {
+    if (generatedRevision !== undefined && !busy) untrack(refreshLinkedDraft);
+  }
+  $effect(syncGeneratedDraft);
+  const preparingStatements = $derived(
+    !linked.isError &&
+      (generation?.status === "queued" ||
+        generation?.status === "running" ||
+        (generatedRevision !== undefined && query.isFetching)),
+  );
   const suggestions = $derived(
     linkedReview?.kind === "selected"
       ? (linkedReview.mappingSuggestions?.filter((row) => row.accepted) ?? [])
@@ -1096,13 +1124,11 @@
       <LiveLinkedDraftReview
         bind:this={linkedEditor}
         query={linked}
+        {preparingStatements}
         disabled={locked || dirty}
         {projectSlugId}
         targetType="polis"
-        onsaved={() => {
-          void query.refetch();
-          void previewQuery.refetch();
-        }}
+        onsaved={refreshLinkedDraft}
       />
       <Panel appearance="activity" labelledby={`${formId}-seeds`}>
         <header class="mb-4 grid gap-1.5">
@@ -1170,6 +1196,10 @@
               }
             }
           />
+          {#if linkedEditor}
+            {@const feedback = linkedEditor.generationFeedback()}
+            {@render feedback()}
+          {/if}
           {#if staged?.state === "editing" && !linked.isPending && !linkedCurrent(draft)}
             <div class="flex flex-wrap items-center gap-2">
               <span id={`${formId}-linked-origin`}
@@ -1320,6 +1350,8 @@
       {#if result.publicationOwners?.length}
         <MappingDraftPublication
           {result}
+          {linked}
+          {preparingStatements}
           disabled={locked ||
             dirty ||
             !!issue ||

@@ -1139,7 +1139,7 @@
   "linked_picker_no_sources": "אין בפרויקט הזה פעילויות מקור מתאימות.",
   "linked_picker_amend_help": "יש לבחור פעילות איסוף קודמת ואת התגובות שהמשתתפים יוכלו לערוך.",
   "linked_picker_mapping_help": "יש לבחור את התגובות המקוריות מפעילות האיסוף שישמשו בסיס לניסוח היגדים למיפוי.",
-  "linked_mapping_generation_preparing": "טיוטות ההיגדים נכתבות על בסיס התגובות שנבחרו…",
+  "linked_mapping_generation_preparing": "ההיגדים המקושרים נוצרים כעת… אפשר להמשיך לערוך את הטיוטה ולשמור אותה.",
   "linked_mapping_generation_limit": "הגעת למגבלת העיבוד. כדי ליצור היגדים יש לבחור פחות תגובות.",
   "linked_mapping_generation_stopped": "אי אפשר לחזור על הניסיון הזה. כדי להתחיל מחדש יש לשנות את בחירת התגובות.",
   "linked_mapping_generation_rate_limit": "התקבלו יותר מדי בקשות ליצירת היגדים. יש לנסות שוב מאוחר יותר.",

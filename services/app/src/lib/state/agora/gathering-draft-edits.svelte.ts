@@ -17,7 +17,6 @@ export type GatheringDraftSnapshot = Pick<
 export interface GatheringDraftPatch {
   title?: string;
   descriptionHtml?: string;
-  closeSourceOnPublish?: boolean;
   responseFormat?: GatheringResponseFormat;
   preModerationEnabledOverride?: boolean | null;
   allowNewResponses?: boolean;

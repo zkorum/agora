@@ -14800,6 +14800,7 @@ export type PostApiV1ConversationDraftLinkedReviewResponses = {
         } | {
             kind: 'selected';
             sourceTitle: string;
+            canCloseSource?: boolean;
             selection: {
                 sourceConversationSlugId: string;
                 closeSourceOnPublish: boolean;
@@ -15184,6 +15185,7 @@ export type PostApiV1ConversationDraftQvPublishData = {
         draftSlugId: string;
         expectedRevision: number;
         organizationSlugId?: string;
+        closeSourceConversationSlugId?: string;
     };
     path?: never;
     query?: never;
@@ -15672,6 +15674,7 @@ export type PostApiV1ConversationDraftComparisonsPublishData = {
         draftSlugId: string;
         expectedRevision: number;
         organizationSlugId?: string;
+        closeSourceConversationSlugId?: string;
     };
     path?: never;
     query?: never;
@@ -16256,6 +16259,7 @@ export type PostApiV1ConversationDraftGatheringPublishData = {
         draftSlugId: string;
         expectedRevision: number;
         organizationSlugId?: string;
+        closeSourceConversationSlugId?: string;
     };
     path?: never;
     query?: never;
@@ -16584,6 +16588,7 @@ export type PostApiV1ConversationDraftMappingPublishData = {
         draftSlugId: string;
         expectedRevision: number;
         organizationSlugId?: string;
+        closeSourceConversationSlugId?: string;
     };
     path?: never;
     query?: never;
@@ -19566,6 +19571,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
     body: {
         conversationSlugId: string;
         saveId: string;
+        closeSourceConversationSlugId?: string;
         participation?: {
             preferences?: {
                 expected: {
@@ -19681,6 +19687,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
     } | {
         conversationSlugId: string;
         saveId: string;
+        closeSourceConversationSlugId?: string;
         participation?: {
             preferences?: {
                 expected: {
@@ -19787,6 +19794,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
     } | {
         conversationSlugId: string;
         saveId: string;
+        closeSourceConversationSlugId?: string;
         participation?: {
             preferences?: {
                 expected: {
@@ -19879,6 +19887,7 @@ export type PostApiV1ConversationManagementActivitySaveData = {
     } | {
         conversationSlugId: string;
         saveId: string;
+        closeSourceConversationSlugId?: string;
         participation?: {
             preferences?: {
                 expected: {
@@ -21901,6 +21910,11 @@ export type PostApiV1ConversationManagementResolveResponses = {
     200: {
         method: 'polis' | 'gathering' | 'comparisons' | 'qv';
         projectSlugId: string;
+        closableSource?: {
+            id: string;
+            title: string;
+            conversationType: 'gathering' | 'polis';
+        };
     };
 };
 

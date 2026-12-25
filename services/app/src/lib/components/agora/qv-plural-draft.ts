@@ -91,7 +91,7 @@ export function qvPluralCloseOffers({
 }: {
   draft: QvPluralDraft;
   configuration: QvPluralConfiguration;
-}) {
+}): { id: string; title: string; conversationType: "polis" }[] {
   if (!draft.enabled) return [];
   const selected = new Set<string>();
   for (const choice of draft.choices) {
@@ -103,13 +103,16 @@ export function qvPluralCloseOffers({
         selected.add(qvPluralSourceKey(source));
     }
   }
-  // A Mapping may supply both questions and opinion groups in several rankings.
   const offers = new Map<string, string>();
   for (const { source, mapping } of configuration.availableSources) {
     if (mapping?.canClose && selected.has(qvPluralSourceKey(source)))
       offers.set(mapping.conversationSlugId, mapping.title);
   }
-  return Array.from(offers, ([id, title]) => ({ id, title }));
+  return Array.from(offers, ([id, title]) => ({
+    id,
+    title,
+    conversationType: "polis",
+  }));
 }
 
 export function qvPluralDuplicateSourceSet({

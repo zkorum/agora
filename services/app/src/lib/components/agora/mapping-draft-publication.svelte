@@ -1,7 +1,11 @@
 <script lang="ts">
-  import { useQueryClient } from "@tanstack/svelte-query";
+  import {
+    type CreateQueryResult,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
   import { onDestroy } from "svelte";
 
+  import { refreshAfterSourceClose } from "#lib/api/activity-report-cache.js";
   import { httpStatus } from "#lib/api/api-request-error.js";
   import {
     type ComparisonDraftResolution,
@@ -19,7 +23,11 @@
     type GatheringDraftResolution,
     publishGatheringDraft,
   } from "#lib/api/gathering-draft.js";
-  import { linkedDraftReviewKey } from "#lib/api/linked-draft.js";
+  import {
+    linkedDraftCanPublish,
+    type LinkedDraftReview,
+    linkedDraftReviewKey,
+  } from "#lib/api/linked-draft.js";
   import {
     mappingDraftKey,
     mappingDraftQuery,
@@ -38,13 +46,18 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { navigating } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
+  import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import Button from "$ui/shared/button.svelte";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
 
   import {
     getActivityPreviewVisit,
     hasActivityPreviewVisit,
   } from "./activity-preview-visit.svelte.js";
+  import CloseActivityRows from "./close-activity-rows.svelte";
+  import { createCloseActivitySelection } from "./close-activity-selection.svelte.js";
   import EditorDialog from "./editor-dialog.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
@@ -56,18 +69,46 @@
   type Draft = Extract<Resolution, { kind: "draft" }>;
   let {
     result,
+    linked,
     disabled,
+    preparingStatements = false,
     method = "mapping",
   }: {
     result: Draft;
+    linked: CreateQueryResult<LinkedDraftReview>;
     disabled: boolean;
+    preparingStatements?: boolean;
     method?: "mapping" | "gathering" | "qv" | "comparisons";
   } = $props();
   let target = $state.raw<{
     draftSlugId: string;
     projectSlugId: string;
     revision: number;
+    userId: string;
+    sourceId: string | undefined;
   }>();
+  const selection = createCloseActivitySelection();
+  const selected = $derived(
+    linked.data?.review.kind === "selected" ? linked.data.review : undefined,
+  );
+  const sourceId = $derived(selected?.selection.sourceConversationSlugId);
+  const sources = $derived(
+    selected?.canCloseSource === true
+      ? [
+          {
+            id: selected.selection.sourceConversationSlugId,
+            title: selected.sourceTitle,
+            conversationType: selected.selection.sourceType,
+          },
+        ]
+      : [],
+  );
+  let submittedSource: (typeof sources)[number] | undefined;
+  let refresh = $state<"idle" | "pending" | "failed">("idle");
+  const reviewPending = $derived(
+    refresh === "pending" || linked.fetchStatus !== "idle" || linked.isPending,
+  );
+  const reviewFailed = $derived(refresh === "failed" || linked.isError);
   const draftKey = $derived(
     method === "gathering"
       ? gatheringDraftKey
@@ -95,7 +136,14 @@
   const staleReview = $derived(
     stage === "review" &&
       (target?.draftSlugId !== result.draft.draftSlugId ||
-        target.revision !== result.draft.revision),
+        target.revision !== result.draft.revision ||
+        target.userId !== session.userId ||
+        (!reviewPending &&
+          !reviewFailed &&
+          (linked.data?.draftSlugId !== target.draftSlugId ||
+            linked.data.revision !== target.revision ||
+            target.sourceId !== sourceId ||
+            !linkedDraftCanPublish(linked.data.review)))),
   );
   let reason = $state("");
   let owner = $state<string>();
@@ -119,8 +167,10 @@
     owners.some(({ organizationSlugId }) => organizationSlugId === owner),
   );
   function show() {
+    const userId = session.userId;
     if (
       open ||
+      !userId ||
       navigating.type ||
       preview?.dirty ||
       preview?.draftBusy ||
@@ -129,7 +179,8 @@
       return;
     if (stage !== "unknown") {
       const { draftSlugId, projectSlugId, revision } = result.draft;
-      target = { draftSlugId, projectSlugId, revision };
+      selection.reset(sourceId ? [sourceId] : []);
+      target = { draftSlugId, projectSlugId, revision, userId, sourceId };
       owner =
         result.publicationOwners?.length === 1
           ? result.publicationOwners[0]?.organizationSlugId
@@ -138,10 +189,22 @@
     }
     open = true;
     if (stage === "unknown") void check();
+    else if (sourceId) void refreshReview();
+  }
+  async function refreshReview() {
+    const attempt = ++visit;
+    refresh = "pending";
+    try {
+      await linked.refetch({ throwOnError: true });
+      if (visit === attempt) refresh = "idle";
+    } catch {
+      if (visit === attempt) refresh = "failed";
+    }
   }
   function close(next: boolean) {
     if (!next) {
       visit++;
+      refresh = "idle";
       if (stage === "checking") stage = "unknown";
     }
     open = next;
@@ -167,7 +230,14 @@
         filters: { queryKey: mappingDraftPreviewKey({ userId, draftSlugId }) },
       });
     if (outcome.kind === "published") {
-      refreshDraftOverview({ cache, userId, projectSlugId });
+      if (submittedSource) {
+        refreshAfterSourceClose({
+          cache,
+          userId,
+          projectSlugId,
+          source: submittedSource,
+        });
+      } else refreshDraftOverview({ cache, userId, projectSlugId });
       void cache.invalidateQueries({
         queryKey: projectManagementQueryKey(userId),
       });
@@ -250,12 +320,15 @@
       !open ||
       navigating.type ||
       staleReview ||
+      reviewPending ||
+      reviewFailed ||
       !ownerAvailable ||
       stage !== "review"
     )
       return;
     const attempt = ++visit;
     stage = "publishing";
+    submittedSource = sources.find(({ id }) => selection.includes(id));
     try {
       const publishDraft =
         method === "comparisons"
@@ -271,6 +344,9 @@
           draftSlugId: target.draftSlugId,
           organizationSlugId: owner,
           expectedRevision: target.revision,
+          ...(submittedSource && {
+            closeSourceConversationSlugId: submittedSource.id,
+          }),
         },
       });
       if (!active(attempt, userId)) return;
@@ -334,6 +410,10 @@
     size="control"
     variant="solid"
     aria-haspopup="dialog"
+    loading={preparingStatements && stage !== "unknown"}
+    title={preparingStatements && stage !== "unknown"
+      ? m.linked_mapping_generation_preparing()
+      : undefined}
     disabled={(disabled && stage !== "unknown") || preview?.draftBusy}
     onclick={show}
   >
@@ -354,7 +434,7 @@
   guardNavigation={false}
   dir={getTextDirection()}
   headingRole="confirmation"
-  title={m.authoring_create()}
+  title={m.project_workspace_publish_tab()}
   description={m.authoring_create_help()}
   closeLabel={m.workspace_dialog_close()}
   {footer}
@@ -368,7 +448,29 @@
   }}
 >
   <div class="grid gap-3">
-    <strong dir="auto">{title}</strong>
+    <div class="flex flex-wrap items-center gap-2">
+      <ConversationBadge
+        kind={method === "mapping"
+          ? "polis"
+          : method === "gathering"
+            ? "gathering"
+            : "prioritizing"}
+      />
+      <strong class="wrap-anywhere" dir="auto">{title}</strong>
+    </div>
+    {#if stage === "review" && !staleReview}
+      {#if reviewFailed}
+        <ReadRetry
+          message={m.authoring_action_failed()}
+          loading={reviewPending}
+          retry={refreshReview}
+        />
+      {:else if reviewPending}
+        <LoadingStatus label={m.selector_loading()} />
+      {:else if sources.length}
+        <CloseActivityRows {sources} {selection} />
+      {/if}
+    {/if}
     {#if stage === "review" && !staleReview && (owners.length > 1 || !ownerAvailable)}
       <Select
         type="single"
@@ -414,7 +516,8 @@
       variant="solid"
       class={stage === "checking" || stage === "unknown" ? "min-w-36" : ""}
       loading={stage === "publishing" || stage === "checking"}
-      disabled={stage === "review" && (!ownerAvailable || disabled)}
+      disabled={stage === "review" &&
+        (!ownerAvailable || disabled || reviewPending || reviewFailed)}
       onclick={stage === "unknown" ? check : publish}
     >
       {stage === "publishing"
@@ -423,7 +526,7 @@
           ? m.mapping_publish_check_pending()
           : stage === "unknown"
             ? m.project_create_check_again()
-            : m.authoring_create()}
+            : m.project_workspace_publish_tab()}
     </Button>
   {/if}
 {/snippet}

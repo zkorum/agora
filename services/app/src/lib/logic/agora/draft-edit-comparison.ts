@@ -43,8 +43,7 @@ type Field =
         | "aiLabelingEnabled"
         | "allowParticipantStatements"
         | "allowOpposition"
-        | "allowNewResponses"
-        | "closeSourceOnPublish";
+        | "allowNewResponses";
     } & EditValues<boolean | undefined>)
   | ({ field: "responseSetup" } & EditValues<
       Pick<Gathering["change"], "responseFormat">

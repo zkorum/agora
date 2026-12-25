@@ -4940,6 +4940,7 @@ export class Dto {
         z.strictObject({
             kind: z.literal("selected"),
             sourceTitle: z.string(),
+            canCloseSource: z.boolean().optional(),
             selection: Dto.draftLinkedConversation,
             needsRefresh: z.boolean(),
             mappingSuggestions: Dto.conversationDraft.shape.mappingSuggestions,
@@ -5405,6 +5406,7 @@ export class Dto {
     ]);
     static publishMappingDraftRequest = Dto.draftRevision.extend({
         organizationSlugId: Dto.managementSlugId.optional(),
+        closeSourceConversationSlugId: zodSlugId.optional(),
     });
     static publishGatheringDraftRequest = Dto.publishMappingDraftRequest;
     static publishQvDraftRequest = Dto.publishMappingDraftRequest;
@@ -5633,6 +5635,11 @@ export class Dto {
     static resolveManagementConversationResponse = z.strictObject({
         method: z.enum(["polis", "gathering", "comparisons", "qv"]),
         projectSlugId: projectSlugIdSchema,
+        closableSource: z.strictObject({
+            id: zodSlugId,
+            title: z.string(),
+            conversationType: z.enum(["gathering", "polis"]),
+        }).optional(),
     });
     static publishedMappingChanges = z
         .strictObject({
@@ -8472,6 +8479,7 @@ export class Dto {
     });
     private static publishedActivitySaveBase =
         Dto.publishedActivitySaveOutcome.extend({
+            closeSourceConversationSlugId: zodSlugId.optional(),
             participation: Dto.saveConversationParticipationSettings
                 .omit({ conversationSlugId: true })
                 .optional(),

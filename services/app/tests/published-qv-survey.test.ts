@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Route, test } from "@playwright/test";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 
@@ -886,6 +886,16 @@ for (const denied of ["section", "setup"]) {
 test("published QV reviews Settings together and confirms a lost save only by receipt", async ({
   page,
 }) => {
+  const source = {
+    id: "garden01",
+    title: "Garden ideas",
+    conversationType: "polis",
+  };
+  await page.route(resolvePath, (route) =>
+    route.fulfill({
+      json: { method: "qv", projectSlugId, closableSource: source },
+    }),
+  );
   const legacySaves: string[] = [];
   await page.route(
     "**/management/{survey,participation-mode}/save",
@@ -919,6 +929,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
       expectBearerToken(request);
       const body: unknown = request.postDataJSON();
       if (!conflicts) {
+        expect(body).not.toHaveProperty("closeSourceConversationSlugId");
         expect(body).toMatchObject({
           survey: {
             expectedSurveyConfig: { questions: [{ questionText: concurrent }] },
@@ -931,6 +942,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
       }
       expect(body).toMatchObject({
         conversationSlugId,
+        closeSourceConversationSlugId: source.id,
         method: "qv",
         participation: {
           choice: { participationModeSettingsSource: "project_inherited" },
@@ -1124,11 +1136,22 @@ test("published QV reviews Settings together and confirms a lost save only by re
     name: messages.project_survey_outer_save,
     exact: true,
   });
+  const failSourceReview = (route: Route) => route.fulfill({ status: 503 });
+  await page.route(resolvePath, failSourceReview);
   await save.click();
   const review = page.getByRole("dialog", {
     name: messages.activity_edit_review_title,
   });
+  await expect(review).toContainText(messages.authoring_action_failed);
+  expect(writes).toHaveLength(0);
+  await page.unroute(resolvePath, failSourceReview);
+  await review.getByRole("button", { name: messages.auth_retry }).click();
   await expect(review).toContainText(correction);
+  const closeSource = review.getByRole("switch", {
+    name: messages.linked_create_close_source.replace("{title}", source.title),
+  });
+  await expect(closeSource).toBeChecked();
+  await closeSource.click();
   current = { questionText: concurrent, version: "d".repeat(64) };
   await review
     .getByRole("button", {
@@ -1177,7 +1200,9 @@ test("published QV reviews Settings together and confirms a lost save only by re
     .click();
   await apply.click();
   await expect(review).toContainText(correction);
+  await expect(closeSource).not.toBeChecked();
   expect(writes).toHaveLength(0);
+  await closeSource.click();
   await review
     .getByRole("button", { name: messages.conversation_settings_save })
     .click();
