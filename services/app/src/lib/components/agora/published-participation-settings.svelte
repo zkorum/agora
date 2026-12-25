@@ -39,7 +39,6 @@
   import ParticipationModeField from "./participation-mode-field.svelte";
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import PublishedActivitySurvey from "./published-activity-survey.svelte";
   import PublishedMappingResultPreference from "./published-mapping-result-preference.svelte";
   import {
@@ -52,6 +51,7 @@
     providePublishedSettingsOpening,
   } from "./published-preview-settings.svelte.js";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
+  import SettingsSections from "./settings-sections.svelte";
 
   let {
     setupQuery,
@@ -262,37 +262,20 @@
   }}
   onLocalClose={() => void close()}
 >
-  <ActivityReadFeedback
-    {query}
-    message={m.conversation_settings_load_error()}
-  />
-  {#if saved}
-    <div
-      class="
-        flex h-full min-w-0 gap-4
-        max-sm:flex-col max-sm:gap-3
-      "
-    >
-      <ProjectSectionNavigation
+  <div class="flex h-full flex-col">
+    <ActivityReadFeedback
+      {query}
+      message={m.conversation_settings_load_error()}
+    />
+    {#if saved}
+      <SettingsSections
+        variant="participation"
         {id}
         {sections}
         active={activeSection}
         dir={getTextDirection()}
         label={m.conversation_settings_title()}
-        onSelect={(section: string) => {
-          scroller.reveal({ section });
-        }}
-      />
-      <div
-        class="
-          flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto
-          overscroll-contain pb-3
-          sm:scroll-pt-7 sm:gap-7 sm:rounded-2xl sm:border sm:border-sky-lighter
-          sm:bg-sky-white sm:p-7
-          [&>section]:grid [&>section]:shrink-0 [&>section]:gap-4
-          [&>section]:focus-visible:outline-primary-base
-        "
-        {@attach scroller.attach}
+        {scroller}
       >
         {#if toolbar.details}
           <section id={`${id}-details`} tabindex="-1">
@@ -379,14 +362,15 @@
             disabled={busy || dirty || visit.dirty}
           />
         </section>
-      </div>
-    </div>
-    {#if saved.isLocked}<p role="status">{m.participation_settings_locked()}</p
-      >{/if}
-  {:else if query.data === "unavailable"}
-    <p role="status">{m.participant_conversation_not_found()}</p>
-  {/if}
-  {#if message}<p role="status">{message}</p>{/if}
+      </SettingsSections>
+      {#if saved.isLocked}<p role="status"
+          >{m.participation_settings_locked()}</p
+        >{/if}
+    {:else if query.data === "unavailable"}
+      <p role="status">{m.participant_conversation_not_found()}</p>
+    {/if}
+    {#if message}<p role="status">{message}</p>{/if}
+  </div>
   {#snippet footer(cancel)}
     <Button variant="neutral" disabled={busy} onclick={cancel}
       >{m.project_create_cancel()}</Button

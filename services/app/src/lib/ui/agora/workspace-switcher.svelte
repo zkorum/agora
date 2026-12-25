@@ -123,12 +123,14 @@
               [--selection-available-height:var(--bits-popover-content-available-height)]
             `
             : `
-              [--selection-available-height:var(--bits-menu-content-available-height)]
+              [--selection-available-height:var(--bits-dropdown-menu-content-available-height)]
             `,
           `
             z-80 w-107.5 max-w-[calc(100vw-24px)] overflow-y-auto
             overscroll-contain rounded-[14px] border border-sky-lighter
             bg-sky-white p-1.5 text-ink-dark shadow-lg outline-none
+            [@media(max-height:280px)]:*:shrink-0
+            [@media(max-height:280px)]:*:overscroll-auto
           `,
         ]}
       >
