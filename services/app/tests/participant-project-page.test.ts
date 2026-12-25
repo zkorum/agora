@@ -278,7 +278,12 @@ const test = base.extend<{ projectApi: ProjectApi }>({
                 qualifiedOpinionIds: api.mappingStatement ? ["statement"] : [],
                 lowerRankedOpinionIds: [],
               },
-              rejected: { qualifiedOpinionIds: [], lowerRankedOpinionIds: [] },
+              rejected: {
+                qualifiedOpinionIds: [],
+                lowerRankedOpinionIds: api.mappingStatement
+                  ? ["statement"]
+                  : [],
+              },
               divisive: { qualifiedOpinionIds: [], lowerRankedOpinionIds: [] },
             },
           },
@@ -1454,6 +1459,61 @@ async function mockOpinionTarget({
     }),
   );
 }
+
+test("Mapping shows the threshold finding when no statement divides groups", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "Plant more trees";
+  await openInteractivePage({
+    page,
+    path: "/activity/activity?tab=analysis&view=divisive",
+  });
+  await expect(
+    page.getByText(en.polis_analysis_threshold_divisive),
+  ).toBeVisible();
+});
+
+test("Mapping search finds statements below the threshold without changing the reveal state", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.conversationType = "polis";
+  projectApi.mappingReportParticipants = 2;
+  projectApi.mappingStatement = "Plant more trees";
+  await openInteractivePage({
+    page,
+    path: "/activity/activity?tab=analysis&view=rejected",
+  });
+  const main = page.getByRole("main");
+  const finding = main.getByText(en.polis_analysis_threshold_empty);
+  const divider = main.getByText(en.polis_analysis_lower_ranked);
+  const row = main.getByRole("button", { name: /Plant more trees/ });
+  const reveal = main.getByRole("button", {
+    name: en.polis_analysis_load_statements.replace("{count}", "1"),
+  });
+  const search = main.getByRole("searchbox");
+  await expect(finding).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await search.fill("trees");
+  await expect(row).toBeVisible();
+  await expect(divider).toBeVisible();
+  await expect(finding).toHaveCount(0);
+  await expect(reveal).toHaveCount(0);
+  await search.clear();
+  await expect(row).toHaveCount(0);
+  await reveal.press("Enter");
+  await expect(row).toBeFocused();
+  await expect(finding).toBeVisible();
+  await expect(divider).toBeVisible();
+  await expect(row).toBeVisible();
+  await search.fill("unmatched");
+  await expect(main.getByText(en.analysis_list_empty)).toBeVisible();
+  await search.clear();
+  await expect(row).toBeVisible();
+});
 
 test("Mapping Analysis keeps reporting in one dialog and links to the author's controls", async ({
   page,

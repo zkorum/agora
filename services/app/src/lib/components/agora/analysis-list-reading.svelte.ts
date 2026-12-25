@@ -7,6 +7,11 @@ export function createAnalysisListReading() {
     Filters & {
       search: string;
       expanded?: { resetKey: string | undefined; limit: number };
+      browsing?: {
+        resetKey: string | undefined;
+        limit: number;
+        revealed: boolean;
+      };
     }
   >({
     search: "",
