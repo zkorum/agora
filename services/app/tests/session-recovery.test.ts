@@ -39,6 +39,50 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("Open app keeps Projects loading from session discovery through the first read", async ({
+  page,
+}) => {
+  await provisionExistingDevice(page);
+  const discovery = Promise.withResolvers<undefined>();
+  const projects = Promise.withResolvers<undefined>();
+  await page.route(statusPath, async (route) => {
+    await discovery.promise;
+    await route.fulfill({ json: signedIn });
+  });
+  await page.route("**/api/v1/project/management/list", async (route) => {
+    await projects.promise;
+    await route.fulfill({ json: { projects: [] } });
+  });
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const main = page.getByRole("main");
+  const loading = main.getByText(messages.project_create_loading);
+  try {
+    await page
+      .getByRole("link", { name: messages.landing_open_app })
+      .first()
+      .press("Enter");
+    await expect(page).toHaveURL("/manage");
+    await expect(loading).toBeVisible();
+    await expect(
+      main.getByText(messages.project_list_sign_in_description),
+    ).toHaveCount(0);
+    const listRequest = page.waitForRequest(
+      "**/api/v1/project/management/list",
+    );
+    discovery.resolve(undefined);
+    await listRequest;
+    expect(await loading.isVisible()).toBe(true);
+  } finally {
+    discovery.resolve(undefined);
+    projects.resolve(undefined);
+  }
+  await expect(loading).toHaveCount(0);
+  await expect(
+    main.getByRole("heading", { name: messages.project_create_empty }),
+  ).toBeVisible();
+});
+
 test("planned maintenance clears without replaying the session request or reloading", async ({
   page,
 }) => {

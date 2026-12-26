@@ -89,7 +89,7 @@
       </div>
       <div>
         <LandingAction
-          href={localizeHref("/home")}
+          href={localizeHref("/manage")}
           label={m.landing_open_app()}
         />
       </div>

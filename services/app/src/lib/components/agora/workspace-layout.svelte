@@ -62,7 +62,6 @@
   import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
-  import LoadingStatus from "$ui/shared/loading-status.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
   import type { ButtonNativeProps } from "$ui/shared/view-types.js";
@@ -1398,14 +1397,6 @@
 {/snippet}
 
 <svelte:window onresize={resizeConversation} />
-
-{#if navigating.from && navigating.to && !navigating.willUnload && navigating.from.url.pathname !== navigating.to.url.pathname}
-  <LoadingStatus
-    variant="navigation"
-    delayMs={200}
-    label={m.workspace_page_loading()}
-  />
-{/if}
 
 <div
   {dir}
