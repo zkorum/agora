@@ -19,11 +19,8 @@ import {
     analysisSnapshotOpinionTable,
     contentTranslationWorkTable,
     opinionContentTable,
-    opinionGroupDescriptionTable,
-    opinionGroupDescriptionTranslationTable,
     opinionGroupCandidateAssessmentTable,
     opinionGroupCandidateTable,
-    opinionGroupCandidateDescriptionLocaleRequestTable,
     opinionGroupCandidateOpinionMetricsTable,
     opinionGroupLineageTable,
     opinionGroupOpinionStatsTable,
@@ -57,6 +54,8 @@ import {
     mappingDescriptionCursor,
     type parseMappingDescriptionCursor,
 } from "./mappingDescriptionCursor.js";
+import { mappingDescriptionAction } from "./mappingDescriptionAction.js";
+import { analysisCheckpointSlugId } from "./analysisCheckpointSlugId.js";
 import {
     getAnalysisFrameOpinionListScoreSql,
     mappingOutcomeFields,
@@ -121,6 +120,7 @@ import { queueOpinionRedactedEvent } from "./realtimeEventOutbox.js";
 import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
     getOpinionGroupAnalysisSelection,
+    getLocalizedDescriptions,
     getDiscoverRoutingSnapshotId,
     polisResultTarget,
     type PolisResultTarget,
@@ -164,10 +164,12 @@ import {
 interface LatestConversationOpinionCountSnapshot {
     participantCount: number;
     analysisSnapshotId: number | null;
+    voteCountsVisible: boolean;
 }
 
 interface OpinionDisplayCounts {
     numParticipants: number;
+    voteCountsVisible: boolean;
     numAgrees: number;
     numDisagrees: number;
     numPasses: number;
@@ -362,13 +364,14 @@ async function fetchLatestConversationOpinionCountSnapshot({
     }
 
     const snapshot = snapshotRows[0];
-    // Legacy clients require numeric counts. Use the existing no-snapshot
-    // representation for restricted results, including individual links.
+    const voteCountsVisible =
+        getCommunityResultsRestriction(snapshot) === undefined;
     return {
         participantCount: snapshot.participantCount,
-        analysisSnapshotId: getCommunityResultsRestriction(snapshot)
-            ? null
-            : snapshot.analysisSnapshotId,
+        voteCountsVisible,
+        analysisSnapshotId: voteCountsVisible
+            ? snapshot.analysisSnapshotId
+            : null,
     };
 }
 
@@ -386,15 +389,14 @@ async function fetchOpinionDisplayCounts({
         conversationId,
     });
 
-    if (snapshot.analysisSnapshotId === null) {
-        // Keep counts snapshot-only. Do not fall back to live opinion counters.
-        return {
-            numParticipants: snapshot.participantCount,
-            numAgrees: 0,
-            numDisagrees: 0,
-            numPasses: 0,
-        };
-    }
+    const display = {
+        numParticipants: snapshot.participantCount,
+        voteCountsVisible: snapshot.voteCountsVisible,
+        numAgrees: 0,
+        numDisagrees: 0,
+        numPasses: 0,
+    };
+    if (snapshot.analysisSnapshotId === null) return display;
 
     const countRows = await db
         .select({
@@ -414,22 +416,7 @@ async function fetchOpinionDisplayCounts({
         )
         .limit(1);
 
-    if (countRows.length === 0) {
-        return {
-            numParticipants: snapshot.participantCount,
-            numAgrees: 0,
-            numDisagrees: 0,
-            numPasses: 0,
-        };
-    }
-
-    const counts = countRows[0];
-    return {
-        numParticipants: snapshot.participantCount,
-        numAgrees: counts.numAgrees,
-        numDisagrees: counts.numDisagrees,
-        numPasses: counts.numPasses,
-    };
+    return { ...display, ...countRows[0] };
 }
 
 interface GetCommentSlugIdLastCursorProps {
@@ -1014,6 +1001,7 @@ export async function fetchOpinionsByPostId({
             opinionSlugId: opinionResponse.commentSlugId,
             createdAt: opinionResponse.createdAt,
             numParticipants: latestCountSnapshot.participantCount,
+            voteCountsVisible: latestCountSnapshot.voteCountsVisible,
             numDisagrees: opinionResponse.numDisagrees ?? 0,
             numAgrees: opinionResponse.numAgrees ?? 0,
             numPasses: opinionResponse.numPasses ?? 0,
@@ -1382,10 +1370,7 @@ export async function fetchOpinionTargetsBySlugIdList({
             opinionSlugId: commentResponse.commentSlugId,
             createdAt: commentResponse.createdAt,
             updatedAt: commentResponse.updatedAt,
-            numParticipants: counts.numParticipants,
-            numDisagrees: counts.numDisagrees,
-            numAgrees: counts.numAgrees,
-            numPasses: counts.numPasses,
+            ...counts,
             username: commentResponse.username,
             moderation: moderationProperties,
             isSeed: commentResponse.isSeed,
@@ -2628,7 +2613,7 @@ function createAnalysisFrameManifest({
 
     return {
         frameKey,
-        closedAnalysisSelection: selection.closedAnalysisSelection,
+        closingResultStatus: selection.closingResultStatus,
         conversationViewSnapshot: selection.conversationViewSnapshot,
         counters,
         emptyReason: selection.emptyReason,
@@ -2648,40 +2633,72 @@ export async function readAnalysisFrameManifest({
     db,
     conversationSlugId,
     displayLanguage,
+    includeDescriptionAction,
     analysisView,
     target,
 }: AnalysisFrameRead & {
     target: PolisResultTarget;
+    includeDescriptionAction?: boolean;
 }) {
     const selection = await getOpinionGroupAnalysisSelection({
         db: getPrimaryDatabase(db),
         conversationSlugId,
         target,
-        displayLanguage,
+        descriptionLanguage: includeDescriptionAction
+            ? getSupportedDisplayLanguage(displayLanguage ?? "en")
+            : undefined,
         analysisView,
     });
     const frameMode: AnalysisFrameKey["mode"] =
         target.kind === "checkpoint" ? "checkpoint" : "live";
     return {
         manifest: createAnalysisFrameManifest({ selection, frameMode }),
+        missingDescriptions: selection.missingDescriptions,
         frameMode,
         surveySource: selection.surveySource,
     };
 }
 
-// Only Vue uses the legacy access flag.
 export async function fetchAnalysisFrameManifestByConversationSlugId(
     request: AnalysisFrameRead & {
+        includeDescriptionAction?: boolean;
         checkpointViewSnapshotId?: number;
         personalizationUserId?: string;
     },
 ): Promise<AnalysisFrameManifest> {
-    const { manifest } = await readAnalysisFrameManifest({
+    const { manifest, missingDescriptions } = await readAnalysisFrameManifest({
         ...request,
         target: polisResultTarget(request),
     });
+    const { conversationSlugId, checkpointViewSnapshotId } = request;
+    const { frameKey } = manifest;
     return {
         ...manifest,
+        descriptions:
+            frameKey && missingDescriptions
+                ? {
+                      descriptionCursor: mappingDescriptionCursor({
+                          conversationSlugId,
+                          frameKey,
+                          createdAt: missingDescriptions.createdAt,
+                      }),
+                      checkpointSlugId:
+                          checkpointViewSnapshotId === undefined
+                              ? undefined
+                              : analysisCheckpointSlugId({
+                                    method: "mapping",
+                                    conversationSlugId,
+                                    snapshotId: checkpointViewSnapshotId,
+                                }),
+                      action: await mappingDescriptionAction({
+                          db: request.db,
+                          candidateId: frameKey.candidateId,
+                          locale: missingDescriptions.locale,
+                          hasEnglish: missingDescriptions.hasEnglish,
+                          options: manifest.analysisViewResolution.options,
+                      }),
+                  }
+                : undefined,
         hasVotedOnAllAvailableOpinions:
             request.checkpointViewSnapshotId === undefined &&
             request.personalizationUserId !== undefined &&
@@ -2831,197 +2848,67 @@ async function fetchAnalysisFrameGroupsByFrameKeyFromDb({
     };
 }
 
-function getUniqueDescriptionIds(
-    groups: SnapshotGroupMetadata[],
-): number[] | undefined {
-    const descriptionIds: number[] = [];
-    for (const group of groups) {
-        if (group.systemDescriptionId === null) {
-            return undefined;
-        }
-        descriptionIds.push(group.systemDescriptionId);
-    }
-
-    return Array.from(new Set(descriptionIds));
-}
-
-function buildCompleteGroupLabels({
-    groups,
-    descriptionById,
-}: {
-    groups: SnapshotGroupMetadata[];
-    descriptionById: Map<number, { label: string; summary: string }>;
-}): AnalysisFrameGroupLabels["labels"] | undefined {
-    const labels: AnalysisFrameGroupLabels["labels"] = {};
-
-    for (const group of groups) {
-        if (group.systemDescriptionId === null) {
-            return undefined;
-        }
-
-        const description = descriptionById.get(group.systemDescriptionId);
-        if (description === undefined) {
-            return undefined;
-        }
-
-        labels[group.key] = {
-            key: group.key,
-            aiLabel: description.label,
-            aiSummary: description.summary,
-        };
-    }
-
-    return labels;
-}
-
-async function fetchEnglishGroupLabels({
-    db,
-    groups,
-}: {
-    db: PostgresJsDatabase;
-    groups: SnapshotGroupMetadata[];
-}): Promise<AnalysisFrameGroupLabels["labels"] | undefined> {
-    const descriptionIds = getUniqueDescriptionIds(groups);
-    if (descriptionIds === undefined || descriptionIds.length === 0) {
-        return undefined;
-    }
-
-    const descriptionRows = await db
-        .select({
-            id: opinionGroupDescriptionTable.id,
-            label: opinionGroupDescriptionTable.label,
-            summary: opinionGroupDescriptionTable.summary,
-        })
-        .from(opinionGroupDescriptionTable)
-        .where(
-            and(
-                inArray(opinionGroupDescriptionTable.id, descriptionIds),
-                eq(opinionGroupDescriptionTable.locale, "en"),
-            ),
-        );
-    return buildCompleteGroupLabels({
-        groups,
-        descriptionById: new Map(
-            descriptionRows.map((row) => [
-                row.id,
-                { label: row.label, summary: row.summary },
-            ]),
-        ),
-    });
-}
-
-async function fetchTranslatedGroupLabels({
-    db,
-    groups,
-    requestedLocale,
-}: {
-    db: PostgresJsDatabase;
-    groups: SnapshotGroupMetadata[];
-    requestedLocale: SupportedDisplayLanguageCodes;
-}): Promise<AnalysisFrameGroupLabels["labels"] | undefined> {
-    const descriptionIds = getUniqueDescriptionIds(groups);
-    if (descriptionIds === undefined || descriptionIds.length === 0) {
-        return undefined;
-    }
-
-    const translationRows = await db
-        .select({
-            descriptionId:
-                opinionGroupDescriptionTranslationTable.descriptionId,
-            label: opinionGroupDescriptionTranslationTable.label,
-            summary: opinionGroupDescriptionTranslationTable.summary,
-        })
-        .from(opinionGroupDescriptionTranslationTable)
-        .where(
-            and(
-                inArray(
-                    opinionGroupDescriptionTranslationTable.descriptionId,
-                    descriptionIds,
-                ),
-                eq(
-                    opinionGroupDescriptionTranslationTable.locale,
-                    requestedLocale,
-                ),
-            ),
-        );
-    return buildCompleteGroupLabels({
-        groups,
-        descriptionById: new Map(
-            translationRows.map((row) => [
-                row.descriptionId,
-                { label: row.label, summary: row.summary },
-            ]),
-        ),
-    });
-}
-
 async function fetchFrameLabels({
     db,
     groups,
     frameKey,
-    displayLanguage,
+    requestedLocale,
+    includeFallbackLanguage,
 }: {
     db: PostgresJsDatabase;
     groups: SnapshotGroupMetadata[];
     frameKey: AnalysisFrameKey;
-    displayLanguage: string;
+    requestedLocale: SupportedDisplayLanguageCodes;
+    includeFallbackLanguage: boolean;
 }): Promise<{
     groupLabels: AnalysisFrameGroupLabels;
     needsDescriptionRequest: boolean;
 }> {
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
-    if (groups.length === 0) {
-        return {
-            groupLabels: {
-                frameKey,
-                groupDescriptionDisplay: { displayedLocale: null },
-                labels: {},
-            },
-            needsDescriptionRequest: false,
+    const byId = await getLocalizedDescriptions({
+        db,
+        descriptionIds: groups.flatMap(({ systemDescriptionId }) =>
+            systemDescriptionId === null ? [] : [systemDescriptionId],
+        ),
+        displayLanguage: requestedLocale,
+        includeTranslationState: includeFallbackLanguage,
+    });
+    const labels: AnalysisFrameGroupLabels["labels"] = {};
+    let complete = groups.length > 0;
+    let hasFallback = false;
+    for (const { key, systemDescriptionId } of groups) {
+        const row =
+            systemDescriptionId === null
+                ? undefined
+                : byId.get(systemDescriptionId);
+        if (row?.sourceLocale !== "en") {
+            complete = false;
+            continue;
+        }
+        const fallback = requestedLocale !== "en" && !row.translated;
+        hasFallback ||= fallback;
+        labels[key] = {
+            key,
+            aiLabel: row.label,
+            aiSummary: row.summary,
+            ...(fallback && includeFallbackLanguage
+                ? { isEnglishFallback: true, translationState: row.translationState }
+                : {}),
         };
     }
-
-    const requestedLabels =
-        requestedLocale === "en"
-            ? await fetchEnglishGroupLabels({ db, groups })
-            : await fetchTranslatedGroupLabels({
-                  db,
-                  groups,
-                  requestedLocale,
-              });
-    if (requestedLabels !== undefined) {
-        return {
-            groupLabels: {
-                frameKey,
-                groupDescriptionDisplay: { displayedLocale: requestedLocale },
-                labels: requestedLabels,
-            },
-            needsDescriptionRequest: false,
-        };
-    }
-
-    const englishLabels =
-        requestedLocale === "en"
-            ? undefined
-            : await fetchEnglishGroupLabels({ db, groups });
-    if (englishLabels !== undefined) {
-        return {
-            groupLabels: {
-                frameKey,
-                groupDescriptionDisplay: { displayedLocale: "en" },
-                labels: englishLabels,
-            },
-            needsDescriptionRequest: true,
-        };
-    }
+    const displayedLocale = !complete
+        ? null
+        : hasFallback
+          ? "en"
+          : requestedLocale;
 
     return {
         groupLabels: {
             frameKey,
-            groupDescriptionDisplay: { displayedLocale: null },
-            labels: {},
+            groupDescriptionDisplay: { displayedLocale },
+            labels,
         },
-        needsDescriptionRequest: true,
+        needsDescriptionRequest:
+            groups.length > 0 && displayedLocale !== requestedLocale,
     };
 }
 
@@ -3030,11 +2917,13 @@ export async function readAnalysisFrameDescriptions({
     conversationSlugId,
     frameKey: reference,
     displayLanguage = "en",
+    includeFallbackLanguage = true,
 }: {
     db: PostgresJsDatabase;
     conversationSlugId: string;
     frameKey: FrameReference;
     displayLanguage?: string;
+    includeFallbackLanguage?: boolean;
 }) {
     const primary = getPrimaryDatabase(db);
     const selectedCandidate = await fetchSelectedFrameCandidateByKey({
@@ -3052,6 +2941,7 @@ export async function readAnalysisFrameDescriptions({
         candidate: selectedCandidate,
         reference,
         displayLanguage,
+        includeFallbackLanguage,
     });
 }
 
@@ -3061,12 +2951,14 @@ async function describeFrame({
     groups: loadedGroups,
     reference,
     displayLanguage,
+    includeFallbackLanguage = true,
 }: {
     db: PostgresJsDatabase;
     candidate: SelectedAnalysisFrameCandidate;
     groups?: SnapshotGroupMetadata[];
     reference: FrameReference;
     displayLanguage: string;
+    includeFallbackLanguage?: boolean;
 }) {
     const frameKey = createAnalysisFrameKey({
         candidate,
@@ -3079,26 +2971,17 @@ async function describeFrame({
               candidateId: candidate.candidateId,
           })))
         : [];
+    const locale = getSupportedDisplayLanguage(displayLanguage);
     const result = await fetchFrameLabels({
         db,
         groups,
         frameKey,
-        displayLanguage,
+        requestedLocale: locale,
+        includeFallbackLanguage,
     });
-    // A held-frame refresh only reads existing output, never creates demand.
-    if (!("cursor" in reference) && result.needsDescriptionRequest) {
-        // Workers materialize both English and translated work from durable
-        // demand. Readers never compete for worker-owned execution records.
-        await db
-            .insert(opinionGroupCandidateDescriptionLocaleRequestTable)
-            .values({
-                candidateId: frameKey.candidateId,
-                locale: getSupportedDisplayLanguage(displayLanguage),
-            })
-            .onConflictDoNothing();
-    }
     return {
-        groupLabels: result.groupLabels,
+        ...result,
+        locale,
         viewCreatedAt: candidate.viewCreatedAt,
     };
 }
@@ -3108,8 +2991,14 @@ export async function fetchAnalysisFrameGroupLabelsByFrameKey(input: {
     conversationSlugId: string;
     frameKey: AnalysisFrameKey;
     displayLanguage?: string;
+    includeFallbackLanguage?: boolean;
 }): Promise<AnalysisFrameGroupLabels> {
-    return (await readAnalysisFrameDescriptions(input)).groupLabels;
+    return (
+        await readAnalysisFrameDescriptions({
+            ...input,
+            includeFallbackLanguage: input.includeFallbackLanguage === true,
+        })
+    ).groupLabels;
 }
 
 async function fetchAnalysisFrameOpinionListByFrameKeyFromDb({

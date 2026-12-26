@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/vue-query";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { observeMaintenance } from "src/shared/browser/maintenance";
 import type { AnalysisFrameContent } from "src/shared/types/dto";
 import {
   type AnySSEEvent,
@@ -34,7 +35,7 @@ import { useNotificationStore } from "src/stores/notification";
 import { useOpinionRedactionStore } from "src/stores/opinionRedaction";
 import { useOpinionUpdatesStore } from "src/stores/opinionUpdates";
 import { useUserStore } from "src/stores/user";
-import { refreshClosedAnalysisSelection } from "src/utils/analysis/refreshClosedAnalysisSelection";
+import { refreshClosingResults } from "src/utils/analysis/refreshClosingResults";
 import { useBackendAuthApi } from "src/utils/api/auth";
 import type { AnalysisData } from "src/utils/api/comment/analysisData";
 import { useBackendCommentApi } from "src/utils/api/comment/comment";
@@ -526,12 +527,27 @@ export function useRealtimeSSE({
       clearTimeout(connectionTimeout);
       connectionTimeout = null;
 
+      const plannedMaintenance = observeMaintenance({
+        status: response.status,
+        marker: response.headers.get("X-Agora-Maintenance"),
+        origin: url,
+      });
       responseRetryAfterMs =
         parseRetryAfterMs({
           value: response.headers.get("Retry-After"),
           nowMs: Date.now(),
           maximumDelayMs: SSE_MAX_SERVER_RETRY_HINT_MS,
         }) ?? 0;
+
+      if (plannedMaintenance) {
+        markNetworkReachable();
+        isConnecting.value = false;
+        isConnected.value = false;
+        if (shouldReconnect && shouldMaintainConnection()) {
+          scheduleReconnect({ minimumDelayMs: responseRetryAfterMs });
+        }
+        return;
+      }
 
       if (response.status === 204) {
         isConnecting.value = false;
@@ -568,13 +584,7 @@ export function useRealtimeSSE({
       isConnecting.value = false;
       resetHeartbeatWatchdog(connectionAttempt);
 
-      // Clear offline timer if SSE reconnected quickly (< 3s)
-      if (offlineTimer) {
-        clearTimeout(offlineTimer);
-        offlineTimer = null;
-      }
-
-      setNetworkOffline(false);
+      markNetworkReachable();
 
       // Read and parse SSE stream
       const reader = response.body.getReader();
@@ -1399,7 +1409,7 @@ export function useRealtimeSSE({
                   : typeof key[3] === "number" &&
                     data.closingCheckpointIds?.includes(key[3]) === true,
             });
-            void refreshClosedAnalysisSelection({
+            void refreshClosingResults({
               queryClient,
               conversationSlugId: data.conversationSlugId,
               includeLatest: data.closedSelectionChanged === true,
@@ -1417,7 +1427,7 @@ export function useRealtimeSSE({
               conversationSlugId: data.conversationSlugId,
               matchesQueryKey: (key) => key[3] === undefined,
             });
-            void refreshClosedAnalysisSelection({
+            void refreshClosingResults({
               queryClient,
               conversationSlugId: data.conversationSlugId,
             });
@@ -2044,7 +2054,7 @@ export function useRealtimeSSE({
     };
 
     if (data.isClosed) {
-      void refreshClosedAnalysisSelection({
+      void refreshClosingResults({
         queryClient,
         conversationSlugId: data.conversationSlugId,
       });
@@ -2174,7 +2184,7 @@ export function useRealtimeSSE({
   ): Promise<void> {
     liveAnalysisCatchUpController.clearConversation({ conversationSlugId });
     signalComparisonCloseRefresh({ queryClient, conversationSlugId });
-    await refreshClosedAnalysisSelection({
+    await refreshClosingResults({
       queryClient,
       conversationSlugId,
       closingCheckpointIds: "all",
@@ -2245,6 +2255,14 @@ export function useRealtimeSSE({
         void connect();
       }
     }, delay);
+  }
+
+  function markNetworkReachable() {
+    if (offlineTimer) {
+      clearTimeout(offlineTimer);
+      offlineTimer = null;
+    }
+    setNetworkOffline(false);
   }
 
   function scheduleOfflineTimer() {

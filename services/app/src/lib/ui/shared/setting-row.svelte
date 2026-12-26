@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Switch } from "bits-ui";
+  import type { Snippet } from "svelte";
 
   import Icon from "./icon.svelte";
   import type { IconName } from "./view-types.js";
@@ -15,7 +16,7 @@
   }: {
     title: string;
     description?: string;
-    icon: IconName;
+    icon: IconName | Snippet;
     checked?: boolean;
     disabled?: boolean;
     switchProps?: Omit<
@@ -57,7 +58,11 @@
     switchProps.class,
   ]}
 >
-  <span class="@max-[30rem]:hidden"><Icon name={icon} size={20} /></span>
+  {#if typeof icon === "string"}
+    <span class="@max-[30rem]:hidden"><Icon name={icon} size={20} /></span>
+  {:else}
+    {@render icon()}
+  {/if}
   <span class="min-w-0 flex-1 wrap-anywhere">
     <span id={`${id}-title`} class="block text-sm font-medium text-ink-dark"
       >{title}</span

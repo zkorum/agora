@@ -15,7 +15,6 @@ export type PublishedReceipt = ReturnType<
   typeof Dto.publishedActivitySaveOutcome.parse
 >;
 
-/** An outcome check has only the receipt, never a request to resubmit. */
 export async function confirmPublishedActivitySave({
   client,
   receipt,
@@ -25,11 +24,13 @@ export async function confirmPublishedActivitySave({
 }: {
   client: Client;
   receipt: PublishedReceipt;
-  changes?: PublishedChange & { method: PublishedMethod };
+  changes?: PublishedChange & {
+    method: PublishedMethod;
+    closeSourceConversationSlugId?: string;
+  };
   signal: AbortSignal;
   onReadError: (error: unknown) => void;
 }) {
-  // The merged sections must agree on the method-specific setup and survey.
   const body =
     changes && Dto.savePublishedActivity.parse({ ...changes, ...receipt });
   return await confirmWrite({

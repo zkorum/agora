@@ -614,7 +614,7 @@
     },
   }}
 >
-  <div class="grid gap-4 overflow-y-auto overscroll-contain pb-3">
+  <div class="grid gap-4 pb-3">
     {#if read.data === null}
       <p
         {@attach (node: HTMLParagraphElement) => {

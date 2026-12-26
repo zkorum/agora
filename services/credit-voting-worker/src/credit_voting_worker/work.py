@@ -42,6 +42,7 @@ def claim_next(*, engine: Engine, lease_seconds: int) -> Claim | None:
             .join(QvCalculationState, QvCalculationState.conversation_id == Conversation.id)
             .where(
                 Conversation.is_closed.is_(True),
+                Conversation.closed_finalized_at.is_(None),
                 Conversation.prioritization_type == "qv",
                 Conversation.is_importing.is_(False),
                 Conversation.current_content_id.is_not(None),

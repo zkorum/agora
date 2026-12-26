@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/vue-query";
 
-export async function refreshClosedAnalysisSelection({
+export async function refreshClosingResults({
   queryClient,
   conversationSlugId,
   includeLatest = true,

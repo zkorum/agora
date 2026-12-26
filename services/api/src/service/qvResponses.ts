@@ -586,7 +586,6 @@ async function setQvResponseVersion({
         .where(eq(qvResponseTable.id, responseId));
 }
 
-/** The caller holds the finalized close lock, so this cannot race an open command. */
 export async function clearClosedQvBallot({
     tx,
     userId,
@@ -602,7 +601,7 @@ export async function clearClosedQvBallot({
         { target: unknown }
     >;
     now: Date;
-}): Promise<boolean> {
+}): Promise<void> {
     const responses = await buildQvOwnerResponseQuery({
         db: tx,
         userId,
@@ -628,7 +627,7 @@ export async function clearClosedQvBallot({
                 commandId: command.commandId,
             })
         ).at(0);
-        if (previous?.requestHash === hash) return false;
+        if (previous?.requestHash === hash) return;
         if (
             previous ||
             !response.versionId ||
@@ -644,7 +643,7 @@ export async function clearClosedQvBallot({
             createdAt: now,
         });
     }
-    if (response?.versionId == null) return false;
+    if (response?.versionId == null) return;
     await setQvResponseVersion({
         tx,
         responseId: response.id,
@@ -652,7 +651,6 @@ export async function clearClosedQvBallot({
         versionId: null,
     });
     await scheduleQvStatsRefresh({ db: tx, conversationIds: [conversationId] });
-    return true;
 }
 
 interface MutationContext {

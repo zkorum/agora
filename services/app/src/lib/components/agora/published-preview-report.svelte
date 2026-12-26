@@ -41,7 +41,6 @@
     type PreviewVotingReportInput,
   } from "./preview-report-input.js";
   import PreviewSurveyReport from "./preview-survey-report.svelte";
-  import { inputModeLabel } from "./published-result-review.js";
 
   let {
     analysis,
@@ -381,16 +380,6 @@
       </AnalysisReportSection>
     {/if}
   {:else if analysis.kind === "mapping" && mappingResults && tab !== "personal" && tab !== "community"}
-    {#if !checkpointId && analysis.stagedInputMode}
-      <p class="text-sm text-ink-light">
-        {m.result_inputs_title()}: {inputModeLabel(analysis.stagedInputMode)}
-        {#if analysis.servedInputMode && analysis.servedInputMode !== analysis.stagedInputMode}
-          {m.result_inputs_served({
-            mode: inputModeLabel(analysis.servedInputMode),
-          })}
-        {/if}
-      </p>
-    {/if}
     {#key checkpointId}
       <MappingReportResults
         {...mappingResults}

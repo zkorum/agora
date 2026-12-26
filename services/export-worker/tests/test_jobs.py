@@ -86,7 +86,7 @@ def enqueue_export(conn: Connection, *, view_id: int) -> None:
             format="xlsx",
             view_snapshot_id=view_id,
             snapshot_pinned=True,
-            pinned_input_mode="closing",
+            pinned_closing=True,
             status="queued",
             next_attempt_at=now - timedelta(days=1),
             collecting_ends_at=now,
@@ -518,7 +518,7 @@ def test_change_during_upload_discards_private_object(engine, monkeypatch, chang
     retry = claim(engine)
     assert isinstance(retry, Job)
     assert retry.snapshot_id == job.snapshot_id and retry.token != job.token
-    assert retry.input_mode == job.input_mode == m.AnalysisInputMode.closing
+    assert retry.pinned_closing and job.pinned_closing
     assert retry.disclosure_revision == 1 and retry.attempt == job.attempt
     store.upload_file.side_effect = None
     run_job(engine, replica=None, job=retry, s3=store, bucket="private", region="eu-west-1")

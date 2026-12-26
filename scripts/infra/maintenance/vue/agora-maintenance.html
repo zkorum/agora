@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Updating Agora</title>
+    <style>
+      body { display:grid; place-items:center; min-height:100svh; margin:0; font:1.1rem/1.5 system-ui,sans-serif; color:#172b49; background:#f5f8ff }
+      main { max-width:28rem; padding:2rem }
+      strong { color:#5742be; font-size:1.5rem }
+      h1 { line-height:1.2 }
+    </style>
+  </head>
+  <body>
+    <main>
+      <strong>Agora</strong>
+      <h1>We’re updating Agora</h1>
+      <p>This page will reopen automatically when it’s available again.</p>
+      <button onclick="location.reload()">Try again</button>
+    </main>
+    <script>
+      async function check() {
+        try {
+          const status = await fetch("/index.html", {
+            method: "HEAD", cache: "no-store", credentials: "omit", redirect: "error",
+            signal: AbortSignal.timeout(8000)
+          });
+          if (status.status === 200) {
+            location.reload();
+            return;
+          }
+        } catch {}
+        setTimeout(check, 30000);
+      }
+      setTimeout(check, 30000);
+    </script>
+  </body>
+</html>

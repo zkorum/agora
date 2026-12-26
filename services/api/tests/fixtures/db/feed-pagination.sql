@@ -3,8 +3,6 @@
 
 CREATE TYPE "analysis_family_enum" AS ENUM('opinion_groups');
 
-CREATE TYPE "analysis_input_mode" AS ENUM('closing', 'live');
-
 CREATE TYPE "analysis_insufficient_data_reason_enum" AS ENUM('empty_vote_matrix', 'not_enough_clusterable_participants', 'not_enough_unique_points', 'not_enough_samples_for_group_count', 'other');
 
 CREATE TYPE "analysis_result_outcome_enum" AS ENUM('success', 'insufficient_data');
@@ -90,11 +88,8 @@ CREATE TABLE "comparison_analysis_close" (
 	"conversation_id" integer NOT NULL,
 	"original_stats_snapshot_id" integer NOT NULL UNIQUE,
 	"closing_stats_snapshot_id" integer NOT NULL,
-	"live_stats_snapshot_id" integer NOT NULL,
-	"served_stats_snapshot_id" integer NOT NULL,
 	"processed_closing_revision" bigint DEFAULT 0 NOT NULL,
-	"failed_closing_revision" bigint,
-	"failed_live_revision" bigint
+	"failed_closing_revision" bigint
 );
 
 CREATE TABLE "content_translation_work" (
@@ -134,16 +129,12 @@ CREATE TABLE "conversation_analysis_close" (
 	"conversation_id" integer NOT NULL,
 	"close_epoch" uuid NOT NULL,
 	"source_revision" bigint NOT NULL,
-	"selected_input_mode" "analysis_input_mode" DEFAULT 'closing'::"analysis_input_mode" NOT NULL,
-	"requested_result_revision" bigint,
-	"served_input_mode" "analysis_input_mode" DEFAULT 'closing'::"analysis_input_mode" NOT NULL,
 	"served_result_revision" bigint,
-	"selection_revision" bigint DEFAULT 0 NOT NULL,
 	"minimum_closing_result_revision" bigint DEFAULT 0 NOT NULL,
 	"finalized_at" timestamp(0) NOT NULL,
 	CONSTRAINT "conversation_analysis_close_epoch_unique" UNIQUE("conversation_id","close_epoch"),
 	CONSTRAINT "conversation_analysis_close_scope_unique" UNIQUE("id","conversation_id"),
-	CONSTRAINT "conversation_analysis_close_revision_check" CHECK ((("source_revision" >= 0) and ("selection_revision" >= 0) and ("minimum_closing_result_revision" >= 0) and (((("requested_result_revision" is null)) or ("requested_result_revision" > 0))) and (((("served_result_revision" is null)) or ("served_result_revision" > 0))) and ((("served_input_mode" = 'closing') or (("served_result_revision" is not null))))))
+	CONSTRAINT "conversation_analysis_close_revision_check" CHECK ((("source_revision" >= 0) and ("minimum_closing_result_revision" >= 0) and (((("served_result_revision" is null)) or ("served_result_revision" > 0)))))
 );
 
 CREATE TABLE "conversation_content" (
@@ -264,8 +255,6 @@ CREATE TABLE "conversation" (
 	"vote_buffer_epoch" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"vote_buffer_drained" boolean DEFAULT true NOT NULL,
 	"closing_target_revision" bigint,
-	"default_closed_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
-	"closing_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
 	"closed_finalized_at" timestamp(0),
 	"is_edited" boolean DEFAULT false NOT NULL,
 	"requires_event_ticket" "event_slug",

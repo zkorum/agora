@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session
 
 from content_translation_worker.db import fetch_ranking_item_source
 from content_translation_worker.generated_models import (
-    AnalysisInputMode,
     Base,
     Conversation,
     ConversationAnalysisClose,
@@ -178,24 +177,22 @@ def test_accepted_qv_revision_is_eligible_but_unpublished_redacted_and_hidden_so
         assert source is not None
         assert source.public_id == version
         assert source.content == "<p>Frozen original</p><p>Frozen body</p>"
-        # A newer Live publication need not be the one served to participants.
         conversation = session.get_one(Conversation, 1)
         close = ConversationAnalysisClose(
             conversation_id=1,
             close_epoch=conversation.vote_buffer_epoch,
             source_revision=1,
             finalized_at=now,
-            selected_input_mode=AnalysisInputMode.closing,
-            served_input_mode=AnalysisInputMode.closing,
+            minimum_closing_result_revision=2,
         )
-        live_id, live_snapshot_id = uuid.uuid4(), uuid.uuid4()
+        replacement_id, replacement_snapshot_id = uuid.uuid4(), uuid.uuid4()
         session.add(
             QvCalculation(
-                id=live_id,
+                id=replacement_id,
                 conversation_id=1,
                 generation=2,
                 status="ready",
-                input_snapshot_id=live_snapshot_id,
+                input_snapshot_id=replacement_snapshot_id,
                 next_attempt_at=now,
                 created_at=now,
                 ready_at=now,
@@ -203,8 +200,8 @@ def test_accepted_qv_revision_is_eligible_but_unpublished_redacted_and_hidden_so
         )
         session.add(
             QvInputSnapshot(
-                id=live_snapshot_id,
-                calculation_id=live_id,
+                id=replacement_snapshot_id,
+                calculation_id=replacement_id,
                 credit_budget=100,
                 credit_pricing="quadratic",
                 allow_opposition=True,
@@ -215,16 +212,13 @@ def test_accepted_qv_revision_is_eligible_but_unpublished_redacted_and_hidden_so
                 captured_at=now,
             )
         )
-        # Without a close binding, a ready successor cannot borrow the old pointer.
         session.execute(update(QvCalculationState).values(generation=2))
         assert fetch_ranking_item_source(session, ranking_item_content_id=1) is None
         session.add(close)
-        session.execute(update(QvCalculationState).values(current_calculation_id=live_id))
+        session.execute(update(QvCalculationState).values(current_calculation_id=replacement_id))
         assert fetch_ranking_item_source(session, ranking_item_content_id=1) is not None
-        close.served_input_mode = AnalysisInputMode.live
         close.served_result_revision = 2
         assert fetch_ranking_item_source(session, ranking_item_content_id=1) is None
-        close.served_input_mode = AnalysisInputMode.closing
         close.served_result_revision = None
         session.execute(update(QvInputItem).values(content="<p>Different document</p>"))
         assert fetch_ranking_item_source(session, ranking_item_content_id=1) is None

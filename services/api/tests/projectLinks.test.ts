@@ -43,7 +43,10 @@ import {
     fetchParticipantProject,
     fetchProjectPage,
 } from "../src/service/projectPage.js";
-import { listProjectManagement } from "../src/service/projectManagement.js";
+import {
+    listProjectManagement,
+    readProjectManagementSearch,
+} from "../src/service/projectManagement.js";
 import { resolveHistory } from "../src/service/historyPresentation.js";
 import {
     getOrCreateDefaultProjectForOrganization,
@@ -1994,6 +1997,34 @@ describe("project and conversation links", () => {
                 { conversationSlugId },
             ],
         });
+        const searchable = async (viewer: string) => {
+            const result = await readProjectManagementSearch({
+                db,
+                userId: viewer,
+                displayLanguage: "en",
+            });
+            return Dto.projectManagementSearchResponse
+                .parse(result)
+                .conversations.filter(
+                    (row) => row.projectSlugId === projectSlugId,
+                );
+        };
+        expect(await searchable(outsiderId)).toEqual([]);
+        expect(await searchable(userId)).toContainEqual({
+            projectSlugId,
+            draftSlugId,
+            title: "Secret draft",
+            status: "draft",
+        });
+        const visible = await searchable(moderator);
+        expect(visible).toHaveLength(2);
+        expect(visible).toContainEqual({
+            projectSlugId,
+            conversationSlugId,
+            title: "Activity",
+            status: "published",
+        });
+        expect(visible.every((row) => row.status === "published")).toBe(true);
         const restricted = await navigate(moderator);
         expect(restricted.headers["cache-control"]).toBe("private, no-store");
         expect(restricted.json()).toMatchObject({
@@ -2107,6 +2138,7 @@ describe("project and conversation links", () => {
             .where(eq(schema.organizationMembershipTable.userId, moderator));
         expect((await navigate(moderator)).statusCode).toBe(404);
         expect(await listed(moderator)).toBeUndefined();
+        expect(await searchable(moderator)).toEqual([]);
     });
 
     function vueStandaloneTarget(userId: string) {

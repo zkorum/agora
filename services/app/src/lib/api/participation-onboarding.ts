@@ -2,6 +2,7 @@ import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 
+import { activeSessionOptions } from "./active-session.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
@@ -29,8 +30,7 @@ export interface ParticipationEntry {
   requestParticipation: (input: {
     action: "vote" | "contribute" | "survey";
     opener: HTMLElement;
-    /** Only for opening a new statement or casting a Mapping/comparison vote. */
-    allowRecentReady?: boolean;
+    allowRecentStatus?: boolean;
     oncheckingchange?: (checking: boolean) => void;
     focusFallback?: () => HTMLElement | null;
     /** Suspend the caller before the first dialog, including a read error. */
@@ -62,16 +62,43 @@ export function forgetParticipationStatus({
   });
 }
 
+const recentStatusMs = 30_000;
+
+export function hasRecentAdmission({
+  cache,
+  ...scope
+}: ParticipationRead & { cache: QueryClient }) {
+  const active = cache.getQueryData(activeSessionOptions(scope).queryKey);
+  if (
+    !active ||
+    ("userId" in active ? active.userId : undefined) !== scope.viewerId
+  )
+    return false;
+  const { queryKey } = participationStatusOptions({
+    ...scope,
+    sessionKind: active.kind,
+    allowRecentStatus: true,
+  });
+  const state = cache.getQueryState(queryKey);
+  return (
+    state?.status === "success" &&
+    state.fetchStatus === "idle" &&
+    !state.isInvalidated &&
+    state.data?.status === "ready" &&
+    Date.now() - state.dataUpdatedAt < recentStatusMs
+  );
+}
+
 export function participationStatusOptions({
   client,
   conversationSlugId,
   locale,
   viewerId,
   sessionKind,
-  allowRecentReady,
+  allowRecentStatus,
 }: ParticipationRead & {
   sessionKind: PostApiV1AuthSessionResponse["kind"];
-  allowRecentReady: boolean;
+  allowRecentStatus: boolean;
 }) {
   const headers = apiLanguageHeaders(locale);
   return queryOptions<ParticipationStatus>({
@@ -83,11 +110,10 @@ export function participationStatusOptions({
       headers["Accept-Language"],
     ],
     staleTime: ({ state }) =>
-      allowRecentReady &&
+      allowRecentStatus &&
       state.status === "success" &&
-      state.fetchStatus === "idle" &&
-      state.data?.status === "ready"
-        ? 30_000
+      state.fetchStatus === "idle"
+        ? recentStatusMs
         : 0,
     queryFn: async ({ signal }) => {
       const { data } = await postApiV1ConversationParticipantOnboardingStatus({

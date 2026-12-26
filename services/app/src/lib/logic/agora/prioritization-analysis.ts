@@ -71,7 +71,6 @@ export interface PublishedPluralRanking {
     readonly reference?: RankingSource;
     readonly originTitle?: string;
     readonly mappingInput?: {
-      mode: "closing" | "live";
       groupCount: number;
       solution?: MappingGroupSolution;
     };

@@ -31,19 +31,21 @@ from agora_analysis_worker_shared.db import (
     OpinionGroupVariantRecord,
     StoredInputSnapshot,
     capture_closing_analysis_input,
+    claim_work_items_batch,
     complete_computed_analysis_work_items_batch,
     persist_computed_analysis_results_batch,
     persist_empty_vote_matrix_results_batch,
 )
 from agora_analysis_worker_shared.generated_models import (
+    AnalysisFamilyEnum,
     AnalysisInputBaseline,
-    AnalysisInputMode,
     AnalysisInputParticipantEligibility,
     AnalysisInputSnapshot,
     AnalysisInsufficientDataReasonEnum,
     AnalysisResultOutcomeEnum,
     AnalysisSnapshot,
     AnalysisSnapshotResult,
+    AnalysisSpec,
     AnalysisSurveyChoiceCapture,
     AnalysisWorkState,
     Base,
@@ -492,7 +494,10 @@ def test_append_after_invalidation_cannot_publish_earlier_work(engine: Engine) -
         assert session.scalar(select(func.count()).select_from(RealtimeEventOutbox)) == 0
 
 
-def test_bound_closing_capture_seals_identity_free_input_and_reuses_it(engine: Engine) -> None:
+@pytest.mark.parametrize("reopen", [False, True])
+def test_bound_closing_capture_seals_identity_free_input_and_reuses_it(
+    engine: Engine, reopen: bool
+) -> None:
     fixture = seed(engine=engine, empty=True, unvoted=True)
     claim = replace(fixture.claim, data_generation=3, uses_closing_inputs=True)
     with Session(engine) as session, session.begin():
@@ -505,13 +510,12 @@ def test_bound_closing_capture_seals_identity_free_input_and_reuses_it(engine: E
         session.get_one(AnalysisWorkState, claim.id).uses_closing_inputs = True
         session.add_all(
             [
+                AnalysisSpec(id=1, analysis_family=AnalysisFamilyEnum.opinion_groups),
                 ConversationAnalysisClose(
                     id=1,
                     conversation_id=claim.conversation_id,
                     close_epoch=parent.vote_buffer_epoch,
                     source_revision=1,
-                    selected_input_mode=AnalysisInputMode.closing,
-                    served_input_mode=AnalysisInputMode.closing,
                     minimum_closing_result_revision=3,
                     finalized_at=parent.closed_finalized_at,
                 ),
@@ -546,13 +550,51 @@ def test_bound_closing_capture_seals_identity_free_input_and_reuses_it(engine: E
         session.get_one(PolisConversationConfig, 10).analysis_data_generation = 4
     with Session(engine) as session, session.begin():
         assert capture_closing_analysis_input(session=session, claim=claim) == (source, stored)
-        session.get_one(Conversation, claim.conversation_id).closed_finalized_at = None
-    with (
-        Session(engine) as session,
-        session.begin(),
-        pytest.raises(AnalysisWorkStatePersistenceError, match="no longer matches"),
-    ):
-        capture_closing_analysis_input(session=session, claim=claim)
+        if reopen:
+            session.get_one(Conversation, claim.conversation_id).closed_finalized_at = None
+    if reopen:
+        with (
+            Session(engine) as session,
+            session.begin(),
+            pytest.raises(AnalysisWorkStatePersistenceError, match="no longer matches"),
+        ):
+            capture_closing_analysis_input(session=session, claim=claim)
+        return
+    persist_empty_vote_matrix_results_batch(
+        engine,
+        claims=[claim],
+        stored_input_snapshots_by_conversation_id={10: stored},
+        inputs_by_conversation_id={10: source},
+    )
+    with Session(engine) as session:
+        assert session.get_one(ConversationAnalysisClose, 1).served_result_revision == 3
+        assert session.get_one(AnalysisWorkState, claim.id).last_completed_data_generation == 3
+        published = session.scalars(select(RealtimeEventOutbox)).one()
+        assert published.payload["closingCheckpointIds"] == [30]
+        assert published.payload["closedSelectionChanged"] is True
+
+
+@pytest.mark.parametrize("resume", [False, True])
+def test_finalized_close_blocks_ordinary_claims_even_after_generation_advances(
+    engine: Engine, resume: bool
+) -> None:
+    fixture = seed(engine=engine)
+    with Session(engine) as session, session.begin():
+        conversation = session.get_one(Conversation, 10)
+        conversation.closed_finalized_at = datetime.now(UTC)
+        conversation.closing_target_revision = 1
+        work = session.get_one(AnalysisWorkState, fixture.claim.id)
+        work.lease_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        if resume:
+            work.persisted_analysis_snapshot_id = 1
+    assert not claim_work_items_batch(
+        engine,
+        worker_id="test",
+        conversation_ids=[10],
+        lease_ttl_seconds=30,
+        limit=1,
+        analysis_engine_epoch=1,
+    )
 
 
 def test_identity_free_success_preserves_native_groups_counts_and_original_survey(
@@ -667,14 +709,10 @@ def test_native_closing_preserves_complete_unvoted_catalogue_after_content_erasu
         assert session.scalar(select(func.count()).select_from(OpinionGroupUser)) == 0
 
 
-@pytest.mark.parametrize(
-    ("initial_close", "captured_mode"),
-    [(False, None), (True, None), (True, AnalysisInputMode.live)],
-)
-def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
+@pytest.mark.parametrize("initial_close", [False, True])
+def test_ordinary_success_keeps_private_writeback_and_retains_survey_only_at_close(
     engine: Engine,
     initial_close: bool,
-    captured_mode: AnalysisInputMode | None,
 ) -> None:
     fixture = seed(engine=engine)
     with Session(engine) as session, session.begin():
@@ -713,7 +751,6 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
                 write_in_version=UUID(int=version),
             )
         if initial_close:
-            parent.closing_analysis_uses_live_inputs = captured_mode == AnalysisInputMode.live
             session.get_one(SurveyConfig, 70).deleted_at = datetime.now(UTC)
             snapshot_id = fixture.stored.id
             session.add(
@@ -745,10 +782,7 @@ def test_live_success_keeps_private_writeback_and_retains_survey_only_at_close(
         if initial_close:
             close = session.scalars(select(ConversationAnalysisClose)).one()
             binding = session.scalars(select(PolisAnalysisClose)).one()
-            assert close.served_input_mode == (captured_mode or AnalysisInputMode.closing)
-            assert close.served_result_revision == (
-                close.source_revision if captured_mode == AnalysisInputMode.live else None
-            )
+            assert close.served_result_revision is None
             assert session.get_one(
                 ConversationViewSnapshot, binding.original_view_snapshot_id
             ).is_closed
@@ -1174,7 +1208,11 @@ def test_identity_free_inputs_do_not_bypass_existing_publication_fences(
             case "deleted":
                 session.execute(update(Conversation).values(current_content_id=None))
             case "finalized":
-                session.execute(update(Conversation).values(closed_finalized_at=datetime.now(UTC)))
+                session.execute(
+                    update(Conversation).values(
+                        closed_finalized_at=datetime.now(UTC), closing_target_revision=1
+                    )
+                )
     if invalidation in ("lease", "expired"):
         with pytest.raises(AnalysisWorkStatePersistenceError):
             persist(engine=engine, fixture=fixture, source=fixture.closing)

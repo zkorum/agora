@@ -83,14 +83,14 @@ import {
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
     currentAnalysisCloseCondition,
+    getClosingResultStatus,
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
-import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 import {
     comparisonCounters,
     comparisonSurveyFrame,
     readServedComparisonSnapshot,
-} from "./comparisonCloseSelection.js";
+} from "./comparisonSnapshots.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
@@ -804,7 +804,7 @@ async function readComparisonResultSnapshot({
     return { rankings };
 }
 
-async function readSelectedComparisonResult({
+async function readClosingComparisonResult({
     db: tx,
     conversationSlugId,
     displayPreferences,
@@ -816,24 +816,21 @@ async function readSelectedComparisonResult({
 }) {
     const close = conversationAnalysisCloseTable;
     const native = comparisonAnalysisCloseTable;
-    const ranking = rankingConversationConfigTable;
     const snapshot = rankingConversationStatsSnapshotTable;
     const rows = await tx
         .select({
-            close,
+            target: close.minimumClosingResultRevision,
+            published: close.servedResultRevision,
             snapshot,
-            liveRevision: ranking.scoringInputRevision,
             failedClosingRevision: native.failedClosingRevision,
-            failedLiveRevision: native.failedLiveRevision,
         })
         .from(conversationTable)
         .innerJoin(close, currentAnalysisCloseCondition())
         .innerJoin(native, eq(native.closeId, close.id))
-        .innerJoin(ranking, eq(ranking.id, conversationTable.rankingConfigId))
         .innerJoin(
             snapshot,
             and(
-                eq(snapshot.id, native.servedStatsSnapshotId),
+                eq(snapshot.id, native.closingStatsSnapshotId),
                 isNull(snapshot.deletedAt),
             ),
         )
@@ -846,20 +843,6 @@ async function readSelectedComparisonResult({
         .limit(1);
     const row = rows.at(0);
     if (row === undefined) return undefined;
-    const closedAnalysisSelection = describeClosedAnalysisSelection({
-        ...row.close,
-        closeId: row.close.id,
-        isSwitchable: true,
-        requestedResultRevision:
-            row.close.selectedInputMode === "live"
-                ? row.liveRevision
-                : row.close.requestedResultRevision,
-        failed:
-            row.close.selectedInputMode === "closing"
-                ? row.failedClosingRevision ===
-                  row.close.minimumClosingResultRevision
-                : row.failedLiveRevision === row.liveRevision,
-    });
     const result = await readComparisonResultSnapshot({
         db: tx,
         conversationSlugId,
@@ -870,7 +853,11 @@ async function readSelectedComparisonResult({
     return {
         ...result,
         rankingStatsSnapshotId: row.snapshot.id,
-        closedAnalysisSelection,
+        closingResultStatus: getClosingResultStatus({
+            target: row.target,
+            published: row.published,
+            failed: row.failedClosingRevision === row.target,
+        }),
         counters: { ...comparisonCounters(row.snapshot), isClosed: true },
     };
 }
@@ -942,7 +929,7 @@ async function readComparisonResults({
     ).at(0);
     if (scope === undefined)
         throw httpErrors.notFound("Comparison conversation not found");
-    const { conversationId, closeId } = scope;
+    const { conversationId, closeId, isClosed, finalizedAt } = scope;
 
     if (rankingStatsSnapshotId !== undefined) {
         if (requestedRankingStatsSnapshotId !== undefined) {
@@ -972,19 +959,19 @@ async function readComparisonResults({
         });
     }
 
-    if (lifecycleFilter === "active" && closeId !== null) {
-        const selected = await readSelectedComparisonResult({
-            db: readDb,
-            conversationSlugId,
-            displayPreferences,
-        });
-        if (selected !== undefined) return selected;
-        throw httpErrors.conflict("The active comparison result changed");
-    }
-
-    if (lifecycleFilter === "active") {
-        if (scope.isClosed && scope.finalizedAt === null)
-            return { rankings: [] };
+    async function publishedResult(): Promise<
+        ComparisonResultsResponse | undefined
+    > {
+        if (closeId !== null) {
+            const result = await readClosingComparisonResult({
+                db: readDb,
+                conversationSlugId,
+                displayPreferences,
+            });
+            if (result !== undefined) return result;
+            throw httpErrors.conflict("The active comparison result changed");
+        }
+        if (isClosed && finalizedAt === null) return { rankings: [] };
         const snapshot = await readServedComparisonSnapshot({
             db: readDb,
             conversationId,
@@ -1003,7 +990,23 @@ async function readComparisonResults({
                 counters: comparisonCounters(snapshot),
             };
         }
-        if (scope.isClosed) return { rankings: [] };
+        if (isClosed) return { rankings: [] };
+    }
+
+    const archived =
+        lifecycleFilter === "completed" || lifecycleFilter === "canceled";
+    const published =
+        lifecycleFilter === "active" || (isClosed && !archived)
+            ? await publishedResult()
+            : undefined;
+    if (published && lifecycleFilter === "active") return published;
+    if (published && lifecycleFilter === "in_progress") {
+        return {
+            ...published,
+            rankings: published.rankings.filter(
+                (item) => item.lifecycleStatus === "in_progress",
+            ),
+        };
     }
 
     const rows = await currentPrioritizationItemsQuery({
@@ -1011,15 +1014,24 @@ async function readComparisonResults({
         conversationId,
         lifecycleFilter,
     });
+    const publishedSlugs = new Set(
+        published?.rankings.map((item) => item.itemSlugId),
+    );
     const items = await displayCurrentPrioritizationItems({
         db: readDb,
-        rows,
+        rows: published
+            ? rows.filter(
+                  (item) =>
+                      (item.lifecycleStatus === "completed" ||
+                          item.lifecycleStatus === "canceled") &&
+                      !publishedSlugs.has(item.slugId),
+              )
+            : rows,
         conversationSlugId,
         displayPreferences,
     });
 
-    // For completed/canceled items, return snapshot scores if available
-    if (lifecycleFilter === "completed" || lifecycleFilter === "canceled") {
+    if (archived || published) {
         const rankings = items
             .map(
                 (r): ComparisonResultItem => ({
@@ -1045,7 +1057,9 @@ async function readComparisonResults({
                     a.itemSlugId.localeCompare(b.itemSlugId)
                 );
             });
-        return { rankings };
+        return published
+            ? { ...published, rankings: [...published.rankings, ...rankings] }
+            : { rankings };
     }
 
     // For active/all: read pre-computed Solidago scores from ranking_score table.
@@ -1531,11 +1545,6 @@ export async function readComparisonReport({
                             ...counters,
                             itemCount: counters.opinionCount,
                         }),
-                        servedInputMode: selected.reasons.some(
-                            ({ reason }) => reason === "conversation_closed",
-                        )
-                            ? "closing"
-                            : undefined,
                     },
                 };
             }
@@ -1544,7 +1553,7 @@ export async function readComparisonReport({
             if (conversation.isClosed && conversation.finalizedAt === null)
                 return report;
             if (conversation.closeId !== null) {
-                const selected = await readSelectedComparisonResult({
+                const selected = await readClosingComparisonResult({
                     db: tx,
                     conversationSlugId,
                     displayPreferences,
@@ -1552,14 +1561,13 @@ export async function readComparisonReport({
                 if (!selected) return report;
                 return {
                     ...report,
+                    closingResultStatus: selected.closingResultStatus,
                     frame: {
                         ranking: selected.rankings,
                         surveyFrame: comparisonSurveyFrame({
                             conversationSlugId,
                             snapshotId: selected.rankingStatsSnapshotId,
                         }),
-                        servedInputMode:
-                            selected.closedAnalysisSelection.servedInputMode,
                         counts: comparisonReportCounts({
                             ...selected.counters,
                             itemCount: selected.counters.opinionCount,

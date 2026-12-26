@@ -9,6 +9,7 @@ import { zodSurveyQuestionConstraints } from "@/shared/types/zod.js";
 import { getPrimaryDatabase, type PostgresTransaction } from "@/shared-backend/db.js";
 import {
     conversationContentTable,
+    conversationLinkTable,
     conversationModerationTable,
     conversationTable,
     gatheringConfigTable,
@@ -459,6 +460,48 @@ export async function resolveProjectSurveyQuestionBookmark({
         return { questionSlugId: row.questionSlugId, version };
 }
 
+function linkedSources(db: PostgresJsDatabase) {
+    return db
+        .select({
+            targetId: conversationLinkTable.targetConversationId,
+            projectId: conversationTable.projectId,
+            slugId: conversationTable.slugId,
+            title: conversationContentTable.title,
+            type: conversationTable.conversationType,
+            closed: conversationTable.isClosed,
+        })
+        .from(conversationLinkTable)
+        .innerJoin(conversationTable, and(
+            eq(conversationTable.id, conversationLinkTable.sourceConversationId),
+            eq(conversationTable.conversationType, conversationLinkTable.sourceTypeAtPublish),
+            publishedSource,
+        ))
+        .innerJoin(conversationContentTable, eq(conversationContentTable.id, conversationTable.currentContentId));
+}
+
+export async function lockLinkedSourceForClose({
+    tx,
+    targetId,
+    projectId,
+    sourceSlugId,
+}: {
+    tx: PostgresTransaction;
+    targetId: number;
+    projectId: number;
+    sourceSlugId: string;
+}) {
+    const sources = await linkedSources(tx)
+        .where(and(
+            eq(conversationLinkTable.targetConversationId, targetId),
+            eq(conversationTable.projectId, projectId),
+            eq(conversationTable.slugId, sourceSlugId),
+        ))
+        .for("update", { of: conversationTable });
+    const source = sources.at(0);
+    if (!source) throw httpErrors.conflict("Linked source changed");
+    return source;
+}
+
 export async function resolveManagementConversation({
     db,
     userId,
@@ -472,14 +515,25 @@ export async function resolveManagementConversation({
             : section === "analysis"
               ? "conversation_view_restricted_survey"
               : "conversation_edit";
+    const source = linkedSources(primary).as("linked_source");
     const row = (
         await primary
             .select({
                 projectSlugId: projectTable.slugId,
                 conversationType: conversationTable.conversationType,
                 prioritizationType: conversationTable.prioritizationType,
+                source: {
+                    id: source.slugId,
+                    title: source.title,
+                    conversationType: source.type,
+                },
             })
             .from(conversationTable)
+            .leftJoin(source, and(
+                eq(source.targetId, conversationTable.id),
+                eq(source.projectId, conversationTable.projectId),
+                eq(source.closed, false),
+            ))
             .innerJoin(
                 projectTable,
                 eq(projectTable.id, conversationTable.projectId),
@@ -501,5 +555,12 @@ export async function resolveManagementConversation({
         ? row.prioritizationType
         : row.conversationType;
     if (method === null) return;
-    return { method, projectSlugId: row.projectSlugId };
+    const type = row.source?.conversationType;
+    return {
+        method,
+        projectSlugId: row.projectSlugId,
+        ...(section === "setup" && row.source && (type === "polis" || type === "gathering")
+            ? { closableSource: { ...row.source, conversationType: type } }
+            : {}),
+    };
 }

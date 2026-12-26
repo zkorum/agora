@@ -3,8 +3,6 @@
 
 CREATE TYPE "activity_export_format" AS ENUM('xlsx', 'parquet');
 
-CREATE TYPE "analysis_input_mode" AS ENUM('closing', 'live');
-
 CREATE TYPE "conversation_language_settings_source" AS ENUM('conversation_override', 'project_inherited');
 
 CREATE TYPE "conversation_type" AS ENUM('gathering', 'polis', 'prioritizing');
@@ -38,7 +36,7 @@ CREATE TABLE "conversation_export_generation" (
 	"view_snapshot_id" integer,
 	"snapshot_pinned" boolean DEFAULT false NOT NULL,
 	"waiting_closing_epoch" uuid,
-	"pinned_input_mode" "analysis_input_mode" DEFAULT 'live'::"analysis_input_mode" NOT NULL,
+	"pinned_closing" boolean DEFAULT false NOT NULL,
 	"lease_token" uuid,
 	"lease_expires_at" timestamp,
 	"next_attempt_at" timestamp(0),
@@ -115,8 +113,6 @@ CREATE TABLE "conversation" (
 	"vote_buffer_epoch" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"vote_buffer_drained" boolean DEFAULT true NOT NULL,
 	"closing_target_revision" bigint,
-	"default_closed_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
-	"closing_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
 	"closed_finalized_at" timestamp(0),
 	"is_edited" boolean DEFAULT false NOT NULL,
 	"requires_event_ticket" "event_slug",

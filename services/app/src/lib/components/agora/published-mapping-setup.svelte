@@ -58,7 +58,10 @@
       description={preview?.description ?? setup.conversationBody}
     />
     {#if analysisActive}
-      <PublishedMappingReport scope={{ ...scope, audience: "management" }}>
+      <PublishedMappingReport
+        scope={{ ...scope, audience: "management" }}
+        {background}
+      >
         {#snippet exportAction()}
           <LiveConversationExport
             {conversationSlugId}

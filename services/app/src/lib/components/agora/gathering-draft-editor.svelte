@@ -66,7 +66,6 @@
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
-  import SettingRow from "$ui/shared/setting-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { gatheringResponseFormat } from "../../../../../shared/src/gathering.js";
@@ -302,9 +301,6 @@
         ? ("everyone" as const)
         : ("facilitators" as const),
   });
-  const closeSourceOnPublish = $derived(
-    edit?.patch.closeSourceOnPublish ?? draft?.change.closeSourceOnPublish,
-  );
   const approval = $derived(
     edit?.patch.preModerationEnabledOverride === undefined
       ? (draft?.change.preModerationEnabledOverride ?? null)
@@ -693,8 +689,6 @@
     const visibility = keptVisibility?.change;
     clearDraftEdits();
     if (decision.kind === "satisfied") return;
-    // Apply only stages selected changes on the reviewed snapshot. Save
-    // rereads it, including any edits made while the dialog was open.
     const { change, settings: additional } = decision.changes;
     if (change) {
       getScope().edits.set(draftSlugId, {
@@ -703,7 +697,6 @@
           title: change.conversationTitle,
           descriptionHtml: change.conversationBody,
           allowNewResponses: change.allowNewResponses,
-          closeSourceOnPublish: change.closeSourceOnPublish,
           responseFormat: change.responseSetup?.responseFormat,
           preModerationEnabledOverride: change.preModerationEnabledOverride,
         },
@@ -1033,17 +1026,6 @@
   {#snippet amendmentControls()}
     {#if result.amendmentSource}
       <p>{m.linked_picker_all_help()}</p>
-      <SettingRow
-        title={m.linked_create_close_source({
-          title: result.amendmentSource.title,
-        })}
-        icon="check"
-        bind:checked={
-          () => closeSourceOnPublish ?? false,
-          (checked: boolean) => stage({ closeSourceOnPublish: checked })
-        }
-        disabled={pending}
-      />
     {/if}
   {/snippet}
   <LiveLinkedDraftReview
@@ -1188,6 +1170,7 @@
       <DraftPublication
         method="gathering"
         {result}
+        {linked}
         disabled={pending ||
           dirty ||
           missingFormat ||

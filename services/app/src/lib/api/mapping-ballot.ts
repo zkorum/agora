@@ -50,7 +50,11 @@ export interface BallotUpdate extends MappingChoice {
 type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
 
 interface Intent extends MappingChoice {
-  admit: (onpresent: () => boolean) => Promise<boolean>;
+  optimistic: boolean;
+  admit: (input: {
+    onpresent: () => boolean;
+    previous: BallotUpdate | undefined;
+  }) => Promise<boolean>;
   reject: (result: {
     superseded: boolean;
     denial?: Denial;
@@ -185,6 +189,10 @@ export function createMappingBallot({
 
   async function send(intent: Intent) {
     const { opinionSlugId, sourceVersion, choice } = intent;
+    function reject(reason: { denial: Denial } | { error: unknown }) {
+      const superseded = pending.has(opinionSlugId);
+      intent.reject({ superseded, ...reason });
+    }
     let accepted = false;
     try {
       const { data } = await boundedBallotRequest({
@@ -205,7 +213,7 @@ export function createMappingBallot({
       });
       if (signal.aborted || retired.has(opinionSlugId)) return;
       if (!data.success) {
-        intent.reject({ superseded: pending.has(opinionSlugId), denial: data });
+        reject({ denial: data });
         return;
       }
       accepted = true;
@@ -213,7 +221,7 @@ export function createMappingBallot({
       if (signal.aborted || retired.has(opinionSlugId)) return;
       reportError(error);
       if (!isUncertainWrite(error)) {
-        intent.reject({ superseded: pending.has(opinionSlugId), error });
+        reject({ error });
         return;
       }
     }
@@ -248,11 +256,14 @@ export function createMappingBallot({
     try {
       let ready = false;
       try {
-        ready = await intent.admit(() => {
-          // Hide the optimistic choice while the gate owns the interaction.
-          if (stopped() || retired.has(slug) || pending.has(slug)) return false;
-          update(slug, receipts.get(slug));
-          return true;
+        ready = await intent.admit({
+          previous: receipts.get(slug),
+          onpresent() {
+            if (stopped() || retired.has(slug) || pending.has(slug))
+              return false;
+            update(slug, receipts.get(slug));
+            return true;
+          },
         });
       } catch (error) {
         if (!signal.aborted && !retired.has(slug)) {
@@ -325,12 +336,13 @@ export function createMappingBallot({
     choose(intent: Intent) {
       const { opinionSlugId, sourceVersion, choice } = intent;
       pending.set(opinionSlugId, intent);
-      update(opinionSlugId, {
-        opinionSlugId,
-        sourceVersion,
-        choice,
-        phase: "admitting",
-      });
+      if (!choice || intent.optimistic || running.has(opinionSlugId))
+        update(opinionSlugId, {
+          opinionSlugId,
+          sourceVersion,
+          choice,
+          phase: "admitting",
+        });
       void drain();
     },
     check(slug: string) {

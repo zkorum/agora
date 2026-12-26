@@ -531,7 +531,7 @@ test("Gathering doesn't retarget source closure or restore a disappeared field",
     reviewGatheringDraft({
       original: { ...gathering, amendmentSource: source },
       current,
-      mine: { closeSourceOnPublish: true },
+      mine: { allowNewResponses: false },
     }),
   ).toEqual({ kind: "blocked", reason: "source" });
   const restricted = {

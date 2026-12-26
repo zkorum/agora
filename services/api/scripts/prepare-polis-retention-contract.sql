@@ -228,7 +228,6 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'analysis_close_immutable',
             MESSAGE = 'analysis close provenance cannot be rebound';
     END IF;
-    -- Application callers take this parent lock before modifying a close row.
     SELECT * INTO parent FROM conversation WHERE id = NEW.conversation_id FOR NO KEY UPDATE;
     IF parent.id IS NULL OR parent.current_content_id IS NULL OR parent.deleted_at IS NOT NULL
        OR parent.is_importing OR NOT parent.is_closed OR NOT parent.vote_buffer_drained
@@ -237,11 +236,7 @@ BEGIN
        OR parent.closing_target_revision IS DISTINCT FROM NEW.source_revision
        OR parent.closed_finalized_at IS DISTINCT FROM NEW.finalized_at THEN
         RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'analysis_close_current',
-            MESSAGE = 'only the current finalized close can change analysis selection';
-    END IF;
-    IF TG_OP = 'INSERT' AND NEW.selected_input_mode <> 'closing' THEN
-        RAISE EXCEPTION USING ERRCODE = '23514', CONSTRAINT = 'analysis_close_initial_mode',
-            MESSAGE = 'each finalized close starts with closing inputs';
+            MESSAGE = 'only the current finalized close can change its result';
     END IF;
     RETURN NEW;
 END;

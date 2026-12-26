@@ -8,19 +8,15 @@ from dataclasses import asdict, dataclass
 from datetime import timedelta
 from itertools import batched
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
-from agora_analysis_worker_shared.generated_models import PolisConversationConfig
 from agora_analysis_worker_shared.logging_utils import log_worker_error_summary
-from sqlalchemy import func, insert, literal, select, update
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy.orm import Session
 
 from credit_voting_worker.closing_survey import frozen_survey_matches
 from credit_voting_worker.generated_models import (
-    AnalysisInputMode,
     Conversation,
-    ConversationAnalysisClose,
     ConversationLink,
     ConversationType,
     PrioritizationRankingChoice,
@@ -41,7 +37,6 @@ from credit_voting_worker.plural_sources import (
     MappingSource,
     ProjectQuestion,
     RankingSource,
-    preferred_mapping_candidates,
     resolve_sources,
 )
 from credit_voting_worker.plural_tally import (
@@ -86,17 +81,11 @@ def _calculate(
     requested = select(choice.option_id).where(
         choice.conversation_id == batch.conversation_id, choice.revision == batch.config_revision
     )
-    existing = select(QvPluralResult.id).where(
-        QvPluralResult.option_id == choice.option_id, QvPluralResult.batch_id == batch.id
+    frozen = select(QvPluralResult.id).where(
+        QvPluralResult.option_id == choice.option_id,
+        QvPluralResult.snapshot_id == batch.snapshot_id,
     )
-    requested = requested.where(~existing.exists())
-    if batch.input_mode == AnalysisInputMode.closing:
-        frozen = select(QvPluralResult.id).where(
-            QvPluralResult.option_id == choice.option_id,
-            QvPluralResult.snapshot_id == batch.snapshot_id,
-            QvPluralResult.input_mode == AnalysisInputMode.closing,
-        )
-        requested = requested.where(~frozen.exists())
+    requested = requested.where(~frozen.exists())
     pending = session.scalars(requested.order_by(choice.position)).all()
     if not pending:
         return []
@@ -115,24 +104,22 @@ def _calculate(
         if row.candidate_id is not None
     }
     selected_sources = {s for selected in sources.values() for s in selected}
-    closing = batch.input_mode == AnalysisInputMode.closing
     resolved_sources = resolve_sources(
         session=session,
         snapshot_id=batch.snapshot_id,
         project_id=project_id,
-        selected={s for s in selected_sources if not closing or isinstance(s, MappingSource)},
+        selected={s for s in selected_sources if isinstance(s, MappingSource)},
         pins=pins,
     )
-    if closing:
-        resolved_sources.update(
-            frozen_survey_matches(
-                session,
-                snapshot_id=batch.snapshot_id,
-                conversation_id=batch.conversation_id,
-                project_id=project_id,
-                selected=selected_sources,
-            )
+    resolved_sources.update(
+        frozen_survey_matches(
+            session,
+            snapshot_id=batch.snapshot_id,
+            conversation_id=batch.conversation_id,
+            project_id=project_id,
+            selected=selected_sources,
         )
+    )
     option_versions: list[list[SourceProvenance | OmittedSource]] = []
     membership_sets: list[SnapshotMemberships] = []
     for option in pending:
@@ -184,7 +171,6 @@ def _persist(session: Session, batch: QvPluralBatch, results: list[_Result]) -> 
                     batch_id=batch.id,
                     option_id=result.option_id,
                     snapshot_id=batch.snapshot_id,
-                    input_mode=batch.input_mode,
                     coverage=asdict(result.tally.coverage),
                     source_versions=result.versions,
                 )
@@ -217,13 +203,9 @@ def _current(session: Session, batch: QvPluralBatch, conversation: Conversation 
         and config is not None
         and config.enabled
         and config.revision == batch.config_revision
-        and active_capture(session, conversation, batch.input_mode)
-        == (batch.close_id, batch.snapshot_id)
+        and active_capture(session, conversation) == (batch.close_id, batch.snapshot_id)
         and session.scalar(
-            select(func.max(QvPluralBatch.id)).where(
-                QvPluralBatch.close_id == batch.close_id,
-                QvPluralBatch.input_mode == batch.input_mode,
-            )
+            select(func.max(QvPluralBatch.id)).where(QvPluralBatch.close_id == batch.close_id)
         )
         == batch.id
     )
@@ -267,161 +249,6 @@ def _mappings_still_available(
     return set(active) == ids
 
 
-def _refresh_saved_preferences(session: Session) -> bool:
-    """Recheck only the latest approved Live batch on its original ballot and Mapping views."""
-    pin, batch, config = QvPluralMappingInput, QvPluralBatch, PolisConversationConfig
-    close = ConversationAnalysisClose
-    serving_live = (
-        close.selected_input_mode == AnalysisInputMode.live,
-        close.served_input_mode == AnalysisInputMode.live,
-    )
-    newer = aliased(batch)
-    newer_live = select(newer.id).where(
-        newer.close_id == batch.close_id, newer.input_mode == batch.input_mode, newer.id > batch.id
-    )
-    job = session.scalar(
-        select(batch)
-        .join(close, close.id == batch.close_id)
-        .join(pin, pin.batch_id == batch.id)
-        .join(Conversation, Conversation.id == pin.mapping_conversation_id)
-        .join(config, config.id == Conversation.polis_config_id)
-        .where(
-            batch.input_mode == AnalysisInputMode.live,
-            batch.status == "ready",
-            *serving_live,
-            config.facilitator_preference_revision > pin.checked_preference_revision,
-            ~newer_live.exists(),
-        )
-        .order_by(batch.id)
-        .limit(1)
-    )
-    if job is None:
-        return False
-    target = lock_conversation(session, job.conversation_id)
-    # Mode can change between discovery and the target lock. Leave the revision
-    # pending until this Live publication can actually be refreshed.
-    if session.scalar(select(close.id).where(close.id == job.close_id, *serving_live)) is None:
-        return True
-    rows = (
-        session.execute(
-            select(pin, config.facilitator_preference_revision)
-            .join(Conversation, Conversation.id == pin.mapping_conversation_id)
-            .join(config, config.id == Conversation.polis_config_id)
-            .where(pin.batch_id == job.id)
-            .order_by(pin.mapping_conversation_id)
-            .with_for_update(of=pin)
-        )
-        .tuples()
-        .all()
-    )
-    views = {
-        p.mapping_conversation_id: p.view_snapshot_id
-        for p, revision in rows
-        if revision > p.checked_preference_revision
-    }
-    for p, revision in rows:
-        p.checked_preference_revision = revision
-    if not views or target is None or not _current(session, job, target):
-        return True
-    candidates = preferred_mapping_candidates(
-        session=session, project_id=target.project_id, views=views
-    )
-    changed = {
-        p.mapping_conversation_id
-        for p, _ in rows
-        if p.mapping_conversation_id in views
-        and p.candidate_id != candidates.get(p.mapping_conversation_id)
-    }
-    if not changed:
-        return True
-    new_batch = session.scalars(
-        insert(batch)
-        .values(
-            conversation_id=target.id,
-            config_revision=job.config_revision,
-            close_id=job.close_id,
-            snapshot_id=job.snapshot_id,
-            input_mode=AnalysisInputMode.live,
-            request_id=uuid4(),
-        )
-        .returning(batch.id)
-    ).one()
-    session.execute(
-        insert(pin),
-        [
-            dict(
-                batch_id=new_batch,
-                mapping_conversation_id=p.mapping_conversation_id,
-                view_snapshot_id=p.view_snapshot_id,
-                checked_preference_revision=revision,
-                candidate_id=candidates.get(p.mapping_conversation_id)
-                if p.mapping_conversation_id in changed
-                else p.candidate_id,
-            )
-            for p, revision in rows
-        ],
-    )
-    # One publication covers all configured options. Carry forward unaffected aggregate
-    # scores; only options using a changed opinion-group source need a new tally.
-    result, item = QvPluralResult, QvPluralResultItem
-    previous = aliased(result)
-    affected = (
-        select(PrioritizationRankingSource.option_id)
-        .where(
-            PrioritizationRankingSource.option_id == previous.option_id,
-            PrioritizationRankingSource.mapping_conversation_id.in_(changed),
-        )
-        .exists()
-    )
-    session.execute(
-        insert(result).from_select(
-            [
-                result.batch_id,
-                result.option_id,
-                result.snapshot_id,
-                result.input_mode,
-                result.coverage,
-                result.source_versions,
-            ],
-            select(
-                literal(new_batch),
-                previous.option_id,
-                previous.snapshot_id,
-                previous.input_mode,
-                previous.coverage,
-                previous.source_versions,
-            ).where(previous.batch_id == job.id, ~affected),
-        )
-    )
-    session.execute(
-        insert(item).from_select(
-            [
-                item.result_id,
-                item.snapshot_id,
-                item.item_slug_id,
-                item.support_hundredths,
-                item.opposition_hundredths,
-                item.net_hundredths,
-            ],
-            select(
-                result.id,
-                item.snapshot_id,
-                item.item_slug_id,
-                item.support_hundredths,
-                item.opposition_hundredths,
-                item.net_hundredths,
-            )
-            .select_from(result)
-            .join(
-                previous, (previous.option_id == result.option_id) & (previous.batch_id == job.id)
-            )
-            .join(item, item.result_id == previous.id)
-            .where(result.batch_id == new_batch),
-        )
-    )
-    return True
-
-
 def process_next_plural_batch(
     *, engine: Engine, should_stop: Callable[[], bool], lease_seconds: int
 ) -> bool:
@@ -439,7 +266,7 @@ def process_next_plural_batch(
             .limit(1)
         )
         if job is None:
-            return _refresh_saved_preferences(session)
+            return False
         job_id, conversation_id, attempt = job.id, job.conversation_id, job.attempt_count + 1
         session.execute(
             update(QvPluralBatch)

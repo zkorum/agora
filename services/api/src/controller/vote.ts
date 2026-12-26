@@ -6,7 +6,6 @@ import {
     type RequestAuthentication,
 } from "./request.js";
 import { nowZeroMs } from "@/shared/util.js";
-import type { ValkeyRef } from "@/service/valkeyRef.js";
 import type { VoteBuffer } from "@/service/voteBuffer.js";
 import { readMappingVotes } from "@/service/mappingParticipation.js";
 import { castVoteForOpinionSlugId } from "@/service/voting.js";
@@ -20,12 +19,11 @@ interface VoteOptions {
     db: PostgresJsDatabase;
     auth: Pick<RequestAuthentication, "requireGuestOrLoggedIn" | "verifyUcan">;
     voteBuffer: VoteBuffer;
-    queueValkeyRef: ValkeyRef;
 }
 
 export const voteRoutes: FastifyPluginCallbackZod<VoteOptions> = (
     api,
-    { db, auth, voteBuffer, queueValkeyRef },
+    { db, auth, voteBuffer },
     done,
 ) => {
     api.post(
@@ -127,7 +125,6 @@ export const voteRoutes: FastifyPluginCallbackZod<VoteOptions> = (
                 userId: deviceStatus.userId,
                 request: request.body,
                 now: new Date(),
-                valkey: queueValkeyRef.current,
             });
         },
     });

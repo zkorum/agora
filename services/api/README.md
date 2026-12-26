@@ -55,7 +55,7 @@ export GEOGRAPHY_EDITION='<reviewed-sha256>'
 pnpm geography:prepare
 ```
 
-Apply [Flyway](database/flyway/README.md#upgrade-from-v0136) through V0144 and
+Apply [Flyway](database/flyway/README.md#upgrade-from-v0136) through V0147.4 and
 deploy the matching API and export worker everywhere before importing.
 Older readers can expose partial editions or omit inherited areas. Set
 `CONNECTION_STRING` to a direct PostgreSQL writer connection in the same shell.
@@ -127,6 +127,15 @@ Start with [env.example](env.example) for local settings. The [API configuration
 schema](src/app.ts) defines the defaults and validates overrides.
 See [production configuration](../../scripts/infra/CONFIGURATION.md)
 for Compose inputs and image versions.
+
+For reader-requested Mapping group descriptions and translations, configure
+`QUEUE_VALKEY_URL` for rate limiting. Staging and production also require
+`TURNSTILE_ENABLED`, the matching secret and allowed hostnames, and
+`VITE_TURNSTILE_SITE_KEY` when building Svelte or Vue. Existing descriptions remain
+readable if verification is unavailable. For prompt worker wakeups, point
+`AI_DESCRIPTION_RETRY_WORKER_VALKEY_URL` and
+`DESCRIPTION_TRANSLATION_RETRY_WORKER_VALKEY_URL` at the same queue as
+`QUEUE_VALKEY_URL`. Workers still discover missed requests through PostgreSQL.
 
 | Topic | Guide |
 | --- | --- |

@@ -35,7 +35,7 @@ from agora_analysis_worker_shared.postgres_engine import (
 )
 from pydantic import ValidationError
 
-from scoring_worker.closing import record_failed_live_result, refresh_pending_closing_results
+from scoring_worker.closing import refresh_pending_closing_results
 from scoring_worker.config import Settings
 from scoring_worker.db import (
     PublicationCallback,
@@ -516,19 +516,6 @@ def _run_loop(*, settings: Settings, vk: valkey_lib.Valkey, primary_engine: Engi
                             else:
                                 to_clear.add(item.conversation_id)
                         except Exception as error:
-                            if isinstance(
-                                error, (ValueError, ArithmeticError)
-                            ) and record_failed_live_result(
-                                processing_connection,
-                                conversation_id=item.conversation_id,
-                                revision=inputs[item.conversation_id].revision,
-                            ):
-                                log.warning(
-                                    "[Worker] Live scoring failure recorded conversation_id=%d %s",
-                                    item.conversation_id,
-                                    error_summary(error),
-                                )
-                                continue
                             log.error(
                                 "[Worker] Solidago failed conversation_id=%d "
                                 "backoff_seconds=%.1f %s",

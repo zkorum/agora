@@ -11,13 +11,11 @@ import { hasHttpStatus } from "./api-request-error.js";
 import { apiLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
-  postApiV1ConversationManagementMappingResultPreferenceGet,
   postApiV1ConversationManagementMappingSetup,
   postApiV1ConversationManagementParticipationModeGet,
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ConversationManagementActivitySaveData,
-  PostApiV1ConversationManagementMappingResultPreferenceGetResponse,
   PostApiV1ConversationManagementMappingSetupResponse,
   PostApiV1ConversationManagementParticipationModeGetResponse,
 } from "./generated/types.gen.js";
@@ -26,13 +24,10 @@ import { SessionChangedError } from "./session-changed-error.js";
 
 export const publishedMappingSetupKey = "published-mapping-setup";
 export const participationSettingsKey = "published-participation-settings";
-export const mappingResultPreferenceKey = "published-mapping-result-preference";
 export type PublishedMappingSetup =
   PostApiV1ConversationManagementMappingSetupResponse;
 export type ParticipationSettings =
   PostApiV1ConversationManagementParticipationModeGetResponse;
-export type MappingResultPreference =
-  PostApiV1ConversationManagementMappingResultPreferenceGetResponse;
 interface ReadScope {
   client: Client | undefined;
   getUserId: () => string | undefined;
@@ -52,11 +47,7 @@ function clearUnavailableMapping({
   conversationSlugId: string;
   reading?: { key: string; language: string };
 }) {
-  for (const key of [
-    publishedMappingSetupKey,
-    participationSettingsKey,
-    mappingResultPreferenceKey,
-  ]) {
+  for (const key of [publishedMappingSetupKey, participationSettingsKey]) {
     const filters = {
       queryKey: [key, userId, conversationSlugId],
       predicate: (q: { queryKey: readonly unknown[] }) =>
@@ -159,15 +150,6 @@ export function participationSettingsOptions(scope: ReadScope) {
     key: participationSettingsKey,
     read: (options) =>
       postApiV1ConversationManagementParticipationModeGet(options),
-  });
-}
-
-export function mappingResultPreferenceOptions(scope: ReadScope) {
-  return publishedMappingOptions({
-    ...scope,
-    key: mappingResultPreferenceKey,
-    read: (options) =>
-      postApiV1ConversationManagementMappingResultPreferenceGet(options),
   });
 }
 

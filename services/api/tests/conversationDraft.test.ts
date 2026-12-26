@@ -26,7 +26,7 @@ import { loadQvSession } from "../src/service/qvResponses.js";
 import { readPublishedPreviewContext } from "../src/service/publishedParticipationSettings.js";
 import type { RankingItemDisplayPreferences } from "../src/service/rankingItemDisplay.js";
 import { closeConversation, openConversation } from "../src/service/post.js";
-import { readPublishedQvSetup } from "../src/service/managementLinks.js";
+import { readPublishedQvSetup, resolveManagementConversation } from "../src/service/managementLinks.js";
 import { insertGatheringResponse, insertInitialGatheringResponses } from "../src/service/gatheringPersistence.js";
 import {
     getSurveyConfigForConversation,
@@ -359,7 +359,43 @@ describe("project conversation drafts", () => {
                 } },
             },
         })).statusCode).toBe(200);
-        expect(Dto.publishConversationDraftResponse.parse((await publishTarget(revision + 1)).json()).success).toBe(true);
+        expect((await review()).review).toMatchObject({ canCloseSource: true });
+        const sourceSlugId = publishedSource.conversationSlugId;
+        const publishWithClosure = (closeSourceConversationSlugId: string) =>
+            post({ action: "mapping/publish", userId: colleague, payload: {
+                ...target, expectedRevision: revision + 1, closeSourceConversationSlugId,
+            } });
+        expect((await publishWithClosure("wrong01")).statusCode).toBe(409);
+        const published = Dto.publishConversationDraftResponse.parse((await publishWithClosure(sourceSlugId)).json());
+        if (!published.success) throw new Error("Follow-up publication failed");
+        const conversationSlugId = published.conversationSlugId;
+        const resolve = () => resolveManagementConversation({ db, userId, conversationSlugId, section: "setup" });
+        const sourceClosed = async () => (await db.select({closed: schema.conversationTable.isClosed})
+            .from(schema.conversationTable).where(eq(schema.conversationTable.slugId, sourceSlugId)))[0].closed;
+        expect(await sourceClosed()).toBe(true);
+        expect(await resolve()).not.toHaveProperty("closableSource");
+        await openConversation({ db, conversationSlugId: sourceSlugId, valkey: undefined });
+        expect(await resolve()).toMatchObject({
+            closableSource: { id: sourceSlugId, title: "Source", conversationType: "gathering" },
+        });
+        const save = (closeSourceConversationSlugId?: string) =>
+            conversationWrite.savePublishedActivity({
+                userId,
+                request: {
+                    method: "polis", conversationSlugId, saveId: randomUUID(), closeSourceConversationSlugId,
+                    setup: {
+                        votingPresentation: closeSourceConversationSlugId
+                            ? { expected: "one_at_a_time", value: "list" }
+                            : { expected: "list", value: "one_at_a_time" },
+                    },
+                },
+            });
+        await save();
+        expect(await sourceClosed()).toBe(false);
+        await expect(save("wrong01")).rejects.toMatchObject({statusCode: 409});
+        expect(await sourceClosed()).toBe(false);
+        await save(sourceSlugId);
+        expect(await sourceClosed()).toBe(true);
     });
 
     it("checks inherited partial email reach on bookmark publication without invalidating the draft", async () => {

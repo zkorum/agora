@@ -2,15 +2,34 @@ import { QueryClient, QueryObserver } from "@tanstack/svelte-query";
 import { expect, it, vi } from "vitest";
 
 import {
+  refreshAfterSourceClose,
   refreshLiveReportQueries,
   resetActivityReports,
 } from "#lib/api/activity-report-cache.js";
 import { activitySurveyReportKey } from "#lib/api/activity-survey-report.js";
 import { ApiRequestError } from "#lib/api/api-request-error.js";
 import { comparisonReportKey } from "#lib/api/comparison-report.js";
+import { projectManagementOverviewKey } from "#lib/api/project-management-overview.js";
 import { safeReadRetry } from "#lib/api/safe-read-retry.js";
 
 import { createLiveRefresh, subscribeToReport } from "./live-refresh.js";
+
+it("refreshes a published draft's source without assuming this editor closed it", () => {
+  const cache = new QueryClient();
+  const key = [projectManagementOverviewKey, "manager", "project"];
+  const source = { conversationSlugId: "garden01", status: "open" };
+  const overview = { pages: [{ conversations: [source] }], pageParams: [null] };
+  cache.setQueryData(key, overview);
+  refreshAfterSourceClose({
+    cache,
+    userId: "manager",
+    projectSlugId: "project",
+    source: { id: source.conversationSlugId, conversationType: "gathering" },
+  });
+  expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
+  expect(cache.getQueryData(key)).toEqual(overview);
+  cache.clear();
+});
 
 it.each([
   { status: 429, method: "comparisons", key: comparisonReportKey },

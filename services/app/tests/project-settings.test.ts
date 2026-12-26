@@ -269,6 +269,30 @@ test("long project descriptions can be read and followed without opening the edi
   ).toBeFocused();
 });
 
+test("short screens keep section navigation and settings independently scrollable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1050, height: 420 });
+  await setupProject(page);
+  await page.goto(`${projectPath}/settings`);
+  const dialog = page.getByRole("dialog");
+  const dangerZone = dialog.getByRole("button", {
+    name: messages.account_deletion_danger_zone,
+  });
+  await dangerZone.press("Enter");
+  await expect(dangerZone).toBeInViewport();
+  await expect(
+    dialog.getByRole("heading", {
+      name: messages.account_deletion_danger_zone,
+    }),
+  ).toBeInViewport();
+  const body = dialog.locator("[data-dialog-scroll-body]");
+  const overflow = await body.evaluate(
+    (el) => el.scrollHeight - el.clientHeight,
+  );
+  expect(overflow).toBe(0);
+});
+
 test("project deletion shares the Settings dialog and returns focus before confirmation", async ({
   page,
 }) => {

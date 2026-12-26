@@ -40,6 +40,7 @@
   } from "#lib/api/mapping-vote.js";
   import {
     forgetParticipationStatus,
+    hasRecentAdmission,
     type ParticipationEntry,
     type ParticipationResult,
   } from "#lib/api/participation-onboarding.js";
@@ -93,7 +94,6 @@
     LiveStatementComposerHandle,
     ParticipantStatementFilter,
   } from "./view-types.js";
-  import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
     activityTitle,
@@ -295,7 +295,7 @@
   let histories = $state({ discover: emptyHistory(), new: emptyHistory() });
   const history = $derived(histories[order]);
   const current = $derived(history.cards.at(history.position));
-  const changes = new SvelteMap<string, BallotUpdate & { sent: boolean }>();
+  const changes = new SvelteMap<string, BallotUpdate>();
   // The signed page and vote history can finish in either order. Keep the
   // accepted choice visible but read-only through both parts of the handoff.
   let guestCard = $state<string>();
@@ -469,7 +469,6 @@
   function resetBallot() {
     liveCounts.clear();
     newOpinion = undefined;
-    proposal = undefined;
     pendingAdvance = undefined;
     guestCard = undefined;
     ballot?.stop();
@@ -489,7 +488,6 @@
     edits.clear();
     liveCounts.clear();
     newOpinion = undefined;
-    proposal = undefined;
     pendingAdvance = undefined;
     presented = undefined;
     target.invalidate();
@@ -610,7 +608,6 @@
       liveCounts.delete(slug);
       if (pendingAdvance?.item.opinionSlugId === slug)
         pendingAdvance = undefined;
-      if (proposal?.slug === slug) proposal = undefined;
       ballot?.retire(slug);
       originalVotes.delete(slug);
       failures.delete(slug);
@@ -954,12 +951,7 @@
       changes.delete(slug);
       return;
     }
-    const previous = changes.get(slug);
-    const sent =
-      value.phase === "admitting"
-        ? previous?.sourceVersion === value.sourceVersion && previous.sent
-        : !!value.choice;
-    changes.set(slug, { ...value, sent });
+    changes.set(slug, value);
     if (value.phase === "confirmed") {
       // Re-read personal lists at the next visit, without reordering a list
       // while the voter is moving through its controls.
@@ -1073,12 +1065,13 @@
   function voteLocked(slug: string) {
     const change = changes.get(slug);
     return (
+      checkingVote !== undefined ||
       onboarding?.request.item.opinionSlugId === slug ||
       handingOff ||
       !readable ||
       !admitted ||
       (change?.phase === "unconfirmed" && change.choice !== undefined) ||
-      (!viewerId && changes.size > 0)
+      (!viewerId && (guestCard !== undefined || changes.size > 0))
     );
   }
   // The first guest read replaces the public card with a new object, often
@@ -1125,26 +1118,16 @@
     onboarding?.checking ? onboarding.request.item.opinionSlugId : undefined,
   );
   beforeNavigate(({ from, to }) => {
-    if (from?.url.href !== to?.url.href) onboarding = undefined;
+    if (from?.url.href !== to?.url.href) {
+      ++revision;
+      onboarding = undefined;
+    }
   });
-  let proposal = $state.raw<{
-    slug: string;
-    currentRequest: () => VoteRequest | undefined;
-  }>();
-  let confirmationTitle = $state("");
-  let confirmationTrigger: HTMLElement | undefined;
-
-  function choose({
-    item,
-    choice,
-    advance,
-    isAdvancing,
-  }: VoteSelection & { isAdvancing?: () => boolean }) {
+  function choose({ item, choice, advance }: VoteSelection) {
     const slug = item.opinionSlugId;
     const card = document.getElementById(cardId(slug));
     if (
       !card ||
-      proposal ||
       !active ||
       voteLocked(slug) ||
       !session.client ||
@@ -1161,62 +1144,8 @@
     if (!entry || (!clearing && !access.canVote)) return;
     const opener =
       card.querySelector<HTMLElement>(`[data-value="${choice}"]`) ?? card;
-    // Admission can still be pending before the countdown starts. Only the
-    // original mounted card gets this grace period, not a later review.
-    const correcting =
-      isAdvancing &&
-      (isAdvancing() || card.contains(pendingAdvance?.opener ?? null));
     advance?.(false);
-    if (!before || correcting) {
-      cast({ item, choice, advance, opener });
-      return;
-    }
-    const activity = conversationSlugId;
-    const reader = viewerId;
-    const tab = filter;
-    const sourceVersion = item.displayContent.sourceVersion;
-    confirmationTrigger = opener;
-    confirmationTitle = clearing
-      ? m.participant_mapping_withdraw_title()
-      : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
-    proposal = {
-      slug,
-      currentRequest() {
-        const offered = displayed(slug);
-        if (
-          ballotActive() &&
-          (clearing || access.canVote) &&
-          !voteLocked(slug) &&
-          conversationSlugId === activity &&
-          viewerId === reader &&
-          filter === tab &&
-          opener.isConnected &&
-          offered?.opinionSlugId === slug &&
-          offered.displayContent.sourceVersion === sourceVersion &&
-          offered.moderation.status === "unmoderated" &&
-          selected(offered) === before
-        )
-          return { item: offered, choice, advance, opener };
-      },
-    };
-  }
-  function dismissStaleProposal() {
-    if (proposal && !proposal.currentRequest()) proposal = undefined;
-  }
-  $effect(dismissStaleProposal);
-  function confirmVote() {
-    const request = proposal?.currentRequest();
-    proposal = undefined;
-    if (request) cast(request);
-  }
-  function restoreVoteFocus(event: Event) {
-    event.preventDefault();
-    const trigger = confirmationTrigger;
-    confirmationTrigger = undefined;
-    if (!active || destroyed) return;
-    if (trigger?.isConnected && !trigger.matches(":disabled"))
-      trigger.focus({ preventScroll: true });
-    else heading()?.focus({ preventScroll: true });
+    cast({ item, choice, advance, opener });
   }
   async function transferVote({
     request,
@@ -1305,8 +1234,6 @@
       unavailable();
       return;
     }
-    // Bring a returning participant back to the account's saved choice.
-    // Changing it still requires the normal confirmation.
     const saved = persisted.get(slug);
     if (saved) {
       if (saved.sourceVersion !== version) {
@@ -1357,8 +1284,6 @@
       onDenied: historyDenied,
       reportError: session.reportSessionError,
     });
-    // Anchor the tally before the first optimistic choice, including changes
-    // queued while participation or an earlier cast is still being checked.
     if (!oneAtATime && !baseline(item)) {
       const counts = tally(item);
       originalVotes.set(slug, {
@@ -1373,11 +1298,19 @@
       opinionSlugId: slug,
       sourceVersion,
       choice: clearing ? undefined : choice,
-      async admit(onpresent) {
+      optimistic:
+        !!request.admission ||
+        hasRecentAdmission({
+          cache,
+          client: signed,
+          conversationSlugId,
+          viewerId: reader,
+          locale,
+        }),
+      async admit({ onpresent, previous }) {
         if (!canAdmit()) return false;
         if (clearing) {
-          if (!reader || (!savedVote(item) && !changes.get(slug)?.sent))
-            return false;
+          if (!reader || (!savedVote(item) && !previous?.choice)) return false;
           const identity = await readSessionForLogin({
             client: signed,
             queryClient: cache,
@@ -1388,18 +1321,25 @@
             canAdmit()
           );
         }
-        const admission =
-          request.admission ??
-          (await participation.requestParticipation({
-            action: "vote",
-            allowRecentReady: true,
-            opener,
-            focusFallback: heading,
-            onpresent() {
-              if (onpresent()) onboarding = { request, checking: false };
-            },
-          }));
+        if (!request.admission) onboarding = { request, checking: true };
         try {
+          const admission =
+            request.admission ??
+            (await participation.requestParticipation({
+              action: "vote",
+              allowRecentStatus: true,
+              opener,
+              focusFallback: heading,
+              onpresent() {
+                if (onboarding?.request === request && onpresent())
+                  onboarding = { request, checking: false };
+              },
+            }));
+          if (
+            source !== revision ||
+            (!request.admission && onboarding?.request !== request)
+          )
+            return false;
           if (admission.kind !== "ready") {
             if (
               active &&
@@ -1414,7 +1354,6 @@
           if (admission.viewerId !== viewerId) return false;
           if (request.admission && persisted.has(slug)) return false;
           if (admission.onboarded && !request.admission) {
-            if (onboarding?.request !== request) return false;
             const resumed = { request, checking: true };
             onboarding = resumed;
             if (reader && reader === viewerId && votes.isFetching) {
@@ -1561,20 +1500,27 @@
     item: MappingOpinion;
     choice: OpinionVoteChoice | undefined;
   }) {
-    if (!choice || oneAtATime || (!admitted && !handingOff)) return;
+    if (
+      !choice ||
+      oneAtATime ||
+      item.voteCountsVisible === false ||
+      (!admitted && !handingOff)
+    )
+      return;
     const latest = tally(item);
     const counts = {
       agree: latest.numAgrees,
       disagree: latest.numDisagrees,
       pass: latest.numPasses,
     };
-    // An empty snapshot can also mean no public counts are available.
-    if (!counts.agree && !counts.disagree && !counts.pass) return;
+    const empty = !counts.agree && !counts.disagree && !counts.pass;
+    if (empty && !item.voteCountsVisible) return;
     const original = baseline(item);
     if (original && original.choice !== choice) {
       if (original.choice && counts[original.choice]) counts[original.choice]--;
       counts[choice]++;
     }
+    if (counts[choice] === 0) counts[choice] = 1;
     const total = counts.agree + counts.disagree + counts.pass;
     const choices: OpinionVoteChoice[] = ["disagree", "pass", "agree"];
     const rows = choices.map((key) => ({
@@ -1616,11 +1562,7 @@
   {/if}
 {/snippet}
 
-{#snippet statement(
-  slot: OpinionSlot,
-  advance?: (ready?: boolean) => void,
-  isAdvancing?: () => boolean,
-)}
+{#snippet statement(slot: OpinionSlot, advance?: (ready?: boolean) => void)}
   {@const slug = slot.opinionSlugId}
   {@const contentId = `${cardId(slug)}-statement`}
   {@const highlighted =
@@ -1772,7 +1714,7 @@
                 activation={isClosed || !access.canVote ? "withdraw" : "toggle"}
                 selected={vote}
                 onvote={(choice: OpinionVoteChoice) => {
-                  choose({ item, choice, advance, isAdvancing });
+                  choose({ item, choice, advance });
                 }}
                 disabled={isClosed
                   ? !vote || !withdrawal?.canWithdraw()
@@ -1954,16 +1896,11 @@
                 paused={!active ||
                   (!!current && "notice" in current.slot) ||
                   isClosed ||
-                  !!proposal ||
                   filterOpen ||
                   composer?.isOpen()}
               >
-                {#snippet card(
-                  item: Card,
-                  advance: (ready?: boolean) => void,
-                  isAdvancing: () => boolean,
-                )}
-                  {@render statement(item.slot, advance, isAdvancing)}
+                {#snippet card(item: Card, advance: (ready?: boolean) => void)}
+                  {@render statement(item.slot, advance)}
                 {/snippet}
                 {#snippet liveEnd()}
                   {#if next.isError}
@@ -2054,13 +1991,6 @@
     {/snippet}
   </ParticipantStatementLayout>
 </section>
-<VoteConfirmation
-  open={proposal !== undefined}
-  title={confirmationTitle}
-  oncancel={() => (proposal = undefined)}
-  onconfirm={confirmVote}
-  onclosefocus={restoreVoteFocus}
-/>
 <LiveMappingComposer
   {approvalRequired}
   bind:this={composer}

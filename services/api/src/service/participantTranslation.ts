@@ -33,6 +33,7 @@ import {
 import { resolveManagementProject } from "./draftManagementAccess.js";
 import { fetchConversationLink, resolveProjectLink } from "./projectLinks.js";
 import { projectTranslationRevision } from "./readingTranslation.js";
+import { retrySerializationFailure } from "./retrySerializationFailure.js";
 import {
     projectTranslationPolicyFromSource,
     isTranslationAllowedForTarget,
@@ -299,8 +300,6 @@ export async function requestParticipantTranslation({
                         priority,
                     });
                 if (!admitted) return "needs_admission";
-                // Repeatable read already protects the output check. A worker
-                // changing this row forces a fresh snapshot in prepareWithRetry.
                 return await prepareContentTranslationWork({
                     db: tx,
                     input: resolved.input,
@@ -311,30 +310,10 @@ export async function requestParticipantTranslation({
             },
             { isolationLevel: "repeatable read" },
         );
-    async function prepareWithRetry(admitted: boolean) {
-        try {
-            return await prepare(admitted);
-        } catch (error) {
-            const cause =
-                (error instanceof Error ? error.cause : undefined) ?? error;
-            if (
-                typeof cause !== "object" ||
-                cause === null ||
-                !("code" in cause) ||
-                cause.code !== "40001"
-            )
-                throw error;
-            // Both promotion and creation can race on the durable work row.
-            // Retry the snapshot without charging or verifying a token twice.
-            return await prepare(admitted);
-        }
-    }
-    let result = await prepareWithRetry(false);
+    let result = await retrySerializationFailure(() => prepare(false));
     if (result === "needs_admission") {
-        // Keep Siteverify and rate limiting outside the transaction. Recheck
-        // access, source version and pending work in a fresh snapshot afterwards.
         await beforeQueue();
-        result = await prepareWithRetry(true);
+        result = await retrySerializationFailure(() => prepare(true));
     }
     if (result === "available") return { status: "available" };
     if (typeof result === "object" && result.shouldQueue)

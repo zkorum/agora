@@ -30,9 +30,9 @@
   import ProjectLanguageFields from "./project-language-fields.svelte";
   import ProjectOwnerSelection from "./project-owner-selection.svelte";
   import { getProjectBodyEditorFeedback } from "./project-presentation.js";
-  import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import ProjectValidationSummary from "./project-validation-summary.svelte";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
+  import SettingsSections from "./settings-sections.svelte";
 
   let {
     api,
@@ -283,30 +283,19 @@
     onsubmit={submit}
     aria-busy={submitting}
     class="
-      relative flex h-full min-w-0 items-start gap-4 [--field-padding:17px]
+      relative flex h-full min-w-0 [--field-padding:17px]
       [--field-radius:0.75rem]
-      max-sm:flex-col
     "
   >
-    <ProjectSectionNavigation
+    <SettingsSections
+      variant="create"
       {id}
       dir={direction}
       label={m.project_create_title()}
       sections={navigation}
       active={activeSection}
-      onSelect={(section: NavigationSection) => {
-        scroller.reveal({ section });
-      }}
-    />
-    <fieldset
-      class="
-        flex max-h-full min-h-0 min-w-0 flex-1 scroll-pt-3 flex-col gap-7
-        overflow-y-auto overscroll-contain rounded-2xl border border-sky-lighter
-        bg-sky-white p-7
-        max-sm:w-full max-sm:px-4 max-sm:py-5
-      "
+      {scroller}
       disabled={fieldsDisabled}
-      {@attach scroller.attach}
     >
       <section
         class="flex shrink-0 scroll-mt-3 flex-col gap-6"
@@ -399,7 +388,7 @@
           bind:dynamicTranslationEnabled
         />
       </section>
-    </fieldset>
+    </SettingsSections>
   </form>
   {#snippet footer(requestClose)}
     <div class="flex min-w-0 flex-1 flex-col gap-2">

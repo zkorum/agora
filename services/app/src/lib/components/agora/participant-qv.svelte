@@ -198,7 +198,9 @@
     }
   }
   title={m.participant_qv_withdraw_title()}
-  description={m.participant_qv_withdraw_help()}
+  description={open
+    ? m.participant_qv_withdraw_help()
+    : m.participant_qv_withdraw_closed_help()}
   closeLabel={m.workspace_dialog_close()}
   dir={getTextDirection()}
   contentProps={{

@@ -7,8 +7,6 @@ import {
     surveyChoiceCaptureTable as capture,
     surveyConfigTable as config,
     surveyQuestionContentTable as content,
-    surveyQuestionOptionContentTable as optionContent,
-    surveyQuestionOptionTable as option,
     surveyQuestionTable as question,
 } from "@/shared-backend/schema.js";
 
@@ -28,19 +26,15 @@ function pinKey({
     return [questionId, contentId, revision, semanticVersion].join(":");
 }
 
-/** Option wording can change independently of the prompt. Only a matching
- * capture or the exact still-active revision can supply option labels. */
 export async function loadPluralQuestions({
     db,
     conversationId,
     snapshotId,
-    inputMode,
     contentIds,
 }: {
     db: PostgresJsDatabase;
     conversationId: number;
     snapshotId: string;
-    inputMode: "closing" | "live";
     contentIds: string[];
 }) {
     const prompts = await db
@@ -65,73 +59,37 @@ export async function loadPluralQuestions({
     const byContent = new Map(
         prompts.map((prompt) => [prompt.contentId, prompt]),
     );
-    const rows =
-        inputMode === "closing"
-            ? await db
-                  .select({
-                      questionId: capturedQuestion.surveyQuestionId,
-                      contentId: capturedQuestion.activityContentPublicId,
-                      semanticVersion: capturedQuestion.questionSemanticVersion,
-                      revision: source.surveyConfigRevision,
-                      protected:
-                          capturedQuestion.isPublicAggregateSuppressionEnabled,
-                      label: capturedOption.optionText,
-                  })
-                  .from(capture)
-                  .innerJoin(source, eq(source.captureId, capture.id))
-                  .innerJoin(
-                      capturedQuestion,
-                      eq(capturedQuestion.sourceId, source.id),
-                  )
-                  .innerJoin(
-                      question,
-                      and(
-                          eq(question.id, capturedQuestion.surveyQuestionId),
-                          eq(question.surveyConfigId, source.surveyConfigId),
-                      ),
-                  )
-                  .innerJoin(
-                      capturedOption,
-                      eq(
-                          capturedOption.surveyAggregateQuestionId,
-                          capturedQuestion.id,
-                      ),
-                  )
-                  .where(
-                      and(
-                          eq(capture.conversationId, conversationId),
-                          eq(capture.qvInputSnapshotId, snapshotId),
-                          inArray(
-                              capturedQuestion.activityContentPublicId,
-                              contentIds,
-                          ),
-                      ),
-                  )
-                  .orderBy(asc(capturedOption.optionOrder))
-            : await db
-                  .select({
-                      questionId: question.id,
-                      contentId: content.publicId,
-                      semanticVersion: question.currentSemanticVersion,
-                      revision: config.currentRevision,
-                      protected: question.isPublicAggregateSuppressionEnabled,
-                      label: optionContent.optionText,
-                  })
-                  .from(question)
-                  .innerJoin(config, eq(config.id, question.surveyConfigId))
-                  .innerJoin(content, eq(content.id, question.currentContentId))
-                  .innerJoin(option, eq(option.surveyQuestionId, question.id))
-                  .innerJoin(
-                      optionContent,
-                      eq(optionContent.id, option.currentContentId),
-                  )
-                  .where(
-                      and(
-                          inArray(content.publicId, contentIds),
-                          isNull(config.deletedAt),
-                      ),
-                  )
-                  .orderBy(asc(option.displayOrder));
+    const rows = await db
+        .select({
+            questionId: capturedQuestion.surveyQuestionId,
+            contentId: capturedQuestion.activityContentPublicId,
+            semanticVersion: capturedQuestion.questionSemanticVersion,
+            revision: source.surveyConfigRevision,
+            protected: capturedQuestion.isPublicAggregateSuppressionEnabled,
+            label: capturedOption.optionText,
+        })
+        .from(capture)
+        .innerJoin(source, eq(source.captureId, capture.id))
+        .innerJoin(capturedQuestion, eq(capturedQuestion.sourceId, source.id))
+        .innerJoin(
+            question,
+            and(
+                eq(question.id, capturedQuestion.surveyQuestionId),
+                eq(question.surveyConfigId, source.surveyConfigId),
+            ),
+        )
+        .innerJoin(
+            capturedOption,
+            eq(capturedOption.surveyAggregateQuestionId, capturedQuestion.id),
+        )
+        .where(
+            and(
+                eq(capture.conversationId, conversationId),
+                eq(capture.qvInputSnapshotId, snapshotId),
+                inArray(capturedQuestion.activityContentPublicId, contentIds),
+            ),
+        )
+        .orderBy(asc(capturedOption.optionOrder));
     const options = new Map<string, { labels: string[]; protected: boolean }>();
     for (const row of rows) {
         const { questionId, contentId, revision, semanticVersion } = row;

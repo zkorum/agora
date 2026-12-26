@@ -287,7 +287,6 @@ export async function moderateRankingItem({
                 .update(close)
                 .set({
                     minimumClosingResultRevision: revision,
-                    requestedResultRevision: revision,
                 })
                 .from(conversation)
                 .where(

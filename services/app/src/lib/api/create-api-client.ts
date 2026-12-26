@@ -4,6 +4,7 @@ import { getLocale, type Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import { observeMaintenance } from "../../../../shared/src/browser/maintenance.js";
 import { organizationInvitationEmailRejected } from "../../../../shared/src/types/organization-roster.js";
 import {
   ApiRequestError,
@@ -117,7 +118,15 @@ export function createApiClient({
       const signal =
         init?.signal ?? (input instanceof Request ? input.signal : undefined);
       try {
-        return await fetch(input, init);
+        const response = await fetch(input, init);
+        if (response.status === 503) {
+          observeMaintenance({
+            status: response.status,
+            marker: response.headers.get("X-Agora-Maintenance"),
+            origin,
+          });
+        }
+        return response;
       } catch (cause) {
         if (signal) throwIfAborted(signal);
         if (cause instanceof TypeError) {

@@ -17,7 +17,6 @@ from test_calculation import capture, claim, close, publish
 from test_stats import seed
 
 from credit_voting_worker.generated_models import (
-    AnalysisInputMode,
     Conversation,
     ConversationAnalysisClose,
     ConversationContent,
@@ -281,7 +280,6 @@ class RankingClose:
     conversation_id: int
     close_id: int
     snapshot_id: UUID
-    generation: int
     project_id: int
     mapping_id: int
     view_id: int
@@ -294,7 +292,6 @@ class RankingClose:
         self,
         session: Session,
         revision: int = 1,
-        mode: AnalysisInputMode = AnalysisInputMode.closing,
         request: UUID | None = None,
     ) -> int:
         return enqueue_plural_batch(
@@ -303,20 +300,8 @@ class RankingClose:
             expected_revision=revision,
             close_id=self.close_id,
             snapshot_id=self.snapshot_id,
-            mode=mode,
             request_id=request or uuid4(),
             mapping_views={self.mapping_id: self.view_id},
-        )
-
-    def serve_live(self, session: Session) -> None:
-        session.execute(
-            update(ConversationAnalysisClose)
-            .where(ConversationAnalysisClose.id == self.close_id)
-            .values(
-                served_input_mode="live",
-                selected_input_mode="live",
-                served_result_revision=self.generation,
-            )
         )
 
 
@@ -388,7 +373,6 @@ def ranking(engine: Engine) -> RankingClose:
         conversation_id=cid,
         close_id=close_id,
         snapshot_id=snapshot,
-        generation=work.generation,
         project_id=project_id,
         mapping_id=mapping,
         view_id=view,
@@ -451,16 +435,13 @@ def test_closing_retry_preserves_original_answers_and_pinned_mapping(
         ) == {ranking.survey_only: 300, ranking.combined: 346}
 
 
-def test_saving_the_group_count_already_chosen_by_auto_does_not_retally(
-    engine: Engine, ranking: RankingClose
-) -> None:
+def test_changing_group_count_does_not_retally(engine: Engine, ranking: RankingClose) -> None:
     preference = update(analysis.PolisConversationConfig).where(
         analysis.PolisConversationConfig.id == ranking.config_id
     )
     with Session(engine) as session, session.begin():
         session.execute(preference.values(preferred_opinion_group_count=None))
-        ranking.serve_live(session)
-        original = ranking.enqueue(session, mode=AnalysisInputMode.live)
+        original = ranking.enqueue(session)
     process(engine)
     with Session(engine) as session, session.begin():
         combined = session.scalars(
@@ -470,9 +451,8 @@ def test_saving_the_group_count_already_chosen_by_auto_does_not_retally(
         ).one()
         assert combined.source_versions[1]["candidateId"] == ranking.candidates[3]
         session.execute(
-            preference.values(preferred_opinion_group_count=3, facilitator_preference_revision=1)
+            preference.values(preferred_opinion_group_count=2, facilitator_preference_revision=1)
         )
-    process(engine)
     assert not process_next_plural_batch(
         engine=engine, should_stop=lambda: False, lease_seconds=120
     )
@@ -483,147 +463,6 @@ def test_saving_the_group_count_already_chosen_by_auto_does_not_retally(
             ).one()
             == original
         )
-
-
-def test_live_preference_refresh_carries_other_rankings_and_waits_for_live_mode(
-    engine: Engine, ranking: RankingClose
-) -> None:
-    with Session(engine) as session, session.begin():
-        ranking.serve_live(session)
-        first_live_batch = ranking.enqueue(session, mode=AnalysisInputMode.live)
-    process(engine)
-    with Session(engine) as session, session.begin():
-        live = session.scalars(
-            select(QvPluralResult).where(
-                QvPluralResult.input_mode == AnalysisInputMode.live,
-                QvPluralResult.option_id == ranking.combined,
-            )
-        ).one()
-        assert live.source_versions[1]["candidateId"] == ranking.candidates[2]
-        # A saved preference for this Mapping refreshes only the current Live
-        # publication, even after the Mapping closes. No new ballots are needed.
-        session.execute(
-            update(Conversation).where(Conversation.id == ranking.mapping_id).values(is_closed=True)
-        )
-        session.execute(
-            update(analysis.PolisConversationConfig)
-            .where(analysis.PolisConversationConfig.id == ranking.config_id)
-            .values(preferred_opinion_group_count=3, facilitator_preference_revision=1)
-        )
-    process(engine)
-    # Before the new tally runs, the new batch contains just the survey-only
-    # option, including its original item scores, source versions and coverage.
-    with Session(engine) as session:
-        next_batch = session.scalars(
-            select(QvPluralBatch.id).where(QvPluralBatch.status == "queued")
-        ).one()
-        saved_items = select(
-            QvPluralResult.option_id,
-            QvPluralResult.coverage,
-            QvPluralResult.source_versions,
-            QvPluralResultItem.item_slug_id,
-            QvPluralResultItem.support_hundredths,
-            QvPluralResultItem.opposition_hundredths,
-            QvPluralResultItem.net_hundredths,
-        ).join(QvPluralResultItem, QvPluralResultItem.result_id == QvPluralResult.id)
-        previous_item = session.execute(
-            saved_items.where(
-                QvPluralResult.batch_id == first_live_batch,
-                QvPluralResult.option_id == ranking.survey_only,
-            )
-        ).one()
-        assert (
-            session.execute(saved_items.where(QvPluralResult.batch_id == next_batch)).one()
-            == previous_item
-        )
-    process(engine)
-    with Session(engine) as session, session.begin():
-        latest_live = session.scalars(
-            select(QvPluralResult).where(
-                QvPluralResult.option_id == ranking.combined,
-                QvPluralResult.batch_id == next_batch,
-            )
-        ).one()
-        assert latest_live.snapshot_id == ranking.snapshot_id
-        assert latest_live.source_versions[1]["candidateId"] == ranking.candidates[3]
-        session.execute(
-            update(ConversationAnalysisClose)
-            .where(ConversationAnalysisClose.id == ranking.close_id)
-            .values(served_input_mode="closing", selected_input_mode="closing")
-        )
-        session.execute(
-            update(analysis.PolisConversationConfig)
-            .where(analysis.PolisConversationConfig.id == ranking.config_id)
-            .values(preferred_opinion_group_count=2, facilitator_preference_revision=2)
-        )
-    assert not process_next_plural_batch(
-        engine=engine, should_stop=lambda: False, lease_seconds=120
-    )
-    with Session(engine) as session, session.begin():
-        ranking.serve_live(session)
-    process(engine)
-    process(engine)
-    with Session(engine) as session, session.begin():
-        resumed_live = session.scalars(
-            select(QvPluralResult)
-            .where(
-                QvPluralResult.option_id == ranking.combined,
-                QvPluralResult.input_mode == AnalysisInputMode.live,
-            )
-            .order_by(QvPluralResult.batch_id.desc())
-            .limit(1)
-        ).one()
-        assert resumed_live.snapshot_id == ranking.snapshot_id
-        assert resumed_live.source_versions[1]["candidateId"] == ranking.candidates[2]
-        assert resumed_live.batch_id != next_batch
-
-
-def test_live_tally_omits_retired_question_but_keeps_mapping(
-    engine: Engine, ranking: RankingClose
-) -> None:
-    with Session(engine) as session, session.begin():
-        ranking.serve_live(session)
-        # A retired question is omitted, not reinterpreted from newer answers.
-        # A later usable source must still be resolved for the same option.
-        publish_project_questions(
-            session.connection(),
-            project_id=ranking.project_id,
-            revision=2,
-            definition=None,
-        )
-        refreshed = ranking.enqueue(session, mode=AnalysisInputMode.live)
-    process(engine)
-    with Session(engine) as session, session.begin():
-        refreshed_results = {
-            row.option_id: row
-            for row in session.scalars(
-                select(QvPluralResult).where(QvPluralResult.batch_id == refreshed)
-            )
-        }
-        omitted = {"kind": "omitted", "position": 0}
-        assert refreshed_results[ranking.combined].source_versions == [
-            omitted,
-            {
-                "kind": "mapping",
-                "conversationId": ranking.mapping_id,
-                "viewId": ranking.view_id,
-                "candidateId": ranking.candidates[2],
-            },
-        ]
-        assert refreshed_results[ranking.survey_only].source_versions == [omitted]
-        assert refreshed_results[ranking.survey_only].coverage == {
-            "by_source": ["undisclosed"],
-            "combined": "undisclosed",
-            "counts": None,
-        }
-        assert session.get_one(QvPluralBatch, refreshed).status == "ready"
-        assert sorted(
-            session.scalars(
-                select(QvPluralResultItem.net_hundredths).where(
-                    QvPluralResultItem.result_id.in_([r.id for r in refreshed_results.values()])
-                )
-            )
-        ) == [300, 300]
 
 
 def test_config_edits_fence_stale_work_and_reuse_closing_results(
@@ -656,7 +495,7 @@ def test_config_edits_fence_stale_work_and_reuse_closing_results(
     process(engine)
     with Session(engine) as session, session.begin():
         rows = session.scalars(
-            select(QvPluralResult).where(QvPluralResult.input_mode == AnalysisInputMode.closing)
+            select(QvPluralResult).where(QvPluralResult.snapshot_id == ranking.snapshot_id)
         ).all()
         assert {r.option_id for r in rows} == {option, late, ranking.survey_only}
         assert {
@@ -665,8 +504,7 @@ def test_config_edits_fence_stale_work_and_reuse_closing_results(
             for v in r.source_versions
             if v["kind"] == "mapping"
         } == {option: ranking.candidates[2], late: ranking.candidates[2]}
-        ranking.serve_live(session)
-        pending = ranking.enqueue(session, 2, mode=AnalysisInputMode.live)
+        pending = ranking.enqueue(session, 2)
     changed = False
 
     retained = [RankingChoice(option, "Original"), RankingChoice(late, "Mapping only")]
@@ -728,12 +566,11 @@ def test_config_edits_fence_stale_work_and_reuse_closing_results(
         )
 
 
-def test_live_tally_retries_if_mapping_is_removed_before_publication(
+def test_tally_retries_if_mapping_is_removed_before_publication(
     engine: Engine, ranking: RankingClose
 ) -> None:
     with Session(engine) as session, session.begin():
-        ranking.serve_live(session)
-        changed_source = ranking.enqueue(session, mode=AnalysisInputMode.live)
+        changed_source = ranking.enqueue(session)
     removed = False
 
     def remove_mapping_during_tally():

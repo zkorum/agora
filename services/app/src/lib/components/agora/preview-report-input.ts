@@ -65,18 +65,15 @@ function mappingFrame({
   frame,
   opinions,
   counters,
-  servedInputMode,
+  isClosed,
   checkpoint,
-}: Pick<
-  MappingReport,
-  "frame" | "opinions" | "counters" | "servedInputMode"
-> & {
+}: Pick<MappingReport, "frame" | "opinions" | "counters" | "isClosed"> & {
   checkpoint: boolean;
 }) {
   const presentation = mappingFramePresentation({
     frame,
     opinions,
-    servedInputMode,
+    isClosed,
     checkpoint,
   });
   return {
@@ -136,8 +133,6 @@ export function previewVotingReportInput(
       kind: analysis.kind,
       hasSurvey,
       survey,
-      stagedInputMode: analysis.stagedInputMode,
-      servedInputMode: analysis.current.servedInputMode,
       current: mappingFrame({ ...analysis.current, checkpoint: false }),
       checkpoints: timeline({
         rows: analysis.current.checkpoints,

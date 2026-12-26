@@ -3646,14 +3646,6 @@ export const conversationTable = pgTable(
         closingTargetRevision: bigint("closing_target_revision", {
             mode: "number",
         }),
-        defaultClosedAnalysisUsesLiveInputs: boolean(
-            "default_closed_analysis_uses_live_inputs",
-        )
-            .notNull()
-            .default(false),
-        closingAnalysisUsesLiveInputs: boolean("closing_analysis_uses_live_inputs")
-            .notNull()
-            .default(false),
         closedFinalizedAt: timestamp("closed_finalized_at", {
             mode: "date",
             precision: 0,
@@ -7358,11 +7350,6 @@ export const analysisInputParticipantEligibilityTable = pgTable(
     ],
 );
 
-export const analysisInputModeEnum = pgEnum("analysis_input_mode", [
-    "closing",
-    "live",
-]);
-
 /** @service api, shared-analysis-worker, scoring-worker, credit-voting-worker, export-worker, content-translation-worker */
 export const conversationAnalysisCloseTable = pgTable(
     "conversation_analysis_close",
@@ -7374,23 +7361,9 @@ export const conversationAnalysisCloseTable = pgTable(
         // Reopening rotates this epoch; historical closes do not follow it.
         closeEpoch: uuid("close_epoch").notNull(),
         sourceRevision: bigint("source_revision", { mode: "number" }).notNull(),
-        selectedInputMode: analysisInputModeEnum("selected_input_mode")
-            .notNull()
-            .default("closing"),
-        // Native revisions are scoped to this close. Null means its original result.
-        requestedResultRevision: bigint("requested_result_revision", {
-            mode: "number",
-        }),
-        servedInputMode: analysisInputModeEnum("served_input_mode")
-            .notNull()
-            .default("closing"),
         servedResultRevision: bigint("served_result_revision", {
             mode: "number",
         }),
-        selectionRevision: bigint("selection_revision", { mode: "number" })
-            .notNull()
-            .default(0),
-        // First native result revision that can include the latest input change.
         minimumClosingResultRevision: bigint(
             "minimum_closing_result_revision",
             { mode: "number" },
@@ -7415,19 +7388,10 @@ export const conversationAnalysisCloseTable = pgTable(
             "conversation_analysis_close_revision_check",
             sqlAnd(
                 gte(t.sourceRevision, 0),
-                gte(t.selectionRevision, 0),
                 gte(t.minimumClosingResultRevision, 0),
-                sqlOr(
-                    isNull(t.requestedResultRevision),
-                    gt(t.requestedResultRevision, 0),
-                ),
                 sqlOr(
                     isNull(t.servedResultRevision),
                     gt(t.servedResultRevision, 0),
-                ),
-                sqlOr(
-                    eq(t.servedInputMode, "closing"),
-                    isNotNull(t.servedResultRevision),
                 ),
             ),
         ),
@@ -9162,9 +9126,7 @@ export const conversationExportGenerationTable = pgTable(
         // ON DELETE SET NULL must not turn a lost pin into permission to select another view.
         snapshotPinned: boolean("snapshot_pinned").notNull().default(false),
         waitingClosingEpoch: uuid("waiting_closing_epoch"),
-        pinnedInputMode: analysisInputModeEnum("pinned_input_mode")
-            .notNull()
-            .default("live"),
+        pinnedClosing: boolean("pinned_closing").notNull().default(false),
         leaseToken: uuid("lease_token"),
         leaseExpiresAt: timestamp("lease_expires_at"),
         nextAttemptAt: timestamp("next_attempt_at", {
@@ -10084,8 +10046,6 @@ export const comparisonAnalysisCloseTable = pgTable(
             .notNull()
             .unique(),
         closingStatsSnapshotId: integer("closing_stats_snapshot_id").notNull(),
-        liveStatsSnapshotId: integer("live_stats_snapshot_id").notNull(),
-        servedStatsSnapshotId: integer("served_stats_snapshot_id").notNull(),
         processedClosingRevision: bigint("processed_closing_revision", {
             mode: "number",
         })
@@ -10094,7 +10054,6 @@ export const comparisonAnalysisCloseTable = pgTable(
         failedClosingRevision: bigint("failed_closing_revision", {
             mode: "number",
         }),
-        failedLiveRevision: bigint("failed_live_revision", { mode: "number" }),
     },
     (t) => [
         foreignKey({
@@ -10113,20 +10072,14 @@ export const comparisonAnalysisCloseTable = pgTable(
                 rankingConversationStatsSnapshotTable.conversationId,
             ],
         }),
-        ...[
-            t.closingStatsSnapshotId,
-            t.liveStatsSnapshotId,
-            t.servedStatsSnapshotId,
-        ].map((column) =>
-            foreignKey({
-                name: `comparison_close_${column.name}_fk`,
-                columns: [column, t.conversationId],
-                foreignColumns: [
-                    rankingConversationStatsSnapshotTable.id,
-                    rankingConversationStatsSnapshotTable.conversationId,
-                ],
-            }),
-        ),
+        foreignKey({
+            name: "comparison_close_closing_stats_snapshot_id_fk",
+            columns: [t.closingStatsSnapshotId, t.conversationId],
+            foreignColumns: [
+                rankingConversationStatsSnapshotTable.id,
+                rankingConversationStatsSnapshotTable.conversationId,
+            ],
+        }),
     ],
 );
 
@@ -11639,7 +11592,6 @@ export const qvPluralBatchTable = pgTable(
         snapshotId: uuid("snapshot_id")
             .notNull()
             .references(() => qvInputSnapshotTable.id),
-        inputMode: analysisInputModeEnum("input_mode").notNull(),
         status: text("status").notNull().default("queued"),
         nextAttemptAt: timestamp("next_attempt_at").notNull().defaultNow(),
         attemptCount: integer("attempt_count").notNull().default(0),
@@ -11659,11 +11611,7 @@ export const qvPluralBatchTable = pgTable(
                 conversationAnalysisCloseTable.conversationId,
             ],
         }),
-        unique("plural_batch_capture_unique").on(
-            t.id,
-            t.snapshotId,
-            t.inputMode,
-        ),
+        unique("plural_batch_capture_unique").on(t.id, t.snapshotId),
         check(
             "plural_batch_status_check",
             inArray(t.status, [
@@ -11676,7 +11624,7 @@ export const qvPluralBatchTable = pgTable(
         index("plural_batch_claim_idx")
             .on(t.nextAttemptAt, t.id)
             .where(eq(t.status, sql`'queued'`)),
-        index("plural_batch_scope_idx").on(t.closeId, t.inputMode, t.id),
+        index("plural_batch_scope_idx").on(t.closeId, t.id),
     ],
 );
 
@@ -11715,24 +11663,20 @@ export const qvPluralResultTable = pgTable(
             .notNull()
             .references(() => prioritizationRankingOptionTable.id),
         snapshotId: uuid("snapshot_id").notNull(),
-        inputMode: analysisInputModeEnum("input_mode").notNull(),
         sourceVersions: jsonb("source_versions").notNull(),
         coverage: jsonb("coverage").notNull(),
     },
     (t) => [
         foreignKey({
-            columns: [t.batchId, t.snapshotId, t.inputMode],
+            columns: [t.batchId, t.snapshotId],
             foreignColumns: [
                 qvPluralBatchTable.id,
                 qvPluralBatchTable.snapshotId,
-                qvPluralBatchTable.inputMode,
             ],
         }),
         unique("plural_result_option_unique").on(t.batchId, t.optionId),
         unique("plural_result_capture_unique").on(t.id, t.snapshotId),
-        uniqueIndex("plural_result_frozen_unique")
-            .on(t.optionId, t.snapshotId)
-            .where(eq(t.inputMode, "closing")),
+        unique("plural_result_frozen_unique").on(t.optionId, t.snapshotId),
     ],
 );
 

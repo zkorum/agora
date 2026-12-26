@@ -144,20 +144,11 @@
   <div class="grid min-w-0 gap-3 wrap-anywhere [--search-field-width:100%]">
     {#if detail}
       {#if detail.mapping}
-        {@const {
-          inputMode,
-          groupCount,
-          checkpointAt,
-          groups,
-          participantCount,
-        } = detail.mapping}
-        <p class="text-sm"
-          >{inputMode === "closing"
-            ? m.result_inputs_closing()
-            : m.result_inputs_live()} · {m.polis_controls_groups({
-            count: fmt(groupCount),
-          })}</p
-        >
+        {@const { groupCount, checkpointAt, groups, participantCount } =
+          detail.mapping}
+        <p class="text-sm">
+          {m.polis_controls_groups({ count: fmt(groupCount) })}
+        </p>
         <p class="text-sm"
           >{m.polis_controls_checkpoint_status({
             checkpoint: new Intl.DateTimeFormat(getLocale(), {

@@ -1,14 +1,4 @@
-import {
-    and,
-    count,
-    desc,
-    eq,
-    exists,
-    inArray,
-    isNotNull,
-    sql,
-    type SQLWrapper,
-} from "drizzle-orm";
+import { and, count, desc, eq, exists, inArray, isNotNull } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { BaseLogger } from "pino";
 import {
@@ -76,12 +66,12 @@ function getCurrentOpinionGroupSpecIds(
     return specIds;
 }
 
-export function hasSwitchablePolisCloseEvidence({
+function hasRetainedPolisCloseEvidence({
     db,
     closeId,
 }: {
     db: PostgresJsDatabase;
-    closeId: number | SQLWrapper;
+    closeId: number;
 }) {
     const native = polisAnalysisCloseTable;
     const view = conversationViewSnapshotTable;
@@ -103,8 +93,7 @@ export function hasSwitchablePolisCloseEvidence({
     );
 }
 
-/** Signal a selection change without asking readers to adopt a snapshot id. */
-export async function queuePolisCloseSelectionChanged({
+async function queuePolisCloseRecalculation({
     db,
     closeId,
     conversationSlugId,
@@ -206,8 +195,8 @@ export async function scheduleAnalysisUpdate({
             );
             return skipped;
         }
-        // Read the config after acquiring the conversation lock, not in the
-        // statement that might have waited for a concurrent scheduler.
+        const finalized = conversation.closedFinalizedAt !== null;
+        if (finalized && !moderationChanged) return skipped;
         const config =
             conversation.polisConfigId === null
                 ? undefined
@@ -238,18 +227,20 @@ export async function scheduleAnalysisUpdate({
             { event: "analysis_schedule", conversationId } satisfies LogContext,
             "[AnalysisScheduler] Fetching current opinion-group specs",
         );
-        const currentSpecIds = getCurrentOpinionGroupSpecIds(
-            await tx
-                .select({
-                    id: opinionGroupSpecTable.id,
-                    key: opinionGroupSpecTable.key,
-                })
-                .from(opinionGroupSpecTable)
-                .orderBy(
-                    opinionGroupSpecTable.key,
-                    desc(opinionGroupSpecTable.version),
-                ),
-        );
+        const currentSpecIds = finalized
+            ? []
+            : getCurrentOpinionGroupSpecIds(
+                  await tx
+                      .select({
+                          id: opinionGroupSpecTable.id,
+                          key: opinionGroupSpecTable.key,
+                      })
+                      .from(opinionGroupSpecTable)
+                      .orderBy(
+                          opinionGroupSpecTable.key,
+                          desc(opinionGroupSpecTable.version),
+                      ),
+              );
         log.info(
             {
                 event: "analysis_schedule",
@@ -269,7 +260,6 @@ export async function scheduleAnalysisUpdate({
                       await tx
                           .select({
                               id: closeTable.id,
-                              selectedInputMode: closeTable.selectedInputMode,
                           })
                           .from(closeTable)
                           .where(
@@ -292,7 +282,7 @@ export async function scheduleAnalysisUpdate({
                   ).at(0)
                 : undefined;
         const closingSpecs =
-            currentClose !== undefined && moderationChanged
+            currentClose !== undefined
                 ? await tx
                       .select({
                           id: polisAnalysisCloseTable.opinionGroupSpecId,
@@ -304,19 +294,14 @@ export async function scheduleAnalysisUpdate({
                                   polisAnalysisCloseTable.closeId,
                                   currentClose.id,
                               ),
-                              hasSwitchablePolisCloseEvidence({
+                              hasRetainedPolisCloseEvidence({
                                   db: tx,
                                   closeId: currentClose.id,
                               }),
                           ),
                       )
                 : [];
-        // Reserve a distinct capture revision for retained inputs. The ordinary
-        // revision stays in the config and can advance without cancelling Closing.
-        const closingRevision =
-            closingSpecs.length > 0
-                ? config.analysisDataGeneration + 1
-                : undefined;
+        if (finalized && closingSpecs.length === 0) return skipped;
         const reuseClosingTarget =
             change === "drain" &&
             conversation.isClosed &&
@@ -325,7 +310,7 @@ export async function scheduleAnalysisUpdate({
             config.analysisDataGeneration > 0;
         const dataGeneration = reuseClosingTarget
             ? config.analysisDataGeneration
-            : (closingRevision ?? config.analysisDataGeneration) + 1;
+            : config.analysisDataGeneration + 1;
         const previousInvalidationGeneration =
             config.analysisInvalidationGeneration ??
             config.analysisDataGeneration;
@@ -340,41 +325,20 @@ export async function scheduleAnalysisUpdate({
             })
             .where(eq(polisConversationConfigTable.id, config.id));
         if (currentClose !== undefined) {
-            if (closingRevision !== undefined) {
-                await tx.insert(polisAnalysisCloseGenerationTable).values({
-                    conversationId,
-                    dataGeneration: closingRevision,
-                    closeId: currentClose.id,
-                });
-            }
-            const requestedResultRevision =
-                currentClose.selectedInputMode === "live"
-                    ? dataGeneration
-                    : closingRevision;
-            if (
-                closingRevision !== undefined ||
-                requestedResultRevision !== undefined
-            ) {
-                const changed =
-                    requestedResultRevision !== undefined &&
-                    dataGeneration !== config.analysisDataGeneration;
-                await tx
-                    .update(closeTable)
-                    .set({
-                        minimumClosingResultRevision: closingRevision,
-                        requestedResultRevision,
-                        selectionRevision: changed
-                            ? sql`${closeTable.selectionRevision} + 1`
-                            : undefined,
-                    })
-                    .where(eq(closeTable.id, currentClose.id));
-                if (changed)
-                    await queuePolisCloseSelectionChanged({
-                        db: tx,
-                        closeId: currentClose.id,
-                        conversationSlugId: conversation.conversationSlugId,
-                    });
-            }
+            await tx.insert(polisAnalysisCloseGenerationTable).values({
+                conversationId,
+                dataGeneration,
+                closeId: currentClose.id,
+            });
+            await tx
+                .update(closeTable)
+                .set({ minimumClosingResultRevision: dataGeneration })
+                .where(eq(closeTable.id, currentClose.id));
+            await queuePolisCloseRecalculation({
+                db: tx,
+                closeId: currentClose.id,
+                conversationSlugId: conversation.conversationSlugId,
+            });
         } else if (
             conversation.isClosed &&
             conversation.closedFinalizedAt === null
@@ -410,7 +374,7 @@ export async function scheduleAnalysisUpdate({
             {
                 event: "analysis_schedule",
                 conversationId,
-                specCount: currentSpecIds.length,
+                specCount: requestedSpecs.length,
             } satisfies LogContext,
             "[AnalysisScheduler] Ensuring analysis work-state rows",
         );
@@ -437,8 +401,6 @@ export async function scheduleAnalysisUpdate({
                         work.usesClosingInputs === spec.usesClosingInputs,
                 ),
         );
-        // The generation is the durable dirty signal. Existing work rows belong
-        // to the worker; updating them here would wait behind result persistence.
         if (missingSpecs.length > 0) {
             await tx
                 .insert(analysisWorkStateTable)

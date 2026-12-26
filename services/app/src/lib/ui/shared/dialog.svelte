@@ -20,6 +20,7 @@
 
   let {
     title,
+    questionHeading,
     headerSummary,
     description,
     progress,
@@ -43,7 +44,9 @@
     registerContent,
     viewGuard,
     reopen,
-  }: DialogProps = $props();
+  }: DialogProps & {
+    questionHeading?: { id: string; required: boolean; describedBy?: string };
+  } = $props();
   const enclosing = getDialogViews();
   const parent = $derived(host ?? enclosing);
   const history = getDialogHistory();
@@ -318,6 +321,9 @@
   const composer = $derived(variant === "composer");
   const survey = $derived(variant === "survey");
   const surveyQuestion = $derived(variant === "survey-question");
+  const participantQuestion = $derived(
+    surveyQuestion && !active ? questionHeading : undefined,
+  );
   const reader = $derived(variant === "reader");
   const participantAction = $derived(variant === "participant-action");
   const menu = $derived(variant === "participant-menu");
@@ -345,9 +351,12 @@
   let shortViewport = $state(false);
   const scrollTitle = $derived(
     !frame &&
-      (hasBack ||
+      ((hasBack && !participantQuestion) ||
         (mobileSheet && auth && !!children) ||
         (surveyQuestion && shortViewport && !hiddenTitle)),
+  );
+  const inlineQuestion = $derived(
+    participantQuestion && !scrollTitle && (mobileSheet || hasBack),
   );
   const headerClasses = $derived([
     "flex shrink-0 items-center",
@@ -408,9 +417,11 @@
         ? surveyQuestion
           ? "mb-2 min-w-0"
           : "mb-4 min-w-0 border-b border-sky-lighter pb-3"
-        : mobileSheet
-          ? headerClasses
-          : "contents"}
+        : inlineQuestion
+          ? "min-w-0 flex-1"
+          : mobileSheet
+            ? headerClasses
+            : "contents"}
   >
     <Dialog.Title
       class={!active && (headerSummary || frame)
@@ -420,8 +431,27 @@
             menu && "max-md:sr-only",
             headingClasses[effectiveHeadingRole],
             (auth || (survey && backAction)) && "flex-1",
-          ]}>{visibleTitle}</Dialog.Title
+          ]}
     >
+      {#if participantQuestion}
+        {#key participantQuestion.id}
+          <span
+            id={participantQuestion.id}
+            aria-describedby={participantQuestion.describedBy}
+            tabindex="-1"
+            class="block"
+          >
+            <bdi>{visibleTitle}</bdi>
+            {#if participantQuestion.required}
+              <span class="text-red-darkest" aria-hidden="true">*</span>
+              <span class="sr-only">{m.gathering_format_required()}</span>
+            {/if}
+          </span>
+        {/key}
+      {:else}
+        {visibleTitle}
+      {/if}
+    </Dialog.Title>
     {#if !active && !frame}{@render headerSummary?.()}{/if}
   </div>
 {/snippet}
@@ -556,7 +586,7 @@
         <!-- Let the close row stick to the sheet, not just the title, if a
            short viewport forces the whole dialog to scroll. -->
         <header class={mobileSheet ? "contents bg-inherit" : headerClasses}>
-          {#if !scrollTitle}{@render heading()}{/if}
+          {#if !scrollTitle && !inlineQuestion}{@render heading()}{/if}
           {#if frame}
             {@render frame.toolbar()}
             <Dialog.Close disabled={closeDisabled}>
@@ -582,7 +612,8 @@
                   `
                   : "contents",
                 hasBack && !mobileSheet && !surveyQuestion && "mb-2",
-                hasBack && mobileSheet && "pt-5 pb-1",
+                (hasBack || inlineQuestion) && mobileSheet && "pt-5 pb-1",
+                inlineQuestion && "gap-3",
               ]}
             >
               {#if hasBack}
@@ -619,6 +650,7 @@
                   {/if}
                 </div>
               {/if}
+              {#if inlineQuestion}{@render heading()}{/if}
               <Dialog.Close
                 {@attach mobileSheet ? bottomSheetDrag : undefined}
                 type="button"
@@ -658,7 +690,9 @@
                         active:cursor-grabbing
                         [button:disabled_&]:cursor-not-allowed
                       `,
-                      hasBack ? "items-start pt-2.5" : "items-center",
+                      hasBack || inlineQuestion
+                        ? "items-start pt-2.5"
+                        : "items-center",
                     ]}
                   >
                     <span class="h-[4px] w-[40px] rounded-full bg-sky-base"

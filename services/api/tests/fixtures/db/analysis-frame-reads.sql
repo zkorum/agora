@@ -5,8 +5,6 @@ CREATE TYPE "analysis_compression_enum" AS ENUM('zstd');
 
 CREATE TYPE "analysis_family_enum" AS ENUM('opinion_groups');
 
-CREATE TYPE "analysis_input_mode" AS ENUM('closing', 'live');
-
 CREATE TYPE "analysis_insufficient_data_reason_enum" AS ENUM('empty_vote_matrix', 'not_enough_clusterable_participants', 'not_enough_unique_points', 'not_enough_samples_for_group_count', 'other');
 
 CREATE TYPE "analysis_result_outcome_enum" AS ENUM('success', 'insufficient_data');
@@ -196,16 +194,12 @@ CREATE TABLE "conversation_analysis_close" (
 	"conversation_id" integer NOT NULL,
 	"close_epoch" uuid NOT NULL,
 	"source_revision" bigint NOT NULL,
-	"selected_input_mode" "analysis_input_mode" DEFAULT 'closing'::"analysis_input_mode" NOT NULL,
-	"requested_result_revision" bigint,
-	"served_input_mode" "analysis_input_mode" DEFAULT 'closing'::"analysis_input_mode" NOT NULL,
 	"served_result_revision" bigint,
-	"selection_revision" bigint DEFAULT 0 NOT NULL,
 	"minimum_closing_result_revision" bigint DEFAULT 0 NOT NULL,
 	"finalized_at" timestamp(0) NOT NULL,
 	CONSTRAINT "conversation_analysis_close_epoch_unique" UNIQUE("conversation_id","close_epoch"),
 	CONSTRAINT "conversation_analysis_close_scope_unique" UNIQUE("id","conversation_id"),
-	CONSTRAINT "conversation_analysis_close_revision_check" CHECK ((("source_revision" >= 0) and ("selection_revision" >= 0) and ("minimum_closing_result_revision" >= 0) and (((("requested_result_revision" is null)) or ("requested_result_revision" > 0))) and (((("served_result_revision" is null)) or ("served_result_revision" > 0))) and ((("served_input_mode" = 'closing') or (("served_result_revision" is not null))))))
+	CONSTRAINT "conversation_analysis_close_revision_check" CHECK ((("source_revision" >= 0) and ("minimum_closing_result_revision" >= 0) and (((("served_result_revision" is null)) or ("served_result_revision" > 0)))))
 );
 
 CREATE TABLE "conversation_content" (
@@ -258,8 +252,6 @@ CREATE TABLE "conversation" (
 	"vote_buffer_epoch" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"vote_buffer_drained" boolean DEFAULT true NOT NULL,
 	"closing_target_revision" bigint,
-	"default_closed_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
-	"closing_analysis_uses_live_inputs" boolean DEFAULT false NOT NULL,
 	"closed_finalized_at" timestamp(0),
 	"is_edited" boolean DEFAULT false NOT NULL,
 	"requires_event_ticket" "event_slug",
@@ -429,6 +421,25 @@ CREATE TABLE "opinion_group_description_translation" (
 	"summary" varchar(1000) NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "opinion_group_description_translation_unique" UNIQUE("description_id","locale")
+);
+
+CREATE TABLE "opinion_group_description_translation_work" (
+	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "opinion_group_description_translation_work_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
+	"description_id" integer NOT NULL,
+	"conversation_id" integer NOT NULL,
+	"locale" "display_language_code" NOT NULL,
+	"attempt_count" integer DEFAULT 0 NOT NULL,
+	"lease_owner" varchar(100),
+	"lease_token" varchar(100),
+	"lease_expires_at" timestamp(0),
+	"last_error_at" timestamp(0),
+	"non_retryable_ai_description_epoch" integer,
+	"last_error_code" varchar(100),
+	"last_error_message" text,
+	"created_at" timestamp(0) DEFAULT now() NOT NULL,
+	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
+	CONSTRAINT "opinion_group_description_translation_work_unique" UNIQUE("description_id","locale"),
+	CONSTRAINT "opinion_group_description_translation_work_running_lease_check" CHECK (((((("lease_owner" is null)) and (("lease_token" is null)) and (("lease_expires_at" is null)))) or (((("lease_owner" is not null)) and (("lease_token" is not null)) and (("lease_expires_at" is not null))))))
 );
 
 CREATE TABLE "opinion_group_lineage_description_work" (
@@ -857,6 +868,10 @@ CREATE INDEX "conversation_view_snapshot_analysis_snapshot_idx" ON "conversation
 CREATE INDEX "opinion_group_candidate_description_locale_request_updated_idx" ON "opinion_group_candidate_description_locale_request" ("updated_at","id");
 
 CREATE INDEX "og_candidate_desc_locale_request_translation_updated_idx" ON "opinion_group_candidate_description_locale_request" ("updated_at","id") WHERE "locale" <> 'en';
+
+CREATE INDEX "opinion_group_description_translation_work_lease_expiry_idx" ON "opinion_group_description_translation_work" ("lease_expires_at") WHERE ("lease_token" is not null);
+
+CREATE INDEX "opinion_group_description_translation_work_claim_idx" ON "opinion_group_description_translation_work" ("conversation_id","updated_at","id") WHERE ("lease_token" is null);
 
 CREATE INDEX "opinion_group_lineage_description_work_lease_expiry_idx" ON "opinion_group_lineage_description_work" ("lease_expires_at") WHERE ("lease_token" is not null);
 

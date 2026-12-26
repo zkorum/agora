@@ -33,10 +33,7 @@ import { getPolisRankingInputs } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { loadSurveyDefinitions } from "./participantProjectSurvey.js";
 import { recordPublishedActivitySave } from "./publishedMappingSetup.js";
-import {
-    closeConversationInTransaction,
-    tryFlushVotes,
-} from "./post.js";
+import { closeConversationInTransaction, tryFlushVotes } from "./post.js";
 import { servedQvCaptureQuery } from "./qvQueries.js";
 import { getActiveSurveyConfigRecord } from "./surveyParticipation.js";
 import type { VoteBuffer } from "./voteBuffer.js";
@@ -150,7 +147,6 @@ async function loadSources({
             linkedId: conversationLinkTable.sourceConversationId,
             isClosed: conversationTable.isClosed,
             epoch: conversationTable.voteBufferEpoch,
-            defaultLive: conversationTable.defaultClosedAnalysisUsesLiveInputs,
         })
         .from(conversationTable)
         .innerJoin(
@@ -362,15 +358,11 @@ async function loadPluralCapture(scope: {
     conversationId: number;
 }) {
     const capture = (await servedQvCaptureQuery(scope)).at(0);
-    if (capture?.closeId == null || capture.mode === null) return undefined;
+    if (capture?.closeId == null) return undefined;
     return {
         closeId: capture.closeId,
         snapshotId: capture.snapshotId,
-        inputMode: capture.mode,
-        // A Live refresh can advance the revision without changing the mode.
-        isRequested:
-            capture.mode === capture.requestedMode &&
-            capture.servedRevision === capture.requestedRevision,
+        isRequested: (capture.servedRevision ?? 0) === capture.targetRevision,
     };
 }
 
@@ -403,8 +395,6 @@ async function queueCalculation({
             "Wait for the requested tally before calculating rankings",
         );
     const closeId = capture.closeId;
-    // Only the latest request for this exact capture can confirm a retry.
-    // The unique request ID rejects reuse across captures, modes or revisions.
     if (latest?.requestId === request.requestId) return latest;
     if (latest?.status === "queued")
         throw httpErrors.conflict("A calculation is already queued");
@@ -417,7 +407,6 @@ async function queueCalculation({
                 configRevision: request.expectedRevision,
                 closeId,
                 snapshotId: capture.snapshotId,
-                inputMode: capture.inputMode,
             })
             .onConflictDoNothing({ target: batch.requestId })
             .returning({
@@ -456,44 +445,37 @@ async function queueCalculation({
     });
     if (!inputs.size) return inserted;
     const pin = qvPluralMappingInputTable;
-    if (capture.inputMode === "closing") {
-        const frozen = await db
-            .selectDistinctOn([pin.mappingConversationId, pin.viewSnapshotId], {
-                polisConversationId: pin.mappingConversationId,
-                viewSnapshotId: pin.viewSnapshotId,
-                candidateId: pin.candidateId,
-            })
-            .from(pin)
-            .innerJoin(batch, eq(batch.id, pin.batchId))
-            .where(
-                and(
-                    eq(batch.closeId, closeId),
-                    eq(batch.snapshotId, capture.snapshotId),
-                    eq(batch.inputMode, "closing"),
-                    eq(batch.status, "ready"),
-                    inArray(
-                        pin.viewSnapshotId,
-                        Array.from(
-                            inputs.values(),
-                            (input) => input.viewSnapshotId,
-                        ),
+    const frozen = await db
+        .selectDistinctOn([pin.mappingConversationId, pin.viewSnapshotId], {
+            polisConversationId: pin.mappingConversationId,
+            viewSnapshotId: pin.viewSnapshotId,
+            candidateId: pin.candidateId,
+        })
+        .from(pin)
+        .innerJoin(batch, eq(batch.id, pin.batchId))
+        .where(
+            and(
+                eq(batch.closeId, closeId),
+                eq(batch.snapshotId, capture.snapshotId),
+                eq(batch.status, "ready"),
+                inArray(
+                    pin.viewSnapshotId,
+                    Array.from(
+                        inputs.values(),
+                        (input) => input.viewSnapshotId,
                     ),
-                    isNotNull(pin.candidateId),
                 ),
-            )
-            .orderBy(
-                pin.mappingConversationId,
-                pin.viewSnapshotId,
-                asc(batch.id),
-            );
-        for (const row of frozen) {
-            const input = inputs.get(row.polisConversationId);
-            if (
-                input?.viewSnapshotId === row.viewSnapshotId &&
-                row.candidateId !== null
-            )
-                input.candidateId = row.candidateId;
-        }
+                isNotNull(pin.candidateId),
+            ),
+        )
+        .orderBy(pin.mappingConversationId, pin.viewSnapshotId, asc(batch.id));
+    for (const row of frozen) {
+        const input = inputs.get(row.polisConversationId);
+        if (
+            input?.viewSnapshotId === row.viewSnapshotId &&
+            row.candidateId !== null
+        )
+            input.candidateId = row.candidateId;
     }
     await db.insert(pin).values(
         Array.from(inputs, ([mappingConversationId, input]) => ({
@@ -751,7 +733,6 @@ export async function manageQvPlural({
                           .where(
                               and(
                                   eq(batch.closeId, capture.closeId),
-                                  eq(batch.inputMode, capture.inputMode),
                                   eq(batch.snapshotId, capture.snapshotId),
                                   eq(
                                       batch.configRevision,

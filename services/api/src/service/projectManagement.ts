@@ -16,6 +16,8 @@ import {
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
 import {
+    conversationContentTable as content,
+    conversationContentTranslationTable as translation,
     conversationDraftTable,
     conversationTable,
     mediaAssetTable,
@@ -49,9 +51,8 @@ import {
 import { readManagedProjectPresentation } from "./projectPage.js";
 import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { getProjectCapabilitiesById } from "./projectAccess.js";
+import { configuredProjectLanguage } from "./projectTranslationTarget.js";
 
-// Editing, reorder and the full overview still require the narrower
-// projectManagementMembership. Only navigation admits moderators.
 function projectNavigationAccess(scope: {
     db: PostgresTransaction;
     userId: string;
@@ -114,6 +115,95 @@ async function pendingByActivity({
         for (const row of rows) totals.set(row.slug, row.total);
     }
     return totals;
+}
+
+export async function readProjectManagementSearch({
+    db,
+    userId,
+    displayLanguage,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+    displayLanguage: SupportedDisplayLanguageCodes;
+}): Promise<z.infer<typeof Dto.projectManagementSearchResponse>> {
+    return await getPrimaryDatabase(db).transaction(
+        async (tx) => {
+            const scope = { db: tx, userId };
+            const published = await tx
+                .select({
+                    projectSlugId: projectTable.slugId,
+                    conversationSlugId: conversationTable.slugId,
+                    title: content.title,
+                    translatedTitle: translation.translatedTitle,
+                })
+                .from(projectTable)
+                .innerJoin(
+                    conversationTable,
+                    eq(conversationTable.projectId, projectTable.id),
+                )
+                .innerJoin(
+                    content,
+                    eq(content.id, conversationTable.currentContentId),
+                )
+                .leftJoin(
+                    projectContentTable,
+                    and(
+                        eq(
+                            projectContentTable.id,
+                            projectTable.currentContentId,
+                        ),
+                        isNull(projectContentTable.deletedAt),
+                    ),
+                )
+                .leftJoin(
+                    translation,
+                    and(
+                        eq(translation.conversationContentId, content.id),
+                        eq(translation.displayLanguageCode, displayLanguage),
+                        sql`${translation.sourceLanguageCode} is not distinct from ${content.sourceLanguageCode}`,
+                        eq(projectTable.dynamicTranslationEnabled, true),
+                        configuredProjectLanguage({ db: tx, displayLanguage }),
+                    ),
+                )
+                .where(and(projectNavigationAccess(scope), publishedSource));
+            const drafts = await tx
+                .select({
+                    projectSlugId: projectTable.slugId,
+                    draftSlugId: conversationDraftTable.slugId,
+                    title: sql<
+                        string | null
+                    >`${conversationDraftTable.content}->>'conversationTitle'`,
+                })
+                .from(projectTable)
+                .innerJoin(
+                    conversationDraftTable,
+                    eq(conversationDraftTable.projectId, projectTable.id),
+                )
+                .where(
+                    and(
+                        isNull(projectTable.deletedAt),
+                        projectManagementMembership(scope),
+                        activeDraft,
+                    ),
+                );
+            const conversations: z.infer<
+                typeof Dto.projectManagementSearchResponse
+            >["conversations"] = [];
+            for (const { translatedTitle, title, ...ids } of published) {
+                conversations.push({
+                    ...ids,
+                    title: translatedTitle ?? title,
+                    status: "published",
+                });
+            }
+            for (const { title, ...ids } of drafts) {
+                if (title)
+                    conversations.push({ ...ids, title, status: "draft" });
+            }
+            return { conversations };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+    );
 }
 
 export async function listProjectManagement({

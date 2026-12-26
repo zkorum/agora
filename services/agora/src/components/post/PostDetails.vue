@@ -59,7 +59,6 @@
           :show-report-button="true"
           :is-live-analysis-paused="isLiveAnalysisPaused"
           :is-conversation-closed="conversationData.metadata.isClosed"
-          :can-edit-conversation="conversationData.interaction.conversationCapabilities.canEdit"
           :is-finalizing="conversationData.metadata.isFinalizing === true"
           :navigate-to-discover-tab="navigateToDiscoverTab"
           :conversation-scroll-context="conversationScrollContext"

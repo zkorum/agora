@@ -428,7 +428,6 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ("Activity type", metadata["activityType"]),
         ("Voting presentation", metadata["votingPresentation"]),
         ("Status at export", metadata["status"]),
-        ("Analysis based on", metadata["inputMode"]),
         ("Activity created (UTC)", datetime.fromisoformat(metadata["createdAt"])),
         ("Activity edited (UTC)", datetime.fromisoformat(metadata["editedAt"])),
         ("Exported (UTC)", datetime.fromisoformat(metadata["exportedAt"])),
@@ -462,6 +461,8 @@ def spreadsheet(out: Capture, *, path: Path, metadata: ExportMetadata) -> None:
         ("Format version", FORMAT_VERSION),
     ]:
         overview.append([excel_cell(overview, label), excel_cell(overview, value)])
+    if (metadata["status"] == "closed") != (metadata["inputMode"] == "Closing inputs"):
+        overview.append(["Analysis based on", metadata["inputMode"]])
     if "survey-geography" in out.resources:
         overview.append(["Geographic data", GEOGRAPHY_CREDIT])
         for edition, url in geography_releases(out).items():

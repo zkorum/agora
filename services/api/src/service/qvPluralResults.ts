@@ -170,13 +170,11 @@ async function loadPluralDisclosure({
     projectId,
     sources,
     batchIds,
-    inputMode,
     snapshotId,
     publicAudience,
 }: DisclosureScope & {
     sources: readonly Source[];
     batchIds: number[];
-    inputMode: "closing" | "live";
     snapshotId: string;
     publicAudience: boolean;
 }) {
@@ -205,7 +203,6 @@ async function loadPluralDisclosure({
               db,
               conversationId,
               snapshotId,
-              inputMode,
               contentIds: [...contentIds],
           })
         : undefined;
@@ -394,13 +391,11 @@ export async function readQvPluralResults({
     projectId,
     closeId,
     snapshotId,
-    inputMode,
     publicAudience,
     visibleItems,
 }: DisclosureScope & {
     closeId: number;
     snapshotId: string;
-    inputMode: "closing" | "live";
     publicAudience: boolean;
     visibleItems: ReadonlySet<string>;
 }): Promise<{
@@ -440,7 +435,6 @@ export async function readQvPluralResults({
             and(
                 eq(choice.optionId, result.optionId),
                 eq(result.snapshotId, snapshotId),
-                eq(result.inputMode, inputMode),
             ),
         )
         .innerJoin(
@@ -450,10 +444,6 @@ export async function readQvPluralResults({
                 eq(batch.closeId, closeId),
                 eq(batch.conversationId, conversationId),
                 eq(batch.status, "ready"),
-                // A frozen ranking may be re-used when only its presentation changes.
-                inputMode === "live"
-                    ? eq(batch.configRevision, config.revision)
-                    : undefined,
             ),
         )
         .where(
@@ -495,7 +485,6 @@ export async function readQvPluralResults({
         projectId,
         publicAudience,
         batchIds: rankings.map(({ batchId }) => batchId),
-        inputMode,
         snapshotId,
         sources: rankings.flatMap(({ sources }) => sources),
     });

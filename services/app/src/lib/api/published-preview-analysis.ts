@@ -57,7 +57,6 @@ export type PublishedPreviewAnalysis =
       | {
           kind: "mapping";
           current: MappingReport;
-          stagedInputMode?: MappingReport["servedInputMode"];
         }
       | { kind: "comparisons"; current: ComparisonReport }
       | {

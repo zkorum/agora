@@ -20,8 +20,6 @@ import {
 import { requestContentTranslation } from "../src/service/contentTranslation.js";
 import { createContentTranslationAvailabilityService } from "../src/service/contentTranslationAvailability.js";
 import { manageQvResultsVisibility } from "../src/service/communityResultsVisibility.js";
-import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
-import { refreshClosedQvLiveInputs } from "../src/service/qvLifecycle.js";
 import { manageQvPlural } from "../src/service/qvPluralManagement.js";
 import { publishedActivitySaveOutcome } from "../src/service/publishedActivitySave.js";
 import { readActivitySurveyReport } from "../src/service/activitySurveyReport.js";
@@ -665,7 +663,6 @@ describe("QV accepted-result fallback", () => {
             configRevision: 1,
             closeId: close.id,
             snapshotId: snapshot.id,
-            inputMode: "closing",
             status: "ready",
         }).returning());
         await db.insert(schema.qvPluralMappingInputTable).values({
@@ -676,7 +673,6 @@ describe("QV accepted-result fallback", () => {
             batchId: batch.id,
             optionId,
             snapshotId: snapshot.id,
-            inputMode: "closing",
             sourceVersions: [
                 { kind: "mapping", conversationId: polisConversationId, viewId: view.id, candidateId: candidate.id },
                 { ...district, protected: false },
@@ -686,7 +682,6 @@ describe("QV accepted-result fallback", () => {
             batchId: batch.id,
             optionId: districtOptionId,
             snapshotId: snapshot.id,
-            inputMode: "closing",
             sourceVersions: [{ ...district, protected: true }],
             coverage: { by_source: ["undisclosed"] },
         }]).returning();
@@ -738,7 +733,7 @@ describe("QV accepted-result fallback", () => {
         if (published.status !== "ready") throw new Error("Missing tally");
         expect(published.pluralRankings?.map(({sources}) => sources)).toEqual([[
             { kind: "mapping", label: "Source Mapping", resultStatus: "available", coverage: "complete", mapping: {
-                checkpointAt: view.createdAt.toISOString(), inputMode: "live", groupCount: 2,
+                checkpointAt: view.createdAt.toISOString(), groupCount: 2,
             } },
             { kind: "linked_mapping_question", label: "District", resultStatus: "available", coverage: "complete",
                 question: { semanticVersion: 1, revision: 1, options: ["East", "West"] } },
@@ -772,7 +767,7 @@ describe("QV accepted-result fallback", () => {
         if (detached.status !== "ready") throw new Error("Missing tally");
         expect(detached.pluralRankings?.[0]?.sources).toEqual([
             { kind: "mapping", label: "Source Mapping", resultStatus: "available", mapping: {
-                checkpointAt: view.createdAt.toISOString(), inputMode: "live", groupCount: 2, participantCount: 12,
+                checkpointAt: view.createdAt.toISOString(), groupCount: 2, participantCount: 12,
                 groups: [{key:"A",participantCount:6},{key:"B",participantCount:6}],
             } },
             { kind: "unavailable" },
@@ -1149,7 +1144,7 @@ describe("QV accepted-result fallback", () => {
         ]);
     });
 
-    it("accepts Plural recalculation only for the exact requested Live capture", async () => {
+    it("keeps Plural rankings on the closing capture after survey edits", async () => {
         const { conversation, snapshot } = await fixture({ empty: true });
         if (conversation.closedFinalizedAt === null) throw new Error("Missing close");
         const { id: conversationId, projectId, slugId: conversationSlugId } = conversation;
@@ -1196,22 +1191,25 @@ describe("QV accepted-result fallback", () => {
         await db.insert(schema.prioritizationRankingConfigTable).values({
             conversationId, revision: 1, defaultOptionId: optionId,
         });
-        await setClosedAnalysisInputMode({
-            db, userId,
-            request: { conversationSlugId, closeId: close.id, selectionRevision: 0, inputMode: "live" },
-        });
         const scope = { db, userId, conversationSlugId };
         const submit = async (requestId: string) => await manageQvPlural({
             ...scope,
             action: { kind: "submit", request: { conversationSlugId, requestId, expectedRevision: 1 } },
         });
+        const batch = schema.qvPluralBatchTable;
+        await requestCorrection({ conversationId });
+        const report = await fetchParticipantQvResults(scope);
+        expect(report.status).toBe("ready");
+        expect(report).not.toHaveProperty("refreshStatus");
+        expect(report).not.toHaveProperty("pluralRankings");
+        const initial = await manageQvPlural({ ...scope, action: { kind: "read" } });
+        expect(initial.latestRequestId).toBeUndefined();
         const original = randomUUID();
         await submit(original);
-        const batch = schema.qvPluralBatchTable;
         const ready = first(await db.update(batch).set({ status: "ready" })
             .where(eq(batch.requestId, original)).returning());
         await db.insert(schema.qvPluralResultTable).values({
-            batchId: ready.id, optionId, snapshotId: snapshot.id, inputMode: "live",
+            batchId: ready.id, optionId, snapshotId: snapshot.id,
             sourceVersions: [{ kind: "project_question", questionId, semanticVersion: 1, protected: false,
                 sourceVersion: content.sourceVersion,optionContentIds:labels.map(o=>o.currentContentId), revision: 1 }],
             coverage: { by_source: ["no_ballots"] },
@@ -1223,44 +1221,18 @@ describe("QV accepted-result fallback", () => {
                 options:originalQuestion.options.map(o=>({...o,label:`District: ${o.label}`})),
             }]},
         }));
-        await db.transaction(async (tx) => {
-            await refreshClosedQvLiveInputs({ db: tx, conversationIds: [conversationId] });
-        });
         expect(await fetchParticipantQvResults(scope)).toMatchObject({
-            refreshStatus: "calculating",
             pluralRankings: [{ sources: [{ label: "District", coverage: "no_ballots",
                 question: { semanticVersion: 1, revision: 1, options: ["East", "West"] } }] }],
         });
-        expect(await manageQvPlural({ ...scope, action: { kind: "read" } })).toMatchObject({
-            canSubmit: false,
-        });
-        await expect(submit(randomUUID())).rejects.toMatchObject({ statusCode: 409 });
-
-        // Publish the requested generation as the tally worker does.
-        const work = first(await db.select().from(schema.qvCalculationTable).where(and(
-            eq(schema.qvCalculationTable.conversationId, conversationId),
-            eq(schema.qvCalculationTable.generation, 2),
-        )));
-        const next = await db.transaction(async (tx) => {
-            const capture = await stageResult({ writer: tx, calculationId: work.id, participantCount: 1 });
-            await tx.update(schema.qvCalculationStateTable).set({ currentCalculationId: work.id })
-                .where(eq(schema.qvCalculationStateTable.conversationId, conversationId));
-            await tx.update(schema.conversationAnalysisCloseTable).set({ servedResultRevision: 2 })
-                .where(eq(schema.conversationAnalysisCloseTable.id, close.id));
-            return capture;
-        });
-        const report = await fetchParticipantQvResults(scope);
-        expect(report).toMatchObject({ status: "ready", calculationId: work.id });
-        expect(report).not.toHaveProperty("pluralRankings");
-        await expect(submit(original)).rejects.toMatchObject({ statusCode: 409 });
         const replacement = randomUUID();
         await submit(replacement);
         expect(await submit(replacement)).toMatchObject({ batchStatus: "queued", latestRequestId: replacement });
         await expect(submit(randomUUID())).rejects.toMatchObject({ statusCode: 409 });
         expect(await db.select().from(batch).where(eq(batch.closeId, close.id)).orderBy(batch.id))
             .toMatchObject([
-                { snapshotId: snapshot.id, status: "ready" },
-                { snapshotId: next.id, status: "queued", inputMode: "live" },
+                { snapshotId: snapshot.id, status: "ready", requestId: original },
+                { snapshotId: snapshot.id, status: "queued", requestId: replacement },
             ]);
     });
 
@@ -1522,13 +1494,13 @@ describe("QV accepted-result fallback", () => {
                     throw new Error("Unexpected enqueue");
                 },
             });
-        const live = await requestCorrection({
+        const correction = await requestCorrection({
             conversationId: conversation.id,
         });
         await expect(translation()).resolves.toBeDefined();
         await stageResult({
             writer: db,
-            calculationId: live.id,
+            calculationId: correction.id,
             participantCount: 2,
             itemSlugs: catalogue.map((row) => row.itemSlugId),
         });
@@ -1536,7 +1508,7 @@ describe("QV accepted-result fallback", () => {
         await expect(translation()).resolves.toBeUndefined();
         await db
             .update(schema.qvCalculationStateTable)
-            .set({ currentCalculationId: live.id })
+            .set({ currentCalculationId: correction.id })
             .where(
                 eq(
                     schema.qvCalculationStateTable.conversationId,
@@ -1617,9 +1589,7 @@ describe("QV accepted-result fallback", () => {
         await db
             .update(schema.conversationAnalysisCloseTable)
             .set({
-                selectedInputMode: "live",
-                servedInputMode: "live",
-                requestedResultRevision: 2,
+                minimumClosingResultRevision: 2,
                 servedResultRevision: 2,
             })
             .where(eq(schema.conversationAnalysisCloseTable.id, close.id));

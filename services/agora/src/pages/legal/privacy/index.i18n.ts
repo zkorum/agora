@@ -1125,7 +1125,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "While closed, Live results can refresh from eligible inputs. Closing uses retained inputs. Moderation can update Closing at the same checkpoint link until reopening fixes that link. To recalculate survey totals for opinion groups, Best–Worst comparisons and pairwise comparisons, we may retain validated project and activity survey choices by checkpoint-local participant number, without free text or publication of individual choices. For quadratic voting, we keep only choices used by configured rankings, linked by ballot number within that closing calculation. Withdrawal excludes responses from future live calculations without erasing retained Closing choices. ",
+              "Closed results always use inputs retained at closing. Moderation can trigger recalculation at the same checkpoint link. Reopening fixes that link’s result. To recalculate survey totals for opinion groups, Best–Worst comparisons and pairwise comparisons, we may retain validated project and activity survey choices by checkpoint-local participant number, without free text or publication of individual choices. For quadratic voting, we keep only choices used by configured rankings, linked by ballot number within that closing calculation. Withdrawal excludes responses from future live calculations without erasing retained choices. ",
             ],
           },
           {
@@ -1263,13 +1263,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Where supported after closing, you can withdraw individual Mapping votes or comparison answers, or a whole QV ballot. New Live calculations exclude withdrawn inputs without erasing retained data or historical personalization. You cannot vote again until reopening. Withdrawing survey answers stops your votes counting in Live results for that activity or, for project answers, across the project. Other surveys are unaffected. ",
+              "After finalization, where supported, you can withdraw individual Mapping votes or comparison answers, or a whole QV ballot. Withdrawal preserves retained data and historical personalization. In open or reopened activities, withdrawing activity survey answers excludes your votes from that activity. Withdrawing project survey answers does so across all open or reopened activities in the project. Other surveys are unaffected. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Withdrawals do not rewrite saved results. After permanent unlinking, account controls cannot retrieve, change or withdraw detached numerical records, nor can a new account reclaim them.",
+              "After finalization, withdrawal leaves published numbers unchanged. You cannot vote again until reopening, when withdrawn contributions are excluded. After permanent unlinking, account controls cannot retrieve, change or withdraw detached numerical records, nor can a new account reclaim them.",
             ],
           },
           {
@@ -2544,7 +2544,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Solange eine Diskussion geschlossen ist, können Live-Ergebnisse mit aktuell zulässigen Eingaben aktualisiert werden. Abschlussergebnisse beruhen auf den beim Schließen gesicherten Eingaben. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen, Best-Worst-Vergleiche und paarweise Vergleiche können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um aggregierte Umfrageergebnisse neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. Das gilt für Antworten auf Projekt- und Aktivitätsumfragen. Bei der quadratischen Abstimmung speichern wir nur die für die eingerichteten Ranglisten verwendeten Auswahlantworten, verknüpft mit einer Stimmzettelnummer dieser Abschlussberechnung. Ein Widerruf beendet die Verwendung in künftigen Live-Berechnungen, löscht aber nicht die für diese Abschlussberechnung gespeicherte Auswahl. ",
+              "Bei geschlossenen Aktivitäten werden immer die beim Schließen gespeicherten Eingaben verwendet. Moderation kann das Abschlussergebnis unter demselben Zwischenstandslink aktualisieren, bis es bei Wiedereröffnung unter diesem Link festgeschrieben wird. Für Meinungsgruppenanalysen, Best-Worst-Vergleiche und paarweise Vergleiche können wir geprüfte Umfrageantworten über eine nur im jeweiligen Zwischenstand gültige Teilnehmernummer verknüpfen und aufbewahren, um aggregierte Umfrageergebnisse neu zu berechnen. Diese Datensätze enthalten keinen Freitext und veröffentlichen keine individuellen Entscheidungen. Das gilt für Antworten auf Projekt- und Aktivitätsumfragen. Bei der quadratischen Abstimmung speichern wir nur die für die eingerichteten Ranglisten verwendeten Auswahlantworten, verknüpft mit einer Stimmzettelnummer dieser Abschlussberechnung. Ein Widerruf beendet die Verwendung in künftigen Live-Berechnungen, löscht aber nicht die für diese Abschlussberechnung gespeicherte Auswahl. ",
             ],
           },
           {
@@ -2688,13 +2688,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Wo dies nach Abschluss möglich ist, können Sie einzelne Stimmen zum Meinungsbild oder einzelne Antworten auf Vergleiche zurückziehen. Bei der quadratischen Abstimmung können Sie nur den gesamten Stimmzettel zurückziehen. Neue Live-Berechnungen berücksichtigen zurückgezogene Eingaben nicht mehr; aufbewahrte Daten und frühere Personalisierung werden nicht gelöscht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Ziehen Sie Antworten zur Aktivität zurück, zählen Ihre Stimmen in den Live-Ergebnissen dieser Aktivität nicht mehr. Bei Projektantworten gilt das für das gesamte Projekt. Andere Umfragen bleiben unberührt. ",
+              "Sobald das Abschlussergebnis feststeht und sofern diese Funktion verfügbar ist, können Sie einzelne Stimmen zum Meinungsbild oder einzelne Antworten auf Vergleiche zurückziehen. Bei der quadratischen Abstimmung können Sie nur den gesamten Stimmzettel zurückziehen. Neue Live-Berechnungen berücksichtigen zurückgezogene Eingaben nicht mehr; aufbewahrte Daten und frühere Personalisierung werden nicht gelöscht. Bei offenen oder wiedereröffneten Aktivitäten zählen Ihre Stimmen nach Rücknahme der Umfrageantworten nicht mehr. Bei einer Aktivitätsumfrage gilt das für diese Aktivität, bei einer Projektumfrage für alle offenen oder wiedereröffneten Aktivitäten im Projekt. Andere Umfragen bleiben unberührt. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Rücknahmen verändern keine gespeicherten Ergebnisse. Nach dauerhafter Entkopplung lassen sich getrennte numerische Datensätze über das Konto weder abrufen noch ändern oder zurückziehen. Auch ein neues Konto kann sie nicht wieder beanspruchen.",
+              "Steht das Abschlussergebnis fest, ändert die Rücknahme eines Beitrags die veröffentlichten Zahlen nicht. Erst nach Wiedereröffnung können Sie wieder abstimmen. Der zurückgezogene Beitrag zählt dann nicht mehr. Nach dauerhafter Entkopplung lassen sich getrennte numerische Datensätze über das Konto weder abrufen noch ändern oder zurückziehen. Auch ein neues Konto kann sie nicht wieder beanspruchen.",
             ],
           },
           {
@@ -3947,7 +3947,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "चर्चा बंद रहने पर भी मौजूदा पात्र इनपुट से लाइव परिणाम अपडेट हो सकते हैं। समापन परिणाम में बंद करते समय सुरक्षित किए गए इनपुट लगते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों, सर्वश्रेष्ठ और सबसे खराब विकल्प की तुलना और जोड़ीवार तुलना के सर्वेक्षण के कुल आँकड़ों की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। यह परियोजना और गतिविधि, दोनों के सर्वेक्षणों पर लागू होता है। क्वाड्रैटिक वोटिंग में हम केवल तय रैंकिंग के लिए इस्तेमाल किए गए विकल्प रखते हैं, जिन्हें उसी समापन गणना के मतपत्र क्रमांक से जोड़ा जाता है। उत्तर वापस लेने पर आगे की लाइव गणनाओं में उसका उपयोग बंद हो जाता है, लेकिन उस समापन गणना के लिए रखे गए विकल्प नहीं मिटते। ",
+              "बंद गतिविधि के परिणाम हमेशा समापन के समय सुरक्षित किए गए इनपुट से निकाले जाते हैं। मॉडरेशन से उसी सहेजे गए चरण के लिंक पर समापन परिणाम बदल सकता है; चर्चा फिर खुलने पर उस लिंक का परिणाम स्थिर हो जाता है। राय समूहों, सर्वश्रेष्ठ और सबसे खराब विकल्प की तुलना और जोड़ीवार तुलना के सर्वेक्षण के कुल आँकड़ों की पुनर्गणना के लिए हम सत्यापित सर्वेक्षण चयन उस चरण की स्थानीय प्रतिभागी संख्या से जोड़कर रख सकते हैं। इन रिकॉर्ड में खुला पाठ नहीं होता और व्यक्तिगत चयन प्रकाशित नहीं होते। यह परियोजना और गतिविधि, दोनों के सर्वेक्षणों पर लागू होता है। क्वाड्रैटिक वोटिंग में हम केवल तय रैंकिंग के लिए इस्तेमाल किए गए विकल्प रखते हैं, जिन्हें उसी समापन गणना के मतपत्र क्रमांक से जोड़ा जाता है। उत्तर वापस लेने पर आगे की लाइव गणनाओं में उसका उपयोग बंद हो जाता है, लेकिन उस समापन गणना के लिए रखे गए विकल्प नहीं मिटते। ",
             ],
           },
           {
@@ -4085,13 +4085,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "जहाँ समापन के बाद यह सुविधा उपलब्ध है, आप किसी एक कथन पर दिया गया वोट या किसी एक तुलना का उत्तर वापस ले सकते हैं। क्वाड्रेटिक वोटिंग में केवल पूरा मतपत्र वापस लिया जा सकता है। वापस लिए गए इनपुट नई लाइव गणनाओं में शामिल नहीं होते, लेकिन सुरक्षित डेटा या पुराने वैयक्तिकृत परिणाम नहीं मिटते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि के सर्वेक्षण के उत्तर वापस लेने पर उस गतिविधि के लाइव नतीजों में आपके वोट नहीं गिने जाते। परियोजना के उत्तर वापस लेने पर यह पूरी परियोजना पर लागू होता है। अन्य सर्वेक्षणों पर कोई असर नहीं पड़ता। ",
+              "जहाँ यह सुविधा उपलब्ध है, वहाँ समापन परिणाम तय होने के बाद, आप किसी एक कथन पर दिया गया वोट या किसी एक तुलना का उत्तर वापस ले सकते हैं। क्वाड्रेटिक वोटिंग में केवल पूरा मतपत्र वापस लिया जा सकता है। वापस लिए गए इनपुट नई लाइव गणनाओं में शामिल नहीं होते, लेकिन सुरक्षित डेटा या पुराने वैयक्तिकृत परिणाम नहीं मिटते। खुली या दोबारा खोली गई गतिविधि के सर्वेक्षण के उत्तर वापस लेने पर उस गतिविधि में आपके वोट नहीं गिने जाते। परियोजना के सर्वेक्षण के उत्तर वापस लेने पर यह नियम परियोजना की सभी खुली या दोबारा खोली गई गतिविधियों पर लागू होता है। अन्य सर्वेक्षणों पर कोई असर नहीं पड़ता। ",
             ],
           },
           {
             tag: "p",
             children: [
-              "वापस लेने से सहेजे गए परिणाम नहीं बदलते। स्थायी रूप से संबंध हटने के बाद खाते के विकल्पों से अलग संख्यात्मक रिकॉर्ड न प्राप्त किए जा सकते हैं, न बदले या वापस लिए जा सकते हैं। नया खाता भी उन पर दावा नहीं कर सकता।",
+              "समापन परिणाम तय होने के बाद योगदान वापस लेने से प्रकाशित आँकड़े नहीं बदलते। दोबारा खुलने तक आप फिर वोट नहीं दे सकते। गतिविधि फिर खुलने पर वह योगदान नहीं गिना जाता। स्थायी रूप से संबंध हटने के बाद खाते के विकल्पों से अलग संख्यात्मक रिकॉर्ड न प्राप्त किए जा सकते हैं, न बदले या वापस लिए जा सकते हैं। नया खाता भी उन पर दावा नहीं कर सकता।",
             ],
           },
           {
@@ -5327,7 +5327,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "ما دامت المحادثة مغلقة، يمكن تحديث النتائج الحالية باستخدام المشاركات المؤهلة حاليًا. تُحسب نتائج الإغلاق باستخدام المدخلات المحتفظ بها عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات الاستبيان لمجموعات الرأي ومقارنات الأفضل والأسوأ والمقارنات الثنائية، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ينطبق ذلك على اختيارات استبياني المشروع والنشاط. في التصويت التربيعي نحتفظ فقط بالاختيارات المستخدمة في التصنيفات المحددة، ونربطها برقم ورقة اقتراع خاص بحساب الإغلاق هذا. يؤدي سحب الإجابة إلى وقف استخدامها في الحسابات الحية اللاحقة، لكنه لا يمحو الاختيارات المحتفظ بها لحساب الإغلاق. ",
+              "تُحسب نتائج النشاط المغلق دائمًا من المدخلات المحفوظة عند الإغلاق. وقد يغيّر الإشراف نتيجة الإغلاق على رابط نقطة التحقق نفسه حتى إعادة الفتح، وعندها يثبت ما يشير إليه الرابط. ولإعادة حساب إجماليات الاستبيان لمجموعات الرأي ومقارنات الأفضل والأسوأ والمقارنات الثنائية، قد نحتفظ بخيارات الاستبيان التي تم التحقق منها مرتبطة برقم مشارك خاص بنقطة التحقق. لا تتضمن هذه السجلات نصوصًا حرة ولا تنشر الخيارات الفردية. ينطبق ذلك على اختيارات استبياني المشروع والنشاط. في التصويت التربيعي نحتفظ فقط بالاختيارات المستخدمة في التصنيفات المحددة، ونربطها برقم ورقة اقتراع خاص بحساب الإغلاق هذا. يؤدي سحب الإجابة إلى وقف استخدامها في الحسابات الحية اللاحقة، لكنه لا يمحو الاختيارات المحتفظ بها لحساب الإغلاق. ",
             ],
           },
           {
@@ -5461,13 +5461,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "إذا كانت الميزة متاحة بعد الإغلاق، يمكنك سحب صوتك على مقترح واحد في رسم خريطة الآراء أو إجابتك عن مقارنة واحدة. أما في التصويت التربيعي فلا يمكنك سحب ورقة التصويت إلا كاملةً. تُستبعد المدخلات المسحوبة من الحسابات الجديدة للنتائج المباشرة دون محو البيانات المحتفظ بها أو تخصيص العروض السابقة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. إذا سحبت إجاباتك عن استبيان نشاط، فلن تُحتسب أصواتك في النتائج المباشرة لذلك النشاط. وإذا سحبت إجاباتك عن استبيان المشروع، فلن تُحتسب أصواتك في النتائج المباشرة لجميع أنشطته. ولا تتأثر الاستبيانات الأخرى. ",
+              "بعد اعتماد نتيجة الإغلاق، إذا كانت الميزة متاحة، يمكنك سحب صوتك على مقترح واحد في رسم خريطة الآراء أو إجابتك عن مقارنة واحدة. أما في التصويت التربيعي فلا يمكنك سحب ورقة التصويت إلا كاملةً. تُستبعد المدخلات المسحوبة من الحسابات الجديدة للنتائج المباشرة دون محو البيانات المحتفظ بها أو تخصيص العروض السابقة. في الأنشطة المفتوحة أو التي أُعيد فتحها، يؤدي سحب إجاباتك عن استبيان النشاط إلى استبعاد أصواتك من نتائج ذلك النشاط. وإذا سحبت إجاباتك عن استبيان المشروع، يسري ذلك على جميع أنشطته المفتوحة أو التي أُعيد فتحها. ولا تتأثر الاستبيانات الأخرى. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "لا يعيد سحب المشاركة كتابة النتائج المحفوظة. وبعد فك الارتباط نهائيًا، لا تستطيع أدوات الحساب استرجاع السجلات الرقمية المفصولة أو تغييرها أو سحبها، ولا يستطيع حساب جديد استعادتها.",
+              "بعد اعتماد نتيجة الإغلاق، لا يغيّر سحب المساهمة الأرقام المنشورة. لا يمكنك التصويت مجددًا قبل إعادة الفتح. عند إعادة فتح النشاط تُستبعد المساهمة المسحوبة. وبعد فك الارتباط نهائيًا، لا تستطيع أدوات الحساب استرجاع السجلات الرقمية المفصولة أو تغييرها أو سحبها، ولا يستطيع حساب جديد استعادتها.",
             ],
           },
           {
@@ -6749,7 +6749,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Mientras la conversación permanezca cerrada, los resultados actuales pueden actualizarse con las participaciones que sigan siendo válidas. El cálculo del cierre usa los datos conservados al cerrar. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales de las encuestas por grupo de opinión, en las comparaciones de mejor y peor opción y en las comparaciones por pares, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. Esto se aplica a las encuestas del proyecto y de la actividad. En la votación cuadrática conservamos solo las opciones utilizadas por las clasificaciones configuradas, asociadas a un número de papeleta propio de ese cálculo de cierre. Retirar una respuesta impide usarla en futuros cálculos en vivo, pero no borra las opciones conservadas para ese cierre. ",
+              "Los resultados de una actividad cerrada siempre se calculan con los datos conservados al cierre. La moderación puede cambiar el resultado del cierre bajo el mismo enlace; al reabrirse la conversación, ese enlace queda fijo. Para recalcular los totales de las encuestas por grupo de opinión, en las comparaciones de mejor y peor opción y en las comparaciones por pares, podemos conservar las opciones validadas de la encuesta asociadas a un número de participante propio del punto de control. Esos registros no contienen texto libre ni publican opciones individuales. Esto se aplica a las encuestas del proyecto y de la actividad. En la votación cuadrática conservamos solo las opciones utilizadas por las clasificaciones configuradas, asociadas a un número de papeleta propio de ese cálculo de cierre. Retirar una respuesta impide usarla en futuros cálculos en vivo, pero no borra las opciones conservadas para ese cierre. ",
             ],
           },
           {
@@ -6889,13 +6889,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Cuando se admita después del cierre, podrá retirar votos individuales de Mapeo, respuestas a comparaciones o una papeleta completa de votación cuadrática. Los nuevos cálculos en directo excluirán lo retirado sin borrar los datos conservados ni la personalización histórica. No podrá volver a votar hasta la reapertura. Si retira sus respuestas a la encuesta de una actividad, sus votos dejarán de contar en los resultados en directo de esa actividad. Si retira las respuestas del proyecto, dejarán de contar en todo el proyecto. Las demás encuestas no se verán afectadas. ",
+              "Una vez finalizado el cálculo de cierre, si se admite la retirada, podrá retirar votos individuales de Mapeo, respuestas a comparaciones o una papeleta completa de votación cuadrática. Los nuevos cálculos en directo excluirán lo retirado sin borrar los datos conservados ni la personalización histórica. En las actividades abiertas o reabiertas, si retira sus respuestas a la encuesta de una actividad, sus votos dejarán de contar en esa actividad. Si retira las respuestas a la encuesta del proyecto, esto se aplica a todas sus actividades abiertas o reabiertas. Las demás encuestas no se verán afectadas. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Las retiradas no reescriben los resultados guardados. Tras la desvinculación permanente, los controles de cuenta no pueden recuperar, modificar ni retirar los registros numéricos desvinculados, y una nueva cuenta tampoco puede reclamarlos.",
+              "Una vez finalizado el cálculo de cierre, retirar una contribución no cambia las cifras publicadas. No podrá volver a votar hasta la reapertura. Si se reabre la actividad, se excluye la contribución retirada. Tras la desvinculación permanente, los controles de cuenta no pueden recuperar, modificar ni retirar los registros numéricos desvinculados, y una nueva cuenta tampoco puede reclamarlos.",
             ],
           },
           {
@@ -8146,7 +8146,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "تا وقتی گفت‌وگو بسته است، نتایج زنده ممکن است با مشارکت‌های واجد شرایط فعلی به‌روز شوند. مبنای محاسبهٔ نتیجهٔ زمان بسته‌شدن، داده‌های نگهداری‌شده در همان زمان است. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ نتایج نظرسنجی در گروه‌های نظر، مقایسهٔ بهترین و بدترین گزینه و مقایسه‌های دوتایی، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. این قاعده دربارهٔ گزینه‌های انتخاب‌شده در نظرسنجی پروژه و فعالیت صدق می‌کند. در رأی‌گیری درجه‌دو فقط انتخاب‌های مورد استفاده در رتبه‌بندی‌های تنظیم‌شده را با شمارهٔ برگهٔ رأی مخصوص همان محاسبهٔ پایان نگه می‌داریم. پس‌گرفتن پاسخ، استفاده از آن را در محاسبه‌های زندهٔ بعدی متوقف می‌کند، اما انتخاب‌های نگه‌داشته‌شده برای آن محاسبهٔ پایان را پاک نمی‌کند. ",
+              "نتایج فعالیت بسته همیشه بر اساس داده‌های نگهداری‌شده هنگام بسته‌شدن محاسبه می‌شوند. تصمیم‌های مدیریتی می‌توانند نتیجهٔ زمان بسته‌شدن را در همان پیوند نقطهٔ ثبت تغییر دهند؛ با بازگشایی، نتیجهٔ آن پیوند ثابت می‌شود. برای محاسبهٔ دوبارهٔ نتایج نظرسنجی در گروه‌های نظر، مقایسهٔ بهترین و بدترین گزینه و مقایسه‌های دوتایی، ممکن است گزینه‌های تأییدشدهٔ نظرسنجی را با شمارهٔ شرکت‌کننده‌ای مختص همان نقطهٔ ثبت نگه داریم. این سوابق متن آزاد ندارند و انتخاب‌های افراد را منتشر نمی‌کنند. این قاعده دربارهٔ گزینه‌های انتخاب‌شده در نظرسنجی پروژه و فعالیت صدق می‌کند. در رأی‌گیری درجه‌دو فقط انتخاب‌های مورد استفاده در رتبه‌بندی‌های تنظیم‌شده را با شمارهٔ برگهٔ رأی مخصوص همان محاسبهٔ پایان نگه می‌داریم. پس‌گرفتن پاسخ، استفاده از آن را در محاسبه‌های زندهٔ بعدی متوقف می‌کند، اما انتخاب‌های نگه‌داشته‌شده برای آن محاسبهٔ پایان را پاک نمی‌کند. ",
             ],
           },
           {
@@ -8280,13 +8280,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "اگر این امکان پس از بسته‌شدن فراهم باشد، می‌توانید در نقشه‌برداری رأی خود به هر گزاره یا در مقایسه‌ها پاسخ خود به هر مقایسه را جداگانه پس بگیرید. در رأی‌گیری درجه‌دوم فقط می‌توانید کل برگهٔ رأی را پس بگیرید. ورودی‌های پس‌گرفته‌شده از محاسبات زندهٔ جدید کنار گذاشته می‌شوند، بدون آنکه داده‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. تا بازگشایی نمی‌توانید دوباره رأی دهید. اگر پاسخ‌هایتان به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان دیگر در نتایج زندهٔ همان فعالیت شمرده نمی‌شوند. اگر پاسخ‌های نظرسنجی پروژه را پس بگیرید، این حکم برای همهٔ فعالیت‌های پروژه صدق می‌کند. سایر نظرسنجی‌ها تغییری نمی‌کنند. ",
+              "پس از نهایی شدن نتیجهٔ اختتام، اگر این امکان فراهم باشد، می‌توانید در نقشه‌برداری رأی خود به هر گزاره یا در مقایسه‌ها پاسخ خود به هر مقایسه را جداگانه پس بگیرید. در رأی‌گیری درجه‌دوم فقط می‌توانید کل برگهٔ رأی را پس بگیرید. ورودی‌های پس‌گرفته‌شده از محاسبات زندهٔ جدید کنار گذاشته می‌شوند، بدون آنکه داده‌های نگهداری‌شده یا شخصی‌سازی نتایج گذشته پاک شوند. در فعالیت‌های باز یا بازگشایی‌شده، اگر پاسخ‌هایتان به نظرسنجی فعالیت را پس بگیرید، رأی‌هایتان در همان فعالیت شمرده نمی‌شوند. اگر پاسخ‌های نظرسنجی پروژه را پس بگیرید، این حکم برای همهٔ فعالیت‌های باز یا بازگشایی‌شدهٔ پروژه صدق می‌کند. سایر نظرسنجی‌ها تغییری نمی‌کنند. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "پس‌گرفتن مشارکت، نتایج ذخیره‌شده را بازنویسی نمی‌کند. پس از قطع دائمی پیوند، ابزارهای حساب نمی‌توانند سوابق عددی جداشده را بازیابی، تغییر یا پس بگیرند؛ حساب جدید نیز نمی‌تواند آن‌ها را دوباره به خود نسبت دهد.",
+              "پس از نهایی شدن نتیجهٔ اختتام، پس‌گرفتن مشارکت ارقام منتشرشده را تغییر نمی‌دهد. تا بازگشایی نمی‌توانید دوباره رأی دهید. با بازگشایی فعالیت، مشارکت پس‌گرفته‌شده کنار گذاشته می‌شود. پس از قطع دائمی پیوند، ابزارهای حساب نمی‌توانند سوابق عددی جداشده را بازیابی، تغییر یا پس بگیرند؛ حساب جدید نیز نمی‌تواند آن‌ها را دوباره به خود نسبت دهد.",
             ],
           },
           {
@@ -9577,7 +9577,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Tant qu’une conversation reste close, les résultats actuels peuvent être recalculés à partir des participations encore admissibles. Le calcul de clôture utilise les données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux du questionnaire par groupe d’opinion, pour les comparaisons du meilleur et du pire choix ou pour les comparaisons par paires, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. Cela vaut pour les questionnaires du projet et de l’activité. Pour le vote quadratique, nous ne conservons que les choix utilisés par les classements configurés, associés à un numéro de bulletin propre au calcul de clôture. Retirer une réponse met fin à son utilisation dans les futurs calculs en direct, sans effacer les choix conservés pour cette clôture. ",
+              "Les résultats d’une activité close sont toujours calculés à partir des données conservées à la clôture. La modération peut modifier le résultat de clôture sous le même lien ; ce lien devient fixe à la réouverture. Pour recalculer les totaux du questionnaire par groupe d’opinion, pour les comparaisons du meilleur et du pire choix ou pour les comparaisons par paires, nous pouvons conserver les choix validés du questionnaire associés à un numéro de participant propre au jalon. Ces données ne contiennent pas de texte libre et ne rendent pas publics les choix individuels. Cela vaut pour les questionnaires du projet et de l’activité. Pour le vote quadratique, nous ne conservons que les choix utilisés par les classements configurés, associés à un numéro de bulletin propre au calcul de clôture. Retirer une réponse met fin à son utilisation dans les futurs calculs en direct, sans effacer les choix conservés pour cette clôture. ",
             ],
           },
           {
@@ -9721,13 +9721,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Lorsque cette option est disponible après la clôture, vous pouvez retirer séparément chaque vote sur une proposition ou chaque réponse à une comparaison. Pour le vote quadratique, seul le retrait du bulletin entier est possible. Les nouveaux calculs en direct excluent les éléments retirés sans effacer les données conservées ni la personnalisation historique. Vous ne pourrez revoter qu’après la réouverture. Si vous retirez vos réponses au questionnaire d’une activité, vos votes ne comptent plus dans les résultats en direct de cette activité. Si vous retirez vos réponses au questionnaire du projet, cette règle s’applique à toutes ses activités. Les autres questionnaires ne sont pas affectés. ",
+              "Une fois le calcul de clôture terminé, si cette option est disponible, vous pouvez retirer séparément chaque vote sur une proposition ou chaque réponse à une comparaison. Pour le vote quadratique, seul le retrait du bulletin entier est possible. Les nouveaux calculs en direct excluent les éléments retirés sans effacer les données conservées ni la personnalisation historique. Dans les activités ouvertes ou rouvertes, le retrait de vos réponses au questionnaire d’une activité exclut vos votes des résultats de cette activité. Pour le questionnaire du projet, cette règle s’applique à toutes ses activités ouvertes ou rouvertes. Les autres questionnaires ne sont pas affectés. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Les retraits ne réécrivent pas les résultats enregistrés. Après la suppression définitive des liens, les commandes du compte ne permettent plus de retrouver, modifier ou retirer les données numériques dissociées, et un nouveau compte ne peut pas les récupérer.",
+              "Une fois le calcul de clôture terminé, le retrait d’une contribution ne modifie pas les chiffres publiés. Vous ne pourrez revoter qu’après la réouverture. À la réouverture, la contribution retirée est exclue. Après la suppression définitive des liens, les commandes du compte ne permettent plus de retrouver, modifier ou retirer les données numériques dissociées, et un nouveau compte ne peut pas les récupérer.",
             ],
           },
           {
@@ -10970,7 +10970,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כל עוד הדיון סגור ניתן לעדכן את התוצאות העדכניות לפי ההשתתפות הכשירה כעת. חישוב תוצאת הסגירה מבוסס על הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש את תוצאות הסקר לפי קבוצת דעה, בהשוואות בין האפשרות הטובה ביותר לגרועה ביותר ובהשוואות בזוגות, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. הדבר חל על תשובות הבחירה בסקר הפרויקט ובסקר הפעילות. בהצבעה ריבועית נשמרות רק הבחירות המשמשות בדירוגים שהוגדרו, בשיוך למספר פתק הצבעה מקומי לחישוב הסגירה. משיכת תשובה מפסיקה את השימוש בה בחישובים חיים עתידיים, אך אינה מוחקת את הבחירות שנשמרו לחישוב הסגירה הזה. ",
+              "תוצאות של פעילות סגורה מחושבות תמיד לפי הנתונים שנשמרו בעת הסגירה. החלטות ניהול תוכן עשויות לעדכן את תוצאת הסגירה באותו קישור לנקודת הביקורת; עם הפתיחה מחדש התוצאה בקישור מתקבעת. כדי לחשב מחדש את תוצאות הסקר לפי קבוצת דעה, בהשוואות בין האפשרות הטובה ביותר לגרועה ביותר ובהשוואות בזוגות, אנו עשויים לשמור בחירות מאומתות בסקר המקושרות למספר משתתף מקומי לנקודת הביקורת. רשומות אלה אינן מכילות מלל חופשי ואינן מפרסמות בחירות אישיות. הדבר חל על תשובות הבחירה בסקר הפרויקט ובסקר הפעילות. בהצבעה ריבועית נשמרות רק הבחירות המשמשות בדירוגים שהוגדרו, בשיוך למספר פתק הצבעה מקומי לחישוב הסגירה. משיכת תשובה מפסיקה את השימוש בה בחישובים חיים עתידיים, אך אינה מוחקת את הבחירות שנשמרו לחישוב הסגירה הזה. ",
             ],
           },
           {
@@ -11104,13 +11104,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "כאשר האפשרות זמינה לאחר הסגירה, ניתן למשוך בנפרד כל הצבעה בפעילות מיפוי או כל תשובה להשוואה. בהצבעה ריבועית ניתן למשוך רק את פתק ההצבעה כולו. הנתונים שמשכתם לא ייכללו בחישובים חדשים בזמן אמת, בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. לא ניתן להצביע שוב עד לפתיחה מחדש. אם תמשכו את תשובותיכם לסקר הפעילות, הקולות שלכם יפסיקו להיספר בתוצאות בזמן אמת באותה פעילות. משיכת התשובות לסקר הפרויקט תפסיק את ספירת הקולות שלכם בתוצאות בזמן אמת בכל פעילויות הפרויקט. סקרים אחרים לא יושפעו. ",
+              "לאחר השלמת חישוב תוצאות הסגירה, אם האפשרות זמינה, ניתן למשוך בנפרד כל הצבעה בפעילות מיפוי או כל תשובה להשוואה. בהצבעה ריבועית ניתן למשוך רק את פתק ההצבעה כולו. הנתונים שמשכתם לא ייכללו בחישובים חדשים בזמן אמת, בלי למחוק נתונים שנשמרו או התאמה אישית בתוצאות קודמות. בפעילויות פתוחות או שנפתחו מחדש, משיכת התשובות לסקר הפעילות מפסיקה את ספירת הקולות שלכם באותה פעילות. משיכת התשובות לסקר הפרויקט מפסיקה את ספירת הקולות שלכם בכל פעילויות הפרויקט הפתוחות או שנפתחו מחדש. סקרים אחרים לא יושפעו. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "ביטולי השתתפות אינם משנים תוצאות שנשמרו. לאחר ניתוק סופי, בקרות החשבון אינן מאפשרות לאחזר, לשנות או לבטל רשומות מספריות שקישורן נותק, וגם חשבון חדש אינו יכול להשיב אותן.",
+              "לאחר השלמת חישוב תוצאות הסגירה, משיכת תרומה אינה משנה את המספרים שפורסמו. לא ניתן להצביע שוב עד לפתיחה מחדש. עם הפתיחה מחדש התרומה שנמשכה אינה נספרת. לאחר ניתוק סופי, בקרות החשבון אינן מאפשרות לאחזר, לשנות או לבטל רשומות מספריות שקישורן נותק, וגם חשבון חדש אינו יכול להשיב אותן.",
             ],
           },
           {
@@ -12357,7 +12357,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "対話が終了したままでも、現在有効な参加データに基づく結果は更新されることがあります。終了時の結果は、その時点で保持した入力に基づきます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループ別の集計や、ベスト・ワースト比較と一対比較でのアンケート集計をやり直すため、確認済みのアンケートの選択回答を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 これはプロジェクトとアクティビティの両方のアンケートに適用されます。二次投票では、設定されたランキングに使用する選択肢だけを、その終了時の計算内でのみ有効な投票番号に結び付けて保持します。回答を撤回すると以後のライブ計算には使われませんが、その終了時の計算用に保持した選択内容は消去されません。 ",
+              "終了したアクティビティの結果は、常に終了時に保持した入力に基づいて計算されます。モデレーションにより同じチェックポイントのリンク先にある終了時の結果が更新されることがありますが、対話を再開するとリンク先の結果は固定されます。意見グループ別の集計や、ベスト・ワースト比較と一対比較でのアンケート集計をやり直すため、確認済みのアンケートの選択回答を、そのチェックポイント内だけの参加者番号とともに保持することがあります。この記録には自由記述を含めず、個人の選択を公開しません。 これはプロジェクトとアクティビティの両方のアンケートに適用されます。二次投票では、設定されたランキングに使用する選択肢だけを、その終了時の計算内でのみ有効な投票番号に結び付けて保持します。回答を撤回すると以後のライブ計算には使われませんが、その終了時の計算用に保持した選択内容は消去されません。 ",
             ],
           },
           {
@@ -12491,13 +12491,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "この機能に対応している場合、終了後にマッピングの各票や各比較への回答を個別に取り消せます。二次投票では投票用紙全体の取り消しのみが可能です。取り消した内容は最新データによる今後の集計から除外されますが、保持されたデータや過去の結果における個人向け表示は消去されません。再開までは再投票できません。アンケートの回答を取り下げると、そのアクティビティで、プロジェクト共通の回答を取り下げた場合はプロジェクト全体で、あなたの票がライブ結果に反映されなくなります。他のアンケートには影響しません。 ",
+              "この機能に対応している場合、終了時の集計が確定した後にマッピングの各票や各比較への回答を個別に取り消せます。二次投票では投票用紙全体の取り消しのみが可能です。取り消した内容は最新データによる今後の集計から除外されますが、保持されたデータや過去の結果における個人向け表示は消去されません。受付中または再開後のアクティビティでは、そのアクティビティのアンケート回答を取り下げると、あなたの票は集計から除外されます。プロジェクト共通のアンケート回答を取り下げた場合は、プロジェクト内の受付中または再開後のすべてのアクティビティに適用されます。他のアンケートには影響しません。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              "撤回は保存済み結果を書き換えません。恒久的な関連付け解除後は、アカウント操作機能で切り離された数値記録を取得、変更、撤回できず、新しいアカウントで取り戻すこともできません。",
+              "終了時の集計が確定した後に投票や回答を撤回しても、公表済みの数値は変わりません。再開までは再投票できません。再開時には撤回した内容が集計から除外されます。恒久的な関連付け解除後は、アカウント操作機能で切り離された数値記録を取得、変更、撤回できず、新しいアカウントで取り戻すこともできません。",
             ],
           },
           {
@@ -13768,7 +13768,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Талкуу жабык турганда да учурдагы жыйынтыктар жарактуу катышуу маалыматтары боюнча жаңыртылышы мүмкүн. Жабылгандагы жыйынтык талкуу жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топтору боюнча, эң жакшы жана эң начар варианттарды салыштырууда жана жуптап салыштырууда сурамжылоонун жыйынтыктарын кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. Бул долбоордун да, иш-чаранын да сурамжылоосунда тандалган жоопторго тиешелүү. Квадраттык добуш берүүдө белгиленген рейтингдерде колдонулган тандоолор гана сакталат жана алар ошол жабылуу эсебине гана тиешелүү бюллетень номери менен байланышат. Жооп кайтарылып алынса, ал кийинки учурдагы эсептөөлөрдө колдонулбайт, бирок ошол жабылуу эсеби үчүн сакталган тандоолор өчүрүлбөйт. ",
+              "Жабык иш-чаранын жыйынтыгы дайыма жабылганда сакталган маалыматтардан эсептелет. Модерация жабылгандагы жыйынтыкты ошол эле көзөмөлдүк кесиндинин шилтемесинде өзгөртө алат; талкуу кайра ачылганда шилтемедеги жыйынтык бекитилет. Пикир топтору боюнча, эң жакшы жана эң начар варианттарды салыштырууда жана жуптап салыштырууда сурамжылоонун жыйынтыктарын кайра эсептөө үчүн текшерилген сурамжылоо тандоолорун ошол кесиндиге гана тиешелүү катышуучу номери менен сакташыбыз мүмкүн. Бул жазуулар эркин текстти камтыбайт жана жеке тандоолор жарыяланбайт. Бул долбоордун да, иш-чаранын да сурамжылоосунда тандалган жоопторго тиешелүү. Квадраттык добуш берүүдө белгиленген рейтингдерде колдонулган тандоолор гана сакталат жана алар ошол жабылуу эсебине гана тиешелүү бюллетень номери менен байланышат. Жооп кайтарылып алынса, ал кийинки учурдагы эсептөөлөрдө колдонулбайт, бирок ошол жабылуу эсеби үчүн сакталган тандоолор өчүрүлбөйт. ",
             ],
           },
           {
@@ -13906,13 +13906,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Мындай мүмкүнчүлүк болсо, талкуу жабылгандан кийин «Картага түшүрүүдө» ар бир билдирүүгө берген добушуңузду же ар бир салыштырууга берген жообуңузду өзүнчө кайтарып ала аласыз. Квадраттык добуш берүүдө бюллетенди толугу менен гана кайтарып алууга болот. Учурдагы жыйынтыктар кайра эсептелгенде кайтарылып алынган маалыматтар эске алынбайт; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чаранын сурамжылоосуна берген жоопторуңузду кайтарып алсаңыз, добуштарыңыз ошол иш-чаранын учурдагы жыйынтыктарында эске алынбай калат. Долбоор боюнча жоопторуңузду кайтарып алсаңыз, бул долбоордун бардык иш-чараларына тиешелүү. Башка сурамжылоолорго таасир этпейт. ",
+              "Мындай мүмкүнчүлүк болсо, жабылуу жыйынтыгы бекитилгенден кийин «Картага түшүрүүдө» ар бир билдирүүгө берген добушуңузду же ар бир салыштырууга берген жообуңузду өзүнчө кайтарып ала аласыз. Квадраттык добуш берүүдө бюллетенди толугу менен гана кайтарып алууга болот. Учурдагы жыйынтыктар кайра эсептелгенде кайтарылып алынган маалыматтар эске алынбайт; сакталган маалыматтар жана мурдагы жыйынтыктардын жекелештирилген көрүнүшү өчүрүлбөйт. Ачык же кайра ачылган иш-чаранын сурамжылоосуна берген жоопторуңузду кайтарып алсаңыз, добуштарыңыз ошол иш-чарада эсептелбейт. Долбоордун сурамжылоосуна берген жоопторуңузду кайтарып алсаңыз, бул долбоордун бардык ачык же кайра ачылган иш-чараларына тиешелүү. Башка сурамжылоолорго таасир этпейт. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Катышууну кайтарып алуу сакталган жыйынтыктарды кайра жазбайт. Байланыш биротоло алынгандан кийин аккаунттун башкаруу каражаттары ажыратылган сандык жазууларды алууга, өзгөртүүгө же кайтарып алууга мүмкүндүк бербейт; жаңы аккаунт да аларды өзүнө кайтарып байланыштыра албайт.",
+              "Жабылуу жыйынтыгы бекитилгенден кийин добушту же жоопту кайтарып алуу жарыяланган сандарды өзгөртпөйт. Кайра ачылганга чейин добуш бере албайсыз. Иш-чара кайра ачылганда кайтарылып алынган добуш же жооп эсептелбейт. Байланыш биротоло алынгандан кийин аккаунттун башкаруу каражаттары ажыратылган сандык жазууларды алууга, өзгөртүүгө же кайтарып алууга мүмкүндүк бербейт; жаңы аккаунт да аларды өзүнө кайтарып байланыштыра албайт.",
             ],
           },
           {
@@ -15176,7 +15176,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Пока обсуждение закрыто, текущие результаты могут обновляться по данным, действительным на момент расчёта. Для расчёта результата закрытия используются данные, сохранённые при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов опроса по группам мнений, при выборе лучшего и худшего вариантов и при попарных сравнениях мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. Это относится к опросам проекта и отдельного обсуждения. При квадратичном голосовании мы сохраняем только варианты, используемые в настроенных рейтингах, и связываем их с номером бюллетеня в рамках данного расчёта при закрытии. Отзыв ответа прекращает его использование в будущих текущих расчётах, но не удаляет варианты, сохранённые для этого расчёта при закрытии. ",
+              "Результаты закрытой активности всегда рассчитываются по данным, сохранённым при закрытии. Модерация может менять результат закрытия по той же ссылке на контрольную точку; при повторном открытии результат по ссылке фиксируется. Для пересчёта итогов опроса по группам мнений, при выборе лучшего и худшего вариантов и при попарных сравнениях мы можем сохранять проверенные варианты ответов на опрос с номером участника, действующим только в пределах этой точки. В этих записях нет произвольного текста, индивидуальный выбор не публикуется. Это относится к опросам проекта и отдельного обсуждения. При квадратичном голосовании мы сохраняем только варианты, используемые в настроенных рейтингах, и связываем их с номером бюллетеня в рамках данного расчёта при закрытии. Отзыв ответа прекращает его использование в будущих текущих расчётах, но не удаляет варианты, сохранённые для этого расчёта при закрытии. ",
             ],
           },
           {
@@ -15316,13 +15316,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "Если после закрытия доступен отзыв, можно отдельно отозвать голос по каждому утверждению или ответ на каждое сравнение. При квадратичном голосовании можно отозвать только весь бюллетень целиком. Отозванные данные исключаются из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. До повторного открытия голосовать нельзя. Если вы отзовёте ответы на опрос активности, ваши голоса перестанут учитываться в текущих результатах этой активности, а если отзовёте ответы на опрос проекта — во всём проекте. Другие опросы это не затронет. ",
+              "Если отзыв поддерживается, после завершения итогового расчёта, можно отдельно отозвать голос по каждому утверждению или ответ на каждое сравнение. При квадратичном голосовании можно отозвать только весь бюллетень целиком. Отозванные данные исключаются из новых расчётов по текущим данным; сохранённые исходные данные и персонализация прошлых результатов не удаляются. В открытых или повторно открытых активностях при отзыве ответов на опрос активности ваши голоса перестают учитываться в этой активности. При отзыве ответов на опрос проекта это правило действует во всех открытых или повторно открытых активностях проекта. Другие опросы это не затронет. ",
             ],
           },
           {
             tag: "p",
             children: [
-              "Отзыв участия не переписывает сохранённые результаты. После окончательного удаления связей средства управления учётной записью не позволяют получать, изменять или отзывать отвязанные числовые записи, и новая учётная запись не может вернуть их себе.",
+              "После завершения итогового расчёта отзыв голоса или ответа не меняет опубликованные числа. До повторного открытия голосовать нельзя. При повторном открытии отозванные голоса и ответы не учитываются. После окончательного удаления связей средства управления учётной записью не позволяют получать, изменять или отзывать отвязанные числовые записи, и новая учётная запись не может вернуть их себе.",
             ],
           },
           {
@@ -16536,7 +16536,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "讨论关闭期间，实时结果仍可根据当前符合条件的参与数据更新。结束时的结果根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组、最佳与最差选项比较以及两两比较中的问卷汇总数据，我们可能保留经验证的问卷作答选择，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。这适用于项目问卷和活动问卷。对于二次方投票，我们只保留已配置的排名所用的选项，并关联仅用于此次关闭计算的选票编号。撤回问卷回答后，今后的实时计算不再使用该回答，但不会删除为此次关闭计算保留的选项。 ",
+              "活动关闭期间，结果始终根据关闭时保留的数据计算。审核可更新同一检查点链接下的结束时结果；讨论重新开放后，该链接对应的结果即固定。为重新计算各意见群组、最佳与最差选项比较以及两两比较中的问卷汇总数据，我们可能保留经验证的问卷作答选择，并关联仅在该检查点内使用的参与者编号。这些记录不含自由文本，也不会公开个人选择。这适用于项目问卷和活动问卷。对于二次方投票，我们只保留已配置的排名所用的选项，并关联仅用于此次关闭计算的选票编号。撤回问卷回答后，今后的实时计算不再使用该回答，但不会删除为此次关闭计算保留的选项。 ",
             ],
           },
           {
@@ -16666,13 +16666,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支持此功能的讨论中，关闭后可单独撤回对某条陈述的投票或对某次比较的回答。二次方投票只能撤回整张选票。今后的实时计算将不再计入已撤回的内容，但保留的数据和历史个性化显示不会被清除。重新开放前不能再次投票。撤回活动问卷回答后，您在该活动中的投票将不再计入实时结果；撤回项目问卷回答后，您在该项目所有活动中的投票将不再计入实时结果。其他问卷不受影响。 ",
+              "在支持此功能的讨论中，关闭结算完成后可单独撤回对某条陈述的投票或对某次比较的回答。二次方投票只能撤回整张选票。今后的实时计算将不再计入已撤回的内容，但保留的数据和历史个性化显示不会被清除。在开放或重新开放的活动中，撤回活动问卷回答后，您的投票将不再计入该活动的结果。撤回项目问卷回答后，这一规则适用于该项目中所有开放或重新开放的活动。其他问卷不受影响。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              "撤回不会改写已保存的结果。永久解除关联后，账户功能无法检索、更改或撤回已解除关联的数值记录，新账户也无法重新认领这些记录。",
+              "关闭结算完成后，撤回投票或回答不会改变已公布的数字。重新开放前不能再次投票。活动重新开放时，已撤回的内容不再计入。永久解除关联后，账户功能无法检索、更改或撤回已解除关联的数值记录，新账户也无法重新认领这些记录。",
             ],
           },
           {
@@ -17887,7 +17887,7 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "討論關閉期間，即時結果仍可依目前符合條件的參與資料更新。結束時的結果依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組、最佳與最差選項比較以及成對比較中的問卷彙總資料，我們可能保留經驗證的問卷作答選擇，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 這適用於專案問卷和活動問卷。對於平方投票，我們只保留已設定的排名所用的選項，並關聯僅用於這次關閉計算的選票編號。撤回問卷回答後，往後的即時計算不再使用該回答，但不會刪除為這次關閉計算保留的選項。 ",
+              "活動關閉期間，結果一律依關閉時保留的資料計算。審核可更新同一檢查點連結下的結束時結果；討論重新開放後，該連結對應的結果即固定。為重新計算各意見群組、最佳與最差選項比較以及成對比較中的問卷彙總資料，我們可能保留經驗證的問卷作答選擇，並關聯僅在該檢查點內使用的參與者編號。這些紀錄不含自由文字，也不會公開個人選擇。 這適用於專案問卷和活動問卷。對於平方投票，我們只保留已設定的排名所用的選項，並關聯僅用於這次關閉計算的選票編號。撤回問卷回答後，往後的即時計算不再使用該回答，但不會刪除為這次關閉計算保留的選項。 ",
             ],
           },
           {
@@ -18019,13 +18019,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              "在支援此功能的討論中，關閉後可單獨撤回觀點映射中的某一票或對某次比較的回答。二次方投票只能撤回整張選票。今後的即時計算將不再計入已撤回的內容，但保留的資料和歷史個人化顯示不會被清除。重新開放前不能再次投票。撤回活動問卷回答後，該活動的即時結果將不再計入您的投票。撤回專案問卷回答後，該專案所有活動的即時結果都將不再計入您的投票。其他問卷不受影響。 ",
+              "在支援此功能的討論中，關閉結算完成後可單獨撤回觀點映射中的某一票或對某次比較的回答。二次方投票只能撤回整張選票。今後的即時計算將不再計入已撤回的內容，但保留的資料和歷史個人化顯示不會被清除。在開放或重新開放的活動中，撤回活動問卷回答後，您的投票將不再計入該活動的結果。撤回專案問卷回答後，這項規則適用於該專案中所有開放或重新開放的活動。其他問卷不受影響。 ",
             ],
           },
           {
             tag: "p",
             children: [
-              "撤回不會改寫已儲存的結果。永久解除連結後，帳戶控制項無法取回、更改或撤回已解除連結的數值紀錄，新帳戶也無法取回這些紀錄。",
+              "關閉結算完成後，撤回投票或回答不會改變已公布的數字。重新開放前不能再次投票。活動重新開放時，已撤回的內容不再計入。永久解除連結後，帳戶控制項無法取回、更改或撤回已解除連結的數值紀錄，新帳戶也無法取回這些紀錄。",
             ],
           },
           {

@@ -18,7 +18,6 @@ from test_stats import current_count, seed
 from credit_voting_worker.calculation_worker import run_calculations
 from credit_voting_worker.capture import capture_inputs
 from credit_voting_worker.generated_models import (
-    AnalysisInputMode,
     Base,
     Conversation,
     ConversationAnalysisClose,
@@ -256,7 +255,7 @@ def test_plural_scores_use_only_the_requested_numerical_capture(engine: Engine) 
             )
 
 
-def test_live_refresh_keeps_original_close_and_publishes_only_the_requested_generation(
+def test_finalized_close_rejects_legacy_queued_calculations(
     engine: Engine,
 ) -> None:
     fixture = seed(engine)
@@ -265,32 +264,14 @@ def test_live_refresh_keeps_original_close_and_publishes_only_the_requested_gene
     original_snapshot = capture(engine=engine, work=original)
     assert publish(engine=engine, work=original, snapshot=original_snapshot)
     with Session(engine) as session, session.begin():
-        bound_close = session.scalars(select(ConversationAnalysisClose)).one()
-        bound_close.selected_input_mode = AnalysisInputMode.live
-        bound_close.served_input_mode = AnalysisInputMode.live
-        bound_close.served_result_revision = original.generation
-        bound_close.requested_result_revision = original.generation + 1
-        session.execute(update(QvResponse).values(current_version_id=None))
         session.execute(update(QvCalculationState).values(generation=original.generation + 1))
         session.execute(
             insert(QvCalculation).values(
                 conversation_id=fixture.conversation_id, generation=original.generation + 1
             )
         )
-    live = claim(engine)
-    live_snapshot = capture(engine=engine, work=live)
-    assert publish(engine=engine, work=live, snapshot=live_snapshot)
-    with Session(engine) as session:
-        bound_close = session.scalars(select(ConversationAnalysisClose)).one()
-        assert bound_close.source_revision == original.generation
-        assert bound_close.served_result_revision == live.generation
-        conversation = session.scalars(select(Conversation)).one()
-        assert conversation.closing_target_revision == original.generation
-        assert conversation.closed_finalized_at == bound_close.finalized_at
-        totals = dict(
-            session.execute(select(QvResultItem.snapshot_id, QvResultItem.net_units)).tuples().all()
-        )
-        assert totals == {original_snapshot: 3, live_snapshot: 0}
+
+    assert claim_next(engine=engine, lease_seconds=120) is None
 
 
 def test_deletion_after_capture_and_transient_retry_reuse_identical_inputs(engine: Engine) -> None:
@@ -319,15 +300,13 @@ def test_deletion_after_capture_and_transient_retry_reuse_identical_inputs(engin
         assert session.scalars(select(QvInputSnapshot.participant_count)).one() == 1
         assert session.scalars(select(QvResultItem.net_units)).one() == 3
         assert session.scalars(select(QvInputAllocation.votes)).one() == 3
-    follow_up = claim(engine)
-    assert follow_up.generation == 2
-    live_snapshot = capture(engine=engine, work=follow_up)
-    assert publish(engine=engine, work=follow_up, snapshot=live_snapshot)
-    with Session(engine) as session:
-        assert session.get_one(QvInputSnapshot, live_snapshot).participant_count == 0
         bound = session.scalars(select(ConversationAnalysisClose)).one()
         assert bound.source_revision == work.generation
-        assert bound.served_input_mode == AnalysisInputMode.closing
+        assert bound.served_result_revision is None
+        assert (
+            session.get_one(QvCalculationState, fixture.conversation_id).generation
+            == work.generation
+        )
 
 
 def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: Engine) -> None:
@@ -387,18 +366,9 @@ def test_project_survey_withdrawal_changes_live_but_not_frozen_ballots(engine: E
             .where(SurveyResponse.project_id == project_id)
             .values(withdrawn_at=datetime.now())
         )
-        session.execute(update(QvCalculationState).values(generation=original.generation + 1))
-        session.execute(
-            insert(QvCalculation).values(
-                conversation_id=fixture.conversation_id, generation=original.generation + 1
-            )
-        )
     assert live_count() == 0
-    refreshed = capture(engine=engine, work=claim(engine))
     with Session(engine) as session:
-        fresh = session.get_one(QvInputSnapshot, refreshed)
         original_capture = session.get_one(QvInputSnapshot, frozen)
-        assert fresh.participant_count == 0
         assert original_capture.participant_count == 1
         assert original_capture.survey_report == {
             "version": 1,

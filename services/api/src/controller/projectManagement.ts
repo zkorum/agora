@@ -1,7 +1,10 @@
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
 import { getProjectManagementSettings } from "@/service/administrator/project.js";
-import { listProjectManagement } from "@/service/projectManagement.js";
+import {
+    listProjectManagement,
+    readProjectManagementSearch,
+} from "@/service/projectManagement.js";
 import {
     getManagedProjectCreationOptions,
     getManagedProjectOwnerPreference,
@@ -58,6 +61,23 @@ export const projectManagementRoutes: FastifyPluginCallbackZod<
                 displayLanguage: getRequestDisplayLanguage(request),
                 baseImageServiceUrl,
                 mediaOrigin,
+            }),
+    );
+
+    api.post(
+        "/search",
+        {
+            schema: {
+                tags: ["project"],
+                body: Dto.listProjectManagementRequest,
+                response: { 200: Dto.projectManagementSearchResponse },
+            },
+        },
+        async (request) =>
+            await readProjectManagementSearch({
+                db,
+                userId: await auth.requireAuthenticatedUserId(request),
+                displayLanguage: getRequestDisplayLanguage(request),
             }),
     );
 

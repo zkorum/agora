@@ -30,28 +30,34 @@
   let {
     question,
     page,
-    pageOffset = 0,
     id,
     dir,
     onadvance,
+    onprompt,
     pending = false,
     response,
     displays,
     translation,
     disclosure,
+    privacyDisclosure,
   }: {
     question: ProjectSurveyQuestion | undefined;
     page: number;
-    pageOffset?: number;
     id: string;
     dir: "ltr" | "rtl";
     onadvance: () => void;
+    onprompt?: (value: { id: string; prompt: string }) => void;
     pending?: boolean;
     response?: ReturnType<typeof surveyAnswerEditor>;
     displays?: ChoiceDisplays;
     translation?: Snippet;
     disclosure?: Snippet;
+    privacyDisclosure?: Snippet;
   } = $props();
+
+  function publishPrompt() {
+    if (question) onprompt?.({ id: question.id, prompt: question.prompt });
+  }
 
   const previewAnswers = new SvelteMap<string, ParticipantSurveyAnswer>();
   const editor = $derived.by(() => {
@@ -226,29 +232,40 @@
 
 {#if question}
   {@const questionId = question.id}
-  <form id={`${id}-preview-form`} novalidate onsubmit={submit}>
+  <form
+    id={`${id}-preview-form`}
+    novalidate
+    onsubmit={submit}
+    {@attach publishPrompt}
+  >
     <fieldset
       disabled={pending}
       class="grid min-w-0 gap-1.5"
+      aria-labelledby={response ? `${id}-page-${page}` : undefined}
       aria-describedby={describedBy}
     >
-      <legend
-        id={`${id}-page-${page}`}
-        aria-describedby={disclosure ? `${id}-disclosure` : undefined}
-        tabindex="-1"
-        class="mb-1 text-base font-semibold wrap-anywhere"
-      >
-        {formatExactAmount(pageOffset + page + 1)}. <bdi>{question.prompt}</bdi>
-        {#if question.required}
-          <span class="text-red-darkest" aria-hidden="true">*</span>
-          <span class="sr-only">{m.gathering_format_required()}</span>
-        {/if}
-      </legend>
+      {#if !response}
+        <legend
+          id={`${id}-page-${page}`}
+          aria-describedby={disclosure ? `${id}-disclosure` : undefined}
+          tabindex="-1"
+          class="mb-1 text-base font-semibold wrap-anywhere"
+        >
+          {formatExactAmount(page + 1)}. <bdi>{question.prompt}</bdi>
+          {#if question.required}
+            <span class="text-red-darkest" aria-hidden="true">*</span>
+            <span class="sr-only">{m.gathering_format_required()}</span>
+          {/if}
+        </legend>
+      {/if}
       {@render translation?.()}
       <div class="flex items-center gap-1 text-ink-light">
         <p id={describedBy}>{instruction}</p>
-        {#if question.isPublicAggregateSuppressionEnabled}
-          <SurveyPrivacyHint />
+        {#if question.isPublicAggregateSuppressionEnabled || privacyDisclosure}
+          <SurveyPrivacyHint
+            showAggregatePrivacy={question.isPublicAggregateSuppressionEnabled}
+            {privacyDisclosure}
+          />
         {/if}
       </div>
       {#if disclosure}

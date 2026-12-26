@@ -1,9 +1,11 @@
 import { createContext, onDestroy } from "svelte";
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 
 import type { TranslationOutcome } from "#lib/api/participant-translation.js";
 import { turnstileSiteKey } from "#lib/api/phone-turnstile.js";
 import type { ParticipantOwner } from "$state/agora/workspace-projects.svelte.js";
+
+import type { OpinionGroupDescriptionAttempt } from "../../../../../shared/src/opinionGroupDescriptions.js";
 
 const capacity = 4;
 type Result = TranslationOutcome | { kind: "available" };
@@ -27,6 +29,9 @@ export function provideTranslationRequests(
 // so its token goes straight to the request, never into a queue or cache.
 function createRequests(getOwner: () => ParticipantOwner | undefined) {
   const queue = new SvelteSet<Ticket>();
+  const descriptionAttempts = $derived(
+    getOwner() && new SvelteMap<string, OpinionGroupDescriptionAttempt>(),
+  );
   let active = 0;
   let verifying = false;
   let disposed = false;
@@ -176,6 +181,9 @@ function createRequests(getOwner: () => ParticipantOwner | undefined) {
 
   return {
     request,
+    get descriptionAttempts() {
+      return descriptionAttempts;
+    },
     get spokenLanguageRevision() {
       return spokenLanguageRevision;
     },

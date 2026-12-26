@@ -327,7 +327,6 @@ server.register(opinionRoutes, {
 server.register(voteRoutes, {
     ...api,
     voteBuffer,
-    queueValkeyRef,
 });
 server.register(moderationRoutes, {
     ...api,

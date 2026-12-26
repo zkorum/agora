@@ -5,6 +5,7 @@ import { createLogPrivacy } from "./shared-backend/logPrivacy.js";
 const messages = {
   accounts: "Account cleanup failed",
   survey: "Survey choice sweep failed",
+  exportReferences: "Export reference cleanup failed",
   images: "Managed image cleanup failed",
 };
 const privacy = createLogPrivacy({

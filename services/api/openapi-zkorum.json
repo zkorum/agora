@@ -12842,6 +12842,41 @@
                 }
             }
         },
+        "/api/v1/notification/mark-read": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "notificationSlugIds": {
+                                        "minItems": 1,
+                                        "maxItems": 20,
+                                        "type": "array",
+                                        "items": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 10
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "notificationSlugIds"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response"
+                    }
+                }
+            }
+        },
         "/api/v1/notification/inbox/mark-all-read": {
             "post": {
                 "responses": {
@@ -13980,6 +14015,96 @@
                 "responses": {
                     "200": {
                         "description": "Default Response"
+                    }
+                }
+            }
+        },
+        "/api/v1/participant/mapping/descriptions/request": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "conversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
+                                    },
+                                    "analysisView": {
+                                        "type": "string",
+                                        "enum": [
+                                            "2",
+                                            "3",
+                                            "4",
+                                            "5",
+                                            "6",
+                                            "facilitator_preference",
+                                            "auto"
+                                        ]
+                                    },
+                                    "checkpointSlugId": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{8}$"
+                                    },
+                                    "descriptionCursor": {
+                                        "type": "string",
+                                        "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                    },
+                                    "audience": {
+                                        "type": "string",
+                                        "enum": [
+                                            "participant",
+                                            "management"
+                                        ]
+                                    }
+                                },
+                                "required": [
+                                    "conversationSlugId",
+                                    "descriptionCursor",
+                                    "audience"
+                                ],
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048
+                        },
+                        "in": "header",
+                        "name": "x-turnstile-token",
+                        "required": false,
+                        "description": "Provide a fresh content_translation token only after HTTP 428 (new work required)."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "enum": [
+                                                "available",
+                                                "requested"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "status"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -37651,6 +37776,9 @@
                                                                                 "additionalProperties": false
                                                                             }
                                                                         ]
+                                                                    },
+                                                                    "voteCountsVisible": {
+                                                                        "type": "boolean"
                                                                     }
                                                                 },
                                                                 "required": [
@@ -39279,6 +39407,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -40151,6 +40282,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -40712,6 +40846,9 @@
                                                                     "additionalProperties": false
                                                                 }
                                                             ]
+                                                        },
+                                                        "voteCountsVisible": {
+                                                            "type": "boolean"
                                                         }
                                                     },
                                                     "required": [
@@ -41409,6 +41546,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -42095,6 +42235,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -42616,6 +42759,9 @@
                                                                 "additionalProperties": false
                                                             }
                                                         ]
+                                                    },
+                                                    "voteCountsVisible": {
+                                                        "type": "boolean"
                                                     }
                                                 },
                                                 "required": [
@@ -47931,6 +48077,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -48042,6 +48199,14 @@
                                                 },
                                                 "hasSurvey": {
                                                     "type": "boolean"
+                                                },
+                                                "closingResultStatus": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ready",
+                                                        "pending",
+                                                        "failed"
+                                                    ]
                                                 },
                                                 "hasUnansweredOpinions": {
                                                     "type": "boolean"
@@ -48415,13 +48580,6 @@
                                                     ],
                                                     "additionalProperties": false
                                                 },
-                                                "servedInputMode": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "closing",
-                                                        "live"
-                                                    ]
-                                                },
                                                 "surveyFrame": {
                                                     "type": "string"
                                                 },
@@ -48431,6 +48589,14 @@
                                                         "descriptionCursor": {
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                                        },
+                                                        "descriptionAction": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "automatic",
+                                                                "generate",
+                                                                "pending"
+                                                            ]
                                                         },
                                                         "groups": {
                                                             "type": "object",
@@ -48494,6 +48660,17 @@
                                                                     },
                                                                     "aiSummary": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "isEnglishFallback": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "translationState": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "queued",
+                                                                            "processing",
+                                                                            "failed"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -49147,6 +49324,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -49258,6 +49446,14 @@
                                                 },
                                                 "hasSurvey": {
                                                     "type": "boolean"
+                                                },
+                                                "closingResultStatus": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ready",
+                                                        "pending",
+                                                        "failed"
+                                                    ]
                                                 },
                                                 "hasUnansweredOpinions": {
                                                     "type": "boolean"
@@ -49631,13 +49827,6 @@
                                                     ],
                                                     "additionalProperties": false
                                                 },
-                                                "servedInputMode": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "closing",
-                                                        "live"
-                                                    ]
-                                                },
                                                 "surveyFrame": {
                                                     "type": "string"
                                                 },
@@ -49647,6 +49836,14 @@
                                                         "descriptionCursor": {
                                                             "type": "string",
                                                             "pattern": "^[A-Za-z0-9_-]{1,256}$"
+                                                        },
+                                                        "descriptionAction": {
+                                                            "type": "string",
+                                                            "enum": [
+                                                                "automatic",
+                                                                "generate",
+                                                                "pending"
+                                                            ]
                                                         },
                                                         "groups": {
                                                             "type": "object",
@@ -49710,6 +49907,17 @@
                                                                     },
                                                                     "aiSummary": {
                                                                         "type": "string"
+                                                                    },
+                                                                    "isEnglishFallback": {
+                                                                        "type": "boolean"
+                                                                    },
+                                                                    "translationState": {
+                                                                        "type": "string",
+                                                                        "enum": [
+                                                                            "queued",
+                                                                            "processing",
+                                                                            "failed"
+                                                                        ]
                                                                     }
                                                                 },
                                                                 "required": [
@@ -50292,6 +50500,9 @@
                                         "type": "string",
                                         "maxLength": 10
                                     },
+                                    "includeDescriptionAction": {
+                                        "type": "boolean"
+                                    },
                                     "analysisView": {
                                         "type": "string",
                                         "enum": [
@@ -50369,95 +50580,38 @@
                                 "schema": {
                                     "type": "object",
                                     "properties": {
-                                        "closedAnalysisSelection": {
-                                            "oneOf": [
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "ready"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status"
-                                                    ],
-                                                    "additionalProperties": false
+                                        "descriptions": {
+                                            "type": "object",
+                                            "properties": {
+                                                "descriptionCursor": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{1,256}$"
                                                 },
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "pending",
-                                                                "failed"
-                                                            ]
-                                                        },
-                                                        "requestedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status",
-                                                        "requestedInputMode"
-                                                    ],
-                                                    "additionalProperties": false
+                                                "checkpointSlugId": {
+                                                    "type": "string",
+                                                    "pattern": "^[A-Za-z0-9_-]{8}$"
+                                                },
+                                                "action": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "automatic",
+                                                        "generate",
+                                                        "pending"
+                                                    ]
                                                 }
+                                            },
+                                            "required": [
+                                                "descriptionCursor",
+                                                "action"
+                                            ],
+                                            "additionalProperties": false
+                                        },
+                                        "closingResultStatus": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ready",
+                                                "pending",
+                                                "failed"
                                             ]
                                         },
                                         "frameKey": {
@@ -54374,6 +54528,9 @@
                                             "expectedDescriptionLocales"
                                         ],
                                         "additionalProperties": false
+                                    },
+                                    "includeFallbackLanguage": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [
@@ -54476,6 +54633,17 @@
                                                     },
                                                     "aiSummary": {
                                                         "type": "string"
+                                                    },
+                                                    "isEnglishFallback": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "translationState": {
+                                                        "type": "string",
+                                                        "enum": [
+                                                            "queued",
+                                                            "processing",
+                                                            "failed"
+                                                        ]
                                                     }
                                                 },
                                                 "required": [
@@ -63031,95 +63199,12 @@
                                             "exclusiveMinimum": true,
                                             "maximum": 9007199254740991
                                         },
-                                        "closedAnalysisSelection": {
-                                            "oneOf": [
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "ready"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status"
-                                                    ],
-                                                    "additionalProperties": false
-                                                },
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "pending",
-                                                                "failed"
-                                                            ]
-                                                        },
-                                                        "requestedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status",
-                                                        "requestedInputMode"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
+                                        "closingResultStatus": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ready",
+                                                "pending",
+                                                "failed"
                                             ]
                                         },
                                         "counters": {
@@ -63604,95 +63689,12 @@
                                             "exclusiveMinimum": true,
                                             "maximum": 9007199254740991
                                         },
-                                        "closedAnalysisSelection": {
-                                            "oneOf": [
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "ready"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status"
-                                                    ],
-                                                    "additionalProperties": false
-                                                },
-                                                {
-                                                    "type": "object",
-                                                    "properties": {
-                                                        "closeId": {
-                                                            "type": "integer",
-                                                            "exclusiveMinimum": true,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "selectionRevision": {
-                                                            "type": "integer",
-                                                            "minimum": 0,
-                                                            "maximum": 9007199254740991
-                                                        },
-                                                        "isSwitchable": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        },
-                                                        "status": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "pending",
-                                                                "failed"
-                                                            ]
-                                                        },
-                                                        "requestedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
-                                                        }
-                                                    },
-                                                    "required": [
-                                                        "closeId",
-                                                        "selectionRevision",
-                                                        "isSwitchable",
-                                                        "servedInputMode",
-                                                        "status",
-                                                        "requestedInputMode"
-                                                    ],
-                                                    "additionalProperties": false
-                                                }
+                                        "closingResultStatus": {
+                                            "type": "string",
+                                            "enum": [
+                                                "ready",
+                                                "pending",
+                                                "failed"
                                             ]
                                         },
                                         "counters": {
@@ -64210,6 +64212,14 @@
                                                 "isClosed": {
                                                     "type": "boolean"
                                                 },
+                                                "closingResultStatus": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ready",
+                                                        "pending",
+                                                        "failed"
+                                                    ]
+                                                },
                                                 "checkpoints": {
                                                     "type": "array",
                                                     "items": {
@@ -64700,13 +64710,6 @@
                                                                 "totalParticipantCount"
                                                             ],
                                                             "additionalProperties": false
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
                                                         }
                                                     },
                                                     "required": [
@@ -64813,6 +64816,14 @@
                                                 "isClosed": {
                                                     "type": "boolean"
                                                 },
+                                                "closingResultStatus": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "ready",
+                                                        "pending",
+                                                        "failed"
+                                                    ]
+                                                },
                                                 "checkpoints": {
                                                     "type": "array",
                                                     "items": {
@@ -65303,13 +65314,6 @@
                                                                 "totalParticipantCount"
                                                             ],
                                                             "additionalProperties": false
-                                                        },
-                                                        "servedInputMode": {
-                                                            "type": "string",
-                                                            "enum": [
-                                                                "closing",
-                                                                "live"
-                                                            ]
                                                         }
                                                     },
                                                     "required": [
@@ -68293,97 +68297,6 @@
                                                         "failed"
                                                     ]
                                                 },
-                                                "closedAnalysisSelection": {
-                                                    "oneOf": [
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "ready"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        },
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "pending",
-                                                                        "failed"
-                                                                    ]
-                                                                },
-                                                                "requestedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status",
-                                                                "requestedInputMode"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        }
-                                                    ]
-                                                },
                                                 "capturedAt": {
                                                     "type": "string",
                                                     "format": "date-time"
@@ -68819,97 +68732,6 @@
                                                         "failed"
                                                     ]
                                                 },
-                                                "closedAnalysisSelection": {
-                                                    "oneOf": [
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "ready"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        },
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "pending",
-                                                                        "failed"
-                                                                    ]
-                                                                },
-                                                                "requestedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status",
-                                                                "requestedInputMode"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        }
-                                                    ]
-                                                },
                                                 "capturedAt": {
                                                     "type": "string",
                                                     "format": "date-time"
@@ -69296,13 +69118,6 @@
                                                                                             "format": "date-time",
                                                                                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
                                                                                         },
-                                                                                        "inputMode": {
-                                                                                            "type": "string",
-                                                                                            "enum": [
-                                                                                                "live",
-                                                                                                "closing"
-                                                                                            ]
-                                                                                        },
                                                                                         "groupCount": {
                                                                                             "type": "integer",
                                                                                             "exclusiveMinimum": true,
@@ -69337,7 +69152,6 @@
                                                                                     },
                                                                                     "required": [
                                                                                         "checkpointAt",
-                                                                                        "inputMode",
                                                                                         "groupCount"
                                                                                     ],
                                                                                     "additionalProperties": false
@@ -69585,97 +69399,6 @@
                                                         "failed"
                                                     ]
                                                 },
-                                                "closedAnalysisSelection": {
-                                                    "oneOf": [
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "ready"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        },
-                                                        {
-                                                            "type": "object",
-                                                            "properties": {
-                                                                "closeId": {
-                                                                    "type": "integer",
-                                                                    "exclusiveMinimum": true,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "selectionRevision": {
-                                                                    "type": "integer",
-                                                                    "minimum": 0,
-                                                                    "maximum": 9007199254740991
-                                                                },
-                                                                "isSwitchable": {
-                                                                    "type": "boolean"
-                                                                },
-                                                                "servedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                },
-                                                                "status": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "pending",
-                                                                        "failed"
-                                                                    ]
-                                                                },
-                                                                "requestedInputMode": {
-                                                                    "type": "string",
-                                                                    "enum": [
-                                                                        "closing",
-                                                                        "live"
-                                                                    ]
-                                                                }
-                                                            },
-                                                            "required": [
-                                                                "closeId",
-                                                                "selectionRevision",
-                                                                "isSwitchable",
-                                                                "servedInputMode",
-                                                                "status",
-                                                                "requestedInputMode"
-                                                            ],
-                                                            "additionalProperties": false
-                                                        }
-                                                    ]
-                                                },
                                                 "capturedAt": {
                                                     "type": "string",
                                                     "format": "date-time"
@@ -70062,13 +69785,6 @@
                                                                                             "format": "date-time",
                                                                                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$"
                                                                                         },
-                                                                                        "inputMode": {
-                                                                                            "type": "string",
-                                                                                            "enum": [
-                                                                                                "live",
-                                                                                                "closing"
-                                                                                            ]
-                                                                                        },
                                                                                         "groupCount": {
                                                                                             "type": "integer",
                                                                                             "exclusiveMinimum": true,
@@ -70103,7 +69819,6 @@
                                                                                     },
                                                                                     "required": [
                                                                                         "checkpointAt",
-                                                                                        "inputMode",
                                                                                         "groupCount"
                                                                                     ],
                                                                                     "additionalProperties": false
@@ -87596,6 +87311,9 @@
                                                         "sourceTitle": {
                                                             "type": "string"
                                                         },
+                                                        "canCloseSource": {
+                                                            "type": "boolean"
+                                                        },
                                                         "selection": {
                                                             "oneOf": [
                                                                 {
@@ -89381,6 +89099,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -91700,6 +91422,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -94490,6 +94216,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -96172,6 +95902,10 @@
                                     "organizationSlugId": {
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
+                                    },
+                                    "closeSourceConversationSlugId": {
+                                        "type": "string",
+                                        "maxLength": 10
                                     }
                                 },
                                 "required": [
@@ -114177,6 +113911,9 @@
                                                                         "additionalProperties": false
                                                                     }
                                                                 ]
+                                                            },
+                                                            "voteCountsVisible": {
+                                                                "type": "boolean"
                                                             }
                                                         },
                                                         "required": [
@@ -114604,6 +114341,9 @@
                                                                         "additionalProperties": false
                                                                     }
                                                                 ]
+                                                            },
+                                                            "voteCountsVisible": {
+                                                                "type": "boolean"
                                                             }
                                                         },
                                                         "required": [
@@ -115279,79 +115019,6 @@
                 }
             }
         },
-        "/api/v1/conversation/analysis/input-mode/set": {
-            "post": {
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "conversationSlugId": {
-                                        "type": "string",
-                                        "maxLength": 10
-                                    },
-                                    "closeId": {
-                                        "type": "integer",
-                                        "exclusiveMinimum": true,
-                                        "maximum": 9007199254740991
-                                    },
-                                    "selectionRevision": {
-                                        "type": "integer",
-                                        "minimum": 0,
-                                        "maximum": 9007199254740991
-                                    },
-                                    "inputMode": {
-                                        "type": "string",
-                                        "enum": [
-                                            "closing",
-                                            "live"
-                                        ]
-                                    }
-                                },
-                                "required": [
-                                    "conversationSlugId",
-                                    "closeId",
-                                    "selectionRevision",
-                                    "inputMode"
-                                ],
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Default Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "closeId": {
-                                            "type": "integer",
-                                            "exclusiveMinimum": true,
-                                            "maximum": 9007199254740991
-                                        },
-                                        "selectionRevision": {
-                                            "type": "integer",
-                                            "minimum": 0,
-                                            "maximum": 9007199254740991
-                                        }
-                                    },
-                                    "required": [
-                                        "closeId",
-                                        "selectionRevision"
-                                    ],
-                                    "additionalProperties": false
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/conversation/management/preview/context": {
             "post": {
                 "tags": [
@@ -115954,6 +115621,10 @@
                                                 "type": "string",
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
                                             },
                                             "participation": {
                                                 "type": "object",
@@ -116567,62 +116238,6 @@
                                                             "visibility"
                                                         ],
                                                         "additionalProperties": false
-                                                    },
-                                                    "resultPreference": {
-                                                        "type": "object",
-                                                        "properties": {
-                                                            "expected": {
-                                                                "type": "object",
-                                                                "properties": {
-                                                                    "lifecycleVersion": {
-                                                                        "type": "string",
-                                                                        "format": "uuid",
-                                                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                                    },
-                                                                    "isClosed": {
-                                                                        "type": "boolean"
-                                                                    },
-                                                                    "scope": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "future",
-                                                                            "current_and_future"
-                                                                        ]
-                                                                    },
-                                                                    "defaultInputMode": {
-                                                                        "type": "string",
-                                                                        "enum": [
-                                                                            "closing",
-                                                                            "live"
-                                                                        ]
-                                                                    },
-                                                                    "selectionRevision": {
-                                                                        "type": "integer",
-                                                                        "minimum": 0,
-                                                                        "maximum": 9007199254740991
-                                                                    }
-                                                                },
-                                                                "required": [
-                                                                    "lifecycleVersion",
-                                                                    "isClosed",
-                                                                    "scope",
-                                                                    "defaultInputMode"
-                                                                ],
-                                                                "additionalProperties": false
-                                                            },
-                                                            "inputMode": {
-                                                                "type": "string",
-                                                                "enum": [
-                                                                    "closing",
-                                                                    "live"
-                                                                ]
-                                                            }
-                                                        },
-                                                        "required": [
-                                                            "expected",
-                                                            "inputMode"
-                                                        ],
-                                                        "additionalProperties": false
                                                     }
                                                 },
                                                 "additionalProperties": false
@@ -116646,6 +116261,10 @@
                                                 "type": "string",
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
                                             },
                                             "participation": {
                                                 "type": "object",
@@ -117247,6 +116866,10 @@
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                                             },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
+                                            },
                                             "participation": {
                                                 "type": "object",
                                                 "properties": {
@@ -117750,6 +117373,10 @@
                                                 "type": "string",
                                                 "format": "uuid",
                                                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                            },
+                                            "closeSourceConversationSlugId": {
+                                                "type": "string",
+                                                "maxLength": 10
                                             },
                                             "participation": {
                                                 "type": "object",
@@ -123904,6 +123531,108 @@
                 }
             }
         },
+        "/api/v1/project/management/search": {
+            "post": {
+                "tags": [
+                    "project"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {},
+                                "additionalProperties": false
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Default Response",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "conversations": {
+                                            "type": "array",
+                                            "items": {
+                                                "oneOf": [
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "published"
+                                                                ]
+                                                            },
+                                                            "conversationSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{1,8}$"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "projectSlugId",
+                                                            "title",
+                                                            "status",
+                                                            "conversationSlugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    },
+                                                    {
+                                                        "type": "object",
+                                                        "properties": {
+                                                            "projectSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            },
+                                                            "title": {
+                                                                "type": "string"
+                                                            },
+                                                            "status": {
+                                                                "type": "string",
+                                                                "enum": [
+                                                                    "draft"
+                                                                ]
+                                                            },
+                                                            "draftSlugId": {
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
+                                                            }
+                                                        },
+                                                        "required": [
+                                                            "projectSlugId",
+                                                            "title",
+                                                            "status",
+                                                            "draftSlugId"
+                                                        ],
+                                                        "additionalProperties": false
+                                                    }
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "conversations"
+                                    ],
+                                    "additionalProperties": false
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/project/management/create-options": {
             "post": {
                 "tags": [
@@ -126425,124 +126154,6 @@
                 }
             }
         },
-        "/api/v1/conversation/management/mapping/result-preference/get": {
-            "post": {
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "conversationSlugId": {
-                                        "type": "string",
-                                        "maxLength": 10
-                                    }
-                                },
-                                "required": [
-                                    "conversationSlugId"
-                                ],
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Default Response",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "version": {
-                                            "type": "object",
-                                            "properties": {
-                                                "lifecycleVersion": {
-                                                    "type": "string",
-                                                    "format": "uuid",
-                                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                                                },
-                                                "isClosed": {
-                                                    "type": "boolean"
-                                                },
-                                                "scope": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "future",
-                                                        "current_and_future"
-                                                    ]
-                                                },
-                                                "defaultInputMode": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "closing",
-                                                        "live"
-                                                    ]
-                                                },
-                                                "selectionRevision": {
-                                                    "type": "integer",
-                                                    "minimum": 0,
-                                                    "maximum": 9007199254740991
-                                                }
-                                            },
-                                            "required": [
-                                                "lifecycleVersion",
-                                                "isClosed",
-                                                "scope",
-                                                "defaultInputMode"
-                                            ],
-                                            "additionalProperties": false
-                                        },
-                                        "isLocked": {
-                                            "type": "boolean"
-                                        },
-                                        "currentResult": {
-                                            "type": "object",
-                                            "properties": {
-                                                "status": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "ready",
-                                                        "pending",
-                                                        "failed"
-                                                    ]
-                                                },
-                                                "servedInputMode": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "closing",
-                                                        "live"
-                                                    ]
-                                                },
-                                                "requestedInputMode": {
-                                                    "type": "string",
-                                                    "enum": [
-                                                        "closing",
-                                                        "live"
-                                                    ]
-                                                }
-                                            },
-                                            "required": [
-                                                "status",
-                                                "servedInputMode",
-                                                "requestedInputMode"
-                                            ],
-                                            "additionalProperties": false
-                                        }
-                                    },
-                                    "required": [
-                                        "version",
-                                        "isLocked"
-                                    ],
-                                    "additionalProperties": false
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/conversation/management/participation-mode/get": {
             "post": {
                 "tags": [
@@ -127315,6 +126926,31 @@
                                         "projectSlugId": {
                                             "type": "string",
                                             "pattern": "^[A-Za-z0-9_-]{7}$"
+                                        },
+                                        "closableSource": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "maxLength": 10
+                                                },
+                                                "title": {
+                                                    "type": "string"
+                                                },
+                                                "conversationType": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "gathering",
+                                                        "polis"
+                                                    ]
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "title",
+                                                "conversationType"
+                                            ],
+                                            "additionalProperties": false
                                         }
                                     },
                                     "required": [
@@ -149165,41 +148801,6 @@
         },
         "/api/v1/webhook/github": {
             "post": {
-                "responses": {
-                    "200": {
-                        "description": "Default Response"
-                    }
-                }
-            }
-        },
-        "/api/v1/notification/mark-read": {
-            "post": {
-                "requestBody": {
-                    "required": true,
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "notificationSlugIds": {
-                                        "minItems": 1,
-                                        "maxItems": 20,
-                                        "type": "array",
-                                        "items": {
-                                            "type": "string",
-                                            "minLength": 1,
-                                            "maxLength": 10
-                                        }
-                                    }
-                                },
-                                "required": [
-                                    "notificationSlugIds"
-                                ],
-                                "additionalProperties": false
-                            }
-                        }
-                    }
-                },
                 "responses": {
                     "200": {
                         "description": "Default Response"

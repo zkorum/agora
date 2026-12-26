@@ -48,8 +48,7 @@ export type PublishedReview =
     };
 
 export interface PublishedContributor {
-  section:
-    "setup" | "participation" | "survey" | "visibility" | "resultPreference";
+  section: "setup" | "participation" | "survey" | "visibility";
   method: () => PublishedMethod;
   dirty: () => boolean;
   disabled: () => boolean;
@@ -87,8 +86,6 @@ export function combinePublishedReviews(
     for (const item of review.summary)
       summary.push({ ...item, section, key: `${section}:${item.key}` });
 
-    // Setup, result preference and visibility share one setup object.
-    // Silently replacing another section's reviewed edit is never safe.
     const { setup, participation, survey } = review.change;
     if (
       (participation && change.participation) ||

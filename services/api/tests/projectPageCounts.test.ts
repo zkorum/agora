@@ -1668,8 +1668,6 @@ describe("project published participation counts", () => {
             closeId: close.id,
             originalStatsSnapshotId: closing.id,
             closingStatsSnapshotId: closing.id,
-            liveStatsSnapshotId: closing.id,
-            servedStatsSnapshotId: closing.id,
         });
         await db
             .update(rankingConversationConfigTable)

@@ -29,7 +29,6 @@ from agora_analysis_worker_shared.analysis_events import (
 from agora_analysis_worker_shared.analysis_lifecycle import (
     admit_analysis_publication,
     closing_retry_ready_condition,
-    current_polis_close_condition,
     current_polis_work_revision,
     finalize_closed_analysis,
     lock_conversations_and_bind_closing_inputs,
@@ -42,7 +41,6 @@ from agora_analysis_worker_shared.generated_models import (
     AnalysisExportVoteSource,
     AnalysisFamilyEnum,
     AnalysisInputBaseline,
-    AnalysisInputMode,
     AnalysisInputParticipantEligibility,
     AnalysisInputSnapshot,
     AnalysisInsufficientDataReasonEnum,
@@ -540,7 +538,6 @@ class _ConversationViewSnapshotState:
     ai_labeling_enabled: bool
     is_closed: bool
     preferred_opinion_group_count: int | None
-    is_finalized: bool = False
 
 
 @dataclass(frozen=True)
@@ -717,6 +714,7 @@ def _claim_work_items_batch(
             .exists()
         )
         resume_condition = and_(
+            Conversation.closed_finalized_at.is_(None),
             AnalysisWorkState.uses_closing_inputs.is_(False),
             AnalysisWorkState.running_data_generation.is_not(None),
             AnalysisWorkState.persisted_analysis_snapshot_id.is_not(None),
@@ -1711,7 +1709,6 @@ def capture_closing_analysis_input(
 def _publish_staged_polis_close_generation(
     *, session: Session, claim: ClaimedWorkItem, admission: AnalysisPublicationAdmission
 ) -> bool:
-    """Publish all staged Closing results together without changing the Live feed."""
     binding = admission.closing_by_claim[claim.id].generation
     if binding.published_at is not None:
         return True
@@ -1753,20 +1750,15 @@ def _publish_staged_polis_close_generation(
     _ensure_owned_work_states_locked(session=session, claims=[claim])
     binding.published_at = datetime.now(UTC)
     session.flush()
-    served = session.scalar(
+    session.execute(
         update(ConversationAnalysisClose)
         .where(
             ConversationAnalysisClose.id == binding.close_id,
-            ConversationAnalysisClose.selected_input_mode == AnalysisInputMode.closing,
-            ConversationAnalysisClose.requested_result_revision == binding.data_generation,
+            ConversationAnalysisClose.minimum_closing_result_revision == binding.data_generation,
         )
-        .values(
-            served_input_mode=AnalysisInputMode.closing,
-            served_result_revision=binding.data_generation,
-            selection_revision=ConversationAnalysisClose.selection_revision + 1,
-        )
+        .values(served_result_revision=binding.data_generation)
         .returning(ConversationAnalysisClose.id)
-    )
+    ).scalar_one()
     closing_checkpoint_ids = tuple(
         session.scalars(
             select(PolisAnalysisClose.original_view_snapshot_id).where(
@@ -1793,7 +1785,6 @@ def _publish_staged_polis_close_generation(
             session,
             conversation_view_snapshot_ids=[view_id],
             published_close_replacement=True,
-            closed_selection_changed=served is not None,
             closing_checkpoint_ids=closing_checkpoint_ids,
         )
     return True
@@ -2483,7 +2474,6 @@ def _fetch_conversation_view_snapshot_state_by_id(
             PolisConversationConfig.ai_labeling_enabled,
             Conversation.is_closed,
             PolisConversationConfig.preferred_opinion_group_count,
-            Conversation.closed_finalized_at,
         )
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
         .where(Conversation.id.in_(sorted(set(conversation_ids))))
@@ -2494,7 +2484,6 @@ def _fetch_conversation_view_snapshot_state_by_id(
             ai_labeling_enabled=row.ai_labeling_enabled,
             is_closed=row.is_closed,
             preferred_opinion_group_count=row.preferred_opinion_group_count,
-            is_finalized=row.closed_finalized_at is not None,
         )
         for row in rows
     }
@@ -2833,60 +2822,11 @@ def _persist_conversation_view_snapshots(
     return persisted_view_snapshots_by_pair, displayable_options_by_pair
 
 
-def _advance_selected_live_results(session: Session, *, view_ids: list[int]) -> set[int]:
-    close = ConversationAnalysisClose
-    published = (
-        select(ConversationViewSnapshot.id)
-        .join(
-            AnalysisSnapshot, AnalysisSnapshot.id == ConversationViewSnapshot.analysis_snapshot_id
-        )
-        .join(
-            OpinionGroupSpec, OpinionGroupSpec.id == ConversationViewSnapshot.opinion_group_spec_id
-        )
-        .join(AnalysisSpec, AnalysisSpec.id == OpinionGroupSpec.analysis_spec_id)
-        .where(
-            ConversationViewSnapshot.id.in_(view_ids),
-            ConversationViewSnapshot.conversation_id == close.conversation_id,
-            ConversationViewSnapshot.close_replacement_generation.is_(None),
-            ConversationViewSnapshot.activated_at.is_not(None),
-            AnalysisSnapshot.data_generation == close.requested_result_revision,
-            AnalysisSpec.analysis_family == AnalysisFamilyEnum.opinion_groups,
-        )
-        .exists()
-    )
-    return set(
-        session.scalars(
-            update(close)
-            .where(
-                close.conversation_id.in_(
-                    select(ConversationViewSnapshot.conversation_id).where(
-                        ConversationViewSnapshot.id.in_(view_ids)
-                    )
-                ),
-                select(Conversation.id).where(current_polis_close_condition()).exists(),
-                close.selected_input_mode == AnalysisInputMode.live,
-                or_(
-                    close.served_input_mode != AnalysisInputMode.live,
-                    close.served_result_revision.is_distinct_from(close.requested_result_revision),
-                ),
-                published,
-            )
-            .values(
-                served_input_mode=AnalysisInputMode.live,
-                served_result_revision=close.requested_result_revision,
-                selection_revision=close.selection_revision + 1,
-            )
-            .returning(close.conversation_id)
-        )
-    )
-
-
 def _queue_conversation_analysis_updated_events_for_view_snapshots(
     session: Session,
     *,
     conversation_view_snapshot_ids: list[int],
     published_close_replacement: bool = False,
-    closed_selection_changed: bool = False,
     closing_checkpoint_ids: tuple[int, ...] = (),
 ) -> None:
     updates = fetch_analysis_updates(
@@ -2894,14 +2834,8 @@ def _queue_conversation_analysis_updated_events_for_view_snapshots(
         view_ids=conversation_view_snapshot_ids,
         published_close_replacement=published_close_replacement,
     )
-    finalized_view_ids = [event.view_id for event in updates if event.is_finalized]
-    selected_live_conversations: set[int] = (
-        _advance_selected_live_results(session, view_ids=finalized_view_ids)
-        if finalized_view_ids and not published_close_replacement
-        else set()
-    )
     for event in updates:
-        if closed_selection_changed or event.conversation_id in selected_live_conversations:
+        if published_close_replacement:
             event.payload["closedSelectionChanged"] = True
         if closing_checkpoint_ids:
             event.payload["closingCheckpointIds"] = list(closing_checkpoint_ids)
@@ -3034,11 +2968,6 @@ def _checkpoint_reason_values(
     persisted_view_snapshots_by_pair: dict[tuple[int, int], _PersistedConversationViewSnapshot],
     current_options_by_pair: dict[tuple[int, int], list[_CheckpointCandidateOption]],
 ) -> list[_CheckpointReasonInsertValue]:
-    persisted_view_snapshots_by_pair = {
-        pair: persisted
-        for pair, persisted in persisted_view_snapshots_by_pair.items()
-        if not persisted.conversation_state.is_finalized
-    }
     if not persisted_view_snapshots_by_pair:
         return []
 
@@ -4652,7 +4581,10 @@ def complete_computed_analysis_work_items_batch(
                     PolisConversationConfig,
                     PolisConversationConfig.id == Conversation.polis_config_id,
                 )
-                .where(AnalysisWorkState.id.in_(completed_row_ids))
+                .where(
+                    AnalysisWorkState.id.in_(completed_row_ids),
+                    Conversation.closed_finalized_at.is_(None),
+                )
             ):
                 if analysis_data_generation > completed_generation_by_id[row_id]:
                     newer_generation_conversation_ids.append(conversation_id)

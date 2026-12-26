@@ -1,6 +1,8 @@
 type ToastMessage = {
   readonly id: string;
   readonly message: string;
+  readonly persistent?: boolean;
+  readonly onDismiss?: () => void;
 } & (
   | { readonly link?: { href: string; label: string }; readonly action?: never }
   | {

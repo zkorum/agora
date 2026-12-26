@@ -123,6 +123,7 @@ export interface SelectItem<Value extends string = string> {
 
 export interface CollectionToolbarProps<Filter extends string> {
   label: string;
+  hideLayout?: boolean;
   searchRef?: HTMLInputElement | null;
   searchSubmit?: { label: string; onsubmit: () => void };
   query?: string;

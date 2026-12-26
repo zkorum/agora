@@ -13,7 +13,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Withdraw vote",
     title: "Withdraw this vote?",
     message:
-      "Future Live calculations will exclude this vote. Closing results will stay the same. You can only vote again if the activity reopens.",
+      "Withdrawing your choice won’t change the published results. If the activity reopens, this choice won’t count and you can vote again.",
     cancel: "Cancel",
     failure: "Could not confirm withdrawal. Refresh and try again.",
   },
@@ -21,7 +21,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Stimme zurückziehen",
     title: "Diese Stimme zurückziehen?",
     message:
-      "Künftige Live-Berechnungen berücksichtigen diese Stimme nicht mehr. Die Ergebnisse zum Abschluss bleiben unverändert. Sie können erst wieder abstimmen, wenn die Aktivität erneut geöffnet wird.",
+      "Wenn Sie Ihre Auswahl zurückziehen, bleiben die veröffentlichten Ergebnisse unverändert. Wird die Aktivität wieder geöffnet, zählt diese Auswahl nicht mehr und Sie können erneut abstimmen.",
     cancel: "Abbrechen",
     failure:
       "Die Rücknahme konnte nicht bestätigt werden. Aktualisieren Sie die Seite und versuchen Sie es erneut.",
@@ -30,7 +30,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "वोट वापस लें",
     title: "यह वोट वापस लें?",
     message:
-      "आगे की लाइव गणनाओं में यह वोट शामिल नहीं होगा। समापन के परिणाम नहीं बदलेंगे। गतिविधि फिर से खुलने पर ही आप दोबारा वोट दे सकेंगे।",
+      "अपनी पसंद वापस लेने से प्रकाशित परिणाम नहीं बदलेंगे। अगर गतिविधि फिर से खुलती है, तो यह पसंद नहीं गिनी जाएगी और आप दोबारा वोट दे सकेंगे।",
     cancel: "रद्द करें",
     failure:
       "वोट वापस लेने की पुष्टि नहीं हो सकी। पेज रीफ़्रेश करके फिर कोशिश करें।",
@@ -39,7 +39,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Retirer le vote",
     title: "Retirer ce vote ?",
     message:
-      "Les prochains calculs sur les données actuelles excluront ce vote. Les résultats à la clôture ne changeront pas. Vous ne pourrez revoter que si l’activité est rouverte.",
+      "Le retrait de votre choix ne modifiera pas les résultats publiés. Si l’activité est rouverte, ce choix ne comptera plus et vous pourrez à nouveau voter.",
     cancel: "Annuler",
     failure:
       "Impossible de confirmer le retrait. Actualisez la page et réessayez.",
@@ -48,7 +48,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Retirar voto",
     title: "¿Retirar este voto?",
     message:
-      "Los próximos cálculos con datos actuales excluirán este voto. Los resultados al cierre no cambiarán. Solo podrás volver a votar si se reabre la actividad.",
+      "Si retiras tu elección, los resultados publicados no cambiarán. Si se reabre la actividad, esta elección no contará y podrás volver a votar.",
     cancel: "Cancelar",
     failure:
       "No se pudo confirmar la retirada. Actualiza la página e inténtalo de nuevo.",
@@ -57,7 +57,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "سحب الصوت",
     title: "هل تريد سحب هذا الصوت؟",
     message:
-      "سيُستبعد هذا الصوت من الحسابات المقبلة التي تستخدم المدخلات الحالية. لن تتأثر نتائج الإغلاق. لن تتمكن من التصويت مجددًا إلا إذا أُعيد فتح النشاط.",
+      "لن يغيّر سحب اختيارك النتائج المنشورة. إذا أُعيد فتح النشاط، فلن يُحتسب هذا الاختيار وستتمكن من التصويت مجددًا.",
     cancel: "إلغاء",
     failure: "تعذّر تأكيد السحب. حدّث الصفحة وحاول مجددًا.",
   },
@@ -65,7 +65,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "پس گرفتن رأی",
     title: "این رأی را پس می‌گیرید؟",
     message:
-      "این رأی از محاسبات بعدی با داده‌های زنده کنار گذاشته می‌شود. نتایج زمان بسته‌شدن تغییری نمی‌کنند. فقط در صورت بازگشایی فعالیت می‌توانید دوباره رأی بدهید.",
+      "با پس گرفتن انتخابتان، نتایج منتشرشده تغییری نمی‌کنند. اگر فعالیت دوباره باز شود، این انتخاب دیگر شمرده نمی‌شود و می‌توانید دوباره رأی دهید.",
     cancel: "انصراف",
     failure: "پس گرفتن رأی تأیید نشد. صفحه را تازه کنید و دوباره تلاش کنید.",
   },
@@ -73,7 +73,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "משיכת הצבעה",
     title: "למשוך את ההצבעה הזו?",
     message:
-      "ההצבעה הזו לא תיכלל בחישובים עתידיים על סמך הנתונים העדכניים. תוצאות הסגירה לא יושפעו. אפשר יהיה להצביע שוב רק אם הפעילות תיפתח מחדש.",
+      "ביטול הבחירה שלך לא ישנה את התוצאות שפורסמו. רק אם הפעילות תיפתח מחדש יהיה אפשר להצביע שוב, והבחירה שבוטלה לא תיספר.",
     cancel: "ביטול",
     failure: "לא ניתן היה לאשר את המשיכה. יש לרענן את הדף ולנסות שוב.",
   },
@@ -81,7 +81,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "投票を取り消す",
     title: "この投票を取り消しますか？",
     message:
-      "最新のデータを使う今後の集計から、この投票が除外されます。終了時の結果は変わりません。活動が再開されるまで再投票はできません。",
+      "今回の選択を取り消しても、公開済みの結果は変わりません。アクティビティが再開された場合、今回の選択は集計から除外され、再度投票できるようになります。",
     cancel: "キャンセル",
     failure:
       "取り消しを確認できませんでした。ページを更新して、もう一度お試しください。",
@@ -90,7 +90,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Добушту кайтарып алуу",
     title: "Бул добушту кайтарып аласызбы?",
     message:
-      "Учурдагы маалыматтар боюнча кийинки эсептөөлөргө бул добуш кирбейт. Жабылгандагы жыйынтыктар өзгөрбөйт. Иш-чара кайра ачылганда гана добуш бере аласыз.",
+      "Тандооңузду кайтарып алсаңыз, жарыяланган жыйынтыктар өзгөрбөйт. Иш-чара кайра ачылса, бул тандооңуз эске алынбайт. Ошондо гана кайра добуш бере аласыз.",
     cancel: "Баш тартуу",
     failure:
       "Добушту кайтарып алуу ырасталган жок. Баракты жаңыртып, кайра аракет кылыңыз.",
@@ -99,7 +99,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "Отозвать голос",
     title: "Отозвать этот голос?",
     message:
-      "Этот голос не войдёт в следующие расчёты по текущим данным. Результаты на момент закрытия не изменятся. Проголосовать снова можно будет только после повторного открытия обсуждения.",
+      "Если вы отзовёте свой выбор, опубликованные результаты не изменятся. Если активность откроют заново, этот выбор не будет учитываться и вы сможете снова проголосовать.",
     cancel: "Отмена",
     failure:
       "Не удалось подтвердить отзыв голоса. Обновите страницу и попробуйте ещё раз.",
@@ -108,7 +108,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "撤回投票",
     title: "撤回这一票？",
     message:
-      "今后的实时计算将不再计入这一票。结束时的结果不受影响。只有在活动重新开放后，您才能再次投票。",
+      "撤回这次选择不会改变已发布的结果。如果活动重新开放，这次选择将不再计入结果，届时你才能重新投票。",
     cancel: "取消",
     failure: "未能确认撤回。请刷新页面后重试。",
   },
@@ -116,7 +116,7 @@ export const closedVoteWithdrawalTranslations = {
     withdraw: "撤回投票",
     title: "要撤回這一票嗎？",
     message:
-      "今後的即時計算將不再計入這一票。結束時的結果不受影響。只有在活動重新開放後，您才能再次投票。",
+      "撤回這次選擇不會改變已發布的結果。若活動重新開放，這次選擇將不再計入結果，屆時你才能再次投票。",
     cancel: "取消",
     failure: "未能確認撤回。請重新整理頁面後再試一次。",
   },

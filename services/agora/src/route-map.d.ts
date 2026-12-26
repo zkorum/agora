@@ -399,13 +399,6 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/dev/test-components/CreateConversationProjectLanguageTest': RouteRecordInfo<
-      '/dev/test-components/CreateConversationProjectLanguageTest',
-      '/dev/test-components/CreateConversationProjectLanguageTest',
-      Record<never, never>,
-      Record<never, never>,
-      | never
-    >,
     '/dev/test-components/EmbeddedBrowserWarningTest': RouteRecordInfo<
       '/dev/test-components/EmbeddedBrowserWarningTest',
       '/dev/test-components/EmbeddedBrowserWarningTest',
@@ -1095,12 +1088,6 @@ declare module 'vue-router/auto-routes' {
     'src/pages/dev/test-components/ConversationUpdateComposerPlayground.vue': {
       routes:
         | '/dev/test-components/ConversationUpdateComposerPlayground'
-      views:
-        | never
-    }
-    'src/pages/dev/test-components/CreateConversationProjectLanguageTest.vue': {
-      routes:
-        | '/dev/test-components/CreateConversationProjectLanguageTest'
       views:
         | never
     }

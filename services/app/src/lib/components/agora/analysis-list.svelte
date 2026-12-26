@@ -17,6 +17,7 @@
     controls,
     filtered = false,
     resetKey,
+    disclosure,
     empty,
     children,
   }: {
@@ -26,6 +27,7 @@
     controls?: Snippet;
     filtered?: boolean;
     resetKey?: string;
+    disclosure?: { initialCount: number; label: string };
     empty?: Snippet;
     children: Snippet<[readonly T[]]>;
   } = $props();
@@ -36,33 +38,52 @@
   const getReading = analysisListReading();
   const reading = $derived(getReading(compact));
   const query = $derived(compact ? "" : reading.search.trim());
-  // Build the text index only on the first nonempty search, not each keystroke.
   const findRows = $derived(createAnalysisSearch({ rows, text }));
   const filteredRows = $derived(query ? findRows(query) : rows);
-  // Render the saved depth before navigation restores the pane's scrollTop.
+  const browsing = $derived(query ? undefined : disclosure);
+  const depth = $derived(browsing ? reading.browsing : reading.expanded);
+  const saved = $derived(depth?.resetKey === resetKey ? depth : undefined);
+  const collapsed = $derived(
+    saved && "revealed" in saved && saved.revealed ? undefined : browsing,
+  );
+  const count = $derived(collapsed?.initialCount ?? filteredRows.length);
   const page = $derived({
     query,
     resetKey,
-    limit:
-      reading.expanded && reading.expanded.resetKey === resetKey
-        ? reading.expanded.limit
-        : pageSize,
+    limit: saved?.limit ?? pageSize,
   });
-  const visible = $derived(filteredRows.slice(0, compact ? 3 : page.limit));
+  const visible = $derived(
+    filteredRows.slice(0, Math.min(count, compact ? 3 : page.limit)),
+  );
 
   function setSearch(value: string) {
     if (value.trim() !== query) reading.expanded = undefined;
     reading.search = value;
   }
 
-  function loadMore() {
+  function loadMore(reveal = false) {
+    if (!reveal && visible.length >= count) return;
+    if (browsing) {
+      reading.browsing = {
+        resetKey,
+        limit: visible.length + pageSize,
+        revealed: reveal || !collapsed,
+      };
+      return;
+    }
     reading.expanded = { resetKey, limit: page.limit + pageSize };
   }
 
-  async function loadManually(event: MouseEvent) {
+  async function loadManually({
+    event,
+    reveal = false,
+  }: {
+    event: MouseEvent;
+    reveal?: boolean;
+  }) {
     const firstNew = visible.length;
     const focused = event.currentTarget === document.activeElement;
-    loadMore();
+    loadMore(reveal);
     if (!focused) return;
     await tick();
     const results = document.getElementById(resultsId);
@@ -122,7 +143,7 @@
       {@render controls?.()}
       <p role="status" class="text-sm text-ink-light tabular-nums">
         {m.analysis_list_count({
-          count: formatExactAmount(filteredRows.length),
+          count: formatExactAmount(count),
         })}
       </p>
     </div>
@@ -130,14 +151,16 @@
   <div id={resultsId} class="grid min-w-0 gap-2">
     {#if !filteredRows.length && (query || filtered)}
       <p class="text-sm text-ink-base">{m.analysis_list_empty()}</p>
-    {:else if !filteredRows.length && empty}
-      {@render empty()}
     {:else}
-      {@render children(visible)}
+      {#if empty && (!filteredRows.length || browsing?.initialCount === 0)}
+        {@render empty()}
+      {/if}
+      {#if filteredRows.length || !empty}
+        {@render children(visible)}
+      {/if}
     {/if}
   </div>
-  {#if !compact && visible.length < filteredRows.length}
-    <!-- A focused marker also disconnects without loading. Re-arm on a new search or view, even at the same limit. -->
+  {#if !compact && visible.length < count}
     {#key page}
       <InfiniteScroll
         more
@@ -145,8 +168,17 @@
         loadingMore={false}
         failed={false}
         {loadMore}
-        onmanual={loadManually}
+        onmanual={(event: MouseEvent) => loadManually({ event })}
       />
     {/key}
+  {:else if !compact && collapsed && collapsed.initialCount < rows.length}
+    <Button
+      class="max-w-full justify-self-center whitespace-normal"
+      variant="secondary"
+      size="control"
+      aria-controls={resultsId}
+      onclick={(event: MouseEvent) => loadManually({ event, reveal: true })}
+      >{collapsed.label}</Button
+    >
   {/if}
 </div>

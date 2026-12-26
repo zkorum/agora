@@ -81,7 +81,6 @@
     projectBodyError,
     projectParticipationModeChoices,
   } from "./project-presentation.js";
-  import ProjectSectionNavigation from "./project-section-navigation.svelte";
   import {
     contactFields,
     contactLabels,
@@ -103,6 +102,7 @@
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
+  import SettingsSections from "./settings-sections.svelte";
   import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let {
@@ -1199,34 +1199,21 @@
         novalidate
         autocomplete="off"
         class="
-          relative flex h-full min-w-0 gap-4 [--field-padding:17px]
+          relative flex h-full min-w-0 [--field-padding:17px]
           [--field-radius:0.75rem]
-          max-sm:flex-col max-sm:gap-3
         "
         onsubmit={done}
         aria-busy={settingsBusy}
       >
-        <ProjectSectionNavigation
+        <SettingsSections
+          variant="project"
           {id}
           dir={getTextDirection()}
           label={m.project_detail_settings()}
           sections={navigation}
           active={activeSection}
-          onSelect={(section: NavigationSection) => {
-            scroller.reveal({ section });
-          }}
-        />
-        <fieldset
-          class="
-            flex min-h-0 min-w-0 flex-1 scroll-pt-0 flex-col gap-4
-            overflow-y-auto overscroll-contain pb-3
-            *:focus-visible:outline-2 *:focus-visible:-outline-offset-2
-            *:focus-visible:outline-primary-base
-            sm:scroll-pt-7 sm:gap-7 sm:rounded-2xl sm:border
-            sm:border-sky-lighter sm:bg-sky-white sm:p-7
-          "
+          {scroller}
           disabled={fieldsDisabled}
-          {@attach scroller.attach}
         >
           {#if showRetry && issue?.kind !== "checking" && !busy}
             <div data-banner-recovery>
@@ -1414,7 +1401,7 @@
               />
             </div>
           {/if}
-        </fieldset>
+        </SettingsSections>
       </form>
     {:else if showRetry}
       {@render settingsReadIssue()}

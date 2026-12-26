@@ -1,5 +1,5 @@
 {
-    "include": ["src/surveyChoices*.ts", "src/account*.ts", "src/managedImagesWorker.ts"],
+    "include": ["src/surveyChoices*.ts", "src/account*.ts", "src/managedImagesWorker.ts", "src/exportReferencesWorker.ts"],
     "compilerOptions": {
         "target": "ES2022",
         "module": "Node16",

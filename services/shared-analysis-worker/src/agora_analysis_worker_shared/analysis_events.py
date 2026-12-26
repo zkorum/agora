@@ -10,7 +10,6 @@ from sqlalchemy.orm import aliased
 from agora_analysis_worker_shared.analysis_lifecycle import current_polis_close_condition
 from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.generated_models import (
-    AnalysisInputMode,
     AnalysisResultOutcomeEnum,
     AnalysisSnapshotResult,
     Conversation,
@@ -36,8 +35,6 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class AnalysisUpdate:
     view_id: int
-    conversation_id: int
-    is_finalized: bool
     payload: dict[str, object]
 
 
@@ -72,7 +69,6 @@ def published_closing_checkpoint_id() -> ScalarSelect[int]:
         .where(
             ConversationAnalysisClose.id == generation.close_id,
             current_polis_close_condition(),
-            ConversationAnalysisClose.served_input_mode == AnalysisInputMode.closing,
             ConversationAnalysisClose.served_result_revision == generation.data_generation,
         )
         .correlate(generation)
@@ -145,8 +141,6 @@ def fetch_analysis_updates(
     rows = session.execute(
         select(
             Conversation.slug_id,
-            Conversation.closed_finalized_at,
-            view.conversation_id,
             view.id,
             view.analysis_snapshot_id,
             view.opinion_count,
@@ -176,8 +170,6 @@ def fetch_analysis_updates(
     return [
         AnalysisUpdate(
             view_id=row.id,
-            conversation_id=row.conversation_id,
-            is_finalized=row.closed_finalized_at is not None,
             payload={
                 "conversationSlugId": row.slug_id,
                 "conversationViewSnapshotId": row.id,

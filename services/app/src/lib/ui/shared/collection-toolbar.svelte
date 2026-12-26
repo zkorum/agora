@@ -14,6 +14,7 @@
 
   let {
     label,
+    hideLayout = false,
     searchSubmit,
     searchRef = $bindable(null),
     query = $bindable(""),
@@ -43,48 +44,52 @@
   {:else}
     <SearchField {label} bind:value={query} bind:ref={searchRef} />
   {/if}
-  <div
-    class="
-      flex max-w-full flex-wrap items-center gap-2
-      sm:gap-3
-    "
-  >
-    {#if filters.length}
-      <Select
-        type="single"
-        items={filters}
-        {dir}
-        value={filter ?? filters[0]?.value}
-        onValueChange={(next: Filter | undefined) => {
-          if (next) filter = next;
-        }}
-        placeholder={m.collection_filter()}
-        triggerProps={{ "aria-label": m.collection_filter() }}
-        triggerClass="min-h-10.5 sm:min-w-40"
-      >
-        {#snippet leading()}<span
-            class="icon-[lucide--list-filter] size-4"
-            aria-hidden="true"
-          ></span>{/snippet}
-      </Select>
-    {/if}
-    <SegmentedControl
-      appearance="icon"
-      rootProps={{ dir }}
-      value={layout}
-      label={m.collection_layout()}
-      items={[
-        { value: "grid", label: m.collection_grid() },
-        { value: "list", label: m.collection_list() },
-      ]}
-      onchange={(next: string) => {
-        if (next === "grid" || next === "list") onlayoutchange(next);
-      }}
+  {#if filters.length || !hideLayout}
+    <div
+      class="
+        flex max-w-full flex-wrap items-center gap-2
+        sm:gap-3
+      "
     >
-      {#snippet itemContent(item: SegmentedControlItem)}<Icon
-          name={item.value === "grid" ? "grid" : "list"}
-          size={20}
-        />{/snippet}
-    </SegmentedControl>
-  </div>
+      {#if filters.length}
+        <Select
+          type="single"
+          items={filters}
+          {dir}
+          value={filter ?? filters[0]?.value}
+          onValueChange={(next: Filter | undefined) => {
+            if (next) filter = next;
+          }}
+          placeholder={m.collection_filter()}
+          triggerProps={{ "aria-label": m.collection_filter() }}
+          triggerClass="min-h-10.5 sm:min-w-40"
+        >
+          {#snippet leading()}<span
+              class="icon-[lucide--list-filter] size-4"
+              aria-hidden="true"
+            ></span>{/snippet}
+        </Select>
+      {/if}
+      {#if !hideLayout}
+        <SegmentedControl
+          appearance="icon"
+          rootProps={{ dir }}
+          value={layout}
+          label={m.collection_layout()}
+          items={[
+            { value: "grid", label: m.collection_grid() },
+            { value: "list", label: m.collection_list() },
+          ]}
+          onchange={(next: string) => {
+            if (next === "grid" || next === "list") onlayoutchange(next);
+          }}
+        >
+          {#snippet itemContent(item: SegmentedControlItem)}<Icon
+              name={item.value === "grid" ? "grid" : "list"}
+              size={20}
+            />{/snippet}
+        </SegmentedControl>
+      {/if}
+    </div>
+  {/if}
 </div>

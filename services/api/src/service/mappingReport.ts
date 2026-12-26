@@ -6,7 +6,10 @@ import {
     getPrimaryDatabase,
     type PostgresTransaction,
 } from "@/shared-backend/db.js";
-import { conversationTable } from "@/shared-backend/schema.js";
+import {
+    conversationTable,
+    opinionGroupCandidateDescriptionLocaleRequestTable as localeRequests,
+} from "@/shared-backend/schema.js";
 import type { Dto, zodMappingReportOption } from "@/shared/types/dto.js";
 import type { ResolveOpinionDisplayContentPreferences } from "./comment.js";
 import {
@@ -23,11 +26,13 @@ import {
 import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { readMappingTimeline, surveyFrame } from "./mappingTimeline.js";
+import { mappingDescriptionAction } from "./mappingDescriptionAction.js";
 import {
     type AnalysisViewOption,
     normalizedClarity,
 } from "./opinionGroupAnalysis.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
+import { retrySerializationFailure } from "./retrySerializationFailure.js";
 import { hasConfiguredSurvey } from "./participantProjectSurvey.js";
 import { hasRetainedMappingSurvey } from "./survey.js";
 
@@ -158,6 +163,96 @@ function mappingReportOptions(
     });
 }
 
+export async function requestMappingGroupDescriptions({
+    db,
+    audience,
+    displayLanguage,
+    request,
+    wake,
+}: MappingReader & {
+    request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    wake?: (input: {
+        conversationId: number;
+        translate: boolean;
+    }) => Promise<void>;
+}): Promise<z.infer<typeof Dto.mappingDescriptionsResponse>> {
+    const {
+        conversationSlugId,
+        checkpointSlugId,
+        analysisView,
+        descriptionCursor,
+    } = request;
+    const result = await retrySerializationFailure(() =>
+        getPrimaryDatabase(db).transaction(
+            async (tx) => {
+                const { conversationId, restriction, isClosed } =
+                    await mappingAccess({
+                        tx,
+                        conversationSlugId,
+                        audience,
+                    });
+                if (restriction) throw httpErrors.forbidden();
+                const { target } = await readMappingTimeline({
+                    db: tx,
+                    conversationSlugId,
+                    checkpointSlugId,
+                    isClosed,
+                });
+                const { manifest } = await readAnalysisFrameManifest({
+                    db: tx,
+                    conversationSlugId,
+                    displayLanguage,
+                    target,
+                    analysisView,
+                });
+                const frameKey = manifest.frameKey;
+                if (!frameKey || !manifest.aiLabelsExpected)
+                    throw httpErrors.conflict();
+                const descriptions = await readAnalysisFrameDescriptions({
+                    db: tx,
+                    conversationSlugId,
+                    frameKey,
+                    displayLanguage,
+                });
+                if (
+                    descriptionCursor !==
+                    mappingDescriptionCursor({
+                        conversationSlugId,
+                        frameKey,
+                        createdAt: descriptions.viewCreatedAt,
+                    })
+                )
+                    throw httpErrors.conflict();
+                if (!descriptions.needsDescriptionRequest)
+                    return { status: "available" } as const;
+                const inserted = await tx
+                    .insert(localeRequests)
+                    .values({
+                        candidateId: frameKey.candidateId,
+                        locale: descriptions.locale,
+                    })
+                    .onConflictDoNothing()
+                    .returning({ id: localeRequests.id });
+                return {
+                    status: "requested",
+                    wake: inserted.length
+                        ? {
+                              conversationId,
+                              translate:
+                                  descriptions.groupLabels
+                                      .groupDescriptionDisplay
+                                      .displayedLocale !== null,
+                          }
+                        : undefined,
+                } as const;
+            },
+            { isolationLevel: "repeatable read" },
+        ),
+    );
+    if (result.wake) await wake?.(result.wake);
+    return { status: result.status };
+}
+
 export async function readMappingReport({
     db,
     conversationSlugId,
@@ -219,6 +314,7 @@ export async function readMappingReport({
                 kind: "report",
                 isClosed,
                 hasSurvey,
+                closingResultStatus: manifest.closingResultStatus,
                 hasUnansweredOpinions:
                     live && audience.kind === "participant" && audience.userId
                         ? await hasUnansweredOpinions({
@@ -242,8 +338,6 @@ export async function readMappingReport({
                     resolvedGroupCount: view.resolvedGroupCount,
                     options: mappingReportOptions(view.options),
                 },
-                servedInputMode:
-                    manifest.closedAnalysisSelection?.servedInputMode,
             } satisfies z.infer<typeof Dto.mappingReportResponse>;
             const frameKey = manifest.frameKey;
             if (!frameKey || !snapshot) {
@@ -275,6 +369,18 @@ export async function readMappingReport({
                 ...report,
                 opinions,
                 frame: {
+                    descriptionAction: descriptions.needsDescriptionRequest
+                        ? await mappingDescriptionAction({
+                              db: tx,
+                              candidateId: frameKey.candidateId,
+                              locale: descriptions.locale,
+                              hasEnglish:
+                                  descriptions.groupLabels
+                                      .groupDescriptionDisplay
+                                      .displayedLocale !== null,
+                              options: view.options,
+                          })
+                        : undefined,
                     descriptionCursor: mappingDescriptionCursor({
                         conversationSlugId,
                         frameKey,

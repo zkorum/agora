@@ -674,8 +674,9 @@ does not imply physical erasure of all stored data or numerical snapshots.
 
 ### survey withdrawal
 
-Removal of a survey response from live use, distinct from deleting an account
-or erasing retained checkpoint evidence.
+Removal of a survey response from current participation. Withdrawing a whole
+response is distinct from skipping an optional question and preserves retained
+checkpoint evidence.
 
 - UI: Withdraw response (EN, survey flow).
 
@@ -688,23 +689,22 @@ checkpoint identifies a fixed result, not the conversation's current result.
 
 ### closing checkpoint
 
-The stable `analysisCheckpoint` for a finalized close. It follows that close's
-completed Closing result while current and identifies a fixed result after reopening.
+The stable `analysisCheckpoint` for a finalized close. It follows the latest
+published closing result until reopening, then identifies a fixed result.
 
 - Checkpoint reason: `conversation_closed`.
 
-### analysisInputMode
+### closing result
 
-The input basis for the current result of a finalized close: **Closing inputs**
-(`closing`) use inputs retained at that close; **Live inputs** (`live`) use
-currently eligible inputs.
+The result calculated from participation retained at a finalized close.
+Moderation can change which retained inputs count; subsequent withdrawals
+and account deletions leave the published numbers intact.
 
-- Other code names: `closedAnalysisInputMode` (shared DTO).
-- UI: Closing inputs / Live inputs (EN).
-- **Requested mode** is the facilitator's choice; **served mode** is the mode
-  that produced the result currently shown.
-- A Mapping's **default for future closes** is captured when the activity
-  closes. It is separate from the mode a particular close requests or serves.
+### vote withdrawal
+
+Removal of a saved choice, comparison answer or entire QV ballot from current
+participation. A withdrawal after closing takes effect in calculations when
+the activity reopens.
 
 ### participantIndex (retained analysis inputs)
 

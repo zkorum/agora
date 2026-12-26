@@ -1,7 +1,7 @@
 # Deletion worker
 
-Journals and purges accepted account deletions, reclaims survey choices and
-managed images, and applies report retention.
+Journals and purges accepted account deletions, reclaims survey choices,
+obsolete export references and managed images, and applies report retention.
 From `services/deletion-worker`, run `pnpm install --frozen-lockfile` and
 `pnpm typecheck`. [Build and push the image](../../README.md#building-worker-images)
 before running the [Compose jobs](../../scripts/infra/docker-compose-deletion.yml).
@@ -26,6 +26,30 @@ full sweep.
 **`managed-images --apply` has no dry run.** It applies [report retention](#private-reporting-evidence)
 before [image cleanup](#managed-images). Verify holds and authorize both
 operations first. An S3 failure can occur after retention commits.
+
+## Export references
+
+Schedule the `--apply` command hourly on the writer. PostgreSQL marks affected
+conversations as their checkpoints and export requests change. Pending work
+survives downtime; each batch rechecks which references are still needed.
+From the directory containing `docker-compose-deletion.yml`:
+
+```sh
+docker compose -f docker-compose-deletion.yml run --rm deletion-worker export-references
+docker compose -f docker-compose-deletion.yml run --rm deletion-worker export-references --apply
+```
+
+Inspection only reads `conversation_export_disclosure`. Apply requires V0147.4,
+permission to execute `public.prepare_export_reference_cleanup()` and its
+underlying reads and updates, and `DELETE` on `analysis_export_vote_source`.
+Reserve that permission for the deletion worker. It permanently deletes obsolete
+vote reference rows, including already disconnected rows on eligible inputs,
+and clears obsolete survey links. Original votes, numerical snapshots and
+download files are unchanged. Each run admits batches
+for up to ten minutes with a one-second pause between them. Run one copy at
+a time. Exit `0` means no work due, `3` means work remains, `4` means interrupted
+and `1` means failure. Retry the same command after interruption or failure;
+investigate repeated `3` exits before a backlog grows.
 
 ## Account cleanup inspection
 

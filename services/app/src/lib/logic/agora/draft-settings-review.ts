@@ -330,10 +330,6 @@ export function gatheringChanges({
     if (!source) block("source");
     changes.allowNewResponses = mine.allowNewResponses;
   }
-  if (keepMine(field("closeSourceOnPublish"))) {
-    if (!source) block("source");
-    changes.closeSourceOnPublish = mine.closeSourceOnPublish;
-  }
   if (
     mine.communityResultsVisibility !== undefined &&
     keepMine({

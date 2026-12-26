@@ -1,0 +1,288 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f7e81c81-7d8e-408b-abf1-fb9bb02b3b1e",
+  "prevIds": [
+    "2dd5cf07-0220-431a-9307-e43199f63944"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "comparison_analysis_close"
+      ],
+      "writes": [
+        "s|fk|public.comparison_analysis_close.comparison_close_live_stats_snapshot_id_fk",
+        "n|fk|public.comparison_analysis_close.comparison_close_live_stats_snapshot_id_fk",
+        "e|fk|public.comparison_analysis_close.comparison_close_live_stats_snapshot_id_fk",
+        "n|con|public.comparison_analysis_close.comparison_close_live_stats_snapshot_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.comparison_analysis_close",
+        "n|sch|public",
+        "e|col|public.comparison_analysis_close.live_stats_snapshot_id",
+        "e|col|public.comparison_analysis_close.conversation_id"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "comparison_analysis_close"
+      ],
+      "writes": [
+        "s|fk|public.comparison_analysis_close.comparison_close_served_stats_snapshot_id_fk",
+        "n|fk|public.comparison_analysis_close.comparison_close_served_stats_snapshot_id_fk",
+        "e|fk|public.comparison_analysis_close.comparison_close_served_stats_snapshot_id_fk",
+        "n|con|public.comparison_analysis_close.comparison_close_served_stats_snapshot_id_fk"
+      ],
+      "reads": [
+        "n|tbl|public.comparison_analysis_close",
+        "n|sch|public",
+        "e|col|public.comparison_analysis_close.served_stats_snapshot_id",
+        "e|col|public.comparison_analysis_close.conversation_id"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "comparison_analysis_close",
+        "live_stats_snapshot_id"
+      ],
+      "writes": [
+        "s|col|public.comparison_analysis_close.live_stats_snapshot_id",
+        "n|col|public.comparison_analysis_close.live_stats_snapshot_id",
+        "e|col|public.comparison_analysis_close.live_stats_snapshot_id"
+      ],
+      "reads": [
+        "n|tbl|public.comparison_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "comparison_analysis_close",
+        "served_stats_snapshot_id"
+      ],
+      "writes": [
+        "s|col|public.comparison_analysis_close.served_stats_snapshot_id",
+        "n|col|public.comparison_analysis_close.served_stats_snapshot_id",
+        "e|col|public.comparison_analysis_close.served_stats_snapshot_id"
+      ],
+      "reads": [
+        "n|tbl|public.comparison_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "comparison_analysis_close",
+        "failed_live_revision"
+      ],
+      "writes": [
+        "s|col|public.comparison_analysis_close.failed_live_revision",
+        "n|col|public.comparison_analysis_close.failed_live_revision",
+        "e|col|public.comparison_analysis_close.failed_live_revision"
+      ],
+      "reads": [
+        "n|tbl|public.comparison_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_analysis_close",
+        "selected_input_mode"
+      ],
+      "writes": [
+        "s|col|public.conversation_analysis_close.selected_input_mode",
+        "n|col|public.conversation_analysis_close.selected_input_mode",
+        "e|col|public.conversation_analysis_close.selected_input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_analysis_close",
+        "requested_result_revision"
+      ],
+      "writes": [
+        "s|col|public.conversation_analysis_close.requested_result_revision",
+        "n|col|public.conversation_analysis_close.requested_result_revision",
+        "e|col|public.conversation_analysis_close.requested_result_revision"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_analysis_close",
+        "served_input_mode"
+      ],
+      "writes": [
+        "s|col|public.conversation_analysis_close.served_input_mode",
+        "n|col|public.conversation_analysis_close.served_input_mode",
+        "e|col|public.conversation_analysis_close.served_input_mode"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_analysis_close",
+        "selection_revision"
+      ],
+      "writes": [
+        "s|col|public.conversation_analysis_close.selection_revision",
+        "n|col|public.conversation_analysis_close.selection_revision",
+        "e|col|public.conversation_analysis_close.selection_revision"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_analysis_close",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation",
+        "default_closed_analysis_uses_live_inputs"
+      ],
+      "writes": [
+        "s|col|public.conversation.default_closed_analysis_uses_live_inputs",
+        "n|col|public.conversation.default_closed_analysis_uses_live_inputs",
+        "e|col|public.conversation.default_closed_analysis_uses_live_inputs"
+      ],
+      "reads": [
+        "n|tbl|public.conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation",
+        "closing_analysis_uses_live_inputs"
+      ],
+      "writes": [
+        "s|col|public.conversation.closing_analysis_uses_live_inputs",
+        "n|col|public.conversation.closing_analysis_uses_live_inputs",
+        "e|col|public.conversation.closing_analysis_uses_live_inputs"
+      ],
+      "reads": [
+        "n|tbl|public.conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_analysis_close"
+      ],
+      "writes": [
+        "s|ck|public.conversation_analysis_close.conversation_analysis_close_revision_check"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_analysis_close",
+        "n|sch|public",
+        "n|col|public.conversation_analysis_close.source_revision",
+        "n|col|public.conversation_analysis_close.minimum_closing_result_revision",
+        "n|col|public.conversation_analysis_close.served_result_revision",
+        "e|col|public.conversation_analysis_close.source_revision",
+        "e|col|public.conversation_analysis_close.minimum_closing_result_revision",
+        "e|col|public.conversation_analysis_close.served_result_revision"
+      ],
+      "sqlHash": "63a16eed873ce98c"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"comparison_analysis_close\",\"live_stats_snapshot_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"comparison_analysis_close\",\"served_stats_snapshot_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"comparison_analysis_close\",\"failed_live_revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_analysis_close\",\"selected_input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_analysis_close\",\"requested_result_revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_analysis_close\",\"served_input_mode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation_analysis_close\",\"selection_revision\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation\",\"default_closed_analysis_uses_live_inputs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"conversation\",\"closing_analysis_uses_live_inputs\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"comparison_analysis_close\",\"comparison_close_live_stats_snapshot_id_fk\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"comparison_analysis_close\",\"comparison_close_served_stats_snapshot_id_fk\"]"
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"conversation_analysis_close\",\"conversation_analysis_close_revision_check\"]",
+      "set": {
+        "value": "((\"source_revision\" >= 0) and (\"minimum_closing_result_revision\" >= 0) and ((((\"served_result_revision\" is null)) or (\"served_result_revision\" > 0))))"
+      }
+    }
+  ]
+}

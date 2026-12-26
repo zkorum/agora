@@ -80,11 +80,11 @@ function visibleStatementIdentity({
 export function mappingFramePresentation({
   frame,
   opinions,
-  servedInputMode,
+  isClosed,
   liveOpinions,
   checkpoint,
   selectedText,
-}: Pick<MappingReport, "frame" | "opinions" | "servedInputMode"> & {
+}: Pick<MappingReport, "frame" | "opinions" | "isClosed"> & {
   liveOpinions?: MappingReport["opinions"];
   checkpoint: boolean;
   selectedText?: (display: ContributionDisplay) => string | undefined;
@@ -119,10 +119,8 @@ export function mappingFramePresentation({
         content.displayContent.sourceVersion
           ? latest.displayContent
           : content.displayContent;
-      // Retained results can include a former participant's text even
-      // though the current statement can no longer be opened or reported.
       const retainedOnly =
-        (checkpoint || servedInputMode === "closing") &&
+        (checkpoint || isClosed) &&
         !row.isSeed &&
         row.createdAt === undefined &&
         row.username === undefined;
@@ -142,7 +140,7 @@ export function mappingFramePresentation({
       };
     } else if (
       checkpoint ||
-      (servedInputMode === "closing" && content.reason === "statement_deleted")
+      (isClosed && content.reason === "statement_deleted")
     ) {
       display = {
         text:

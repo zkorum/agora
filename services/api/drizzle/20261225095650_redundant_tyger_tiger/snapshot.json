@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "f2b14443-bb0b-4e98-96ba-3bc3671cc8e1",
+  "prevIds": [
+    "f7e81c81-7d8e-408b-abf1-fb9bb02b3b1e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_export_generation",
+        "pinned_closing"
+      ],
+      "writes": [
+        "s|col|public.conversation_export_generation.pinned_closing",
+        "n|col|public.conversation_export_generation.pinned_closing",
+        "e|col|public.conversation_export_generation.pinned_closing"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_export_generation",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_export_generation",
+        "name": "pinned_closing",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

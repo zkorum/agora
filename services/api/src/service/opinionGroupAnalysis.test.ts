@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-    buildAnalysisDescriptionReadiness,
-    shouldUseSystemDescriptions,
-} from "./analysisDescriptionReadiness.js";
-import {
     resolveAnalysisView,
     getRequestedAnalysisView,
     type SnapshotCandidateOption,
@@ -36,72 +32,6 @@ describe("analysis view snapshot defaults", () => {
                 analysisView: "3",
             }),
         ).toBe("3");
-    });
-});
-
-describe("analysis description readiness", () => {
-    it("does not retry when AI labeling is disabled", () => {
-        const readiness = buildAnalysisDescriptionReadiness({
-            aiLabelingEnabled: false,
-            requestedLocale: "fr",
-            englishStatus: "pending",
-            englishExpected: true,
-            requestedStatus: "pending",
-            requestedExpected: true,
-        });
-
-        expect(readiness.english.expected).toBe(false);
-        expect(readiness.requested.expected).toBe(false);
-        expect(
-            shouldUseSystemDescriptions({
-                aiLabelingEnabled: false,
-                requestedLocale: "fr",
-                englishStatus: "ready",
-                englishExpected: true,
-                requestedStatus: "ready",
-                requestedExpected: true,
-            }),
-        ).toBe(false);
-    });
-
-    it("only blocks system descriptions while expected English labels are pending", () => {
-        expect(
-            shouldUseSystemDescriptions({
-                aiLabelingEnabled: true,
-                requestedLocale: "fr",
-                englishStatus: "pending",
-                englishExpected: true,
-                requestedStatus: "pending",
-                requestedExpected: true,
-            }),
-        ).toBe(false);
-        expect(
-            shouldUseSystemDescriptions({
-                aiLabelingEnabled: true,
-                requestedLocale: "fr",
-                englishStatus: "pending",
-                englishExpected: false,
-                requestedStatus: "pending",
-                requestedExpected: true,
-            }),
-        ).toBe(true);
-    });
-
-    it("tracks requested locale status independently from English", () => {
-        const readiness = buildAnalysisDescriptionReadiness({
-            aiLabelingEnabled: true,
-            requestedLocale: "fr",
-            englishStatus: "ready",
-            englishExpected: true,
-            requestedStatus: "pending",
-            requestedExpected: true,
-        });
-
-        expect(readiness.english).toEqual({ expected: true, status: "ready" });
-        expect(readiness.requested).toEqual({
-            expected: true,
-            status: "pending",
-        });
     });
 });
 

@@ -432,18 +432,9 @@ export function createParticipantSurveys() {
         });
         return {
           scope: stage.scope,
-          // A resumed itinerary may start at activity page zero after project completion.
-          isFirstQuestion:
-            stage === stages[0] && question === stage.survey.questions[0],
-          // The view renders only the resolved step. It must not infer the
-          // next question from a downloaded form or its array order.
           question,
           total: active.kind === "question" ? 1 : active.steps.length,
           page: active.kind === "question" ? 0 : active.position,
-          pageOffset:
-            active.kind === "question"
-              ? stage.survey.questions.indexOf(question)
-              : 0,
           get selected() {
             return [...editor.selected];
           },

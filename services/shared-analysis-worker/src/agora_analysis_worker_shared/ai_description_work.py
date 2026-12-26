@@ -16,10 +16,12 @@ from sqlalchemy import (
     String,
     and_,
     case,
+    column,
     false,
     func,
     or_,
     select,
+    table,
     true,
     tuple_,
     type_coerce,
@@ -41,6 +43,7 @@ from agora_analysis_worker_shared.analysis_lifecycle import (
     activatable_analysis_view_ids,
     finalize_closed_analysis,
 )
+from agora_analysis_worker_shared.candidate_eligibility import displayable_candidate_condition
 from agora_analysis_worker_shared.db import (
     CheckpointActivationContext,
     lease_clock,
@@ -246,6 +249,7 @@ class DescriptionTranslationBatchProcessResult:
 class LineageDescriptionBatchProcessResult:
     generated_lineage_ids: list[int]
     failures: dict[int, DescriptionFailure] = field(default_factory=dict)
+    translation_conversation_ids: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1259,15 +1263,26 @@ def recover_expired_ai_description_work(
     return sorted(set(recovered_conversation_ids))
 
 
-def description_materialization_snapshot(engine: Engine, *, translating: bool) -> str | None:
-    """Identify unchanged committed inputs between primary reconciliation polls."""
+@dataclass(frozen=True)
+class DescriptionMaterializationSnapshot:
+    transactions: str
+    latest_request_id: int | None
+
+
+def description_materialization_snapshot(
+    engine: Engine,
+    *,
+    translating: bool,
+    previous: DescriptionMaterializationSnapshot | None = None,
+) -> DescriptionMaterializationSnapshot | None:
     if engine.dialect.name != "postgresql":
         return None
 
-    query = select(func.pg_current_snapshot().cast(String))
+    request = OpinionGroupCandidateDescriptionLocaleRequest
+    query = select(
+        func.pg_current_snapshot().cast(String), select(func.max(request.id)).scalar_subquery()
+    )
     if not translating:
-        # A lineage lease can expire without a commit. Translation leases are
-        # released explicitly by recovery before reassignment.
         active_lease = (
             select(OpinionGroupLineageDescriptionWork.id)
             .where(~_lineage_work_lease_available())
@@ -1275,7 +1290,23 @@ def description_materialization_snapshot(engine: Engine, *, translating: bool) -
         )
         query = query.where(~active_lease)
     with Session(engine) as session:
-        return session.scalar(query)
+        row = session.execute(query).one_or_none()
+        if row is None:
+            return None
+        snapshot = DescriptionMaterializationSnapshot(*row)
+        if previous is not None and previous.latest_request_id == snapshot.latest_request_id:
+            return snapshot
+        locks = table(
+            "pg_locks", column("relation"), column("mode"), column("granted"), schema="pg_catalog"
+        )
+        pending_request_writer = select(locks.c.relation).where(
+            locks.c.relation == func.to_regclass(request.__tablename__),
+            locks.c.mode == "RowExclusiveLock",
+            locks.c.granted.is_(True),
+        )
+        if session.scalar(select(pending_request_writer.exists())):
+            return None
+        return snapshot
 
 
 def materialize_requested_description_translation_work(
@@ -2782,47 +2813,35 @@ def _translation_work_candidate_relevance_conditions(
 
 
 def _effective_preferred_candidate_filter() -> ColumnElement[bool]:
-    # Select against the full result before any caller applies a batch limit.
-    auto_candidate = aliased(OpinionGroupCandidate)
-    auto_variant = aliased(OpinionGroupVariant)
-    auto_assessment = aliased(OpinionGroupCandidateAssessment)
-    higher_priority_auto_candidate_exists = (
-        select(auto_candidate.id)
-        .join(auto_variant, auto_variant.id == auto_candidate.opinion_group_variant_id)
-        .join(auto_assessment, auto_assessment.candidate_id == auto_candidate.id)
+    preferred_count = PolisConversationConfig.preferred_opinion_group_count
+    candidate = aliased(OpinionGroupCandidate)
+    variant = aliased(OpinionGroupVariant)
+    assessment = aliased(OpinionGroupCandidateAssessment)
+    preferred_or_higher_ranked_exists = (
+        select(candidate.id)
+        .join(variant, variant.id == candidate.opinion_group_variant_id)
+        .join(assessment, assessment.candidate_id == candidate.id)
         .where(
-            and_(
-                auto_candidate.snapshot_result_id == OpinionGroupCandidate.snapshot_result_id,
-                auto_candidate.outcome == AnalysisResultOutcomeEnum.success,
-                auto_assessment.hidden_reason.is_(None),
-                auto_assessment.selection_score.is_not(None),
-                or_(
-                    auto_assessment.selection_score
-                    > OpinionGroupCandidateAssessment.selection_score,
-                    and_(
-                        auto_assessment.selection_score
-                        == OpinionGroupCandidateAssessment.selection_score,
-                        auto_variant.group_count > OpinionGroupVariant.group_count,
-                    ),
+            candidate.snapshot_result_id == OpinionGroupCandidate.snapshot_result_id,
+            displayable_candidate_condition(
+                candidate=candidate, assessment=assessment, variant=variant
+            ),
+            or_(
+                variant.group_count == preferred_count,
+                assessment.selection_score > OpinionGroupCandidateAssessment.selection_score,
+                and_(
+                    assessment.selection_score == OpinionGroupCandidateAssessment.selection_score,
+                    variant.group_count > OpinionGroupVariant.group_count,
                 ),
-            )
+            ),
         )
         .exists()
     )
     return and_(
-        OpinionGroupCandidate.outcome == AnalysisResultOutcomeEnum.success,
-        OpinionGroupCandidateAssessment.hidden_reason.is_(None),
-        OpinionGroupCandidateAssessment.selection_score.is_not(None),
+        displayable_candidate_condition(),
         or_(
-            and_(
-                PolisConversationConfig.preferred_opinion_group_count.is_not(None),
-                OpinionGroupVariant.group_count
-                == PolisConversationConfig.preferred_opinion_group_count,
-            ),
-            and_(
-                PolisConversationConfig.preferred_opinion_group_count.is_(None),
-                ~higher_priority_auto_candidate_exists,
-            ),
+            and_(preferred_count.is_not(None), OpinionGroupVariant.group_count == preferred_count),
+            ~preferred_or_higher_ranked_exists,
         ),
     )
 
@@ -3213,134 +3232,83 @@ def _claim_ai_description_locale_work_items_batch(
                         sorted(eager_description_ids)
                     ).desc(),
                 )
+            work = OpinionGroupDescriptionTranslationWork
+            eligible_translation = and_(
+                work.lease_token.is_(None),
+                _retry_cooldown_filter(
+                    last_error_code=work.last_error_code,
+                    last_error_at=work.last_error_at,
+                    retry_cooldown_seconds=retry_cooldown_seconds,
+                ),
+                translation_attempt_filter,
+                translation_work_view_snapshot_filter(
+                    conversation_view_snapshot_ids,
+                    require_activated_view_snapshot=require_activated_view_snapshot,
+                    require_unactivated_view_snapshot=require_unactivated_view_snapshot,
+                ),
+                ~select(OpinionGroupDescriptionTranslation.id)
+                .where(
+                    OpinionGroupDescriptionTranslation.description_id == work.description_id,
+                    OpinionGroupDescriptionTranslation.locale == work.locale,
+                )
+                .exists(),
+            )
             claimable_translation_rows = session.execute(
                 select(
-                    OpinionGroupDescriptionTranslationWork.id,
-                    OpinionGroupDescriptionTranslationWork.conversation_id,
-                    OpinionGroupDescriptionTranslationWork.description_id,
-                    OpinionGroupDescriptionTranslationWork.locale,
-                    OpinionGroupDescriptionTranslationWork.attempt_count,
+                    work.id,
                     Conversation.slug_id.label("conversation_slug_id"),
                 )
-                .join(
-                    Conversation,
-                    Conversation.id == OpinionGroupDescriptionTranslationWork.conversation_id,
-                )
+                .join(Conversation, Conversation.id == work.conversation_id)
                 .join(
                     PolisConversationConfig,
                     PolisConversationConfig.id == Conversation.polis_config_id,
                 )
                 .where(
                     and_(
-                        OpinionGroupDescriptionTranslationWork.conversation_id == conversation_id,
+                        work.conversation_id == conversation_id,
                         PolisConversationConfig.ai_labeling_enabled.is_(True),
                         _processable_conversation_condition(),
-                        OpinionGroupDescriptionTranslationWork.lease_token.is_(None),
-                        _retry_cooldown_filter(
-                            last_error_code=OpinionGroupDescriptionTranslationWork.last_error_code,
-                            last_error_at=OpinionGroupDescriptionTranslationWork.last_error_at,
-                            retry_cooldown_seconds=retry_cooldown_seconds,
-                        ),
-                        translation_attempt_filter,
-                        translation_work_view_snapshot_filter(
-                            conversation_view_snapshot_ids,
-                            require_activated_view_snapshot=require_activated_view_snapshot,
-                            require_unactivated_view_snapshot=require_unactivated_view_snapshot,
-                        ),
-                        ~select(OpinionGroupDescriptionTranslation.id)
-                        .where(
-                            and_(
-                                OpinionGroupDescriptionTranslation.description_id
-                                == OpinionGroupDescriptionTranslationWork.description_id,
-                                OpinionGroupDescriptionTranslation.locale
-                                == OpinionGroupDescriptionTranslationWork.locale,
-                            )
-                        )
-                        .exists(),
+                        eligible_translation,
                         or_(
-                            OpinionGroupDescriptionTranslationWork.non_retryable_ai_description_epoch.is_(
-                                None
-                            ),
+                            work.non_retryable_ai_description_epoch.is_(None),
                             ai_description_epoch
-                            > func.coalesce(
-                                OpinionGroupDescriptionTranslationWork.non_retryable_ai_description_epoch,
-                                0,
-                            ),
+                            > func.coalesce(work.non_retryable_ai_description_epoch, 0),
                         ),
                     )
                 )
                 .order_by(*conversation_translation_order_by)
                 .limit(remaining_claim_limit)
-                .with_for_update(
-                    skip_locked=True,
-                    of=OpinionGroupDescriptionTranslationWork,
-                )
+                .with_for_update(skip_locked=True, of=work)
             ).all()
-            for claimable_translation_row in claimable_translation_rows:
-                if len(claims) >= limit:
-                    break
-
-                lease_token = f"{worker_id}:{uuid.uuid4()}"
-                attempt_count = claimable_translation_row.attempt_count + 1
-                updated_translation_row = session.execute(
-                    update(OpinionGroupDescriptionTranslationWork)
-                    .where(
-                        and_(
-                            OpinionGroupDescriptionTranslationWork.id
-                            == claimable_translation_row.id,
-                            OpinionGroupDescriptionTranslationWork.lease_token.is_(None),
-                            _retry_cooldown_filter(
-                                last_error_code=OpinionGroupDescriptionTranslationWork.last_error_code,
-                                last_error_at=OpinionGroupDescriptionTranslationWork.last_error_at,
-                                retry_cooldown_seconds=retry_cooldown_seconds,
-                            ),
-                            translation_attempt_filter,
-                            translation_work_view_snapshot_filter(
-                                conversation_view_snapshot_ids,
-                                require_activated_view_snapshot=require_activated_view_snapshot,
-                                require_unactivated_view_snapshot=(
-                                    require_unactivated_view_snapshot
-                                ),
-                            ),
-                            ~select(OpinionGroupDescriptionTranslation.id)
-                            .where(
-                                and_(
-                                    OpinionGroupDescriptionTranslation.description_id
-                                    == OpinionGroupDescriptionTranslationWork.description_id,
-                                    OpinionGroupDescriptionTranslation.locale
-                                    == OpinionGroupDescriptionTranslationWork.locale,
-                                )
-                            )
-                            .exists(),
-                        )
-                    )
-                    .values(
-                        attempt_count=attempt_count,
-                        lease_owner=worker_id,
-                        lease_token=lease_token,
-                        lease_expires_at=lease_expires_at,
-                        updated_at=func.now(),
-                    )
-                    .returning(
-                        OpinionGroupDescriptionTranslationWork.id,
-                        OpinionGroupDescriptionTranslationWork.conversation_id,
-                        OpinionGroupDescriptionTranslationWork.description_id,
-                        OpinionGroupDescriptionTranslationWork.locale,
-                        OpinionGroupDescriptionTranslationWork.lease_token,
-                    )
-                ).first()
-                if updated_translation_row is None:
+            if not claimable_translation_rows:
+                continue
+            tokens = {row.id: f"{worker_id}:{uuid.uuid4()}" for row in claimable_translation_rows}
+            leased = session.execute(
+                update(work)
+                .where(work.id.in_(list(tokens)), eligible_translation)
+                .values(
+                    attempt_count=work.attempt_count + 1,
+                    lease_owner=worker_id,
+                    lease_token=case(tokens, value=work.id),
+                    lease_expires_at=lease_expires_at,
+                    updated_at=func.now(),
+                )
+                .returning(work.id, work.description_id, work.locale, work.attempt_count)
+            )
+            leased_by_id = {row.id: row for row in leased}
+            for candidate_row in claimable_translation_rows:
+                translation = leased_by_id.get(candidate_row.id)
+                if translation is None:
                     continue
-
                 claims.append(
                     ClaimedDescriptionTranslationWorkItem(
-                        id=updated_translation_row.id,
-                        conversation_id=updated_translation_row.conversation_id,
-                        conversation_slug_id=claimable_translation_row.conversation_slug_id,
-                        description_id=updated_translation_row.description_id,
-                        locale=updated_translation_row.locale,
-                        attempt_count=attempt_count,
-                        lease_token=updated_translation_row.lease_token,
+                        id=translation.id,
+                        conversation_id=conversation_id,
+                        conversation_slug_id=candidate_row.conversation_slug_id,
+                        description_id=translation.description_id,
+                        locale=translation.locale,
+                        attempt_count=translation.attempt_count,
+                        lease_token=tokens[translation.id],
                     )
                 )
 
@@ -3577,17 +3545,20 @@ def _process_lineage_description_work_items_batch(
                 failures[claim.lineage_id] = outcome
 
         affected_conversation_ids = sorted({claim.conversation_id for claim in completed_claims})
+        translation_conversation_ids: list[int] = []
         if affected_conversation_ids:
-            _materialize_eager_translation_work(
+            translation_conversation_ids = _materialize_eager_translation_work(
                 session,
                 conversation_ids=affected_conversation_ids,
                 require_activated_view_snapshot=require_activated_view_snapshot,
             )
             if claim_scope == _AiDescriptionClaimScope.retry:
-                _materialize_translation_work_for_candidate_locale_requests(
-                    session,
-                    conversation_ids=affected_conversation_ids,
-                    require_activated_view_snapshot=require_activated_view_snapshot,
+                translation_conversation_ids.extend(
+                    _materialize_translation_work_for_candidate_locale_requests(
+                        session,
+                        conversation_ids=affected_conversation_ids,
+                        require_activated_view_snapshot=require_activated_view_snapshot,
+                    )
                 )
                 generated_by_conversation: dict[int, list[int]] = {}
                 for claim in completed_claims:
@@ -3614,6 +3585,7 @@ def _process_lineage_description_work_items_batch(
     return LineageDescriptionBatchProcessResult(
         generated_lineage_ids=sorted(generated_lineage_ids),
         failures=failures,
+        translation_conversation_ids=sorted(set(translation_conversation_ids)),
     )
 
 

@@ -16,7 +16,7 @@ export const guestReviewTranslations = {
     delete: "Delete guest account and sign in",
     cancel: "Cancel",
     warning:
-      "Once accepted, deletion is final. Guest activity won’t count in new Live results. Saved results may keep numbers and text that could identify you even without your username.",
+      "Once accepted, deletion is final. Guest activity won’t count in open or reopened activities. Saved results may keep numbers and text that could identify you even without your username.",
     confirm: "Confirm deletion and sign in",
     deletionAccepted: "Guest account deletion accepted.",
     back: "Back",
@@ -41,7 +41,7 @@ export const guestReviewTranslations = {
     delete: "Supprimer le compte invité et se connecter",
     cancel: "Annuler",
     warning:
-      "Une fois acceptée, la suppression est irréversible. Votre participation en tant qu’invité sera exclue des nouveaux résultats en direct. Les résultats enregistrés peuvent conserver des chiffres et des textes qui permettent de vous identifier même sans votre nom d’utilisateur.",
+      "Une fois la demande acceptée, la suppression est irréversible. Votre participation en tant qu’invité ne comptera plus dans les activités ouvertes ou rouvertes. Les résultats enregistrés peuvent conserver des chiffres et des textes qui pourraient permettre de vous identifier même sans votre nom d’utilisateur.",
     confirm: "Confirmer la suppression et se connecter",
     deletionAccepted: "Demande de suppression du compte invité acceptée.",
     back: "Retour",
@@ -66,7 +66,7 @@ export const guestReviewTranslations = {
     delete: "Eliminar la cuenta de invitado e iniciar sesión",
     cancel: "Cancelar",
     warning:
-      "Una vez aceptada, la eliminación es irreversible. Tu participación como invitado no contará en los nuevos resultados en directo. Los resultados guardados pueden conservar cifras y textos que permitan identificarte incluso sin tu nombre de usuario.",
+      "Una vez aceptada la solicitud, la eliminación es irreversible. Tu participación como invitado no contará en las actividades abiertas ni en las que se reabran. Los resultados guardados pueden conservar cifras y textos que permitan identificarte incluso sin tu nombre de usuario.",
     confirm: "Confirmar la eliminación e iniciar sesión",
     deletionAccepted: "Solicitud de eliminación de la cuenta de invitado aceptada.",
     back: "Volver",
@@ -91,7 +91,7 @@ export const guestReviewTranslations = {
     delete: "Gastkonto löschen und anmelden",
     cancel: "Abbrechen",
     warning:
-      "Sobald die Löschung bestätigt ist, ist sie endgültig. Gastbeiträge zählen bei neuen Live-Ergebnissen nicht mehr. Gespeicherte Ergebnisse können Zahlen und Texte enthalten, die dich auch ohne Benutzernamen erkennbar machen.",
+      "Mit der Annahme des Antrags wird die Löschung endgültig. In offenen oder wieder geöffneten Aktivitäten zählt Ihre Teilnahme als Gast nicht mehr. Gespeicherte Ergebnisse können weiterhin Zahlen und Texte enthalten, an denen man Sie auch ohne Ihren Benutzernamen erkennen könnte.",
     confirm: "Löschung bestätigen und anmelden",
     deletionAccepted: "Antrag auf Löschung des Gastkontos angenommen.",
     back: "Zurück",
@@ -116,7 +116,7 @@ export const guestReviewTranslations = {
     delete: "ゲストアカウントを削除してログイン",
     cancel: "キャンセル",
     warning:
-      "削除は受理後に取り消せません。ゲストの参加は新しいライブ結果から除外されます。保存済みの結果には数値や文章が残ることがあり、ユーザー名がなくても本人を特定できる可能性があります。",
+      "削除申請が受理されると、取り消せません。進行中のアクティビティでも、今後再開されるアクティビティでも、ゲストとしての参加内容は集計されません。保存済みの結果には数値や文章が残ることがあり、ユーザー名がなくても本人を特定できる可能性があります。",
     confirm: "削除を確定してログイン",
     deletionAccepted: "ゲストアカウントの削除申請を受理しました。",
     back: "戻る",
@@ -141,7 +141,7 @@ export const guestReviewTranslations = {
     delete: "删除访客账号并登录",
     cancel: "取消",
     warning:
-      "删除申请一经受理便无法撤销。访客参与将不再计入新的实时结果。已保存的结果可能保留数字和文字，即使没有用户名，仍可能据此识别出你。",
+      "删除申请一经受理便无法撤销。当前开放或今后重新开放的活动都将不再统计你的访客参与记录。已保存的结果可能保留数字和文字，即使没有用户名，仍可能据此识别出你。",
     confirm: "确认删除并登录",
     deletionAccepted: "访客账号删除申请已受理。",
     back: "返回",
@@ -166,7 +166,7 @@ export const guestReviewTranslations = {
     delete: "刪除訪客帳號並登入",
     cancel: "取消",
     warning:
-      "刪除申請一經受理就無法撤銷。訪客參與將不再計入新的即時結果。已儲存的結果可能保留數字和文字，即使沒有使用者名稱，仍可能據此辨識出你。",
+      "刪除申請一經受理就無法撤銷。訪客參與紀錄將不再計入目前開放或日後重新開放的活動結果。已儲存的結果可能保留數字和文字，即使沒有使用者名稱，仍可能據此辨識出你。",
     confirm: "確認刪除並登入",
     deletionAccepted: "已受理訪客帳號刪除申請。",
     back: "返回",
@@ -191,7 +191,7 @@ export const guestReviewTranslations = {
     delete: "Удалить гостевой аккаунт и войти",
     cancel: "Отмена",
     warning:
-      "После принятия заявки удаление необратимо. Участие гостя не будет учитываться в новых текущих результатах. В сохранённых результатах могут остаться числа и тексты, по которым вас можно узнать даже без имени пользователя.",
+      "После принятия заявки отменить удаление нельзя. Ваш вклад в качестве гостя не будет учитываться в активностях, которые открыты сейчас или которые откроют заново. В сохранённых результатах могут остаться числа и тексты, по которым вас можно узнать даже без имени пользователя.",
     confirm: "Подтвердить удаление и войти",
     deletionAccepted: "Заявка на удаление гостевого аккаунта принята.",
     back: "Назад",
@@ -216,7 +216,7 @@ export const guestReviewTranslations = {
     delete: "Конок аккаунтун өчүрүп кирүү",
     cancel: "Жокко чыгаруу",
     warning:
-      "Өчүрүү өтүнүчү кабыл алынгандан кийин аны артка кайтаруу мүмкүн эмес. Конок катары катышууңуз жаңы жандуу жыйынтыктарда эске алынбайт. Сакталган жыйынтыктарда сандар жана текст калышы мүмкүн. Колдонуучу атыңыз жок болсо да, алардан сизди таанып коюшу мүмкүн.",
+      "Өчүрүү өтүнүчү кабыл алынгандан кийин аны жокко чыгаруу мүмкүн эмес. Ачык же кайра ачылган иш-чараларда конок катары жасаган аракеттериңиз эске алынбайт. Сакталган жыйынтыктарда колдонуучу атыңыз көрсөтүлбөсө да, ким экениңизди аныктоого мүмкүндүк берген сандар жана текст калышы мүмкүн.",
     confirm: "Өчүрүүнү ырастап кирүү",
     deletionAccepted: "Конок аккаунтун өчүрүү өтүнүчү кабыл алынды.",
     back: "Артка",
@@ -241,7 +241,7 @@ export const guestReviewTranslations = {
     delete: "अतिथि खाता हटाएँ और लॉग इन करें",
     cancel: "रद्द करें",
     warning:
-      "अनुरोध स्वीकार होने पर खाता हटाने का फ़ैसला बदला नहीं जा सकता। अतिथि के तौर पर आपकी भागीदारी नए लाइव नतीजों में नहीं गिनी जाएगी। सहेजे गए नतीजों में आँकड़े और ऐसा पाठ रह सकता है जिससे उपयोगकर्ता नाम के बिना भी आपकी पहचान हो सकती है।",
+      "अनुरोध स्वीकार होने के बाद खाता हटाने का फ़ैसला बदला नहीं जा सकता। जो गतिविधियाँ अभी खुली हैं या फिर से खुलेंगी, उनमें अतिथि के रूप में आपकी भागीदारी नहीं गिनी जाएगी। सहेजे गए परिणामों में ऐसे आँकड़े और पाठ रह सकते हैं जिनसे आपके उपयोगकर्ता नाम के बिना भी आपकी पहचान हो सकती है।",
     confirm: "हटाने की पुष्टि करें और लॉग इन करें",
     deletionAccepted: "अतिथि खाता हटाने का अनुरोध स्वीकार कर लिया गया है।",
     back: "वापस",
@@ -266,7 +266,7 @@ export const guestReviewTranslations = {
     delete: "حذف حساب الضيف وتسجيل الدخول",
     cancel: "إلغاء",
     warning:
-      "لا يمكن التراجع عن الحذف بعد قبول الطلب. لن تُحتسب مشاركتك كضيف في النتائج المباشرة الجديدة. قد تبقى في النتائج المحفوظة أرقام ونصوص يمكن أن تكشف هويتك حتى من دون اسم المستخدم.",
+      "لا يمكن التراجع عن الحذف بعد قبول الطلب. لن تُحتسب مشاركتك كضيف في الأنشطة المفتوحة أو التي يُعاد فتحها. قد تبقى في النتائج المحفوظة أرقام ونصوص يمكن أن تكشف هويتك حتى من دون اسم المستخدم.",
     confirm: "تأكيد الحذف وتسجيل الدخول",
     deletionAccepted: "تم قبول طلب حذف حساب الضيف.",
     back: "رجوع",
@@ -291,7 +291,7 @@ export const guestReviewTranslations = {
     delete: "حذف حساب مهمان و ورود",
     cancel: "لغو",
     warning:
-      "پس از پذیرش درخواست، حذف برگشت‌ناپذیر است. مشارکت مهمان در نتایج زندهٔ جدید محاسبه نمی‌شود. ممکن است اعداد و متن‌هایی در نتایج ذخیره‌شده باقی بمانند که حتی بدون نام کاربری هویت شما را آشکار کنند.",
+      "پس از پذیرش درخواست، حذف برگشت‌ناپذیر است. مشارکت شما در حالت مهمان در فعالیت‌هایی که باز هستند یا دوباره باز می‌شوند، به حساب نمی‌آید. ممکن است اعداد و متن‌هایی در نتایج ذخیره‌شده باقی بمانند که حتی بدون نام کاربری هویت شما را آشکار کنند.",
     confirm: "تأیید حذف و ورود",
     deletionAccepted: "درخواست حذف حساب مهمان پذیرفته شد.",
     back: "بازگشت",
@@ -316,7 +316,7 @@ export const guestReviewTranslations = {
     delete: "מחיקת חשבון האורח וכניסה",
     cancel: "ביטול",
     warning:
-      "לאחר קבלת בקשת המחיקה אי אפשר לבטל אותה. ההשתתפות כאורח לא תיכלל בתוצאות חדשות בזמן אמת. בתוצאות שנשמרו עשויים להישאר מספרים וטקסט שיכולים לזהות אותך גם בלי שם המשתמש.",
+      "לאחר קבלת בקשת המחיקה אי אפשר לבטל אותה. ההשתתפות דרך חשבון האורח לא תיכלל בתוצאות של פעילויות פתוחות או של פעילויות שייפתחו מחדש. בתוצאות שנשמרו עשויים להישאר מספרים וטקסט שיכולים לזהות אותך גם בלי שם המשתמש שלך.",
     confirm: "אישור המחיקה וכניסה",
     deletionAccepted: "הבקשה למחיקת חשבון האורח התקבלה.",
     back: "חזרה",

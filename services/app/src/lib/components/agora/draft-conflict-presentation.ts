@@ -223,7 +223,6 @@ export function presentDraftConflict({
     case "allowParticipantStatements":
     case "allowOpposition":
     case "allowNewResponses":
-    case "closeSourceOnPublish":
     case "isIndexed":
     case "shareWhenClosed":
       return present({
@@ -232,7 +231,6 @@ export function presentDraftConflict({
           allowParticipantStatements: m.conversation_settings_allow_opinions,
           allowOpposition: m.authoring_opposition,
           allowNewResponses: m.gathering_additional_participants,
-          closeSourceOnPublish: m.project_conversation_actions_close,
           isIndexed: m.conversation_settings_discovery,
           shareWhenClosed: m.conversation_settings_share_when_closed,
         }[conflict.field](),

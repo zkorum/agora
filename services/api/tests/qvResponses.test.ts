@@ -34,7 +34,6 @@ import {
     getClosedVoteWithdrawalStatus,
     withdrawClosedVotes,
 } from "../src/service/closedVoteWithdrawal.js";
-import { setClosedAnalysisInputMode } from "../src/service/closedAnalysisSelection.js";
 import { resolveConversationCreateTarget } from "../src/service/projectAccess.js";
 import { createVoteBufferMock } from "./fixtures/voteBuffer.js";
 import {
@@ -689,7 +688,7 @@ describe("QV explicit saved responses", () => {
     });
 
     it.each([false, true])(
-        "stages Live after survey withdrawal during the first tally for required and optional questions (required=%s)",
+        "keeps the first tally after survey withdrawal (required=%s)",
         async (isRequired) => {
             const f = await fixture();
             const conversationId = f.conversation.id;
@@ -783,7 +782,7 @@ describe("QV explicit saved responses", () => {
                     ),
                 )
                 .orderBy(schema.qvCalculationTable.generation);
-            expect(jobs.map((job) => job.generation)).toEqual([1, 2]);
+            expect(jobs.map((job) => job.generation)).toEqual([1]);
             expect(await f.results()).toMatchObject({ status: "calculating", generation: 1 });
         },
     );
@@ -808,7 +807,7 @@ describe("QV explicit saved responses", () => {
                 closeEpoch: voteBufferEpoch,
             },
         };
-        const { calculationId, closeId } = await db.transaction(async (tx) => {
+        const calculationId = await db.transaction(async (tx) => {
             const calculationId = await stageReadyCalculation({
                 tx,
                 conversationId,
@@ -827,18 +826,13 @@ describe("QV explicit saved responses", () => {
                 .returning();
             if (closed.closedFinalizedAt === null)
                 throw new Error("Missing finalization");
-            const close = first(
-                await tx
-                    .insert(schema.conversationAnalysisCloseTable)
-                    .values({
-                        conversationId,
-                        closeEpoch: voteBufferEpoch,
-                        finalizedAt: closed.closedFinalizedAt,
-                        sourceRevision: 1,
-                    })
-                    .returning(),
-            );
-            return { calculationId, closeId: close.id };
+            await tx.insert(schema.conversationAnalysisCloseTable).values({
+                conversationId,
+                closeEpoch: voteBufferEpoch,
+                finalizedAt: closed.closedFinalizedAt,
+                sourceRevision: 1,
+            });
+            return calculationId;
         });
         await expect(getClosedVoteWithdrawalStatus(owner)).resolves.toEqual({
             available: true,
@@ -870,92 +864,9 @@ describe("QV explicit saved responses", () => {
         });
         expect(await f.results()).toMatchObject({
             status: "ready",
-            generation: 2,
+            generation: 1,
             calculationId,
             participantCount: 1,
-            closedAnalysisSelection: {
-                status: "ready",
-                servedInputMode: "closing",
-            },
-        });
-        const switchToLive = {
-            db,
-            userId: f.actor.userId,
-            request: {
-                conversationSlugId,
-                closeId,
-                selectionRevision: 0,
-                inputMode: "live" as const,
-            },
-        };
-        await expect(
-            setClosedAnalysisInputMode(switchToLive),
-        ).rejects.toMatchObject({ statusCode: 403 });
-        const organization = first(
-            await db
-                .insert(schema.organizationTable)
-                .values({
-                    slug: randomUUID().slice(0, 8),
-                    displayName: "QV facilitators",
-                    defaultLanguageCode: "en",
-                    isFullImagePath: false,
-                    directoryVisibility: "unlisted",
-                })
-                .returning(),
-        );
-        await db.insert(schema.organizationMembershipTable).values({
-            role: "manager",
-            organizationId: organization.id,
-            userId: f.actor.userId,
-        });
-        await db.insert(schema.projectOrganizationOwnershipTable).values({
-            projectId: f.conversation.projectId,
-            organizationId: organization.id,
-        });
-        const updated = await setClosedAnalysisInputMode(switchToLive);
-        await expect(setClosedAnalysisInputMode(switchToLive)).resolves.toEqual(
-            updated,
-        );
-        const expectFallback = async (status: "pending" | "failed") => {
-            expect(await f.results()).toMatchObject({
-                status: "ready",
-                calculationId,
-                closedAnalysisSelection: {
-                    status,
-                    servedInputMode: "closing",
-                    requestedInputMode: "live",
-                },
-            });
-        };
-        await expectFallback("pending");
-        await db
-            .update(schema.qvCalculationTable)
-            .set({ status: "failed" })
-            .where(
-                and(
-                    eq(
-                        schema.qvCalculationTable.conversationId,
-                        conversationId,
-                    ),
-                    eq(schema.qvCalculationTable.generation, 2),
-                ),
-            );
-        await expectFallback("failed");
-        await setClosedAnalysisInputMode({
-            ...switchToLive,
-            request: {
-                ...switchToLive.request,
-                inputMode: "closing",
-                selectionRevision: updated.selectionRevision,
-            },
-        });
-        expect(await f.results()).toMatchObject({
-            status: "ready",
-            calculationId,
-            closedAnalysisSelection: {
-                status: "ready",
-                servedInputMode: "closing",
-            },
         });
         await openConversation({ db, conversationSlugId, valkey: undefined });
         await expect(withdrawClosedVotes(action)).rejects.toMatchObject({

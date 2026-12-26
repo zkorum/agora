@@ -1,6 +1,7 @@
 <script lang="ts">
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
   import {
@@ -25,15 +26,18 @@
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
 
+  import { createOpinionGroupFallbackGrace } from "../../../../../shared/src/opinionGroupDescriptions.js";
   import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import type { ReportSelection } from "./abuse-report.js";
   import ActivitySurveyReport from "./activity-survey-report.svelte";
   import { provideRoutedAnalysisSection } from "./analysis-navigation.js";
   import CheckpointTimeline from "./checkpoint-timeline.svelte";
+  import ClosingResultNotice from "./closing-result-notice.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import { focusAnalysisSection } from "./focus-analysis-section.js";
   import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import MappingDescriptionAction from "./mapping-description-action.svelte";
   import {
     mappingCheckpointLabel,
     mappingFramePresentation,
@@ -50,14 +54,17 @@
   import GroupCountPicker from "./polis-analysis/group-count-picker.svelte";
   import { provideReportTranslations } from "./report-translations.svelte.js";
   import RoutedAnalysisTabs from "./routed-analysis-tabs.svelte";
+  import { getTranslationRequests } from "./translation-requests.svelte.js";
   import type { AnalysisOpinionBody } from "./view-types.js";
 
   let {
     scope,
+    background = false,
     publicSlug,
     exportAction,
   }: {
     scope: ActivityReportScope;
+    background?: boolean;
     publicSlug?: string;
     exportAction?: Snippet;
   } = $props();
@@ -173,6 +180,41 @@
     separateFrame ? selectedQuery.dataUpdatedAt : liveQuery.dataUpdatedAt,
   );
   const descriptionCursor = $derived(report?.frame?.descriptionCursor);
+  const translations = getTranslationRequests();
+  const activated = $derived(translations.owner && new SvelteSet<string>());
+  const descriptionScope = $derived(
+    JSON.stringify([
+      scope.conversationSlugId,
+      scope.getUserId?.(),
+      scope.audience,
+      scope.locale,
+      analysisView,
+      checkpointSlugId,
+    ]),
+  );
+  const descriptionKey = $derived(
+    JSON.stringify([descriptionScope, descriptionCursor]),
+  );
+  const unavailableView = $derived(
+    report?.analysisView.options.some(
+      (option) =>
+        option.view === analysisView && option.status === "unavailable",
+    ) &&
+      !(
+        analysisView === "facilitator_preference" &&
+        report.analysisView.options.some(
+          (option) => option.view === "auto" && option.status !== "unavailable",
+        )
+      ),
+  );
+  const continueGenerating = $derived(
+    canPause && activated?.has(descriptionScope) === true,
+  );
+
+  function activateDescriptions() {
+    if (canPause) activated?.add(descriptionScope);
+  }
+
   const labelsOptions = $derived(
     mappingLabelsOptions({
       scope,
@@ -182,6 +224,65 @@
     }),
   );
   const labelsQuery = createQuery(() => labelsOptions);
+  const receivedLabels = $derived(
+    labelsQuery.data?.labels ?? report?.frame?.labels,
+  );
+  const hasAllLabels = $derived(
+    !!report?.frame &&
+      Object.keys(report.frame.groups).every((key) => !!receivedLabels?.[key]),
+  );
+  const hasFallback = $derived(
+    receivedLabels &&
+      Object.values(receivedLabels).some((label) => label.isEnglishFallback),
+  );
+  const descriptionAction = $derived(
+    labelsQuery.data && hasAllLabels && !hasFallback
+      ? undefined
+      : report?.frame?.descriptionAction,
+  );
+  const grace = createOpinionGroupFallbackGrace(new SvelteSet<string>());
+  const labels = $derived(
+    receivedLabels
+      ? Object.fromEntries(
+          Object.entries(receivedLabels).filter(
+            ([, label]) => !grace.hidden({ scope: descriptionScope, label }),
+          ),
+        )
+      : undefined,
+  );
+
+  function observeFallbackGrace() {
+    const scope = descriptionScope;
+    const labels = receivedLabels ?? {};
+    const options = labelsOptions;
+    const unavailable =
+      translations.descriptionAttempts?.get(descriptionKey) === "retry";
+    let active = true;
+    const stop = untrack(() =>
+      grace.observe({
+        scope,
+        labels,
+        unavailable,
+        check() {
+          if (
+            active &&
+            options === labelsOptions &&
+            typeof options.queryFn === "function" &&
+            document.visibilityState === "visible" &&
+            !background &&
+            !paused
+          )
+            void labelsQuery.refetch({ cancelRefetch: false });
+        },
+      }),
+    );
+    return () => {
+      active = false;
+      stop();
+    };
+  }
+
+  $effect(observeFallbackGrace);
 
   function discardPause() {
     playback = { scope: playbackScope };
@@ -314,11 +415,11 @@
           frame: report.frame
             ? {
                 ...report.frame,
-                labels: labelsQuery.data?.labels ?? report.frame.labels,
+                labels: labels ?? report.frame.labels,
               }
             : undefined,
           opinions: report.opinions,
-          servedInputMode: report.servedInputMode,
+          isClosed: report.isClosed,
           liveOpinions: paused ? allowedReport?.opinions : undefined,
           selectedText,
           checkpoint: checkpointSlugId !== undefined,
@@ -534,6 +635,32 @@
   {/if}
 {/snippet}
 
+{#snippet descriptions(atGroups: boolean)}
+  {#if !background && !paused && !unavailableView && descriptionCursor && descriptionAction && (atGroups || descriptionAction === "automatic" || continueGenerating)}
+    {#key translations.owner}
+      {#key `${descriptionKey}:${descriptionAction}`}
+        <MappingDescriptionAction
+          action={descriptionAction}
+          {atGroups}
+          {hasAllLabels}
+          {continueGenerating}
+          {activateDescriptions}
+          locale={scope.locale}
+          body={{
+            conversationSlugId: scope.conversationSlugId,
+            audience: scope.audience,
+            descriptionCursor,
+            analysisView,
+            checkpointSlugId,
+          }}
+          {descriptionKey}
+          refresh={() => (separateFrame ? selectedQuery : liveQuery).refetch()}
+        />
+      {/key}
+    {/key}
+  {/if}
+{/snippet}
+
 {#snippet analysisTabs()}
   <RoutedAnalysisTabs
     bind:this={mountedTabs}
@@ -620,15 +747,12 @@
     <ActivitySkeleton view="analysis" />
   {:else if report && presentation && section !== "survey"}
     {@render reportError()}
-    {#if report.servedInputMode}
-      <p class="text-sm text-ink-base">
-        {report.servedInputMode === "closing"
-          ? m.result_inputs_closing()
-          : m.result_inputs_live()}
-      </p>
+    {#if checkpointSlugId === undefined && report.isClosed}
+      <ClosingResultNotice status={report.closingResultStatus} />
     {/if}
     {#key frameSelection}
       <MappingReportResults
+        {descriptions}
         {headingId}
         {section}
         {participant}

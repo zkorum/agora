@@ -1,4 +1,7 @@
-import type { OpinionListFilter } from "src/shared/types/dto";
+import type {
+  AnalysisFrameGroupLabels,
+  OpinionListFilter,
+} from "src/shared/types/dto";
 import type { PolisClusters, PolisKey } from "src/shared/types/zod";
 
 export type CommentFilterOptions = OpinionListFilter;
@@ -32,11 +35,13 @@ type PolisCluster = NonNullable<PolisClusters[PolisKey]>;
 export function getDisplayPolisClusters({
   clusters,
   aiLabelingEnabled,
+  hiddenFallbackLabels,
 }: {
   clusters: Partial<PolisClusters>;
   aiLabelingEnabled: boolean;
+  hiddenFallbackLabels?: AnalysisFrameGroupLabels["labels"];
 }): Partial<PolisClusters> {
-  if (aiLabelingEnabled) {
+  if (aiLabelingEnabled && !hiddenFallbackLabels) {
     return clusters;
   }
 
@@ -44,11 +49,14 @@ export function getDisplayPolisClusters({
   for (const key of POLIS_KEYS) {
     const cluster = clusters[key];
     if (cluster !== undefined) {
-      displayClusters[key] = {
-        ...cluster,
-        aiLabel: undefined,
-        aiSummary: undefined,
-      };
+      displayClusters[key] =
+        aiLabelingEnabled && !hiddenFallbackLabels?.[key]?.isEnglishFallback
+          ? cluster
+          : {
+              ...cluster,
+              aiLabel: undefined,
+              aiSummary: undefined,
+            };
     }
   }
 

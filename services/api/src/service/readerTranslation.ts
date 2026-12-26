@@ -1,5 +1,6 @@
+import { createHash } from "node:crypto";
 import { httpErrors } from "@fastify/sensible";
-import type { Script } from "@valkey/valkey-glide";
+import { type Script, TimeUnit } from "@valkey/valkey-glide";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { BaseLogger } from "pino";
 import type { z } from "zod";
@@ -9,6 +10,7 @@ import {
     enqueueContentTranslationWork,
 } from "@/shared-backend/contentTranslationQueue.js";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { VALKEY_QUEUE_KEYS } from "@/shared-backend/valkeyQueues.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import type { Dto } from "@/shared/types/dto.js";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "@/shared/types/turnstile.js";
@@ -29,6 +31,8 @@ import {
 import type { createContentTranslationAvailabilityService } from "./contentTranslationAvailability.js";
 import { toConversationContentFetchResponse } from "./conversationContent.js";
 import { requestGatheringContentTranslation } from "./gatheringTranslation.js";
+import { parseMappingDescriptionCursor } from "./mappingDescriptionCursor.js";
+import { requestMappingGroupDescriptions } from "./mappingReport.js";
 import { requestParticipantTranslation } from "./participantTranslation.js";
 import { toProjectDisplayContent } from "./projectPage.js";
 import type { ValkeyRef } from "./valkeyRef.js";
@@ -41,7 +45,31 @@ interface Reader {
     onRateLimited: (retryAfterMs: number) => void;
 }
 
+function liveMappingVerificationKey({
+    reader,
+    request,
+    userId,
+}: {
+    reader: Reader;
+    request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    userId: string | undefined;
+}) {
+    const scope = [
+        reader.didWrite,
+        userId,
+        request.audience,
+        request.conversationSlugId,
+        request.analysisView ?? "facilitator_preference",
+        reader.displayLanguage,
+    ];
+    const digest = createHash("sha256")
+        .update(JSON.stringify(scope))
+        .digest("hex");
+    return `mapping:verified:${digest}`;
+}
+
 interface Dependencies {
+    requireMappingVerification: boolean;
     db: PostgresJsDatabase;
     availability: ReturnType<
         typeof createContentTranslationAvailabilityService
@@ -55,6 +83,7 @@ interface Dependencies {
 }
 
 export function createReaderTranslationService({
+    requireMappingVerification,
     db,
     availability,
     valkeyRef,
@@ -64,23 +93,34 @@ export function createReaderTranslationService({
     log,
     logProviderError,
 }: Dependencies) {
-    // Admission is lazy: an available variant or an in-progress job costs no
-    // challenge or quota. Keep the queue connection stable across the recheck.
     function admission({
         reader: { token, onRateLimited },
         requesterId,
         valkey,
+        verifiedMapping,
     }: {
         reader: Reader;
         requesterId: string;
         valkey: ValkeyRef["current"];
+        verifiedMapping?: string;
     }) {
         return async () => {
-            if (verifyChallenge && !token)
-                throw httpErrors.createError(
-                    TURNSTILE_CHALLENGE_REQUIRED,
-                    "Translation verification required",
-                );
+            if (verifyChallenge && !token) {
+                let verified = false;
+                if (verifiedMapping && valkey) {
+                    try {
+                        verified =
+                            (await valkey.exists([verifiedMapping])) === 1;
+                    } catch (error) {
+                        logProviderError(error);
+                    }
+                }
+                if (!verified)
+                    throw httpErrors.createError(
+                        TURNSTILE_CHALLENGE_REQUIRED,
+                        "Translation verification required",
+                    );
+            }
             if (!valkey)
                 throw httpErrors.serviceUnavailable(
                     "Translation queue unavailable",
@@ -158,6 +198,70 @@ export function createReaderTranslationService({
             }),
             work: { db, valkey, queueScript, log, now: nowZeroMs() },
         };
+    }
+
+    async function requestMappingDescriptions({
+        reader,
+        request,
+    }: {
+        reader: Reader;
+        request: z.infer<typeof Dto.mappingDescriptionsRequest>;
+    }) {
+        if (requireMappingVerification && !verifyChallenge)
+            throw httpErrors.serviceUnavailable("Verification unavailable");
+        const userId = getPersonalizationUserId(reader.deviceStatus);
+        if (
+            request.audience === "management" &&
+            !reader.deviceStatus.isLoggedIn
+        )
+            throw httpErrors.unauthorized();
+        const valkey = valkeyRef.current;
+        const verifiedMapping =
+            verifyChallenge &&
+            request.checkpointSlugId === undefined &&
+            parseMappingDescriptionCursor(request.descriptionCursor).mode ===
+                "live"
+                ? liveMappingVerificationKey({ reader, request, userId })
+                : undefined;
+        const admit = admission({
+            reader,
+            valkey,
+            requesterId: userId ?? reader.didWrite,
+            verifiedMapping,
+        });
+        await admit();
+        const result = await requestMappingGroupDescriptions({
+            db,
+            request,
+            async wake({ conversationId, translate }) {
+                const key = translate
+                    ? VALKEY_QUEUE_KEYS.MAPPING_TRANSLATION_DIRTY
+                    : VALKEY_QUEUE_KEYS.MAPPING_DESCRIPTION_DIRTY;
+                try {
+                    await valkey?.zadd(key, [
+                        { element: String(conversationId), score: Date.now() },
+                    ]);
+                } catch (error) {
+                    logProviderError(error);
+                }
+            },
+            displayLanguage: reader.displayLanguage,
+            audience:
+                request.audience === "management" &&
+                reader.deviceStatus.isLoggedIn
+                    ? { kind: "management", userId: reader.deviceStatus.userId }
+                    : { kind: "participant", userId },
+        });
+        if (verifiedMapping && reader.token && valkey) {
+            try {
+                await valkey.set(verifiedMapping, "1", {
+                    expiry: { type: TimeUnit.Seconds, count: 60 },
+                });
+            } catch (error) {
+                logProviderError(error);
+            }
+        }
+        return result;
     }
 
     async function readProject({
@@ -342,6 +446,7 @@ export function createReaderTranslationService({
     }
 
     return {
+        requestMappingDescriptions,
         requestParticipant,
         readProject,
         readConversation,

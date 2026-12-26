@@ -28,7 +28,6 @@ import {
     getProjectManagementNavigation,
     getProjectManagementOverview,
 } from "@/service/projectManagement.js";
-import { readPublishedMappingResultPreference } from "@/service/publishedMappingResultPreference.js";
 import { getPublishedParticipationSettings } from "@/service/publishedParticipationSettings.js";
 import { Dto } from "@/shared/types/dto.js";
 import {
@@ -89,21 +88,6 @@ export const projectManagementOverviewRoutes: FastifyPluginCallbackZod<
         },
         async (request) =>
             await changeManagedProjectListing({
-                db,
-                userId: await auth.requireAuthenticatedUserId(request),
-                ...request.body,
-            }),
-    );
-    api.post(
-        "/conversation/management/mapping/result-preference/get",
-        {
-            schema: {
-                body: Dto.getConversationForEditRequest,
-                response: { 200: Dto.publishedMappingResultPreference },
-            },
-        },
-        async (request) =>
-            await readPublishedMappingResultPreference({
                 db,
                 userId: await auth.requireAuthenticatedUserId(request),
                 ...request.body,

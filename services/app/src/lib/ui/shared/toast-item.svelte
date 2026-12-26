@@ -13,8 +13,8 @@
   let focused = $state(false);
   let previousFocus: HTMLElement | undefined;
 
-  // A replacement notice starts a fresh lifetime without remounting its button.
-  function lifetime({ id, link, action }: ToastNotice) {
+  function lifetime({ id, link, action, persistent }: ToastNotice) {
+    if (persistent) return;
     let remaining = link || action ? 8000 : 4000;
     return () => {
       if (hovered || focused) return;
@@ -42,6 +42,7 @@
   function dismiss() {
     if (focused && previousFocus?.isConnected)
       previousFocus.focus({ preventScroll: true });
+    notice.onDismiss?.();
     onDismiss(notice.id);
   }
 </script>

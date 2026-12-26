@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from .generated_models import (
     ActivityExportFormat,
-    AnalysisInputMode,
     AnalysisSnapshot,
     Conversation,
     ConversationExportDisclosure,
@@ -85,7 +84,7 @@ class Job:
     attempt: int
     snapshot_id: int | None
     disclosure_revision: int
-    input_mode: AnalysisInputMode = AnalysisInputMode.live
+    pinned_closing: bool = False
 
 
 def active_request() -> ColumnElement[bool]:
@@ -96,9 +95,7 @@ def active_request() -> ColumnElement[bool]:
     )
 
 
-def latest_export_view(
-    session: Session, *, conversation: Conversation
-) -> tuple[int, AnalysisInputMode] | None:
+def latest_export_view(session: Session, *, conversation: Conversation) -> tuple[int, bool] | None:
     frame = served_frame(session, conversation_id=conversation.id)
     if frame is None:
         return None
@@ -126,7 +123,7 @@ def latest_export_view(
         return None
     id_, captured, has_metadata, revoked_at = row
     return (
-        (id_, frame.input_mode)
+        (id_, frame.pinned_closing)
         if conversation.is_closed or revoked_at is not None or (captured and has_metadata)
         else None
     )
@@ -192,7 +189,7 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
             ):
                 selected = latest_export_view(session, conversation=conversation)
                 if selected is not None:
-                    generation.view_snapshot_id, generation.pinned_input_mode = selected
+                    generation.view_snapshot_id, generation.pinned_closing = selected
                 if generation.view_snapshot_id is None and conversation.closed_finalized_at is None:
                     if conversation.is_closed:
                         generation.waiting_closing_epoch = conversation.vote_buffer_epoch
@@ -221,7 +218,7 @@ def claim(engine: Engine) -> Job | Literal["retired"] | None:
             attempt=generation.attempts + 1,
             snapshot_id=generation.view_snapshot_id,
             disclosure_revision=revision,
-            input_mode=generation.pinned_input_mode,
+            pinned_closing=generation.pinned_closing,
         )
         if not active:
             session.execute(

@@ -1,5 +1,6 @@
 import axios, { type AxiosError, isAxiosError } from "axios";
 import { DefaultApiAxiosParamCreator } from "src/api";
+import { observeMaintenance } from "src/shared/browser/maintenance";
 import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
 import { detectInitialDisplayLanguage } from "src/utils/language";
 import { processEnv } from "src/utils/processEnv";
@@ -132,6 +133,13 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
+    if (isAxiosError(error) && error.response?.status === 503) {
+      observeMaintenance({
+        status: error.response.status,
+        marker: error.response.headers?.["x-agora-maintenance"],
+        origin: processEnv.VITE_API_BASE_URL || "",
+      });
+    }
     if (await shouldRefreshAuthAfterUnauthorized(error)) {
       await refreshAuthStateAfterUnauthorizedRequest();
     }

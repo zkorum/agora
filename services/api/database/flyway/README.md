@@ -59,7 +59,7 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. From `services/api`, run `pnpm db:info`. Expect successful history through
    V0136 and only V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2, V0142, V0143 and V0144 pending. Run
+   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0147.4 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -79,7 +79,7 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through V0144. Old writers are incompatible.
+   Keep them offline through [V0147.4](#upgrade-from-v0144). Old writers are incompatible.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become
@@ -205,6 +205,51 @@ With an unlisted personal project, verify that publishing into “+ Listed
 activities” leaves the original unlisted. Check both projects in Svelte. Confirm that authored
 translations use only project languages and that Mapping descriptions still
 load on demand. Resume workers from the matching release before accepting imports.
+
+## Upgrade from V0144
+
+Verify a restorable backup and drain and stop the services and jobs in step 4
+of [Upgrade from V0136](#upgrade-from-v0136). From `services/api`, apply
+V0144.1 through V0147.4 together with `pnpm db:migrate`. Keep services offline if
+any phase fails. Resolve the failure and retry before deploying matching
+API, worker and client builds. V0145 permanently drops Live selections and
+defaults. For rollback, follow the restore procedure below.
+
+V0144.1 returns previously Live results to the latest published Closing
+Mapping generation, the last processed Closing comparison result, or the
+original result for credit voting and closes without a replacement. It
+preserves pending moderation targets. V0146–V0147 preserve the input label
+on pinned exports, permanently remove Live QV plural batches and their derived
+rankings, and drop the input-mode enum. Existing export files are unchanged.
+
+V0147.1–V0147.3 permanently remove superseded non-checkpoint snapshots and
+their unused calculation data across comparison, Mapping and QV activities.
+Mapping cleanup removes description jobs and language requests for retired
+groupings while retaining generated descriptions and active leases.
+They retain checkpoint results and dependencies, current results, export
+pins and shared evidence. This is a one-time cleanup. Rehearse it on a
+restored copy to estimate downtime, temporary disk space and WAL volume.
+Compare checkpoint IDs and export pins before and after migration. If the
+QV generation guard fails, inspect newer calculations for retained survey
+or ranking references before retrying. Do not delete those references to
+force the upgrade.
+
+V0147.4 replaces the cleanup function called by older export workers. If
+upgrading from V0147.3 alone, stop or upgrade the export worker before
+applying V0147.4 to avoid repeated cleanup errors. The migration does not
+delete export references. Pending work accumulates until the separate
+[deletion job](../../../deletion-worker/README.md#export-references) runs.
+
+Check pending results before and after workers resume:
+
+```sql
+SELECT c.id, x.minimum_closing_result_revision, x.served_result_revision
+FROM conversation c JOIN conversation_analysis_close x
+  ON x.conversation_id = c.id AND x.close_epoch = c.vote_buffer_epoch
+WHERE c.is_closed AND c.closed_finalized_at = x.finalized_at
+  AND c.closing_target_revision = x.source_revision
+  AND x.minimum_closing_result_revision > coalesce(x.served_result_revision, 0);
+```
 
 ## Verify the upgrade
 

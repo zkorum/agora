@@ -451,6 +451,106 @@ test("draft Settings keeps local input and keyboard Retry through a failed refre
   await expect(opener).toBeFocused();
 });
 
+test("Mapping retries generation and loads the new draft revision before publication", async ({
+  page,
+}) => {
+  const id = crypto.randomUUID();
+  const selection = {
+    sourceType: "gathering",
+    sourceConversationSlugId: "garden01",
+    closeSourceOnPublish: false,
+    selectedResponses: [
+      { responseSlugId: "idea001", sourceVersion: crypto.randomUUID() },
+    ],
+  };
+  const suggestion = {
+    suggestionId: crypto.randomUUID(),
+    content: "Protect the old orchard",
+    accepted: true,
+  };
+  let status: "failed" | "queued" | "ready" = "failed";
+  const generation = () => ({
+    id,
+    status,
+    stateVersion: status === "failed" ? 1 : status === "queued" ? 2 : 3,
+    omittedCandidates: 0,
+  });
+  const revision = () => draft.revision + Number(status === "ready");
+  await page.route("**/conversation/draft/**/resolve", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/mapping/resolve")
+        ? {
+            ...mapping,
+            draft: { ...mapping.draft, revision: revision() },
+            publicationOwners: [
+              {
+                organizationSlugId: "tR4eeOTjts8T-Yin-MockQ",
+                name: "Planning team",
+              },
+            ],
+          }
+        : { kind: "unavailable" },
+    }),
+  );
+  await page.route("**/conversation/draft/linked/review", (route) =>
+    route.fulfill({
+      json: {
+        draftSlugId,
+        revision: revision(),
+        review: {
+          kind: "selected",
+          sourceTitle: "Garden ideas",
+          canCloseSource: true,
+          needsRefresh: false,
+          selection,
+          mappingGeneration: { ...generation(), canRetry: status === "failed" },
+          mappingSuggestions: status === "ready" ? [suggestion] : [],
+        },
+      },
+    }),
+  );
+  await page.route("**/linked/retry-mapping-generation", (route) => {
+    status = "queued";
+    return route.fulfill({ json: generation() });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openDraft({ page, conversationType: "polis" });
+  const publish = page.getByRole("banner").getByRole("button", {
+    name: messages.project_workspace_publish_tab,
+  });
+  const statements = page.getByRole("region", {
+    name: messages.authoring_seed_opinions,
+  });
+  await statements.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(
+    statements.getByText(messages.linked_mapping_generation_preparing),
+  ).toBeVisible();
+  await expect(publish).toBeDisabled();
+  await expect(publish).toHaveAttribute("aria-busy", "true");
+  const allow = page.getByRole("switch", {
+    name: messages.conversation_settings_allow_opinions,
+  });
+  await allow.click();
+  await expect(
+    page.getByRole("banner").getByRole("button", {
+      name: messages.participant_statement_draft_save,
+      exact: true,
+    }),
+  ).toBeEnabled();
+  status = "ready";
+  await expect(statements.getByText(suggestion.content)).toBeVisible({
+    timeout: 10000,
+  });
+  await expect(allow).toBeChecked();
+  await allow.click();
+  await expect(publish).toBeEnabled();
+  await publish.click();
+  const confirmation = page.getByRole("dialog", {
+    name: messages.project_workspace_publish_tab,
+  });
+  await expect(confirmation.getByRole("switch")).toBeChecked();
+});
+
 test("an empty Mapping blocks publication unless participants can contribute", async ({
   page,
 }) => {
@@ -882,9 +982,11 @@ test("a newer saved draft requires another publication review even if its title 
   const publish = page.getByRole("banner").getByRole("button", {
     name: messages.project_workspace_publish_tab,
   });
-  const dialog = page.getByRole("dialog", { name: messages.authoring_create });
+  const dialog = page.getByRole("dialog", {
+    name: messages.project_workspace_publish_tab,
+  });
   const confirm = dialog.getByRole("button", {
-    name: messages.authoring_create,
+    name: messages.project_workspace_publish_tab,
   });
   await publish.click();
   await expect(confirm).toBeEnabled();
@@ -1541,11 +1643,12 @@ test("a Mapping import keeps saved and unsaved choices through a failed draft re
   );
   await openDraft({ page, conversationType: "prioritizing" });
   await page
-    .getByRole("button", { name: messages.linked_picker_change })
+    .getByRole("button", { name: messages.linked_picker_choose })
     .click();
   const picker = page.getByRole("dialog", {
     name: messages.linked_picker_choose,
   });
+  await picker.getByRole("button", { name: messages.auth_continue }).click();
   await expect(
     picker.getByRole("checkbox", { name: "More shade" }),
   ).toBeChecked();

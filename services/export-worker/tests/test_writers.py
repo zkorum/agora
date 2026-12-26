@@ -22,7 +22,7 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             activityType="polis",
             votingPresentation="list",
             status="open",
-            inputMode="Activated",
+            inputMode="Live inputs",
             createdAt=when,
             editedAt=when,
             exportedAt=when,
@@ -142,6 +142,7 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
         assert any(c.hyperlink for c in book["Overview"]["A"])
         assert book["Participants"]["C2"].value == 0
         overview = dict(book["Overview"].values)
+        assert "Analysis based on" not in overview
         assert overview["Directory edition"] == edition
         assert (
             next(c for c in book["Overview"]["B"] if c.value == edition).hyperlink.target == release
@@ -194,6 +195,9 @@ def test_files_join_and_keep_literal_text_and_dates(tmp_path):
             None,
         )
         assert book["Survey answers"]["E2"].data_type == "s"
+    spreadsheet(capture, path=tmp_path / "legacy.xlsx", metadata={**metadata, "status": "closed"})
+    with closing(load_workbook(tmp_path / "legacy.xlsx")) as legacy:
+        assert dict(legacy["Overview"].values)["Analysis based on"] == "Live inputs"
     parquet_package(capture, path=tmp_path / "package.zip", metadata=metadata)
     with zipfile.ZipFile(tmp_path / "package.zip") as archive:
         manifest = json.loads(archive.read("datapackage.json"))

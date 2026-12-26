@@ -1,6 +1,8 @@
+import { QBtn, QIcon, QSpinner, Quasar } from "quasar";
 import type { PolisClusters, PolisKey } from "src/shared/types/zod";
+import type { MappingDescriptionControl } from "src/utils/analysis/useMappingDescriptions";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createApp, h, nextTick, reactive } from "vue";
+import { createApp, h, nextTick, reactive, ref } from "vue";
 
 vi.mock("src/composables/ui/useComponentI18n", () => ({
   useComponentI18n: () => ({ t: (key: string) => key }),
@@ -109,6 +111,7 @@ function mountGroups(clusters = createClusters()) {
     clusters,
     totalParticipantCount: 40,
     aiLabelingEnabled: false,
+    descriptionControl: ref<MappingDescriptionControl>(),
     conversationScrollContext: {
       actionBarElement: null,
       scrollContainerElement: null,
@@ -122,7 +125,7 @@ function mountGroups(clusters = createClusters()) {
   const app = createApp({
     render: () => h(OpinionGroupTab, { ...props, currentTab: "Groups" }),
   });
-  app.component("QIcon", { template: "<span />" });
+  app.use(Quasar, { components: { QBtn, QIcon, QSpinner } });
   app.mount(container);
   unmountCallbacks.push(() => app.unmount());
 
@@ -136,6 +139,7 @@ function mountGroups(clusters = createClusters()) {
   }
 
   return {
+    container,
     props,
     selectedGroup: () =>
       container
@@ -153,6 +157,40 @@ function mountGroups(clusters = createClusters()) {
 }
 
 describe("opinion group selection continuity", () => {
+  it("keeps the selected group visible while descriptions are prepared", async () => {
+    const groups = mountGroups();
+    const submit = vi.fn<() => Promise<void>>();
+    groups.props.aiLabelingEnabled = true;
+    groups.props.descriptionControl = {
+      kind: "generate",
+      sending: false,
+      limited: false,
+      failed: false,
+      submit,
+    };
+    await groups.selectGroup("1");
+    const button = Array.from(groups.container.querySelectorAll("button")).find(
+      (item) => item.textContent.includes("generateDescriptions")
+    );
+    expect(groups.container.textContent).not.toContain(
+      "groupsSubtitlePendingAi"
+    );
+    button?.click();
+    expect(submit).toHaveBeenCalledOnce();
+    groups.props.descriptionControl = {
+      ...groups.props.descriptionControl,
+      sending: true,
+    };
+    await nextTick();
+    expect(groups.container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    groups.props.descriptionControl = { kind: "preparing" };
+    await nextTick();
+    expect(
+      groups.container.querySelector('[role="status"]')?.textContent
+    ).toContain("preparingDescriptions");
+    expect(groups.selectedGroup()).toBe("1");
+  });
+
   it("initially selects the user's group, including when analysis loads later", async () => {
     const groups = mountGroups({});
 

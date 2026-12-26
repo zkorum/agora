@@ -13,6 +13,7 @@ import {
     opinionGroupCandidateTable,
     opinionGroupDescriptionTable,
     opinionGroupDescriptionTranslationTable,
+    opinionGroupDescriptionTranslationWorkTable as translationWork,
     opinionGroupLineageTable,
     opinionGroupSpecTable,
     opinionGroupTable,
@@ -26,6 +27,7 @@ import {
     eq,
     exists,
     getColumns,
+    gt,
     inArray,
     isNotNull,
     isNull,
@@ -34,7 +36,6 @@ import {
     type SQL,
     type SQLWrapper,
 } from "drizzle-orm";
-import { hasSwitchablePolisCloseEvidence } from "@/shared-backend/analysisScheduler.js";
 import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { alias } from "drizzle-orm/pg-core";
@@ -42,25 +43,17 @@ import type {
     AnalysisViewOption as LegacyAnalysisViewOption,
     AnalysisViewOptionCandidate,
     AnalysisViewState as LegacyAnalysisViewState,
-    ClosedAnalysisSelection,
+    AnalysisFrameManifest,
 } from "@/shared/types/dto.js";
 import type { AnalysisView } from "@/shared/types/zod.js";
-import {
-    type SupportedDisplayLanguageCodes,
-    ZodSupportedDisplayLanguageCodes,
-} from "@/shared/languages.js";
-import {
-    type AnalysisDescriptionReadiness,
-    buildAnalysisDescriptionReadiness,
-    shouldUseSystemDescriptions,
-} from "./analysisDescriptionReadiness.js";
+import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
 import {
     currentAnalysisCloseCondition,
-    hasFailedPolisWork,
+    getClosingResultStatus,
+    hasFailedClosingAnalysis,
     polisCheckpointReplacement,
     readableAnalysisConversationCondition,
 } from "./closedAnalysisQueries.js";
-import { describeClosedAnalysisSelection } from "./closedAnalysisSelectionState.js";
 
 // Only the Vue wire schema still describes commercially locked selections.
 export type AnalysisViewOption = Exclude<
@@ -85,20 +78,17 @@ function activatedPolisLiveViewCondition() {
     );
 }
 
-export function publishedPolisLiveView({
+function publishedPolisLiveView({
     db,
     conversationId,
-    revision,
 }: {
     db: ReplicaDatabase;
-    conversationId: number | SQLWrapper;
-    revision: number | SQLWrapper | undefined;
+    conversationId: number;
 }) {
     const snapshot = analysisSnapshotTable;
     const view = conversationViewSnapshotTable;
     return db
         .select({
-            id: view.id,
             snapshotId: view.analysisSnapshotId,
             resultId: sql<number>`${analysisSnapshotResultTable.id}`.as(
                 "result_id",
@@ -134,9 +124,6 @@ export function publishedPolisLiveView({
         .where(
             and(
                 eq(snapshot.conversationId, conversationId),
-                revision === undefined
-                    ? undefined
-                    : eq(snapshot.dataGeneration, revision),
                 eq(analysisSpecTable.analysisFamily, "opinion_groups"),
                 activatedPolisLiveViewCondition(),
             ),
@@ -155,7 +142,6 @@ export async function getDiscoverRoutingSnapshotId({
     const live = publishedPolisLiveView({
         db,
         conversationId,
-        revision: undefined,
     }).as("live_result");
     const rows = await db
         .select({
@@ -192,8 +178,6 @@ export async function getDiscoverRoutingSnapshotId({
         : undefined;
 }
 
-type AiDescriptionLocaleStatus = "pending" | "ready" | "fallback";
-
 export interface SelectedOpinionGroupCandidate {
     conversationId: number;
     viewSnapshotId: number;
@@ -203,7 +187,6 @@ export interface SelectedOpinionGroupCandidate {
     candidateId: number;
     groupCount: number;
     aiLabelingEnabled: boolean;
-    useSystemDescriptions: boolean;
 }
 
 export interface AnalysisConversationViewSnapshot {
@@ -233,11 +216,16 @@ interface SelectableSnapshotCandidateOption extends SnapshotCandidateOption {
 }
 
 export interface OpinionGroupAnalysisSelection {
+    missingDescriptions?: {
+        createdAt: Date;
+        locale: SupportedDisplayLanguageCodes;
+        hasEnglish: boolean;
+    };
     candidate: SelectedOpinionGroupCandidate | undefined;
     viewState: AnalysisViewState;
     displayableGroupCounts: number[];
     conversationViewSnapshot?: AnalysisConversationViewSnapshot;
-    closedAnalysisSelection?: ClosedAnalysisSelection;
+    closingResultStatus?: AnalysisFrameManifest["closingResultStatus"];
     surveySource?: PolisSurveySource;
     emptyReason?: string;
 }
@@ -288,7 +276,7 @@ export function polisResultTarget({
 
 type OpinionGroupSelectionParams = {
     db: PostgresJsDatabase;
-    displayLanguage?: string;
+    descriptionLanguage?: SupportedDisplayLanguageCodes;
     analysisView?: AnalysisView;
     target?: PolisResultTarget;
 } & ConversationSelector;
@@ -534,31 +522,19 @@ export function resolveAnalysisView({
     };
 }
 
-async function buildDerivedAnalysisDescriptionReadiness({
+async function findMissingOpinionGroupDescriptions({
     db,
-    aiLabelingEnabled,
-    requestedLocale,
+    locale,
+    createdAt,
     candidateId,
 }: {
     db: PostgresJsDatabase;
-    aiLabelingEnabled: boolean;
-    requestedLocale: SupportedDisplayLanguageCodes;
+    locale: SupportedDisplayLanguageCodes;
+    createdAt: Date;
     candidateId: number;
-}): Promise<AnalysisDescriptionReadiness> {
-    if (!aiLabelingEnabled) {
-        return buildAnalysisDescriptionReadiness({
-            aiLabelingEnabled,
-            requestedLocale,
-            englishStatus: null,
-            englishExpected: false,
-            requestedStatus: null,
-            requestedExpected: false,
-        });
-    }
-
+}) {
     const rows = await db
         .select({
-            lineageId: opinionGroupLineageTable.id,
             systemDescriptionId: opinionGroupLineageTable.systemDescriptionId,
             translationId: opinionGroupDescriptionTranslationTable.id,
         })
@@ -574,59 +550,23 @@ async function buildDerivedAnalysisDescriptionReadiness({
                     opinionGroupDescriptionTranslationTable.descriptionId,
                     opinionGroupLineageTable.systemDescriptionId,
                 ),
-                eq(
-                    opinionGroupDescriptionTranslationTable.locale,
-                    requestedLocale,
-                ),
+                eq(opinionGroupDescriptionTranslationTable.locale, locale),
             ),
         )
         .where(eq(opinionGroupTable.candidateId, candidateId));
 
-    const uniqueLineageRows = Array.from(
-        new Map(rows.map((row) => [row.lineageId, row])).values(),
-    );
-    const englishExpected = uniqueLineageRows.length > 0;
-    const englishReady =
-        englishExpected &&
-        uniqueLineageRows.every((row) => row.systemDescriptionId !== null);
-    const englishStatus: AiDescriptionLocaleStatus | null = englishExpected
-        ? englishReady
-            ? "ready"
-            : "fallback"
-        : null;
-
-    const requestedExpected =
-        requestedLocale !== "en" &&
-        englishReady &&
-        uniqueLineageRows.length > 0;
-    const requestedReady =
-        requestedExpected &&
-        uniqueLineageRows.every((row) => row.translationId !== null);
-    const requestedStatus: AiDescriptionLocaleStatus | null = requestedExpected
-        ? requestedReady
-            ? "ready"
-            : "fallback"
-        : null;
-
-    return buildAnalysisDescriptionReadiness({
-        aiLabelingEnabled,
-        requestedLocale,
-        englishStatus,
-        englishExpected,
-        requestedStatus,
-        requestedExpected,
-    });
+    if (!rows.length) return;
+    const hasEnglish = rows.every((row) => row.systemDescriptionId !== null);
+    if (
+        hasEnglish &&
+        (locale === "en" || rows.every((row) => row.translationId !== null))
+    )
+        return;
+    return { createdAt, locale, hasEnglish };
 }
 
 function getDefinedIds(ids: (number | null)[]): number[] {
     return Array.from(new Set(ids.filter((id): id is number => id !== null)));
-}
-
-function getSupportedDisplayLanguage(
-    displayLanguage: string,
-): SupportedDisplayLanguageCodes {
-    const parsed = ZodSupportedDisplayLanguageCodes.safeParse(displayLanguage);
-    return parsed.success ? parsed.data : "en";
 }
 
 async function fetchSnapshotCandidateOptions({
@@ -729,18 +669,55 @@ export async function getDescriptionTextsByGroupId({
             group.adminDescriptionId,
         ]),
     );
+    const descriptionsById = await getLocalizedDescriptions({
+        db,
+        descriptionIds,
+        displayLanguage,
+    });
+    return new Map(
+        groups.map((group) => [
+            group.groupId,
+            resolveDescriptionText({
+                adminDescriptionId: group.adminDescriptionId,
+                systemDescriptionId: group.systemDescriptionId,
+                descriptionsById,
+            }),
+        ]),
+    );
+}
+
+export async function getLocalizedDescriptions({
+    db,
+    descriptionIds,
+    displayLanguage,
+    includeTranslationState = false,
+}: {
+    db: PostgresJsDatabase;
+    descriptionIds: number[];
+    displayLanguage: SupportedDisplayLanguageCodes;
+    includeTranslationState?: boolean;
+}) {
     const descriptionRows =
         descriptionIds.length === 0
             ? []
             : await db
                   .select({
                       id: opinionGroupDescriptionTable.id,
+                      locale: opinionGroupDescriptionTable.locale,
                       label: opinionGroupDescriptionTable.label,
                       summary: opinionGroupDescriptionTable.summary,
                       translatedLabel:
                           opinionGroupDescriptionTranslationTable.label,
                       translatedSummary:
                           opinionGroupDescriptionTranslationTable.summary,
+                      workId: translationWork.id,
+                      processing: gt(
+                          translationWork.leaseExpiresAt,
+                          sql`now()`,
+                      ).mapWith(Boolean),
+                      failedAt: translationWork.lastErrorAt,
+                      blockedEpoch:
+                          translationWork.nonRetryableAiDescriptionEpoch,
                   })
                   .from(opinionGroupDescriptionTable)
                   .leftJoin(
@@ -756,27 +733,41 @@ export async function getDescriptionTextsByGroupId({
                           ),
                       ),
                   )
+                  .leftJoin(
+                      translationWork,
+                      includeTranslationState && displayLanguage !== "en"
+                          ? and(
+                                isNull(
+                                    opinionGroupDescriptionTranslationTable.id,
+                                ),
+                                eq(
+                                    translationWork.descriptionId,
+                                    opinionGroupDescriptionTable.id,
+                                ),
+                                eq(translationWork.locale, displayLanguage),
+                            )
+                          : sql`false`,
+                  )
                   .where(
                       inArray(opinionGroupDescriptionTable.id, descriptionIds),
                   );
-    const descriptionsById = new Map(
+    return new Map(
         descriptionRows.map((row) => [
             row.id,
             {
+                sourceLocale: row.locale,
+                translated: row.translatedLabel !== null,
+                translationState:
+                    row.workId === null
+                        ? undefined
+                        : row.processing
+                          ? ("processing" as const)
+                          : row.failedAt !== null || row.blockedEpoch !== null
+                            ? ("failed" as const)
+                            : ("queued" as const),
                 label: row.translatedLabel ?? row.label,
                 summary: row.translatedSummary ?? row.summary,
             },
-        ]),
-    );
-
-    return new Map(
-        groups.map((group) => [
-            group.groupId,
-            resolveDescriptionText({
-                adminDescriptionId: group.adminDescriptionId,
-                systemDescriptionId: group.systemDescriptionId,
-                descriptionsById,
-            }),
         ]),
     );
 }
@@ -835,6 +826,7 @@ function polisResultQuery({
                 polisConversationConfigTable.facilitatorPreferenceRevision,
             aiLabelingEnabled: polisConversationConfigTable.aiLabelingEnabled,
             viewSnapshotId: sql<number>`${view.id}`.as("view_snapshot_id"),
+            viewCreatedAt: view.createdAt,
             surveyAggregateSnapshotId: view.surveyAggregateSnapshotId,
             closeReplacementGeneration: view.closeReplacementGeneration,
             participantCount: view.participantCount,
@@ -915,11 +907,8 @@ export function servedPolisViewQueries(
         .select({
             id: close.id,
             conversationId: close.conversationId,
-            servedInputMode: close.servedInputMode,
+            minimumClosingResultRevision: close.minimumClosingResultRevision,
             servedResultRevision: close.servedResultRevision,
-            selectedInputMode: close.selectedInputMode,
-            requestedResultRevision: close.requestedResultRevision,
-            selectionRevision: close.selectionRevision,
         })
         .from(close)
         .where(
@@ -1000,31 +989,16 @@ export function servedPolisViewQueries(
             ),
         )
         .innerJoinLateral(boundView, sql`true`)
-        .where(
-            and(
-                eq(analysisSpecTable.analysisFamily, "opinion_groups"),
-                eq(currentClose.servedInputMode, "closing"),
-            ),
-        )
+        .where(eq(analysisSpecTable.analysisFamily, "opinion_groups"))
         .orderBy(desc(boundView.createdAt), desc(boundView.id))
         .limit(1);
-    const liveView = publishedPolisLiveView({
-        db,
-        conversationId: currentClose.conversationId,
-        revision: currentClose.servedResultRevision,
-    }).as("served_polis_live_view");
-    const liveViewId = db
-        .select({ id: liveView.id })
-        .from(currentClose)
-        .innerJoinLateral(liveView, sql`true`)
-        .where(eq(currentClose.servedInputMode, "live"));
     return {
         currentClose,
         ordinaryFilter: and(
             notExists(currentCloseQuery),
             activatedPolisLiveViewCondition(),
         ),
-        closedFilter: eq(view.id, finalizedViewId.unionAll(liveViewId)),
+        closedFilter: eq(view.id, finalizedViewId),
     };
 }
 
@@ -1110,23 +1084,13 @@ async function readServedPolisResult(scope: PolisResultScope) {
     const rows = await db
         .select({
             result: getColumns(served),
-            close: {
-                closeId: currentClose.id,
-                selectionRevision: currentClose.selectionRevision,
-                selectedInputMode: currentClose.selectedInputMode,
-                servedInputMode: currentClose.servedInputMode,
-                requestedResultRevision: currentClose.requestedResultRevision,
-                servedResultRevision: currentClose.servedResultRevision,
-            },
-            failed: sql<boolean>`${hasFailedPolisWork({
+            minimumClosingResultRevision:
+                currentClose.minimumClosingResultRevision,
+            servedResultRevision: currentClose.servedResultRevision,
+            failed: sql<boolean>`${hasFailedClosingAnalysis({
                 db,
                 conversationId: currentClose.conversationId,
-                revision: currentClose.requestedResultRevision,
-                usesClosingInputs: sql`(${eq(currentClose.selectedInputMode, "closing")})`,
-            })}`,
-            isSwitchable: sql<boolean>`${hasSwitchablePolisCloseEvidence({
-                db,
-                closeId: currentClose.id,
+                revision: currentClose.minimumClosingResultRevision,
             })}`,
         })
         .from(served)
@@ -1137,19 +1101,20 @@ async function readServedPolisResult(scope: PolisResultScope) {
     const row = rows.at(0);
     return {
         result: row?.result,
-        closedAnalysisSelection: row?.close
-            ? describeClosedAnalysisSelection({
-                  ...row.close,
-                  failed: row.failed,
-                  isSwitchable: row.isSwitchable,
-              })
-            : undefined,
+        closingResultStatus:
+            row && row.minimumClosingResultRevision !== null
+                ? getClosingResultStatus({
+                      target: row.minimumClosingResultRevision,
+                      published: row.servedResultRevision,
+                      failed: row.failed,
+                  })
+                : undefined,
     };
 }
 
 export async function getOpinionGroupAnalysisSelection({
     db,
-    displayLanguage = "en",
+    descriptionLanguage,
     analysisView,
     target = { kind: "current" },
     ...selector
@@ -1157,7 +1122,7 @@ export async function getOpinionGroupAnalysisSelection({
     const scope = { db, selector };
     const requestedView = getRequestedAnalysisView({ analysisView });
     let result: PolisResultRow | undefined;
-    let closedAnalysisSelection: ClosedAnalysisSelection | undefined;
+    let closingResultStatus: AnalysisFrameManifest["closingResultStatus"];
     if (target.kind === "checkpoint") {
         const checkpoint = await resolvePolisCheckpoint({
             ...scope,
@@ -1190,8 +1155,7 @@ export async function getOpinionGroupAnalysisSelection({
             ),
         });
     } else {
-        ({ result, closedAnalysisSelection } =
-            await readServedPolisResult(scope));
+        ({ result, closingResultStatus } = await readServedPolisResult(scope));
     }
     if (!result) {
         const emptyContext = await getEmptyAnalysisSelectionContext({
@@ -1212,7 +1176,6 @@ export async function getOpinionGroupAnalysisSelection({
         });
     }
 
-    const requestedLocale = getSupportedDisplayLanguage(displayLanguage);
     const surveySource: PolisSurveySource | undefined =
         result.surveyAggregateSnapshotId !== null
             ? {
@@ -1221,7 +1184,7 @@ export async function getOpinionGroupAnalysisSelection({
                   aggregateSnapshotId: result.surveyAggregateSnapshotId,
                   canUseRetiredSurvey:
                       target.kind === "checkpoint" ||
-                      closedAnalysisSelection?.servedInputMode === "closing",
+                      closingResultStatus !== undefined,
               }
             : result.closeReplacementGeneration !== null
               ? {
@@ -1236,7 +1199,7 @@ export async function getOpinionGroupAnalysisSelection({
         return createEmptyAnalysisViewSelection({
             requestedView,
             conversationViewSnapshot,
-            closedAnalysisSelection,
+            closingResultStatus,
             surveySource,
             emptyReason: "No displayable analysis is available yet.",
         });
@@ -1264,29 +1227,21 @@ export async function getOpinionGroupAnalysisSelection({
             viewState,
             displayableGroupCounts,
             conversationViewSnapshot,
-            closedAnalysisSelection,
+            closingResultStatus,
             surveySource,
             emptyReason: `Agora could not form ${groupCount} meaningful groups for this checkpoint.`,
         };
     }
-    const descriptionReadiness = await buildDerivedAnalysisDescriptionReadiness(
-        {
-            db,
-            aiLabelingEnabled: result.aiLabelingEnabled,
-            requestedLocale,
-            candidateId: candidate.candidateId,
-        },
-    );
-    const useSystemDescriptions = shouldUseSystemDescriptions({
-        aiLabelingEnabled: result.aiLabelingEnabled,
-        requestedLocale,
-        englishStatus: descriptionReadiness.english.status,
-        englishExpected: descriptionReadiness.english.expected,
-        requestedStatus: descriptionReadiness.requested.status,
-        requestedExpected: descriptionReadiness.requested.expected,
-    });
-
     return {
+        missingDescriptions:
+            result.aiLabelingEnabled && descriptionLanguage
+                ? await findMissingOpinionGroupDescriptions({
+                      db,
+                      candidateId: candidate.candidateId,
+                      createdAt: result.viewCreatedAt,
+                      locale: descriptionLanguage,
+                  })
+                : undefined,
         candidate: {
             conversationId: result.conversationId,
             viewSnapshotId: result.viewSnapshotId,
@@ -1296,10 +1251,9 @@ export async function getOpinionGroupAnalysisSelection({
             candidateId: candidate.candidateId,
             groupCount: candidate.groupCount,
             aiLabelingEnabled: result.aiLabelingEnabled,
-            useSystemDescriptions,
         },
         conversationViewSnapshot,
-        closedAnalysisSelection,
+        closingResultStatus,
         surveySource,
         viewState,
         displayableGroupCounts,
@@ -1309,14 +1263,14 @@ export async function getOpinionGroupAnalysisSelection({
 function createEmptyAnalysisViewSelection({
     requestedView,
     conversationViewSnapshot,
-    closedAnalysisSelection,
+    closingResultStatus,
     surveySource,
     emptyReason,
     options = [],
 }: {
     requestedView: AnalysisView;
     conversationViewSnapshot?: AnalysisConversationViewSnapshot;
-    closedAnalysisSelection?: ClosedAnalysisSelection;
+    closingResultStatus?: AnalysisFrameManifest["closingResultStatus"];
     surveySource?: PolisSurveySource;
     emptyReason: string;
     options?: AnalysisViewOption[];
@@ -1324,7 +1278,7 @@ function createEmptyAnalysisViewSelection({
     return {
         candidate: undefined,
         conversationViewSnapshot,
-        closedAnalysisSelection,
+        closingResultStatus,
         surveySource,
         emptyReason,
         displayableGroupCounts: [],

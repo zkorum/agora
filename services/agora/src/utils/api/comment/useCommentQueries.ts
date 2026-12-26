@@ -10,6 +10,7 @@ import {
   type SupportedDisplayLanguageCodes,
   ZodSupportedDisplayLanguageCodes,
 } from "src/shared/languages";
+import { OPINION_GROUP_TRANSLATION_CHECK_MS } from "src/shared/opinionGroupDescriptions";
 import type {
   AnalysisFrameGroupLabels,
   AnalysisFrameGroups,
@@ -125,7 +126,7 @@ type CompleteAnalysisData = AnalysisData & {
   divisive: AnalysisFrameOpinionList;
 };
 
-function frameKeyQueryPart(
+export function frameKeyQueryPart(
   frameKey: AnalysisFrameKey
 ): readonly (number | string)[] {
   return [
@@ -267,6 +268,11 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
     labelCatchUpFrames.get(query) === frameKey &&
     queryClient.getQueryCache().get(query.queryHash) === query;
   let attempts = 0;
+  const checkEarly = Object.values(groupLabels?.labels ?? {}).some(
+    (label) =>
+      label?.isEnglishFallback &&
+      (!label.translationState || label.translationState === "queued")
+  );
   const attempt = async (): Promise<void> => {
     if (!isCurrent()) {
       if (labelCatchUpFrames.get(query) === frameKey)
@@ -301,8 +307,10 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
         labelCatchUpFrames.delete(query);
         return;
       }
-      // A label read cannot discover a replacement frame. Refresh its manifest
-      // before asking the active view to assemble itself again.
+      if (attempts === 1 && checkEarly) {
+        schedule();
+        return;
+      }
       await queryClient.invalidateQueries({
         queryKey: ["analysisFrameManifest", ...analysisQueryKey.slice(1)],
         exact: true,
@@ -322,9 +330,14 @@ function scheduleFrameLabelCatchUp(params: FrameLabelCatchUpParams): void {
     if (isCurrent() && attempts < LABEL_CATCH_UP_MAX_ATTEMPTS) schedule();
   };
   function schedule(): void {
-    setTimeout(() => {
-      void attempt();
-    }, LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS);
+    setTimeout(
+      () => {
+        void attempt();
+      },
+      attempts === 0 && checkEarly
+        ? OPINION_GROUP_TRANSLATION_CHECK_MS
+        : LIVE_ANALYSIS_CATCH_UP_INTERVAL_MS
+    );
   }
   schedule();
 }
@@ -427,7 +440,11 @@ export async function fetchAnalysisDataWithCache({
     }),
   ]);
 
-  if (manifest.aiLabelsExpected && analysisQueryKey !== undefined) {
+  if (
+    manifest.aiLabelsExpected &&
+    manifest.descriptions?.action !== "generate" &&
+    analysisQueryKey !== undefined
+  ) {
     scheduleFrameLabelCatchUp({
       queryClient,
       fetchAnalysisFrameGroupLabels,
@@ -521,8 +538,7 @@ export function useAnalysisQuery({
         analysisQueryKey: resolvedQueryKey,
         viewerScope: resolvedViewerScope,
         refreshManifest:
-          previousAnalysis?.manifest?.closedAnalysisSelection?.status ===
-          "pending",
+          previousAnalysis?.manifest?.closingResultStatus === "pending",
       });
 
       const snapshot = analysisData.conversationViewSnapshot;
@@ -530,7 +546,7 @@ export function useAnalysisQuery({
         !signal.aborted &&
         resolvedCheckpointViewSnapshotId === undefined &&
         snapshot !== undefined &&
-        analysisData.manifest?.closedAnalysisSelection === undefined
+        analysisData.manifest?.closingResultStatus === undefined
       ) {
         updateConversationQueryCache({
           queryClient,
@@ -558,10 +574,8 @@ export function useAnalysisQuery({
       () => toValue(enabled) && toValue(conversationSlugId) !== ""
     ),
     staleTime: () => getAnalysisStaleTime(toValue(voteCount)),
-    // Poll only an active pending read as a fallback for missed events and
-    // terminal worker failures. The backend alone decides whether to retry.
     refetchInterval: (query) =>
-      query.state.data?.manifest?.closedAnalysisSelection?.status === "pending"
+      query.state.data?.manifest?.closingResultStatus === "pending"
         ? 10_000
         : false,
     // Note: When votes/comments happen, markAnalysisAsStale() is called

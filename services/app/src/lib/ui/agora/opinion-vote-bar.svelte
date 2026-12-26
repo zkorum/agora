@@ -24,43 +24,72 @@
 </script>
 
 <div
-  class={[
-    "mt-4.5 mb-3 flex w-full overflow-hidden rounded-full",
-    compact ? "h-3 gap-1.5" : "h-2 bg-sky-lighter",
-  ]}
-  role="img"
-  aria-label={voteBreakdown
-    .map((vote) => `${vote.label}: ${vote.percentage}%`)
-    .join(", ")}
+  class={aligned
+    ? `
+      @container/votes max-w-104
+      motion-safe:animate-[fade-in_160ms_ease-out]
+    `
+    : "contents"}
 >
-  {#each voteBreakdown as vote (vote.choice)}<span
-      class={[
-        "basis-(--vote-share)",
-        colors[vote.choice],
-        compact && "rounded-full",
-      ]}
-      style:--vote-share={`${vote.percentage}%`}
-    ></span>{/each}
-</div>
-<ul
-  aria-label={m.opinion_feed_votes()}
-  class={[
-    "m-0 list-none p-0",
-    aligned ? "grid max-w-104 grid-cols-3 gap-1" : "flex flex-wrap gap-5",
-  ]}
->
-  {#each voteBreakdown as vote (vote.choice)}<li
-      class={["flex gap-1 text-xs text-ink-light", !compact && "flex-col"]}
-    >
-      <span class="flex items-center gap-1.5"
-        ><i class={["size-1.5 rounded-full", colors[vote.choice]]}
-        ></i>{vote.label}</span
-      ><span
-        ><AnimatedAmount
-          amount={vote.count}
-          exact={aligned}
-          scope={opinionSlugId}
-        /> ({formatExactAmount(vote.percentage)}%)</span
+  <div
+    class={[
+      "flex w-full overflow-hidden rounded-full",
+      aligned ? "mt-3 mb-2" : "mt-4.5 mb-3",
+      compact ? "h-3 gap-1.5" : "h-2 bg-sky-lighter",
+    ]}
+    role="img"
+    aria-label={voteBreakdown
+      .map((vote) => `${vote.label}: ${vote.percentage}%`)
+      .join(", ")}
+  >
+    {#each voteBreakdown as vote (vote.choice)}<span
+        class={[
+          "basis-(--vote-share)",
+          aligned && "motion-safe:transition-all motion-safe:duration-200",
+          colors[vote.choice],
+          compact && "rounded-full",
+        ]}
+        style:--vote-share={`${vote.percentage}%`}
+      ></span>{/each}
+  </div>
+  <ul
+    aria-label={m.opinion_feed_votes()}
+    class={[
+      "m-0 list-none p-0",
+      aligned
+        ? `
+          grid grid-cols-3 gap-0.5
+          @3xs/votes:gap-1
+          @2xs/votes:gap-2
+          @min-[26rem]/votes:gap-4
+        `
+        : "flex flex-wrap gap-5",
+    ]}
+  >
+    {#each voteBreakdown as vote (vote.choice)}<li
+        class={[
+          "flex gap-1 text-xs text-ink-light",
+          aligned
+            ? `
+              justify-center text-center tabular-nums
+              @min-[26rem]/votes:text-sm
+            `
+            : !compact && "flex-col",
+        ]}
       >
-    </li>{/each}
-</ul>
+        <span class={aligned ? "sr-only" : "flex items-center gap-1.5"}
+          ><i class={["size-1.5 rounded-full", colors[vote.choice]]}
+          ></i>{vote.label}</span
+        ><span
+          ><span class={aligned ? "font-medium text-ink-base" : undefined}
+            ><AnimatedAmount
+              amount={vote.count}
+              exact={aligned}
+              scope={opinionSlugId}
+            /></span
+          >
+          ({formatExactAmount(vote.percentage)}%)</span
+        >
+      </li>{/each}
+  </ul>
+</div>

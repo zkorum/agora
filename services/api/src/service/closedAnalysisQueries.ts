@@ -9,6 +9,8 @@ import {
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { ReplicaDatabase } from "@/shared-backend/db.js";
+import type { z } from "zod";
+import type { Dto } from "@/shared/types/dto.js";
 import {
     analysisWorkStateTable,
     conversationAnalysisCloseTable,
@@ -59,8 +61,19 @@ export function currentAnalysisCloseCondition() {
     );
 }
 
-// A closing checkpoint follows completed Closing publications. Reopening
-// fences further publication, leaving the last completed result in place.
+export function getClosingResultStatus({
+    target,
+    published,
+    failed,
+}: {
+    target: number;
+    published: number | null;
+    failed: boolean;
+}): z.infer<typeof Dto.closingResultStatus> {
+    if ((published ?? 0) >= target) return "ready";
+    return failed ? "failed" : "pending";
+}
+
 export function polisCheckpointReplacement(db: ReplicaDatabase) {
     const reason = conversationViewSnapshotCheckpointReasonTable;
     const close = polisAnalysisCloseTable;
@@ -93,16 +106,14 @@ export function polisCheckpointReplacement(db: ReplicaDatabase) {
         .as("latest_checkpoint_closing_view");
 }
 
-export function hasFailedPolisWork({
+export function hasFailedClosingAnalysis({
     db,
     conversationId,
     revision,
-    usesClosingInputs,
 }: {
     db: PostgresJsDatabase;
     conversationId: number | SQLWrapper;
     revision: number | SQLWrapper;
-    usesClosingInputs: SQLWrapper;
 }) {
     const work = analysisWorkStateTable;
     return exists(
@@ -112,7 +123,7 @@ export function hasFailedPolisWork({
             .where(
                 and(
                     eq(work.conversationId, conversationId),
-                    eq(work.usesClosingInputs, usesClosingInputs),
+                    eq(work.usesClosingInputs, true),
                     eq(work.nonRetryableGeneration, revision),
                     isNull(work.runningDataGeneration),
                 ),

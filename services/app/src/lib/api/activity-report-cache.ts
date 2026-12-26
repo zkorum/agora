@@ -20,7 +20,6 @@ import { mappingLabelsKey, mappingReportKey } from "./mapping-report.js";
 import { projectManagementListKey } from "./project-management-cache.js";
 import { projectManagementOverviewKey } from "./project-management-overview.js";
 import { managedGatheringResponsesKey } from "./published-gathering.js";
-import { mappingResultPreferenceKey } from "./published-mapping-setup.js";
 import { qvResultsKey } from "./published-qv.js";
 import type { VisibilityMethod } from "./results-visibility.js";
 
@@ -150,6 +149,33 @@ export function refreshConversationPages({
   });
 }
 
+export function refreshAfterSourceClose({
+  cache,
+  userId,
+  projectSlugId,
+  source,
+}: {
+  cache: QueryClient;
+  userId: string;
+  projectSlugId: string;
+  source: { id: string; conversationType: "polis" | "gathering" };
+}) {
+  refreshAfterActivityLifecycle({
+    cache,
+    userId,
+    projectSlugId,
+    conversationSlugId: source.id,
+    method: source.conversationType === "polis" ? "mapping" : "gathering",
+    isClosed: undefined,
+  });
+  void cache.invalidateQueries({
+    predicate: ({ meta, queryKey }) =>
+      queryKey[0] !== managedGatheringResponsesKey &&
+      meta?.privateResultsUserId === userId &&
+      meta.managedConversationSlugId === source.id,
+  });
+}
+
 export function refreshAfterActivityLifecycle({
   cache,
   userId,
@@ -163,42 +189,36 @@ export function refreshAfterActivityLifecycle({
   projectSlugId: string;
   conversationSlugId: string;
   method: VisibilityMethod;
-  isClosed: boolean;
+  isClosed: boolean | undefined;
 }) {
-  if (method === "mapping" || method === "gathering") {
+  if (method === "gathering") {
     void cache.invalidateQueries({
-      queryKey: [
-        method === "mapping"
-          ? mappingResultPreferenceKey
-          : managedGatheringResponsesKey,
-        userId,
-        conversationSlugId,
-      ],
+      queryKey: [managedGatheringResponsesKey, userId, conversationSlugId],
     });
   }
   const project = {
     queryKey: [projectManagementOverviewKey, userId, projectSlugId],
   };
-  // Keep the confirmed status visible on Back even if the overview refresh fails.
   void cache.cancelQueries(project);
-  cache.setQueriesData<
-    InfiniteData<PostApiV1ProjectManagementOverviewResponse>
-  >(
-    project,
-    (data) =>
-      data && {
-        ...data,
-        pages: data.pages.map((page) => ({
-          ...page,
-          conversations: page.conversations.map((row) =>
-            row.status !== "draft" &&
-            row.conversationSlugId === conversationSlugId
-              ? { ...row, status: isClosed ? "closed" : "open" }
-              : row,
-          ),
-        })),
-      },
-  );
+  if (isClosed !== undefined)
+    cache.setQueriesData<
+      InfiniteData<PostApiV1ProjectManagementOverviewResponse>
+    >(
+      project,
+      (data) =>
+        data && {
+          ...data,
+          pages: data.pages.map((page) => ({
+            ...page,
+            conversations: page.conversations.map((row) =>
+              row.status !== "draft" &&
+              row.conversationSlugId === conversationSlugId
+                ? { ...row, status: isClosed ? "closed" : "open" }
+                : row,
+            ),
+          })),
+        },
+    );
   refreshDraftOverview({ cache, userId, projectSlugId });
   void refreshConversationPages({
     cache,
@@ -208,7 +228,7 @@ export function refreshAfterActivityLifecycle({
     cache,
     conversationSlugId,
     method,
-    mode: isClosed ? "invalidate" : "reset",
+    mode: isClosed === false ? "reset" : "invalidate",
   });
 }
 

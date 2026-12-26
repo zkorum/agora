@@ -8,18 +8,13 @@ import {
     or,
     sql,
 } from "drizzle-orm";
-import type {
-    PostgresTransaction,
-    ReplicaDatabase,
-} from "@/shared-backend/db.js";
+import type { ReplicaDatabase } from "@/shared-backend/db.js";
 import {
     comparisonAnalysisCloseTable,
     conversationTable,
     conversationAnalysisCloseTable,
     rankingConversationStatsSnapshotTable,
-    realtimeEventOutboxTable,
 } from "@/shared-backend/schema.js";
-import type { SSEEventDataByType } from "@/shared/types/dto.js";
 import {
     currentAnalysisCloseCondition,
     readableAnalysisConversationCondition,
@@ -40,31 +35,30 @@ export function comparisonSurveyFrame({
     });
 }
 
-/** Correlated with the outer conversation and its current comparison close. */
 export function servedComparisonStatsSnapshot(db: ReplicaDatabase) {
-    const s = rankingConversationStatsSnapshotTable;
-    const c = conversationTable;
+    const snapshot = rankingConversationStatsSnapshotTable;
+    const conversation = conversationTable;
     const close = comparisonAnalysisCloseTable;
     return db
         .select()
-        .from(s)
+        .from(snapshot)
         .where(
             and(
-                eq(c.prioritizationType, "comparisons"),
-                eq(s.conversationId, c.id),
-                isNull(s.deletedAt),
+                eq(conversation.prioritizationType, "comparisons"),
+                eq(snapshot.conversationId, conversation.id),
+                isNull(snapshot.deletedAt),
                 or(
-                    eq(s.id, close.servedStatsSnapshotId),
+                    eq(snapshot.id, close.closingStatsSnapshotId),
                     and(
                         isNull(close.closeId),
-                        isNull(s.derivedFromCloseId),
+                        isNull(snapshot.derivedFromCloseId),
                         or(
-                            eq(c.isClosed, false),
+                            eq(conversation.isClosed, false),
                             and(
-                                isNotNull(c.closedFinalizedAt),
+                                isNotNull(conversation.closedFinalizedAt),
                                 eq(
-                                    s.scoringInputRevision,
-                                    c.closingTargetRevision,
+                                    snapshot.scoringInputRevision,
+                                    conversation.closingTargetRevision,
                                 ),
                             ),
                         ),
@@ -72,7 +66,7 @@ export function servedComparisonStatsSnapshot(db: ReplicaDatabase) {
                 ),
             ),
         )
-        .orderBy(desc(s.createdAt), desc(s.id))
+        .orderBy(desc(snapshot.createdAt), desc(snapshot.id))
         .limit(1)
         .as("served_comparison");
 }
@@ -123,33 +117,4 @@ export function comparisonCounters(
         hiddenOpinionCount: 0,
         isClosed: snapshot.isClosed,
     } as const;
-}
-
-export async function queueComparisonSelectionChanged({
-    db,
-    conversationSlugId,
-    snapshot,
-    version,
-}: {
-    db: PostgresTransaction;
-    conversationSlugId: string;
-    snapshot: typeof rankingConversationStatsSnapshotTable.$inferSelect;
-    version: NonNullable<
-        SSEEventDataByType["conversation_ranking_stats_updated"]["comparisonCloseSelectionVersion"]
-    >;
-}): Promise<void> {
-    const payload: SSEEventDataByType["conversation_ranking_stats_updated"] = {
-        conversationSlugId,
-        rankingStatsSnapshotId: snapshot.id,
-        checkpointChanged: false,
-        closedSelectionChanged: true,
-        comparisonCloseSelectionVersion: version,
-        ...comparisonCounters(snapshot),
-        isClosed: true,
-        timestamp: Date.now(),
-    };
-    await db.insert(realtimeEventOutboxTable).values({
-        eventType: "conversation_ranking_stats_updated",
-        payload,
-    });
 }

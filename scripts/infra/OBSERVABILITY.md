@@ -162,11 +162,39 @@ fields @timestamp, @logStream, event, configurationArea, failureOrigin, reason, 
 | limit 100
 ```
 
+## EC2 and RDS alarms
+
+From `scripts/infra` on a workstation, generate a CloudFormation template with
+Python 3. The generator uses only the standard library and makes no AWS calls.
+
+```sh
+python3 monitoring.py > "$HOME/agora-monitoring.json"
+uvx cfn-lint -r eu-west-1 -t "$HOME/agora-monitoring.json"
+```
+
+Upload the JSON to CloudFormation in the deployment region. Use a dedicated
+stack and review a change set before execution. Supply the primary and replica
+DB instance identifiers, an existing same-region SNS topic ARN, and the exact
+`CWAgent` dimensions of `disk_used_percent` for `/` (`RootDevice` is the
+agent's `device`, not the EC2 attachment name). Refresh these parameters
+after host replacement. The agent must also publish `mem_used_percent` with
+just `InstanceId` once a minute.
+
+Leave `Notifications=off` initially. The alarms incur CloudWatch charges even
+with actions disabled. Check every metric graph, missing-data alarms and
+existing alarm states before activation. A sustained absence of memory samples
+counts as a monitoring failure; CloudWatch may use older points during gaps.
+Verify SNS delivery and publishing permissions for CloudWatch and RDS.
+Update the stack with `Notifications=on` to enable alarm and recovery actions
+and create the RDS event subscription. Existing alarm states may not generate
+a notification until they change. Check the subscription is active and test
+delivery before retiring overlapping alarms. To silence this stack, update
+back to `off`; this also removes its event subscription.
+
 ## Manual setup and alerting
 
-The repository changes the **example** API logging driver to match the workers.
-It does not create CloudWatch resources, policies, subscriptions, alarms or
-metrics. No new application environment variables or migrations are required.
+The infrastructure stack leaves application logging, metric filters and
+notification topic policies to the operator.
 
 1. Pre-create the log group, set an approved retention period (for example 14
    days), restrict read/export access and configure encryption. The **Docker

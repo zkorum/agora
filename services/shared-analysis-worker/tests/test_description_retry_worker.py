@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.exc import OperationalError
 
 from agora_analysis_worker_shared import description_retry_worker as worker
+from agora_analysis_worker_shared.ai_description_work import DescriptionMaterializationSnapshot
 from agora_analysis_worker_shared.config import (
     AiDescriptionWorkerSettings,
     DescriptionTranslationWorkerSettings,
@@ -124,6 +125,33 @@ def test_empty_polls_back_off_and_do_not_rematerialize_every_cycle(
     assert materialize.call_count == 3
 
 
+def test_idle_worker_claims_notified_conversation_and_recovers_missed_wakeups(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: AiDescriptionWorkerSettings,
+    database: Engine,
+) -> None:
+    config = AiDescriptionWorkerSettings(
+        connection_string=settings.connection_string,
+        valkey_url=settings.valkey_url,
+        db_materialization_interval_seconds=5,
+    )
+    elapsed = 0.0
+    monkeypatch.setattr(worker.time, "monotonic", lambda: elapsed)
+    monkeypatch.setattr(worker, "connect_wakeups", Mock(return_value=Mock()))
+    monkeypatch.setattr(worker, "wait_for_descriptions", Mock(side_effect=[[12], None]))
+    scan = Mock(side_effect=[[], [23]])
+    process = Mock(side_effect=[0, 1])
+    monkeypatch.setattr(worker, "fetch_claimable_ai_description_work_conversation_ids", scan)
+    monkeypatch.setattr(worker, "process_ai_description_conversation_ids", process)
+
+    def sleep(seconds: float) -> None:
+        nonlocal elapsed
+        elapsed += 5
+
+    run_worker(config, should_continue=lambda: process.call_count < 2, sleep=sleep)
+    assert [call.kwargs["conversation_ids"] for call in process.call_args_list] == [[12], [23]]
+
+
 def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
     monkeypatch: pytest.MonkeyPatch,
     settings: AiDescriptionWorkerSettings,
@@ -131,7 +159,9 @@ def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
 ) -> None:
     sleeps: list[float] = []
     settings.worker_poll_idle_sleep_seconds = 5
-    snapshots = ["a", "a", "b", "b", None, None]
+    first = DescriptionMaterializationSnapshot("a", 1)
+    second = DescriptionMaterializationSnapshot("b", 1)
+    snapshots = [first, first, second, second, None, None]
     monkeypatch.setattr(worker.time, "monotonic", lambda: sum(sleeps))
     monkeypatch.setattr(worker, "description_materialization_snapshot", Mock(side_effect=snapshots))
     reconciled: list[int] = []
@@ -149,6 +179,28 @@ def test_only_empty_reconciliation_is_reused_while_claims_keep_polling(
 
     assert reconciled == [0, 2, 3, 4, 5]
     assert scan.call_count == 6
+
+
+def test_new_request_without_wakeup_interrupts_idle_reconciliation_delay(
+    monkeypatch: pytest.MonkeyPatch,
+    settings: AiDescriptionWorkerSettings,
+    database: Engine,
+) -> None:
+    settings.worker_poll_idle_sleep_seconds = 5
+    settings.db_materialization_interval_seconds = 30
+    sleeps: list[float] = []
+    monkeypatch.setattr(worker.time, "monotonic", lambda: sum(sleeps))
+    snapshots = [DescriptionMaterializationSnapshot(str(i), 1 if i < 2 else 2) for i in range(9)]
+    monkeypatch.setattr(worker, "description_materialization_snapshot", Mock(side_effect=snapshots))
+    scans: list[float] = []
+
+    def materialize(*args: object, **kwargs: object) -> list[int]:
+        scans.append(sum(sleeps))
+        return []
+
+    monkeypatch.setattr(worker, "materialize_requested_lineage_description_work", materialize)
+    run_worker(settings, should_continue=lambda: len(sleeps) < 9, sleep=sleeps.append)
+    assert scans == [0, 10, 40]
 
 
 def test_materialization_failure_is_retried_before_any_claim(

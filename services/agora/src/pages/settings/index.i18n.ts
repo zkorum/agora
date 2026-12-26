@@ -64,7 +64,7 @@ export const settingsTranslations: Record<
       "You’re the last organization Admin. Contact the administrator.",
     accountDeletionFailed: "Oops! Account deletion failed. Please try again",
     deleteAccountDialogTitle: "Delete Account",
-    deleteAccountFinal: "Deleting your account cannot be undone. You lose access immediately, and your organization memberships end. Your personal participation is excluded from new Live results; saved counts do not change.",
+    deleteAccountFinal: "Deleting your account cannot be undone. You lose access immediately, and your organization memberships end. Your personal participation won’t count in open or reopened activities. Saved counts won’t change.",
     deleteAccountDialogPlaceholder: "Type DELETE to confirm",
     deleteAccountDialogError:
       "Account deletion request failed. Try again later.",
@@ -98,7 +98,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "Ups! Löschvorgang fehlgeschlagen. Bitte versuchen Sie es erneut",
     deleteAccountDialogTitle: "Konto löschen",
-    deleteAccountFinal: "Die Kontolöschung kann nicht rückgängig gemacht werden. Ihr Zugang endet sofort, ebenso Ihre Mitgliedschaften in Organisationen. Ihre persönliche Teilnahme fließt nicht mehr in neue Live-Ergebnisse ein; gespeicherte Zahlen bleiben unverändert.",
+    deleteAccountFinal: "Die Kontolöschung kann nicht rückgängig gemacht werden. Ihr Zugang endet sofort, ebenso Ihre Mitgliedschaften in Organisationen. In offenen oder wieder geöffneten Aktivitäten zählt Ihre persönliche Teilnahme nicht mehr. Gespeicherte Zahlen bleiben unverändert.",
     deleteAccountDialogPlaceholder: "Geben Sie DELETE ein, um zu bestätigen",
     deleteAccountDialogError:
       "Anfrage zur Kontolöschung fehlgeschlagen. Bitte versuchen Sie es später erneut.",
@@ -132,7 +132,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "क्षमा करें! खाता हटाने में विफल। कृपया पुनः प्रयास करें",
     deleteAccountDialogTitle: "खाता हटाएं",
-    deleteAccountFinal: "खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। आपकी पहुँच तुरंत बंद हो जाएगी और संगठनों की आपकी सदस्यताएँ समाप्त हो जाएँगी। आपकी व्यक्तिगत भागीदारी नए लाइव नतीजों में शामिल नहीं होगी; सहेजे गए आँकड़े नहीं बदलेंगे।",
+    deleteAccountFinal: "खाता हटाने की कार्रवाई वापस नहीं ली जा सकती। आपकी पहुँच तुरंत बंद हो जाएगी और संगठनों की आपकी सदस्यताएँ समाप्त हो जाएँगी। जो गतिविधियाँ अभी खुली हैं या दोबारा खुलेंगी, उनमें आपकी व्यक्तिगत भागीदारी नहीं गिनी जाएगी। सहेजे गए आँकड़े नहीं बदलेंगे।",
     deleteAccountDialogPlaceholder: "पुष्टि करने के लिए DELETE टाइप करें",
     deleteAccountDialogError:
       "खाता हटाने का अनुरोध विफल रहा। बाद में पुनः प्रयास करें।",
@@ -165,7 +165,7 @@ export const settingsTranslations: Record<
       "أنت آخر مسؤول نشط في المؤسسة. تواصل مع الإدارة.",
     accountDeletionFailed: "عذراً! فشل حذف الحساب. يرجى المحاولة مرة أخرى",
     deleteAccountDialogTitle: "حذف الحساب",
-    deleteAccountFinal: "لا يمكن التراجع عن حذف الحساب. ينتهي وصولك فورًا وتنتهي عضوياتك في المنظمات. لا تُحتسب مشاركتك الشخصية في النتائج المباشرة الجديدة، وتبقى الأعداد المحفوظة كما هي.",
+    deleteAccountFinal: "لا يمكن التراجع عن حذف الحساب. ينتهي وصولك فورًا وتنتهي عضوياتك في المنظمات. لن تُحتسب مشاركتك الشخصية في الأنشطة المفتوحة أو التي يُعاد فتحها. وستبقى الأعداد المحفوظة كما هي.",
     deleteAccountDialogPlaceholder: "اكتب DELETE للتأكيد",
     deleteAccountDialogError: "فشل طلب حذف الحساب. حاول مرة أخرى لاحقاً.",
   },
@@ -198,7 +198,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "¡Ups! Error al eliminar la cuenta. Inténtelo de nuevo",
     deleteAccountDialogTitle: "Eliminar cuenta",
-    deleteAccountFinal: "No puedes deshacer la eliminación de tu cuenta. Pierdes el acceso de inmediato y dejas de pertenecer a tus organizaciones. Tu participación personal no se incluye en nuevos resultados en directo; las cifras guardadas no cambian.",
+    deleteAccountFinal: "No puedes deshacer la eliminación de tu cuenta. Pierdes el acceso de inmediato y dejas de pertenecer a tus organizaciones. Tu participación personal no contará en las actividades abiertas ni en las que se reabran. Las cifras guardadas no cambiarán.",
     deleteAccountDialogPlaceholder: "Escriba DELETE para confirmar",
     deleteAccountDialogError:
       "Falló la solicitud de eliminación de cuenta. Intente de nuevo más tarde.",
@@ -232,7 +232,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "متأسفیم! حذف حساب ناموفق بود. لطفاً دوباره تلاش کنید",
     deleteAccountDialogTitle: "حذف حساب کاربری",
-    deleteAccountFinal: "حذف حساب کاربری برگشت‌پذیر نیست. دسترسی شما بلافاصله قطع می‌شود و عضویت‌هایتان در سازمان‌ها پایان می‌یابد. مشارکت شخصی شما در نتایج زندهٔ جدید لحاظ نمی‌شود و آمار ذخیره‌شده تغییر نمی‌کند.",
+    deleteAccountFinal: "حذف حساب کاربری برگشت‌پذیر نیست. دسترسی شما بلافاصله قطع می‌شود و عضویت‌هایتان در سازمان‌ها پایان می‌یابد. مشارکت شخصی شما در فعالیت‌هایی که باز هستند یا دوباره باز می‌شوند، به حساب نمی‌آید. آمار ذخیره‌شده تغییر نمی‌کند.",
     deleteAccountDialogPlaceholder: "برای تأیید DELETE تایپ کنید",
     deleteAccountDialogError:
       "درخواست حذف حساب ناموفق بود. بعداً دوباره تلاش کنید.",
@@ -265,7 +265,7 @@ export const settingsTranslations: Record<
       "נותרת מנהל הארגון הפעיל היחיד. יש לפנות להנהלה.",
     accountDeletionFailed: "אופס! מחיקת החשבון נכשלה. אנא נסו שוב",
     deleteAccountDialogTitle: "מחיקת חשבון",
-    deleteAccountFinal: "אי אפשר לבטל את מחיקת החשבון. הגישה שלכם נפסקת מיד והחברויות שלכם בארגונים מסתיימות. ההשתתפות האישית שלכם לא תיכלל בתוצאות חיות חדשות; הנתונים המספריים שכבר נשמרו לא ישתנו.",
+    deleteAccountFinal: "אי אפשר לבטל את מחיקת החשבון. הגישה שלכם נפסקת מיד והחברויות שלכם בארגונים מסתיימות. ההשתתפות האישית שלכם לא תיספר בפעילויות פתוחות או בפעילויות שייפתחו מחדש. הנתונים המספריים שכבר נשמרו לא ישתנו.",
     deleteAccountDialogPlaceholder: "הקלידו DELETE לאישור",
     deleteAccountDialogError: "בקשת מחיקת החשבון נכשלה. נסו שוב מאוחר יותר.",
   },
@@ -298,7 +298,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "Oups ! Échec de la suppression du compte. Veuillez réessayer",
     deleteAccountDialogTitle: "Supprimer le compte",
-    deleteAccountFinal: "La suppression de votre compte est définitive. Votre accès prend fin immédiatement, ainsi que vos adhésions aux organisations. Votre participation personnelle est exclue des nouveaux résultats en direct ; les chiffres déjà enregistrés restent inchangés.",
+    deleteAccountFinal: "La suppression de votre compte est définitive. Votre accès prend fin immédiatement, ainsi que vos adhésions aux organisations. Votre participation personnelle ne comptera plus dans les activités ouvertes ou rouvertes. Les chiffres déjà enregistrés resteront inchangés.",
     deleteAccountDialogPlaceholder: "Tapez DELETE pour confirmer",
     deleteAccountDialogError:
       "La demande de suppression du compte a échoué. Réessayez plus tard.",
@@ -331,7 +331,7 @@ export const settingsTranslations: Record<
       "你是该组织最后一位管理员。请联系平台管理员。",
     accountDeletionFailed: "哎呀！账户删除失败，请重试",
     deleteAccountDialogTitle: "删除账户",
-    deleteAccountFinal: "删除账户不可撤销。您将立即失去访问权限，组织成员身份也将终止。您的个人参与记录不会纳入新的实时结果；已保存的统计数字保持不变。",
+    deleteAccountFinal: "删除账户不可撤销。您将立即失去访问权限，组织成员身份也将终止。当前开放或今后重新开放的活动都将不再统计您的个人参与记录。已保存的统计数字保持不变。",
     deleteAccountDialogPlaceholder: "输入 DELETE 确认",
     deleteAccountDialogError: "账户删除请求失败。请稍后重试。",
   },
@@ -363,7 +363,7 @@ export const settingsTranslations: Record<
       "你是該組織最後一位管理員。請聯絡平台管理員。",
     accountDeletionFailed: "哎呀！帳戶刪除失敗，請重試",
     deleteAccountDialogTitle: "刪除帳戶",
-    deleteAccountFinal: "刪除帳戶無法復原。您的存取權限會立即終止，您在各組織的成員資格也會結束。您的個人參與紀錄不會納入新的即時結果；已儲存的統計數字不會改變。",
+    deleteAccountFinal: "刪除帳戶無法復原。您的存取權限會立即終止，您在各組織的成員資格也會結束。目前開放或日後重新開放的活動都不再計入您的個人參與紀錄。已儲存的統計數字不會改變。",
     deleteAccountDialogPlaceholder: "輸入 DELETE 確認",
     deleteAccountDialogError: "帳戶刪除請求失敗。請稍後重試。",
   },
@@ -396,7 +396,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "おっと！アカウントの削除に失敗しました。もう一度お試しください",
     deleteAccountDialogTitle: "アカウントを削除",
-    deleteAccountFinal: "アカウントの削除は取り消せません。アクセスは直ちに無効になり、組織のメンバー資格も失われます。個人としての参加内容は新たなライブ結果に反映されませんが、保存済みの集計値は変わりません。",
+    deleteAccountFinal: "アカウントの削除は取り消せません。アクセスは直ちに無効になり、組織のメンバー資格も失われます。進行中のアクティビティでも、今後再開されるアクティビティでも、個人としての参加内容は集計されません。保存済みの集計値は変わりません。",
     deleteAccountDialogPlaceholder: "DELETE と入力して確認",
     deleteAccountDialogError:
       "アカウント削除リクエストが失敗しました。後でもう一度お試しください。",
@@ -430,7 +430,7 @@ export const settingsTranslations: Record<
     accountDeletionFailed:
       "Ой! Каттоо эсебин жок кылуу ишке ашкан жок. Кайра аракет кылыңыз",
     deleteAccountDialogTitle: "Каттоо эсебин жок кылуу",
-    deleteAccountFinal: "Каттоо эсебин жок кылууну артка кайтаруу мүмкүн эмес. Кирүү укугуңуз дароо токтойт жана уюмдардагы мүчөлүгүңүз аяктайт. Жеке катышууңуз жаңы жандуу жыйынтыктарга кирбейт, ал эми сакталган көрсөткүчтөр өзгөрбөйт.",
+    deleteAccountFinal: "Каттоо эсебин жок кылууну артка кайтаруу мүмкүн эмес. Кирүү укугуңуз дароо токтойт жана уюмдардагы мүчөлүгүңүз аяктайт. Азыр ачык же кийин кайра ачыла турган иш-чараларда жеке катышууңуз эске алынбайт. Сакталган көрсөткүчтөр өзгөрбөйт.",
     deleteAccountDialogPlaceholder: "Ырастоо үчүн DELETE жазыңыз",
     deleteAccountDialogError:
       "Каттоо эсебин жок кылуу сурамы ишке ашкан жок. Кийинчерээк кайра аракет кылыңыз.",
@@ -463,7 +463,7 @@ export const settingsTranslations: Record<
       "Вы последний активный администратор организации. Обратитесь к администрации.",
     accountDeletionFailed: "Ой! Не удалось удалить аккаунт. Попробуйте ещё раз",
     deleteAccountDialogTitle: "Удалить аккаунт",
-    deleteAccountFinal: "Удаление аккаунта нельзя отменить. Доступ прекращается сразу, членство в организациях заканчивается. Ваш личный вклад не учитывается в новых текущих результатах; сохранённые показатели не меняются.",
+    deleteAccountFinal: "Удаление аккаунта нельзя отменить. Доступ прекращается сразу, членство в организациях заканчивается. Ваш личный вклад не будет учитываться в активностях, которые открыты сейчас или которые откроют заново. Сохранённые показатели не изменятся.",
     deleteAccountDialogPlaceholder: "Введите DELETE для подтверждения",
     deleteAccountDialogError:
       "Запрос на удаление аккаунта не выполнен. Попробуйте позже.",

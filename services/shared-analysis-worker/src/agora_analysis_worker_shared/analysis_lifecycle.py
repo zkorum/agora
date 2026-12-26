@@ -10,7 +10,6 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import aliased
 
 from agora_analysis_worker_shared.generated_models import (
-    AnalysisInputMode,
     AnalysisSnapshot,
     AnalysisSnapshotResult,
     AnalysisWorkState,
@@ -146,7 +145,6 @@ def lock_conversations_and_bind_closing_inputs(
 
 
 def current_polis_work_revision() -> ColumnElement[int]:
-    """Closing has a close-bound target; Live uses the ordinary config revision."""
     closing_revision: ScalarSelect[int] = (
         select(PolisAnalysisCloseGeneration.data_generation)
         .select_from(ConversationAnalysisClose)
@@ -166,7 +164,10 @@ def current_polis_work_revision() -> ColumnElement[int]:
     )
     return case(
         (AnalysisWorkState.uses_closing_inputs.is_(True), closing_revision),
-        else_=PolisConversationConfig.analysis_data_generation,
+        (
+            Conversation.closed_finalized_at.is_(None),
+            PolisConversationConfig.analysis_data_generation,
+        ),
     )
 
 
@@ -198,7 +199,6 @@ def admit_analysis_publication(
     states = session.execute(
         select(
             Conversation.id,
-            Conversation.closed_finalized_at,
             PolisConversationConfig.analysis_data_generation,
             minimum_live_generation().label("minimum_generation"),
             Conversation.is_closed,
@@ -211,14 +211,7 @@ def admit_analysis_publication(
             Conversation.conversation_type == ConversationType.polis,
             Conversation.is_importing.is_(False),
             Conversation.deleted_at.is_(None),
-            or_(
-                Conversation.closed_finalized_at.is_(None),
-                Conversation.is_closed.is_(True)
-                & (
-                    PolisConversationConfig.analysis_data_generation
-                    > Conversation.closing_target_revision
-                ),
-            ),
+            Conversation.closed_finalized_at.is_(None),
             vote_buffer_ready_for_analysis(),
         )
         .with_for_update(read=True, of=PolisConversationConfig)
@@ -241,7 +234,6 @@ def admit_analysis_publication(
                 state is not None
                 and allowed
                 and state.is_closed
-                and state.closed_finalized_at is None
                 and state.closing_target_revision == claim.data_generation
             ):
                 initial_closes.add(claim.conversation_id)
@@ -378,7 +370,6 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             Conversation.id,
             Conversation.closing_target_revision,
             Conversation.vote_buffer_epoch,
-            Conversation.closing_analysis_uses_live_inputs,
             PolisConversationConfig.analysis_data_generation,
         )
         .join(PolisConversationConfig, PolisConversationConfig.id == Conversation.polis_config_id)
@@ -457,8 +448,6 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             conversation_id=state.id,
             close_epoch=state.vote_buffer_epoch,
             source_revision=state.analysis_data_generation,
-            selected_input_mode=AnalysisInputMode.closing,
-            served_input_mode=AnalysisInputMode.closing,
             finalized_at=finalized_at,
         )
         session.add(close)
@@ -473,11 +462,3 @@ def finalize_closed_analysis(session: Session, *, conversation_ids: list[int]) -
             for spec_id, view_id in view_by_spec.items()
         )
         session.flush()
-        if state.closing_analysis_uses_live_inputs:
-            # Seal the Closing checkpoint before selecting the complete live frame.
-            close.selected_input_mode = AnalysisInputMode.live
-            close.served_input_mode = AnalysisInputMode.live
-            close.requested_result_revision = state.analysis_data_generation
-            close.served_result_revision = state.analysis_data_generation
-            close.selection_revision = 1
-            session.flush()

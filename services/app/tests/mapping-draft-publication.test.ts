@@ -42,9 +42,26 @@ for (const outcome of ["published", "unavailable"] as const) {
         json: { sources: [{ ...activity, slugId: draftSlugId }] },
       }),
     );
+    const sourceId = "garden01";
+    const sourceVersion = crypto.randomUUID();
     await page.route("**/conversation/draft/linked/review", (route) =>
       route.fulfill({
-        json: { draftSlugId, revision: 4, review: { kind: "none" } },
+        json: {
+          draftSlugId,
+          revision: 4,
+          review: {
+            kind: "selected",
+            sourceTitle: "Garden ideas",
+            canCloseSource: true,
+            needsRefresh: false,
+            selection: {
+              sourceType: "gathering",
+              sourceConversationSlugId: sourceId,
+              closeSourceOnPublish: false,
+              selectedResponses: [{ responseSlugId: "idea001", sourceVersion }],
+            },
+          },
+        },
       }),
     );
     await page.route("**/draft/mapping/resolve", async (route) => {
@@ -115,6 +132,9 @@ for (const outcome of ["published", "unavailable"] as const) {
         draftSlugId,
         organizationSlugId,
         expectedRevision: 4,
+        ...(outcome === "published" && {
+          closeSourceConversationSlugId: sourceId,
+        }),
       });
       await route.abort("connectionreset");
     });
@@ -149,15 +169,23 @@ for (const outcome of ["published", "unavailable"] as const) {
     const main = page.getByRole("main");
     const header = page.getByRole("banner");
     const dialog = page.getByRole("dialog", {
-      name: messages.authoring_create,
+      name: messages.project_workspace_publish_tab,
     });
     await header
       .getByRole("button", { name: messages.project_workspace_publish_tab })
       .click();
     const publish = dialog.getByRole("button", {
-      name: messages.authoring_create,
+      name: messages.project_workspace_publish_tab,
     });
     await expect(publish).toBeDisabled();
+    const closeSource = dialog.getByRole("switch", {
+      name: messages.linked_create_close_source.replace(
+        "{title}",
+        "Garden ideas",
+      ),
+    });
+    await expect(closeSource).toBeChecked();
+    if (outcome === "unavailable") await closeSource.click();
     await dialog
       .getByRole("combobox", { name: messages.mapping_publish_owner })
       .click();

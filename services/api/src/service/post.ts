@@ -904,10 +904,6 @@ export async function closeConversationInTransaction({
             isClosed: true,
             closedFinalizedAt: null,
             voteBufferDrained: ne(conversationTable.conversationType, "polis"),
-            closingAnalysisUsesLiveInputs: and(
-                eq(conversationTable.conversationType, "polis"),
-                eq(conversationTable.defaultClosedAnalysisUsesLiveInputs, true),
-            ),
         })
         .where(
             and(
@@ -1021,7 +1017,7 @@ export async function tryFlushVotes({
     }
 }
 
-async function finishConversationClose({
+export async function finishConversationClose({
     transitioned,
     voteBuffer,
     valkey,
@@ -1066,7 +1062,6 @@ export async function openConversation({
             .set({
                 isClosed: false,
                 closingTargetRevision: null,
-                closingAnalysisUsesLiveInputs: false,
                 closedFinalizedAt: null,
                 voteBufferEpoch: epoch,
                 voteBufferDrained: true,

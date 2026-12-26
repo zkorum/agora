@@ -130,16 +130,6 @@
   function projectAnalysis(
     report: PublishedPreviewAnalysis,
   ): PublishedPreviewAnalysis {
-    const preference = kept.mappingPreference.current;
-    if (
-      report.kind === "mapping" &&
-      closed &&
-      preference?.expected.scope === "current_and_future"
-    ) {
-      // A staged switch cannot recalculate the public report. Preserve the
-      // served mode and distinguish it from the choice being previewed.
-      return { ...report, stagedInputMode: preference.inputMode };
-    }
     const plural = kept.plural.current?.draft;
     if (report.kind === "qv" && report.results.status === "ready" && plural) {
       const published = new Map(

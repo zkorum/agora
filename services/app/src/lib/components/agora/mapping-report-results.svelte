@@ -31,6 +31,7 @@
   type Detail = Exclude<MappingReportSection, "summary" | "survey">;
   let {
     headingId,
+    descriptions,
     section,
     participant,
     voteHref,
@@ -42,6 +43,7 @@
     onview,
   }: {
     headingId: string;
+    descriptions?: Snippet<[boolean]>;
     section: "summary" | Detail;
     participant: boolean;
     voteHref: string | undefined;
@@ -187,6 +189,7 @@
           }
         : { kind: "detail", controls: groupHelp }}
     >
+      {@render descriptions?.(true)}
       <OpinionGroups
         onopen={openOpinion}
         snapshot={counters}
@@ -201,6 +204,8 @@
         onviewsurvey={undefined}
       />
     </AnalysisReportSection>
+  {:else}
+    {@render descriptions?.(false)}
   {/if}
   {#each outcomes as outcome (outcome.value)}
     {#if summary || section === outcome.value}

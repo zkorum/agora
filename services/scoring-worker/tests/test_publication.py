@@ -35,7 +35,7 @@ from sqlalchemy.orm import Session
 from testcontainers.postgres import PostgresContainer
 
 from scoring_worker import db as scoring_db
-from scoring_worker.closing import record_failed_live_result, refresh_pending_closing_results
+from scoring_worker.closing import refresh_pending_closing_results
 from scoring_worker.db import (
     ComparisonRow,
     PublicationCallback,
@@ -48,7 +48,6 @@ from scoring_worker.db import (
 )
 from scoring_worker.display_scores import squash_display_scores
 from scoring_worker.generated_models import (
-    AnalysisInputMode,
     ComparisonAnalysisClose,
     ComparisonAnswer,
     ComparisonInputBaseline,
@@ -534,7 +533,7 @@ def publish(
 
 
 @pytest.mark.parametrize("method", [RankingMode.bws, RankingMode.pairwise])
-def test_project_survey_gates_live_comparisons_without_rewriting_closing(
+def test_project_survey_withdrawal_preserves_closing_comparisons_until_reopen(
     ranking_db: Engine, method: RankingMode
 ) -> None:
     fixture = seed_ranking(ranking_db, method=method)
@@ -593,7 +592,6 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
             .where(SurveyResponse.project_id == project_id)
             .values(withdrawn_at=datetime.now(UTC))
         )
-        # The API advances both revisions in the survey withdrawal transaction.
         config = RankingConversationConfig
         connection.execute(
             update(config)
@@ -603,32 +601,21 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
                 scoring_invalidation_revision=config.scoring_input_revision + 1,
             )
         )
-    live = capture(engine=ranking_db, fixtures=[fixture])
-    assert live[cid].tasks == ()
-    with ranking_db.connect() as connection:
-        result = persist_scoring_batch(
-            connection,
-            inputs=live,
-            scoring_results={},
-            user_scores=[],
-            conversation_ids_to_clear=[cid],
-        )
-    assert result[cid].status == "published"
+    assert capture(engine=ranking_db, fixtures=[fixture]) == {}
+    assert cid not in dict(scoring_db.reconcile_unscored_conversations(ranking_db))
     with Session(ranking_db) as session:
         binding = session.scalars(
             select(ComparisonAnalysisClose).where(ComparisonAnalysisClose.conversation_id == cid)
         ).one()
-        assert binding.served_stats_snapshot_id == binding.closing_stats_snapshot_id
+        assert binding.original_stats_snapshot_id == binding.closing_stats_snapshot_id
         frozen = session.get_one(RankingInputSnapshot, closing[cid].input_snapshot_id)
         assert frozen.stats_snapshot_id == binding.original_stats_snapshot_id
         assert frozen.answer_count == frozen.participant_count == 1
-        current = session.get_one(RankingConversationStatsSnapshot, binding.live_stats_snapshot_id)
-        assert current.vote_count == current.participant_count == 0
-        assert current.total_vote_count == current.total_participant_count == 1
         original_id = binding.original_stats_snapshot_id
-        live_id = current.id
         close_id = binding.close_id
-        revision = current.scoring_input_revision
+        revision = session.get_one(
+            RankingConversationConfig, fixture.config_id
+        ).scoring_input_revision
 
     def survey_counts(snapshot_id: int) -> list[int]:
         with Session(ranking_db) as session:
@@ -643,7 +630,7 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
                     SurveyChoiceSelection.capture_id == aggregate.survey_choice_capture_id
                 )
             ).all()
-            assert retained == ([] if snapshot_id == live_id else [0, 0])
+            assert retained == [0, 0]
             return sorted(
                 session.scalars(
                     select(SurveyAggregateResult.full_count).where(
@@ -653,7 +640,6 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
             )
 
     assert survey_counts(original_id) == [0, 0, 1, 1]
-    assert survey_counts(live_id) == [0, 0, 0, 0]
     # Even an otherwise valid option cannot be added after the close is sealed.
     with pytest.raises(IntegrityError) as error, ranking_db.begin() as connection:
         saved = connection.execute(
@@ -695,6 +681,39 @@ def test_project_survey_gates_live_comparisons_without_rewriting_closing(
             assert survey_counts(latest.closing_stats_snapshot_id) == (
                 [0, 0, 0, 0] if moderation else [0, 0, 1, 1]
             )
+        assert survey_counts(original_id) == [0, 0, 1, 1]
+
+    with ranking_db.begin() as connection:
+        connection.execute(
+            update(Conversation)
+            .where(Conversation.id == cid)
+            .values(
+                is_closed=False,
+                closed_finalized_at=None,
+                closing_target_revision=None,
+                vote_buffer_epoch=uuid4(),
+            )
+        )
+    reopened = capture(engine=ranking_db, fixtures=[fixture])
+    assert reopened[cid].tasks == ()
+    with ranking_db.connect() as connection:
+        result = persist_scoring_batch(
+            connection,
+            inputs=reopened,
+            scoring_results={},
+            user_scores=[],
+            conversation_ids_to_clear=[cid],
+        )
+    assert result[cid].status == "published"
+    with Session(ranking_db) as session:
+        current = session.scalars(
+            select(RankingConversationStatsSnapshot).where(
+                RankingConversationStatsSnapshot.conversation_id == cid,
+                RankingConversationStatsSnapshot.is_closed.is_(False),
+            )
+        ).one()
+        assert current.vote_count == current.participant_count == 0
+        assert current.total_vote_count == current.total_participant_count == 1
         assert survey_counts(original_id) == [0, 0, 1, 1]
 
 
@@ -1751,10 +1770,8 @@ def test_distinct_retained_participants_survive_detaching_both_accounts(ranking_
         assert session.get_one(RankingInputSnapshot, snapshot_id).participant_count == 2
 
 
-@pytest.mark.parametrize("selected_mode", [AnalysisInputMode.closing, AnalysisInputMode.live])
-def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_input(
+def test_retained_checkpoint_survives_source_detachment_and_moderation(
     ranking_db: Engine,
-    selected_mode: AnalysisInputMode,
 ) -> None:
     fixture = seed_ranking(ranking_db)
     with ranking_db.begin() as connection:
@@ -1802,14 +1819,10 @@ def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_i
         assert close.close_epoch == parent.vote_buffer_epoch
         assert close.finalized_at == parent.closed_finalized_at
         assert close.source_revision == counts.scoring_input_revision
-        assert close.selected_input_mode == "closing"
+        assert close.served_result_revision is None
+        assert close.minimum_closing_result_revision == 0
         assert binding.original_stats_snapshot_id == snapshot_id
     with ranking_db.begin() as connection:
-        connection.execute(
-            update(ConversationAnalysisClose)
-            .where(ConversationAnalysisClose.conversation_id == fixture.conversation_id)
-            .values(selected_input_mode=selected_mode)
-        )
         now = datetime.now(UTC)
         connection.execute(
             update(User)
@@ -1843,21 +1856,14 @@ def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_i
                 is_complete=False,
             )
         )
-    assert fixture.conversation_id in {
+    assert fixture.conversation_id not in {
         conversation_id
         for conversation_id, _ in scoring_db.reconcile_unscored_conversations(ranking_db)
     }
-    fresh = capture(engine=ranking_db, fixtures=[fixture])
-    assert fresh[fixture.conversation_id].tasks == ()
-    with ranking_db.connect() as connection:
-        publication = persist_scoring_batch(
-            connection,
-            inputs=fresh,
-            scoring_results={},
-            user_scores=[],
-            conversation_ids_to_clear=[fixture.conversation_id],
-        )[fixture.conversation_id]
-    assert publication.status == "published"
+    assert capture(engine=ranking_db, fixtures=[fixture]) == {}
+    publication = publish(engine=ranking_db, inputs=inputs)[fixture.conversation_id]
+    assert publication.status == "superseded"
+    assert not publication.needs_requeue
     with Session(ranking_db) as session:
         assert session.execute(select_evidence).all() == before
         counts = session.get_one(RankingConversationStatsSnapshot, snapshot_id)
@@ -1879,41 +1885,9 @@ def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_i
                 ComparisonAnalysisClose.conversation_id == fixture.conversation_id,
             )
         ).all() == [snapshot_id]
-        live = session.scalars(
-            select(RankingConversationStatsSnapshot).where(
-                RankingConversationStatsSnapshot.conversation_id == fixture.conversation_id,
-                RankingConversationStatsSnapshot.scoring_input_revision
-                == fresh[fixture.conversation_id].revision,
-            )
-        ).one()
-        assert live.participant_count == live.vote_count == 0
-        selection = session.scalars(
-            select(ConversationAnalysisClose).where(
-                ConversationAnalysisClose.conversation_id == fixture.conversation_id
-            )
-        ).one()
-        assert selection.served_input_mode == selected_mode
-        assert selection.served_result_revision == (
-            live.scoring_input_revision if selected_mode == AnalysisInputMode.live else None
-        )
-        if selected_mode == AnalysisInputMode.live:
-            event = session.scalars(
-                select(RealtimeEventOutbox)
-                .where(RealtimeEventOutbox.event_type == "conversation_ranking_stats_updated")
-                .order_by(RealtimeEventOutbox.id.desc())
-                .limit(1)
-            ).one()
-            assert selection.selection_revision == 1
-            assert event.payload["comparisonCloseSelectionVersion"] == {
-                "closeId": selection.id,
-                "selectionRevision": 1,
-            }
-            assert event.payload["rankingStatsSnapshotId"] == live.id
-        live_id = live.id
-        revision = live.scoring_input_revision
-    # Remove the middle candidate: the retained best/worst answer still
-    # contributes after private sources have been detached. Removing the best
-    # instead drops that task altogether.
+        revision = session.get_one(
+            RankingConversationConfig, fixture.config_id
+        ).scoring_input_revision
     for offset, item_index, expected_votes in [(1, 1, 1), (2, 0, 0)]:
         with ranking_db.begin() as connection:
             connection.execute(
@@ -1926,6 +1900,9 @@ def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_i
                 .where(ConversationAnalysisClose.id == binding.close_id)
                 .values(minimum_closing_result_revision=revision + offset)
             )
+        assert fixture.conversation_id in dict(
+            scoring_db.reconcile_unscored_conversations(ranking_db)
+        )
         with ranking_db.connect() as connection:
             refresh_pending_closing_results(connection, conversation_ids=[fixture.conversation_id])
         with Session(ranking_db) as session:
@@ -1935,26 +1912,21 @@ def test_retained_checkpoint_survives_source_detachment_and_never_becomes_live_i
             )
             assert rerun.vote_count == expected_votes
             assert rerun.derived_from_close_id == binding.close_id
-            assert current_binding.served_stats_snapshot_id == (
-                rerun.id if selected_mode == AnalysisInputMode.closing else live_id
-            )
+            current_close = session.get_one(ConversationAnalysisClose, binding.close_id)
+            assert current_close.served_result_revision == revision + offset
+            event = session.scalars(
+                select(RealtimeEventOutbox)
+                .where(RealtimeEventOutbox.event_type == "conversation_ranking_stats_updated")
+                .order_by(RealtimeEventOutbox.id.desc())
+                .limit(1)
+            ).one()
+            assert event.payload["comparisonCloseSelectionVersion"] == {
+                "closeId": binding.close_id,
+                "selectionRevision": revision + offset,
+            }
+            assert event.payload["rankingStatsSnapshotId"] == rerun.id
             assert current_binding.original_stats_snapshot_id == snapshot_id
             assert session.execute(select_evidence).all() == before
-    with ranking_db.begin() as connection:
-        next_revision = connection.scalar(
-            update(RankingConversationConfig)
-            .where(RankingConversationConfig.id == fixture.config_id)
-            .values(scoring_input_revision=RankingConversationConfig.scoring_input_revision + 1)
-            .returning(RankingConversationConfig.scoring_input_revision)
-        )
-        assert next_revision is not None
-    with ranking_db.connect() as connection:
-        assert record_failed_live_result(
-            connection, conversation_id=fixture.conversation_id, revision=next_revision
-        )
-        assert not record_failed_live_result(
-            connection, conversation_id=fixture.conversation_id, revision=next_revision - 1
-        )
     assert fixture.conversation_id not in dict(
         scoring_db.reconcile_unscored_conversations(ranking_db)
     )

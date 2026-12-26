@@ -14,12 +14,11 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Literal, NotRequired, Protocol, TypedDict
 from uuid import uuid4
 
-from sqlalchemy import ARRAY, Integer, and_, case, func, literal, or_, select, text, update
+from sqlalchemy import ARRAY, Integer, and_, func, literal, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from scoring_worker.generated_models import (
-    AnalysisInputMode,
     ComparisonAnalysisClose,
     ComparisonAnswer,
     ComparisonInputBaseline,
@@ -67,7 +66,6 @@ if TYPE_CHECKING:
     from uuid import UUID
 
     from sqlalchemy import Connection, Engine
-    from sqlalchemy.sql.elements import ColumnElement
 
 
 @dataclass(frozen=True)
@@ -115,7 +113,6 @@ class RankingStatsEventPayload(TypedDict):
     conversationSlugId: str
     rankingStatsSnapshotId: int
     checkpointChanged: bool
-    closedSelectionChanged: NotRequired[Literal[True]]
     comparisonCloseSelectionVersion: NotRequired[ComparisonCloseSelectionVersion]
     opinionCount: int
     totalOpinionCount: int
@@ -143,9 +140,9 @@ def checkpoint_milestones_at_or_below(*, count: int, seeds: tuple[int, ...]) -> 
 
 
 def _lock_ids(ids: Iterable[int]):
-    return func.unnest(
-        literal(list(ids), type_=ARRAY(Integer)), type_=Integer
-    ).column_valued("conversation_id")
+    return func.unnest(literal(list(ids), type_=ARRAY(Integer)), type_=Integer).column_valued(
+        "conversation_id"
+    )
 
 
 def acquire_conversation_locks(
@@ -416,8 +413,7 @@ def prepare_scoring_inputs(
                         Conversation.id.in_(conversation_ids),
                         Conversation.current_content_id.is_not(None),
                         Conversation.deleted_at.is_(None),
-                        _ordinary_comparison_work_allowed(),
-                        ~_failed_live_revision_exists(),
+                        Conversation.closed_finalized_at.is_(None),
                         RankingConversationConfig.processed_scoring_input_revision
                         < RankingConversationConfig.scoring_input_revision,
                     )
@@ -535,30 +531,6 @@ def prepare_scoring_inputs(
             baseline_indices=tuple(source_indices[p.user_id] for p in participants.values()),
         )
     return MappingProxyType(prepared)
-
-
-def _current_comparison_close_exists() -> ColumnElement[bool]:
-    return (
-        select(ComparisonAnalysisClose.close_id)
-        .join(
-            ConversationAnalysisClose,
-            ConversationAnalysisClose.id == ComparisonAnalysisClose.close_id,
-        )
-        .where(
-            ComparisonAnalysisClose.conversation_id == Conversation.id,
-            ConversationAnalysisClose.close_epoch == Conversation.vote_buffer_epoch,
-            ConversationAnalysisClose.finalized_at == Conversation.closed_finalized_at,
-            ConversationAnalysisClose.source_revision == Conversation.closing_target_revision,
-        )
-        .correlate(Conversation)
-        .exists()
-    )
-
-
-def _ordinary_comparison_work_allowed() -> ColumnElement[bool]:
-    # Legacy finalized conversations have no anchored result to display
-    # independently of the native Live pipeline.
-    return or_(Conversation.closed_finalized_at.is_(None), _current_comparison_close_exists())
 
 
 @dataclass(frozen=True)
@@ -811,30 +783,10 @@ def _prune_unpublished_ranking_snapshots(
     )
     is_bound_result = (
         select(ComparisonAnalysisClose.close_id)
-        .join(
-            ConversationAnalysisClose,
-            ConversationAnalysisClose.id == ComparisonAnalysisClose.close_id,
-        )
-        .join(
-            Conversation,
-            Conversation.id == ConversationAnalysisClose.conversation_id,
-        )
         .where(
             ComparisonAnalysisClose.conversation_id == conversation_id,
-            or_(
-                ComparisonAnalysisClose.closing_stats_snapshot_id
-                == RankingConversationStatsSnapshot.id,
-                and_(
-                    Conversation.is_closed.is_(True),
-                    ConversationAnalysisClose.close_epoch == Conversation.vote_buffer_epoch,
-                    or_(
-                        ComparisonAnalysisClose.live_stats_snapshot_id
-                        == RankingConversationStatsSnapshot.id,
-                        ComparisonAnalysisClose.served_stats_snapshot_id
-                        == RankingConversationStatsSnapshot.id,
-                    ),
-                ),
-            ),
+            ComparisonAnalysisClose.closing_stats_snapshot_id
+            == RankingConversationStatsSnapshot.id,
         )
         .exists()
     )
@@ -872,10 +824,7 @@ class LockedRankingConversation:
     slug_id: str
     ranking_config_id: int
     is_closed: bool
-    closed_finalized_at: datetime | None
     vote_buffer_epoch: UUID
-    closing_target_revision: int | None
-    scoring_input_revision: int
 
 
 def _update_ranking_stats(
@@ -985,8 +934,7 @@ def _update_ranking_stats(
             )
 
         checkpoint_values: list[RankingCheckpointInsert] = []
-        is_finalized = conversation.closed_finalized_at is not None
-        is_initial_close = conversation.is_closed and not is_finalized
+        is_initial_close = conversation.is_closed
         if prepared.survey_sources:
             if prepared.baseline_id is None:
                 raise ValueError("Missing comparison survey baseline")
@@ -999,13 +947,9 @@ def _update_ranking_stats(
                 closing_indices=prepared.baseline_indices if is_initial_close else None,
                 participants={p.user_id: i for i, p in prepared.participants.items()},
             )
-        for milestone in (
-            ()
-            if is_finalized
-            else checkpoint_milestones_at_or_below(
-                count=participant_count,
-                seeds=PARTICIPANT_MILESTONE_SEEDS,
-            )
+        for milestone in checkpoint_milestones_at_or_below(
+            count=participant_count,
+            seeds=PARTICIPANT_MILESTONE_SEEDS,
         ):
             checkpoint_values.append(
                 {
@@ -1026,13 +970,9 @@ def _update_ranking_stats(
                     "vote_milestone": None,
                 }
             )
-        for milestone in (
-            ()
-            if is_finalized
-            else checkpoint_milestones_at_or_below(
-                count=vote_count,
-                seeds=VOTE_MILESTONE_SEEDS,
-            )
+        for milestone in checkpoint_milestones_at_or_below(
+            count=vote_count,
+            seeds=VOTE_MILESTONE_SEEDS,
         ):
             checkpoint_values.append(
                 {
@@ -1065,8 +1005,6 @@ def _update_ranking_stats(
                 close_epoch=conversation.vote_buffer_epoch,
                 source_revision=prepared.revision,
                 finalized_at=finalized_at,
-                selected_input_mode=AnalysisInputMode.closing,
-                served_input_mode=AnalysisInputMode.closing,
             )
             session.add(close)
             session.flush()
@@ -1077,65 +1015,13 @@ def _update_ranking_stats(
                     conversation_id=conversation_id,
                     original_stats_snapshot_id=snapshot.id,
                     closing_stats_snapshot_id=snapshot.id,
-                    live_stats_snapshot_id=snapshot.id,
-                    served_stats_snapshot_id=snapshot.id,
                 )
             )
-        published_live_selection = None
-        if is_finalized and conversation.scoring_input_revision == prepared.revision:
-            current_close = session.execute(
-                update(ComparisonAnalysisClose)
-                .where(
-                    ComparisonAnalysisClose.close_id == ConversationAnalysisClose.id,
-                    ConversationAnalysisClose.conversation_id == conversation_id,
-                    ConversationAnalysisClose.close_epoch == conversation.vote_buffer_epoch,
-                    ConversationAnalysisClose.source_revision
-                    == conversation.closing_target_revision,
-                    ConversationAnalysisClose.finalized_at == conversation.closed_finalized_at,
-                )
-                .values(
-                    live_stats_snapshot_id=snapshot.id,
-                    served_stats_snapshot_id=case(
-                        (
-                            ConversationAnalysisClose.selected_input_mode == AnalysisInputMode.live,
-                            snapshot.id,
-                        ),
-                        else_=ComparisonAnalysisClose.served_stats_snapshot_id,
-                    ),
-                )
-                .returning(
-                    ComparisonAnalysisClose.close_id,
-                    ConversationAnalysisClose.selected_input_mode,
-                )
-            ).one()
-        else:
-            current_close = None
-        if (
-            current_close is not None
-            and current_close.selected_input_mode == AnalysisInputMode.live
-        ):
-            published_live_selection = session.execute(
-                update(ConversationAnalysisClose)
-                .where(
-                    ConversationAnalysisClose.id == current_close.close_id,
-                )
-                .values(
-                    requested_result_revision=prepared.revision,
-                    served_result_revision=prepared.revision,
-                    served_input_mode=AnalysisInputMode.live,
-                    selection_revision=ConversationAnalysisClose.selection_revision + 1,
-                )
-                .returning(
-                    ConversationAnalysisClose.id, ConversationAnalysisClose.selection_revision
-                )
-            ).one_or_none()
         _prune_unpublished_ranking_snapshots(
             session,
             conversation_id=conversation_id,
             current_snapshot_id=snapshot.id,
         )
-        if is_finalized and published_live_selection is None:
-            return
         event_payload: RankingStatsEventPayload = {
             "conversationSlugId": conversation.slug_id,
             "rankingStatsSnapshotId": snapshot.id,
@@ -1151,14 +1037,7 @@ def _update_ranking_stats(
             "isClosed": conversation.is_closed,
             "timestamp": int(datetime.now(tz=UTC).timestamp() * 1000),
         }
-        if published_live_selection is not None:
-            close_id, selection_revision = published_live_selection
-            event_payload["closedSelectionChanged"] = True
-            event_payload["comparisonCloseSelectionVersion"] = {
-                "closeId": close_id,
-                "selectionRevision": selection_revision,
-            }
-        elif initial_close_id is not None:
+        if initial_close_id is not None:
             event_payload["comparisonCloseSelectionVersion"] = {
                 "closeId": initial_close_id,
                 "selectionRevision": 0,
@@ -1260,25 +1139,14 @@ def _persist_scoring_conversation(
         if (
             revision.current_content_id is None
             or revision.deleted_at is not None
-            or (
-                revision.closed_finalized_at is not None
-                and not session.scalar(
-                    select(_current_comparison_close_exists())
-                    .select_from(Conversation)
-                    .where(Conversation.id == conversation_id)
-                )
-            )
+            or revision.closed_finalized_at is not None
         ):
             return ScoringPublication(
                 status="superseded",
                 needs_requeue=False,
                 observed_revision=revision.scoring_input_revision,
             )
-        if (
-            revision.is_closed
-            and revision.closed_finalized_at is None
-            and input_revision != revision.closing_target_revision
-        ):
+        if revision.is_closed and input_revision != revision.closing_target_revision:
             return ScoringPublication(
                 status="invalidated",
                 needs_requeue=True,
@@ -1316,10 +1184,7 @@ def _persist_scoring_conversation(
             slug_id=revision.slug_id,
             ranking_config_id=revision.ranking_config_id,
             is_closed=revision.is_closed,
-            closed_finalized_at=revision.closed_finalized_at,
             vote_buffer_epoch=revision.vote_buffer_epoch,
-            closing_target_revision=revision.closing_target_revision,
-            scoring_input_revision=revision.scoring_input_revision,
         ),
         prepared=inputs[conversation_id],
         scored_entities=result[0] if result is not None else (),
@@ -1358,25 +1223,6 @@ def pending_closing_work():
     )
 
 
-def _failed_live_revision_exists() -> ColumnElement[bool]:
-    return (
-        select(ComparisonAnalysisClose.close_id)
-        .join(
-            ConversationAnalysisClose,
-            ConversationAnalysisClose.id == ComparisonAnalysisClose.close_id,
-        )
-        .where(
-            ComparisonAnalysisClose.conversation_id == Conversation.id,
-            ConversationAnalysisClose.close_epoch == Conversation.vote_buffer_epoch,
-            Conversation.is_closed.is_(True),
-            ComparisonAnalysisClose.failed_live_revision
-            == RankingConversationConfig.scoring_input_revision,
-        )
-        .correlate(Conversation, RankingConversationConfig)
-        .exists()
-    )
-
-
 def reconcile_unscored_conversations(engine: Engine) -> list[tuple[int, str]]:
     """Find conversations needing scoring (safety net for missed ZADDs)."""
     latest_snapshot_is_closed = (
@@ -1404,21 +1250,16 @@ def reconcile_unscored_conversations(engine: Engine) -> list[tuple[int, str]]:
                 Conversation.prioritization_type == "comparisons",
                 Conversation.current_content_id.is_not(None),
                 Conversation.deleted_at.is_(None),
-                _ordinary_comparison_work_allowed(),
                 RankingConversationConfig.ranking_mode.in_(["bws", "pairwise"]),
                 or_(
-                    ~select(RankingConversationStatsSnapshot.id)
-                    .where(
-                        RankingConversationStatsSnapshot.conversation_id == Conversation.id,
-                        RankingConversationStatsSnapshot.deleted_at.is_(None),
-                    )
-                    .exists(),
-                    latest_snapshot_is_closed != Conversation.is_closed,
                     pending_closing_work().exists(),
                     and_(
-                        RankingConversationConfig.scoring_input_revision
-                        > RankingConversationConfig.processed_scoring_input_revision,
-                        ~_failed_live_revision_exists(),
+                        Conversation.closed_finalized_at.is_(None),
+                        or_(
+                            latest_snapshot_is_closed.is_distinct_from(Conversation.is_closed),
+                            RankingConversationConfig.scoring_input_revision
+                            > RankingConversationConfig.processed_scoring_input_revision,
+                        ),
                     ),
                 ),
             ),
