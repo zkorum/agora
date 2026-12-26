@@ -9,6 +9,7 @@
   import Footer from "$components/landing/footer.svelte";
   import Header from "$components/landing/header.svelte";
   import { publicPageviewUrl } from "$logic/shared/public-pageview.js";
+  import LoadingStatus from "$ui/shared/loading-status.svelte";
 
   import type { LayoutProps } from "./$types.js";
 
@@ -172,6 +173,14 @@
     />
   {/if}
 </svelte:head>
+
+{#if navigating.from && navigating.to && !navigating.willUnload && navigating.from.url.pathname !== navigating.to.url.pathname}
+  <LoadingStatus
+    variant="navigation"
+    delayMs={200}
+    label={m.workspace_page_loading()}
+  />
+{/if}
 
 {#if !isActivityPreview}
   <a

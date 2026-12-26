@@ -75,7 +75,7 @@
         </Text>
         <div class="mt-6 flex flex-wrap gap-3">
           <LandingAction
-            href={localizeHref("/home")}
+            href={localizeHref("/manage")}
             label={m.landing_open_app()}
           />
           {#if useCase.slug !== "communities-and-events"}
