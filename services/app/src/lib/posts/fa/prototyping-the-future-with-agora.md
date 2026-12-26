@@ -75,7 +75,7 @@ image: "https://whtwnd.com/api/cache?did=did:plc:s6qge557msxw27rq6sv7j5sd&cid=ba
 
 این کار با فضاهایی آغاز می‌شود که مردم بتوانند گوش بدهند، اختلاف داشته باشند، گفت‌وگو کنند و همچنان آنچه را میانشان مشترک است پیدا کنند. این همان چیزی است که با Agora Citizen Network می‌سازیم: نه یک شبکه اجتماعی دیگر، بلکه شبکه‌ای شهروندی برای هوش جمعی و نوآوری دموکراتیک.
 
-نقشهٔ کامل دیدگاه‌ها را اینجا ببینید: [تحلیل Protopia Paris در آگورا](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+نقشهٔ کامل دیدگاه‌ها را اینجا ببینید: [تحلیل Protopia Paris در آگورا](/activity/rjB5Rio?tab=analysis).
 
 این مطالعه موردی از [بازتاب شخصی Yuting Jiang درباره کارگاه](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h) اقتباس شده است.
 

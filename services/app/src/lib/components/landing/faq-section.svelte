@@ -1,14 +1,19 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
+  import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
-  import { getFaqContent, type PrioritizingMethod } from "./faq-content.js";
+  import { getFaqContent } from "./faq-content.js";
   import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
-  import PrioritizingGuide from "./prioritizing-guide.svelte";
-  import PrioritizingMethodPicker from "./prioritizing-method-picker.svelte";
+  import PrioritizationMethodPicker from "./prioritization-method-picker.svelte";
+
+  let { prioritizationExamples }: { prioritizationExamples: Snippet } =
+    $props();
 
   interface AnswerSegment {
     text: string;
@@ -51,13 +56,6 @@
 
   const faqContent = $derived(getFaqContent(getLocale()));
   const faqGroups = $derived(faqContent.groups);
-  let guideOpen = $state(false);
-  let guideMethod = $state<PrioritizingMethod | "compare">("compare");
-
-  function openMethodPreview(method: PrioritizingMethod) {
-    guideMethod = method;
-    guideOpen = true;
-  }
 </script>
 
 {#snippet linkedText(answer: string)}
@@ -84,86 +82,56 @@
 <section
   id="faq"
   class="
-    px-4 py-20
+    scroll-mt-24 px-4 py-12
     sm:px-8
+    md:py-20
   "
 >
   <div class="mx-auto max-w-[1120px]">
-    <div class="mb-12 max-w-[720px]">
-      <Text size="base" weight="bold">
+    <div
+      class="
+        mb-6
+        md:mb-8
+      "
+    >
+      <Text element="h2" size="title-sm" weight="bold">
         <GradientText>{m.faq_label()}</GradientText>
       </Text>
     </div>
 
-    <div class="max-w-[1040px] border-y border-border">
+    <div class="border-y border-border">
       {#each faqGroups as group (group.title)}
-        <details
-          class="
-            border-b border-border py-2
-            last:border-b-0
-          "
-        >
-          <summary
-            class="
-              flex cursor-pointer list-none items-center justify-between gap-4
-              rounded-lg bg-gradient-light-purple/20 p-5
-              sm:px-6
-            "
-          >
-            <div>
+        <FaqDisclosure level="group" label={group.title}>
+          {#snippet heading()}
+            <span>
               <Text size="title-sm" weight="bold" element="span">
                 <GradientText>{group.title}</GradientText>
               </Text>
-              <Text size="xs" weight="bold" class="mt-1 text-muted-foreground">
+              <Text
+                element="span"
+                size="xs"
+                weight="bold"
+                class="mt-1 block text-muted-foreground"
+              >
                 {formatAmount(group.items.length)}
                 {faqContent.questionCountLabel}
               </Text>
-            </div>
-            <span
-              class="
-                inline-flex size-8 shrink-0 items-center justify-center
-                rounded-full border border-border text-lg leading-none
-                text-brand-purple
-              "
-              aria-hidden="true"
-            >
-              +
             </span>
-          </summary>
+          {/snippet}
 
           <div
             class="
-              px-5 pb-5
+              px-2 pb-2
               sm:px-6
             "
           >
             {#each group.items as item (item.question)}
-              <details
-                class="
-                  border-t border-border py-5
-                  first:border-t-0
-                "
-              >
-                <summary
-                  class="
-                    flex cursor-pointer list-none items-start justify-between
-                    gap-4
-                  "
-                >
+              <FaqDisclosure level="question" label={item.question}>
+                {#snippet heading()}
                   <Text size="base" weight="semibold" element="span">
                     {item.question}
                   </Text>
-                  <span
-                    class="
-                      mt-1 inline-flex size-7 shrink-0 items-center
-                      justify-center rounded-full border border-border text-base
-                      leading-none text-primary-base
-                    "
-                    aria-hidden="true"
-                  >
-                    +
-                  </span>
-                </summary>
+                {/snippet}
                 {#each item.answer.split("\n\n") as paragraph, index (index)}
                   <Text
                     size="base"
@@ -181,18 +149,7 @@
                           element="span"
                           class="text-secondary-foreground"
                         >
-                          {#if bullet.preview}
-                            {@const method = bullet.preview}
-                            <button
-                              type="button"
-                              class="cursor-pointer font-semibold text-brand-purple underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-primary-base"
-                              onclick={() => openMethodPreview(method)}
-                            >
-                              {bullet.lead}
-                            </button>
-                          {:else}
-                            <strong>{bullet.lead}</strong>
-                          {/if}
+                          <strong>{bullet.lead}</strong>
                           {bullet.description}
                         </Text>
                       </li>
@@ -205,20 +162,15 @@
                       size="base"
                       class="mt-4 max-w-[820px] text-secondary-foreground"
                     >
-                      {#if index === 0 && item.closingLead}<strong
-                          >{item.closingLead}</strong
-                        >{" "}{/if}{@render linkedText(paragraph)}
+                      {#if index === 0 && item.closingLead}
+                        <strong class="me-1">{item.closingLead}</strong>
+                      {/if}{@render linkedText(paragraph)}
                     </Text>
                   {/each}
                 {/if}
-                {#if item.prioritizingGuide}
-                  <PrioritizingGuide
-                    bind:open={guideOpen}
-                    bind:selected={guideMethod}
-                  />
-                  <PrioritizingMethodPicker
-                    headingId="faq-prioritizing-picker-heading"
-                  />
+                {#if item.prioritizationGuide}
+                  {@render prioritizationExamples()}
+                  <PrioritizationMethodPicker />
                 {/if}
                 {#if item.comparison}
                   <div
@@ -287,25 +239,11 @@
                     </table>
                   </div>
                 {/if}
-              </details>
+              </FaqDisclosure>
             {/each}
           </div>
-        </details>
+        </FaqDisclosure>
       {/each}
     </div>
   </div>
 </section>
-
-<style>
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  details > summary > span[aria-hidden="true"] {
-    transition: transform 150ms ease;
-  }
-
-  details[open] > summary > span[aria-hidden="true"] {
-    transform: rotate(45deg);
-  }
-</style>

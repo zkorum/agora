@@ -43,9 +43,12 @@ function localizeResourceHref({
 
   if (!isRootRelative && url.origin !== SITE_ORIGIN) return href;
 
-  const pathSegments = url.pathname.split("/").filter(Boolean);
-  if (toLocale(pathSegments[0]) !== undefined) return href;
-  if (pathSegments[0] !== "resources" || pathSegments.length < 2) return href;
+  if (
+    url.pathname !== "/home" &&
+    !/^\/(resources|activity|project)\/[^/]/.test(url.pathname)
+  ) {
+    return href;
+  }
 
   return localizeHref(href, { locale });
 }

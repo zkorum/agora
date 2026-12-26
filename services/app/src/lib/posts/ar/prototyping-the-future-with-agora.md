@@ -75,7 +75,7 @@ image: "https://whtwnd.com/api/cache?did=did:plc:s6qge557msxw27rq6sv7j5sd&cid=ba
 
 يبدأ ذلك بمساحات يستطيع الناس فيها الإصغاء، والاختلاف، والمداولة، ومع ذلك العثور على ما يجمعهم. هذا ما نبنيه مع Agora Citizen Network: ليست شبكة اجتماعية أخرى، بل شبكة مواطنين للذكاء الجماعي والابتكار الديمقراطي.
 
-استكشف خريطة الآراء الكاملة هنا: [تحليل Protopia Paris على Agora](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+استكشف خريطة الآراء الكاملة هنا: [تحليل Protopia Paris على Agora](/activity/rjB5Rio?tab=analysis).
 
 هذه الدراسة مقتبسة من [تأمل Yuting Jiang الشخصي حول الورشة](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h).
 

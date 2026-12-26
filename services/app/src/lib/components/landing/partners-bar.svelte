@@ -82,55 +82,45 @@
   ];
 </script>
 
-<section class="w-full overflow-hidden px-6 py-12">
+<section
+  class="
+    mx-auto max-w-280 px-4 py-12
+    sm:px-8
+  "
+>
   <Text size="sm" class="mb-8 text-center text-muted-foreground">
     {m.partners_intro()}
   </Text>
 
-  <div class="relative mask-content-fade">
-    <div
-      class="
-        flex w-max animate-[marquee-scroll_20s_linear_infinite] items-center
-        gap-8
-        sm:gap-12
-      "
-    >
-      {#each partners as partner (partner.alt)}
-        <a
-          href={partner.href}
-          target="_blank"
-          rel="external noopener noreferrer"
-          aria-label={partner.alt}
-        >
-          <enhanced:img
-            src={partner.src}
-            alt={partner.alt}
-            class="
-              h-12 w-auto object-contain opacity-70 grayscale transition-all
-              hover:opacity-100 hover:grayscale-0
-              sm:h-10
-            "
-          />
-        </a>
-      {/each}
-      {#each partners as partner (`dup-${partner.alt}`)}
-        <a
-          href={partner.href}
-          target="_blank"
-          rel="external noopener noreferrer"
-          aria-label={partner.alt}
-        >
-          <enhanced:img
-            src={partner.src}
-            alt={partner.alt}
-            class="
-              h-12 w-auto object-contain opacity-70 grayscale transition-all
-              hover:opacity-100 hover:grayscale-0
-              sm:h-10
-            "
-          />
-        </a>
-      {/each}
-    </div>
+  <div
+    class="
+      flex flex-wrap items-center justify-center gap-6
+      sm:gap-10
+    "
+  >
+    {#each partners as partner (partner.alt)}
+      <a
+        href={partner.href}
+        aria-label={partner.alt}
+        target="_blank"
+        rel="external noopener noreferrer"
+        class="
+          group grid min-h-11 place-items-center rounded-md
+          focus-visible:outline-2 focus-visible:outline-offset-4
+          focus-visible:outline-primary-base
+        "
+      >
+        <enhanced:img
+          src={partner.src}
+          alt=""
+          class="
+            h-10 w-auto max-w-32 object-contain opacity-70 grayscale
+            group-hover:opacity-100 group-hover:grayscale-0
+            group-focus-visible:opacity-100 group-focus-visible:grayscale-0
+            motion-safe:transition-[opacity,filter]
+          "
+        />
+      </a>
+    {/each}
   </div>
 </section>

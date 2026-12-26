@@ -77,4 +77,4 @@ We ended the call with two open questions, and they remain open for us:
 
 Lyfe Catalyst's redistribution model, our partnership approach, and DDS are partial answers. None of them is enough alone. If you facilitate deliberative processes, fund democratic infrastructure, or build complementary tools, we want to hear how you approach these questions—and to find out whether we can answer them together.
 
-[Try Agora](https://www.agoracitizen.app/conversation/new/create) · [Watch the call](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[Try Agora](/home) · [Watch the call](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

@@ -119,6 +119,8 @@ image: "/images/facilitation-guide-thumbnail.jpg"
 
 في هذا الوضع، يقارن المشاركون بين المقترحات ويعبرون عن مدى تفضيلهم لخيار على آخر. يساعد ذلك المجموعة على الانتقال من النقاش المفتوح إلى أولويات جماعية أوضح.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="واجهة وضع تحديد الأولويات في أجورا لاختيار العبارة الأكثر أهمية والعبارة الأقل أهمية" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

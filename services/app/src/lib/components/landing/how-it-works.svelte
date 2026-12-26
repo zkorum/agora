@@ -1,17 +1,41 @@
 <script lang="ts">
-  import { landingCopy } from "$components/landing/landing-copy.js";
+  import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
-  import ActivityBadge from "./activity-badge.svelte";
   import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
+  import type { ConversationBadgeSnippet } from "./use-case-content.js";
+
+  let {
+    conversationBadge,
+  }: {
+    conversationBadge: ConversationBadgeSnippet;
+  } = $props();
+
+  const activities = [
+    {
+      kind: "gathering",
+      heading: m.landing_gathering_heading,
+      description: m.landing_gathering_description,
+    },
+    {
+      kind: "polis",
+      heading: m.landing_polis_heading,
+      description: m.landing_polis_description,
+    },
+    {
+      kind: "prioritizing",
+      heading: m.landing_prioritization_heading,
+      description: m.landing_prioritization_description,
+    },
+  ] as const;
 
   const planningLinks = $derived([
     {
       id: "ai-session-planner",
-      title: landingCopy.landing_plan_with_ai,
-      description: landingCopy.landing_plan_with_ai_hint,
+      title: m.landing_plan_with_ai(),
+      description: m.landing_plan_with_ai_hint(),
       href: facilitationSkillHref,
       download: facilitationSkillFilename,
       icon: "icon-[lucide--sparkles]",
@@ -20,8 +44,8 @@
     },
     {
       id: "first-session-guide",
-      title: landingCopy.landing_first_session_guide,
-      description: landingCopy.landing_first_session_guide_hint,
+      title: m.landing_first_session_guide(),
+      description: m.landing_first_session_guide_hint(),
       href: localizeHref("/resources/facilitation-guide"),
       download: undefined,
       icon: "icon-[lucide--book-open]",
@@ -31,38 +55,53 @@
   ]);
 </script>
 
-<section id="how-it-works" class="scroll-mt-24 px-8 py-20">
-  <div class="mx-auto max-w-[1120px]">
+<section
+  id="how-it-works"
+  class="
+    scroll-mt-24 px-4 py-12 wrap-anywhere
+    sm:px-8 sm:py-20
+  "
+>
+  <div class="mx-auto max-w-280">
     <Text element="h2" size="title-sm" weight="bold">
-      <GradientText>{landingCopy.landing_how_it_works_heading}</GradientText>
+      <GradientText>{m.landing_how_it_works_heading()}</GradientText>
     </Text>
     <Text size="lg" class="mt-2 mb-8 text-secondary-foreground">
-      {landingCopy.landing_how_it_works_intro}
+      {m.landing_how_it_works_intro()}
     </Text>
-    <ul class="grid list-none gap-6 md:grid-cols-3" role="list">
-      <li class="rounded-2xl border border-border p-6 lg:p-8">
-        <ActivityBadge mode="gathering" />
-        <Text element="h3" size="title-sm" weight="semibold" class="mt-4 mb-2">
-          {landingCopy.landing_gathering_heading}
-        </Text>
-        <Text size="base">{landingCopy.landing_gathering_description}</Text>
-      </li>
-      <li class="rounded-2xl border border-border p-6 lg:p-8">
-        <ActivityBadge mode="mapping" />
-        <Text element="h3" size="title-sm" weight="semibold" class="mt-4 mb-2">
-          {landingCopy.landing_mapping_heading}
-        </Text>
-        <Text size="base">{landingCopy.landing_mapping_description}</Text>
-      </li>
-      <li class="rounded-2xl border border-border p-6 lg:p-8">
-        <ActivityBadge mode="prioritizing" />
-        <Text element="h3" size="title-sm" weight="semibold" class="mt-4 mb-2">
-          {landingCopy.landing_prioritizing_heading}
-        </Text>
-        <Text size="base">{landingCopy.landing_prioritizing_description}</Text>
-      </li>
+    <ul
+      class="
+        grid list-none gap-4
+        lg:grid-cols-3 lg:gap-6
+      "
+      role="list"
+    >
+      {#each activities as activity (activity.kind)}
+        <li
+          class="
+            min-w-0 rounded-2xl border border-border p-6
+            lg:p-8
+          "
+        >
+          {@render conversationBadge(activity.kind)}
+          <Text
+            element="h3"
+            size="title-sm"
+            weight="semibold"
+            class="mt-4 mb-2"
+          >
+            {activity.heading()}
+          </Text>
+          <Text size="base">{activity.description()}</Text>
+        </li>
+      {/each}
     </ul>
-    <div class="mt-6 grid gap-3 md:grid-cols-2">
+    <div
+      class="
+        mt-6 grid gap-3
+        md:grid-cols-2
+      "
+    >
       {#each planningLinks as link (link.id)}
         <a
           href={link.href}
@@ -71,19 +110,27 @@
           aria-describedby={link.id + "-description"}
           class="
             group flex items-start gap-3 rounded-xl border p-4
-            transition-colors hover:border-primary-light
-            focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-base
+            hover:border-primary-light
+            focus-visible:outline-2 focus-visible:outline-offset-4
+            focus-visible:outline-primary-base
+            motion-safe:transition-colors
             {link.surface}
           "
         >
           <span
-            class="{link.icon} {link.accent} mt-0.5 size-5 shrink-0"
+            class="{link.icon}
+              {link.accent}
+              mt-0.5 size-5 shrink-0
+            "
             aria-hidden="true"
           ></span>
           <div class="min-w-0">
             <span
               id={link.id}
-              class="{link.accent} block font-semibold group-hover:underline"
+              class="{link.accent}
+                block font-semibold
+                group-hover:underline
+              "
             >
               {link.title}
             </span>

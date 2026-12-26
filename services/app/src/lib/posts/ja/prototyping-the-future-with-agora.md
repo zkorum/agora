@@ -75,7 +75,7 @@ Agoraは、市民対話、公共コンサルテーション、参加型意思決
 
 それは、人々が聴き、異議を唱え、熟議し、それでも共有できるものを見つけられる空間から始まります。Agora Citizen Networkで私たちがつくっているのは、もう一つのソーシャルネットワークではありません。集合知と民主的イノベーションのための市民ネットワークです。
 
-完全な意見マップはこちらから見ることができます：[AgoraでのProtopia Paris分析](https://www.agoracitizen.app/conversation/rjB5Rio/analysis)。
+完全な意見マップはこちらから見ることができます：[AgoraでのProtopia Paris分析](/activity/rjB5Rio?tab=analysis)。
 
 このケーススタディは、[Yuting Jiangによるワークショップの個人的な振り返り](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h)をもとにしています。
 

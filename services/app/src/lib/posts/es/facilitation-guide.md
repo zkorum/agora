@@ -119,6 +119,8 @@ Usa el Modo Priorización cuando el consenso ya haya emergido más o menos, o cu
 
 En este modo, los participantes comparan propuestas y expresan cuánto prefieren una opción frente a otra. Esto ayuda al grupo a pasar de una discusión abierta a prioridades colectivas más claras.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Interfaz del Modo Priorización de Agora para seleccionar la afirmación más importante y la menos importante" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

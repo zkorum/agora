@@ -77,4 +77,4 @@ Lyfe Catalyst धन की कमी दूर करने का एक त�
 
 Lyfe Catalyst का पुनर्वितरण मॉडल, साझेदारी का हमारा तरीका और DDS आंशिक उत्तर हैं। इनमें से कोई भी अकेले पर्याप्त नहीं है। यदि आप विचार-विमर्श का संचालन करते हैं, लोकतांत्रिक बुनियादी ढाँचे को वित्तीय सहायता देते हैं या पूरक उपकरण बनाते हैं, तो हम जानना चाहते हैं कि आप इन सवालों को कैसे देखते हैं और क्या हम मिलकर इनके जवाब खोज सकते हैं।
 
-[Agora आज़माएँ](https://www.agoracitizen.app/conversation/new/create) · [कॉल देखें](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[Agora आज़माएँ](/home) · [कॉल देखें](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

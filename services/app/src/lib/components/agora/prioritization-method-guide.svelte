@@ -4,7 +4,6 @@
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { encodePlainText } from "$logic/agora/prioritization-item.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
@@ -13,8 +12,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import { showStatusToast } from "$ui/shared/toast.js";
 
-  import ParticipantComparisonVoting from "./participant-comparison-voting.svelte";
-  import QvAllocationEditor from "./qv-allocation-editor.svelte";
+  import PrioritizationPracticeBallot from "./prioritization-practice-ballot.svelte";
 
   let {
     selectedMethod,
@@ -25,40 +23,20 @@
   } = $props();
   const id = $props.id();
   const methods = $derived(prioritizationMethodChoices());
-  const items = $derived(
-    [m.demo_trees(), m.demo_buses(), m.demo_crossings(), m.demo_benches()].map(
-      (text, i) => ({
-        id: String(i),
-        content: encodePlainText(text),
-        identity: { kind: "seed" as const },
-      }),
-    ),
-  );
   const open = $derived(
     page.state.prioritizationGuidePath === page.url.pathname,
   );
   let opening = false;
-  // Browser Back clears the visit without calling the dialog's close handler.
-  // Tie all example state to the open interval, including on Back/Forward.
   const practice = $derived.by(() => {
     if (!open) return undefined;
     const state = $state<{
       detail?: { method: PrioritizationMethod; opener: HTMLElement };
       visited: PrioritizationMethod[];
-      qvComplete: boolean;
       closing: boolean;
-    }>({ visited: [], qvComplete: false, closing: false });
+    }>({ visited: [], closing: false });
     return state;
   });
   const preview = $derived(practice?.detail?.method);
-  const qvRows = $derived(
-    items.slice(0, 3).map((item) => ({ ...item, votes: 0 })),
-  );
-  const exampleCompletion = $derived({
-    title: m.authoring_example_complete(),
-    description: m.authoring_method_preview_complete_help(),
-    action: { label: m.authoring_back_to_methods(), onclick: showMethods },
-  });
   let backButton = $state.raw<HTMLElement | null>(null);
 
   async function setOpen(next: boolean) {
@@ -191,33 +169,12 @@
   </ul>
   {#each methods as method (method.value)}
     {#if practice?.visited.includes(method.value)}
-      {@const currentPractice = practice}
       <div hidden={preview !== method.value} class="@container min-w-0">
-        {#if method.value === "qv"}
-          <QvAllocationEditor
-            rows={qvRows}
-            allowOpposition
-            mode={currentPractice.qvComplete
-              ? {
-                  kind: "submitted",
-                  completion: exampleCompletion,
-                }
-              : {
-                  kind: "editing",
-                  onsubmit: () => (currentPractice.qvComplete = true),
-                }}
-          />
-        {:else}
-          <section aria-label={method.label}>
-            <ParticipantComparisonVoting
-              method={method.value}
-              {items}
-              completion={exampleCompletion}
-              paused={preview !== method.value}
-              participation={{ kind: "practice" }}
-            />
-          </section>
-        {/if}
+        <PrioritizationPracticeBallot
+          method={method.value}
+          paused={preview !== method.value}
+          onback={showMethods}
+        />
       </div>
     {/if}
   {/each}

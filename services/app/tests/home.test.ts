@@ -16,7 +16,9 @@ test("home redirects to the canonical projects route without authentication", as
 }) => {
   const response = await request.get("/home", { maxRedirects: 0 });
   expect(response.status()).toBe(307);
-  expect(response.headers().location).toBe("/manage");
+  expect(new URL(response.headers().location, response.url()).href).toBe(
+    new URL("/manage", response.url()).href,
+  );
 });
 
 test.describe("home server rendering", () => {
@@ -115,7 +117,7 @@ for (const viewport of [
     ).toBeVisible();
     await expect(page.getByRole("main")).toHaveCount(1);
     await expect(page).toHaveURL("/manage");
-    await expect(page.getByText(messages.hero_tagline)).toHaveCount(0);
+    await expect(page.getByText(messages.landing_hero_heading)).toHaveCount(0);
     await expect(page.getByRole("contentinfo")).toHaveCount(0);
     await page.evaluate(async () => {
       await document.fonts.ready;

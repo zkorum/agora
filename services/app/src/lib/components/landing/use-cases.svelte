@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { landingCopy } from "$components/landing/landing-copy.js";
   import events from "#lib/assets/use-cases/communities-and-events.webp";
   import organizations from "#lib/assets/use-cases/organizations.webp";
   import policymaking from "#lib/assets/use-cases/policymaking.webp";
@@ -22,27 +21,34 @@
 <section
   id="usecases"
   class="
-    scroll-mt-24 px-4 py-20
-    sm:px-8
+    scroll-mt-24 px-4 pt-12 wrap-anywhere
+    sm:px-8 sm:pt-20
   "
 >
-  <div class="mx-auto max-w-[1120px]">
-    <Text element="h2" size="base" weight="bold">
+  <div class="mx-auto max-w-280">
+    <Text element="h2" size="title-sm" weight="bold">
       <GradientText>{m.usecases_label()}</GradientText>
     </Text>
     <Text size="base" class="mt-2 mb-8 text-secondary-foreground">
-      {landingCopy.landing_use_cases_intro}
+      {m.landing_use_cases_intro()}
     </Text>
 
-    <div class="grid gap-5 lg:grid-cols-2">
+    <div
+      class="
+        grid gap-5
+        lg:grid-cols-2
+      "
+    >
       {#each useCases as useCase (useCase.slug)}
         <a
           href={localizeHref(`/use-cases/${useCase.slug}`)}
           class="
-            group grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-4 rounded-2xl
-            border border-gradient-border-light-purple bg-background p-3
-            transition-colors hover:border-primary-light
-            focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary-base
+            group grid items-center gap-4 rounded-2xl border
+            border-gradient-border-light-purple bg-background p-4
+            hover:border-primary-light
+            focus-visible:outline-2 focus-visible:outline-offset-4
+            focus-visible:outline-primary-base
+            motion-safe:transition-colors
             sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6
           "
         >
@@ -53,7 +59,10 @@
             decoding="async"
             width="480"
             height="480"
-            class="aspect-square h-auto w-full rounded-xl object-cover"
+            class="
+              aspect-square h-auto w-40 justify-self-center rounded-xl
+              object-cover
+            "
           />
           <div class="min-w-0 py-2">
             <Text element="h3" size="lg" weight="bold">
@@ -65,9 +74,12 @@
             <Text
               size="sm"
               weight="semibold"
-              class="mt-3 text-primary-dark group-hover:underline"
+              class="
+                mt-3 text-primary-dark
+                group-hover:underline
+              "
             >
-              {landingCopy.landing_view_use_case}
+              {m.landing_view_use_case()}
             </Text>
           </div>
         </a>

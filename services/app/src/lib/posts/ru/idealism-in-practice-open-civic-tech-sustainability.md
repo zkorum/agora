@@ -77,4 +77,4 @@ Lyfe Catalyst пробует один из способов решить про�
 
 Модель перераспределения Lyfe Catalyst, наш партнёрский подход и DDS — частичные ответы. Ни одного из них недостаточно. Если вы ведёте коллективные обсуждения, финансируете демократическую инфраструктуру или создаёте инструменты, дополняющие наши, мы хотим узнать о вашем подходе и понять, сможем ли мы ответить на эти вопросы вместе.
 
-[Попробовать Agora](https://www.agoracitizen.app/conversation/new/create) · [Посмотреть встречу](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[Попробовать Agora](/home) · [Посмотреть встречу](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

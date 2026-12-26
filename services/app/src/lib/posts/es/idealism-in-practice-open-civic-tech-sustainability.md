@@ -77,4 +77,4 @@ Terminamos la reunión con dos preguntas que seguimos intentando responder:
 
 El modelo de redistribución de Lyfe Catalyst, nuestro enfoque de colaboración y DDS son respuestas parciales. Ninguna basta por sí sola. Si facilitas procesos deliberativos, financias infraestructura democrática o desarrollas herramientas complementarias, nos interesa conocer tu enfoque y descubrir si podemos responder juntos a estas preguntas.
 
-[Probar Agora](https://www.agoracitizen.app/conversation/new/create) · [Ver la grabación de la reunión](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[Probar Agora](/home) · [Ver la grabación de la reunión](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

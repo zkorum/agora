@@ -75,7 +75,7 @@ Agora 是为公民对话、公共咨询与参与式决策而设计的。它帮�
 
 这要从能让人们聆听、不同意、审议，并仍然找到共同之处的空间开始。这正是我们正在用 Agora Citizen Network 建构的东西：不是另一个社交网络，而是一个服务集体智慧与民主创新的公民网络。
 
-在这里查看完整意见地图：[Agora 上的 Protopia Paris 分析](https://www.agoracitizen.app/conversation/rjB5Rio/analysis)。
+在这里查看完整意见地图：[Agora 上的 Protopia Paris 分析](/activity/rjB5Rio?tab=analysis)。
 
 本文改写自 [Yuting Jiang 关于工作坊的个人反思](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h)。
 

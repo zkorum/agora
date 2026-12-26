@@ -50,9 +50,56 @@ test("the root shows the landing page and links to the app", async ({
 }) => {
   await page.goto("/");
   await expect(page).toHaveURL("/");
-  await expect(page.getByRole("heading", { name: "Wisdom of the crowd, without the noise" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: messages.landing_hero_heading }),
+  ).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open app" }).first()).toHaveAttribute("href", "https://www.agoracitizen.app/");
+  const links = page.getByRole("link", { name: messages.landing_open_app });
+  await expect(links.first()).toBeVisible();
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute("href", "/home");
+  }
+  await links.first().click();
+  await expect(page).toHaveURL("/manage");
+});
+
+test("a keyboard vote advances inside the FAQ preview and Back restores the method", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const question = page.getByText(messages.landing_methods_question, {
+    exact: true,
+  });
+  await page
+    .locator("#faq details")
+    .filter({ has: question })
+    .first()
+    .locator(":scope > summary")
+    .click();
+  await question.click();
+  const method = page.getByRole("button", {
+    name: messages.draft_preview_pairwise,
+  });
+  await method.press("Enter");
+  const preview = page.getByRole("dialog", {
+    name: messages.authoring_preview,
+  });
+  await preview.getByRole("radio").first().press("Space");
+  await expect(preview.getByRole("progressbar")).not.toHaveAttribute(
+    "aria-valuenow",
+    "0",
+  );
+  await expect(
+    preview.getByRole("group", {
+      name: messages.participant_comparison_pairwise_prompt,
+      exact: true,
+    }),
+  ).toBeFocused();
+  await page.goBack();
+  await expect(preview).toBeHidden();
+  await expect(method).toBeFocused();
 });
 
 test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({

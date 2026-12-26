@@ -123,4 +123,4 @@ Agora выявила **10 высказываний, поддержанных о�
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), официальный партнёр Agora, может разработать и провести воркшоп для вашей команды, сообщества, студентов или партнёров — об ИИ или любом другом совместном решении. [Свяжитесь с Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-Вы уже опытный фасилитатор? [Начните использовать Agora](https://www.agoracitizen.app/conversation/new/create) или [свяжитесь с нами напрямую](https://linktr.ee/yuting_jiang).
+Вы уже опытный фасилитатор? [Начните использовать Agora](/home) или [свяжитесь с нами напрямую](https://linktr.ee/yuting_jiang).

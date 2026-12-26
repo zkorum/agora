@@ -77,4 +77,4 @@ Lyfe Catalyst בוחנת תשובה אפשרית לפער במימון. כלי �
 
 מודל החלוקה מחדש של Lyfe Catalyst, גישת השותפויות שלנו ו־DDS הם תשובות חלקיות. אף אחת מהן אינה מספיקה לבדה. אם אתם מנחים תהליכי דיון, מממנים תשתית דמוקרטית או בונים כלים משלימים, נשמח ללמוד על הגישה שלכם ולבדוק אם נוכל לענות על השאלות האלה יחד.
 
-[נסו את Agora](https://www.agoracitizen.app/conversation/new/create) · [צפו בשיחה](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[נסו את Agora](/home) · [צפו בשיחה](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

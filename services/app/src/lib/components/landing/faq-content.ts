@@ -1,3 +1,4 @@
+import * as m from "#lib/paraglide/messages.js";
 import type { locales } from "#lib/paraglide/runtime.js";
 import { toLocale } from "#lib/paraglide/runtime.js";
 
@@ -10,15 +11,12 @@ export interface FaqItem {
   bullets?: {
     lead: string;
     description: string;
-    preview?: PrioritizingMethod;
   }[];
   closingLead?: string;
   closing?: string;
   comparison?: FaqComparison;
-  prioritizingGuide?: boolean;
+  prioritizationGuide?: boolean;
 }
-
-export type PrioritizingMethod = "pairwise" | "best-worst" | "quadratic";
 
 export interface FaqComparison {
   firstColumnLabel: string;
@@ -42,6 +40,14 @@ interface FaqContent {
 }
 
 type Locale = (typeof locales)[number];
+
+function methodGuide(locale: Locale): FaqItem {
+  return {
+    question: m.landing_methods_question({}, { locale }),
+    answer: m.landing_methods_try({}, { locale }),
+    prioritizationGuide: true,
+  };
+}
 
 export const faqContentByLocale: Record<Locale, FaqContent> = {
   en: {
@@ -105,7 +111,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             question: "How does moderation work?",
             answer: [
               "You can moderate participant input at any time, with a reason. Moderated content stops receiving votes and is left out of new analyses. The content and your reason stay visible only in the Moderation History, so participants can see what was moderated and why. You can undo this. If someone keeps causing problems, you can restrict what they can do.",
-              "Participants can also report content such as spam, misleading information, harassment, private information, or illegal content. You see the reason and explanation, but not who sent the report. Agora also reviews reports separately.",
+              "Participants can report spam, misleading information, harassment, private information, or illegal content. For reports about published statements or responses, you see the reason and explanation, but not who sent the report. Only Agora reviews reports about activities or facilitator misconduct.",
             ].join("\n\n"),
             closingLead: "Need more control?",
             closing:
@@ -152,32 +158,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
       {
         title: "How Prioritizing Works",
         items: [
-          {
-            question: "What methods can I use to prioritize?",
-            answer:
-              "Agora offers three methods. Click on each name below to try:",
-            bullets: [
-              {
-                lead: "Pairwise voting:",
-                description:
-                  "participants choose between two proposals at a time. It's the quickest and simplest way to vote.",
-                preview: "pairwise",
-              },
-              {
-                lead: "Best–worst voting:",
-                description:
-                  "participants pick the most and least important proposals from a small set. Each vote gives more information than a pairwise choice.",
-                preview: "best-worst",
-              },
-              {
-                lead: "Quadratic voting:",
-                description:
-                  "participants spread a limited budget of credits across proposals, showing not only what they prefer but how strongly.",
-                preview: "quadratic",
-              },
-            ],
-            prioritizingGuide: true,
-          },
+          methodGuide("en"),
           {
             question: "What is Plural Voting?",
             answer: [
@@ -224,7 +205,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer: [
               "Yes. Agora's code is available on [GitHub](https://github.com/zkorum/agora) under open-source licenses. We welcome audits, feedback, and contributions.",
               "Agora also builds on other open-source projects. Mapping uses [Red Dwarf](https://github.com/polis-community/red-dwarf), an opinion-mapping library that we help develop. It is directly inspired by [Pol.is](https://github.com/compdemocracy/polis), which is open source under the AGPL license. For pairwise comparison and best–worst scaling, Prioritizing uses [Solidago](https://solidago.tournesol.app/), developed by Tournesol ([https://tournesol.app/](https://tournesol.app/)).",
-              "We believe democracy needs digital infrastructure that anyone can use, modify, and improve. Our roadmap is open too: [help shape what we build next](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "We believe democracy needs digital infrastructure that anyone can use, modify, and improve. Our roadmap is open too: [help shape what we build next](/activity/nRAynpw).",
             ].join("\n\n"),
           },
           {
@@ -285,11 +266,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Nein. Agora erkennt Meinungsgruppen und Gemeinsamkeiten anhand einer deterministischen Auswertung der Stimmen. Erst danach benennt Mistral Large die Gruppen und fasst deren Sichtweisen anhand der jeweils charakteristischen Aussagen zusammen. Namen und Zusammenfassungen erläutern das Ergebnis, sie bestimmen es nicht. Die ursprünglichen Aussagen bleiben bei jeder Gruppe sichtbar. Wer die Diskussion organisiert, kann die KI-Zusammenfassungen abschalten.",
           },
-          {
-            question: "Wie funktioniert der Priorisierungsmodus?",
-            answer:
-              "Die Teilnehmenden sehen jeweils einige Vorschläge und wählen daraus den wichtigsten und den unwichtigsten. [Solidago](https://solidago.tournesol.app/) führt diese Entscheidungen zu einer gemeinsamen Rangfolge zusammen. Wir arbeiten daran, zusätzlich quadratische Abstimmungen anzubieten.",
-          },
+          methodGuide("de"),
         ],
       },
       {
@@ -323,7 +300,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Ist Agora Open Source?",
             answer:
-              "Ja. Der Quellcode steht auf [GitHub](https://github.com/zkorum/agora) unter freien Lizenzen zur Verfügung. Wir freuen uns über Prüfungen, Rückmeldungen und Beiträge. Demokratie braucht aus unserer Sicht eine digitale Infrastruktur, die alle nutzen, verändern und verbessern können. Auch unsere Entwicklungsplanung ist öffentlich. [Entscheiden Sie mit, woran wir als Nächstes arbeiten](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "Ja. Der Quellcode steht auf [GitHub](https://github.com/zkorum/agora) unter freien Lizenzen zur Verfügung. Wir freuen uns über Prüfungen, Rückmeldungen und Beiträge. Demokratie braucht aus unserer Sicht eine digitale Infrastruktur, die alle nutzen, verändern und verbessern können. Auch unsere Entwicklungsplanung ist öffentlich. [Entscheiden Sie mit, woran wir als Nächstes arbeiten](/activity/nRAynpw).",
           },
           {
             question: "Lässt sich Agora mit anderen Werkzeugen verbinden?",
@@ -381,11 +358,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "नहीं। Agora मत समूहों और सहमति के बिंदुओं की पहचान मतदान के रुझानों के विश्लेषण से करता है, जनरेटिव एआई से नहीं। समूह बनने के बाद Mistral Large हर समूह का प्रतिनिधित्व करने वाले कथनों के आधार पर उसे एक नाम देता है और उसकी राय का सार लिखता है। ये नाम और सार नतीजे समझने में मदद करते हैं, उन्हें तय नहीं करते। हर समूह के मूल कथन दिखाई देते हैं। चर्चा के आयोजक एआई सारांश बंद कर सकते हैं।",
           },
-          {
-            question: "प्राथमिकता निर्धारण मोड कैसे काम करता है?",
-            answer:
-              "प्रतिभागियों को एक बार में कुछ प्रस्ताव दिखते हैं। वे उनमें से सबसे ज़रूरी और सबसे कम ज़रूरी प्रस्ताव चुनते हैं। [Solidago](https://solidago.tournesol.app/) इन चुनावों को मिलाकर साझा रैंकिंग बनाता है। हम एक और विकल्प के रूप में द्विघात मतदान जोड़ने पर काम कर रहे हैं।",
-          },
+          methodGuide("hi"),
         ],
       },
       {
@@ -419,7 +392,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "क्या Agora ओपन सोर्स है?",
             answer:
-              "हाँ। Agora का कोड [GitHub](https://github.com/zkorum/agora) पर ओपन-सोर्स लाइसेंस के तहत उपलब्ध है। हम समुदाय को इसकी जाँच करने, सुझाव देने और योगदान करने के लिए आमंत्रित करते हैं। हमारा मानना है कि लोकतंत्र के लिए ऐसा डिजिटल ढाँचा ज़रूरी है जिसे कोई भी इस्तेमाल कर सके, बदल सके और बेहतर बना सके। हमारे विकास की योजना भी सार्वजनिक है। [आगे क्या बनाया जाए, यह तय करने में मदद करें](https://www.agoracitizen.app/conversation/nRAynpw)।",
+              "हाँ। Agora का कोड [GitHub](https://github.com/zkorum/agora) पर ओपन-सोर्स लाइसेंस के तहत उपलब्ध है। हम समुदाय को इसकी जाँच करने, सुझाव देने और योगदान करने के लिए आमंत्रित करते हैं। हमारा मानना है कि लोकतंत्र के लिए ऐसा डिजिटल ढाँचा ज़रूरी है जिसे कोई भी इस्तेमाल कर सके, बदल सके और बेहतर बना सके। हमारे विकास की योजना भी सार्वजनिक है। [आगे क्या बनाया जाए, यह तय करने में मदद करें](/activity/nRAynpw)।",
           },
           {
             question: "क्या Agora दूसरे टूल के साथ काम कर सकता है?",
@@ -479,11 +452,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Non. Agora identifie les groupes d’opinion et fait ressortir le terrain d’entente grâce à une analyse déterministe des schémas de vote, sans IA générative. Ce n’est qu’ensuite que Mistral Large s’appuie sur les propositions les plus représentatives de chaque groupe pour lui donner un nom et résumer ses points de vue. Ces noms et résumés aident à comprendre les résultats, sans les déterminer. Les propositions d’origine restent visibles sous chaque groupe, et les propriétaires de la conversation peuvent désactiver les résumés par IA.",
           },
-          {
-            question: "Comment fonctionne le mode Priorisation ?",
-            answer:
-              "Agora utilise actuellement le vote par comparaison (méthode Best-Worst Scaling) : les participants voient de petits ensembles de propositions et choisissent, dans chacun, la plus importante et la moins importante. [Solidago](https://solidago.tournesol.app/) combine ces choix pour produire un classement commun. Nous travaillons à l’ajout du vote quadratique comme autre option.",
-          },
+          methodGuide("fr"),
         ],
       },
       {
@@ -518,7 +487,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agora est-il open source ?",
             answer:
-              "Oui. Le code d'Agora est disponible sur [GitHub](https://github.com/zkorum/agora) sous licences open source. Nous encourageons les audits, les retours et les contributions de la communauté. Nous défendons l'idée que la démocratie a besoin d'une infrastructure numérique que chacun peut utiliser, modifier et améliorer. Notre feuille de route produit est également ouverte. [Contribuez à définir nos prochaines évolutions](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "Oui. Le code d'Agora est disponible sur [GitHub](https://github.com/zkorum/agora) sous licences open source. Nous encourageons les audits, les retours et les contributions de la communauté. Nous défendons l'idée que la démocratie a besoin d'une infrastructure numérique que chacun peut utiliser, modifier et améliorer. Notre feuille de route produit est également ouverte. [Contribuez à définir nos prochaines évolutions](/activity/nRAynpw).",
           },
           {
             question: "Agora peut-il fonctionner avec d'autres outils ?",
@@ -578,11 +547,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "No. Agora identifica los grupos de opinión y sus puntos en común mediante un análisis determinista de los patrones de voto, no con IA generativa. Una vez formados los grupos, Mistral Large se basa en las afirmaciones más representativas de cada uno para darle un nombre y resumir sus puntos de vista. Los nombres y resúmenes ayudan a interpretar los resultados, pero no los determinan. Las afirmaciones originales siguen visibles debajo de cada grupo y los propietarios de la conversación pueden desactivar los resúmenes con IA.",
           },
-          {
-            question: "¿Cómo funciona el modo Priorización?",
-            answer:
-              "Actualmente, Agora utiliza la votación por comparación (método Best-Worst Scaling): los participantes ven pequeños conjuntos de propuestas y eligen la más importante y la menos importante de cada conjunto. [Solidago](https://solidago.tournesol.app/) combina esas elecciones en una clasificación compartida. Estamos trabajando para añadir el voto cuadrático como otra opción.",
-          },
+          methodGuide("es"),
         ],
       },
       {
@@ -617,7 +582,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "¿Agora es de código abierto?",
             answer:
-              "Sí. El código de Agora está disponible en [GitHub](https://github.com/zkorum/agora) bajo licencias de código abierto. Animamos a la comunidad a auditar, enviar comentarios y contribuir. Defendemos la visión de que la democracia necesita infraestructura digital que cualquiera pueda usar, modificar y mejorar. Nuestra hoja de ruta de producto también es abierta. [Ayuda a dar forma a lo que construiremos después](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "Sí. El código de Agora está disponible en [GitHub](https://github.com/zkorum/agora) bajo licencias de código abierto. Animamos a la comunidad a auditar, enviar comentarios y contribuir. Defendemos la visión de que la democracia necesita infraestructura digital que cualquiera pueda usar, modificar y mejorar. Nuestra hoja de ruta de producto también es abierta. [Ayuda a dar forma a lo que construiremos después](/activity/nRAynpw).",
           },
           {
             question: "¿Agora puede funcionar con otras herramientas?",
@@ -675,11 +640,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "لا. تحدّد أغورا مجموعات الرأي وتكشف الأرضية المشتركة بتحليل حتمي لأنماط التصويت، لا باستخدام الذكاء الاصطناعي التوليدي. وبعد تحديد المجموعات، يستند نموذج Mistral Large إلى العبارات الأكثر تمثيلًا لكل مجموعة ليمنحها اسمًا ويلخّص وجهات نظرها. تُسهّل الأسماء والملخصات فهم النتائج، لكنها لا تحدّدها. وتظلّ العبارات الأصلية ظاهرة تحت كل مجموعة، ويمكن لمالكي المحادثة تعطيل ملخصات الذكاء الاصطناعي.",
           },
-          {
-            question: "كيف يعمل وضع تحديد الأولويات؟",
-            answer:
-              "تستخدم أغورا حاليًا طريقة «اختيار الأفضل والأسوأ» في التصويت. في كل جولة، يرى المشاركون مجموعة صغيرة من المقترحات ويختارون الأكثر أهمية والأقل أهمية. وتجمع [Solidago](https://solidago.tournesol.app/) هذه الاختيارات في ترتيب مشترك. ونعمل على إضافة التصويت التربيعي بوصفه خيارًا آخر.",
-          },
+          methodGuide("ar"),
         ],
       },
       {
@@ -714,7 +675,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "هل Agora مفتوحة المصدر؟",
             answer:
-              "نعم. كود Agora متاح على [GitHub](https://github.com/zkorum/agora) بموجب تراخيص مفتوحة المصدر. نشجع المجتمع على التدقيق وإرسال الملاحظات والمساهمة. نتمسك برؤية أن الديمقراطية تحتاج إلى بنية تحتية رقمية يستطيع أي شخص استخدامها وتعديلها وتحسينها. خارطة طريق منتجنا مفتوحة أيضًا. [ساهم في تشكيل ما نبنيه لاحقًا](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "نعم. كود Agora متاح على [GitHub](https://github.com/zkorum/agora) بموجب تراخيص مفتوحة المصدر. نشجع المجتمع على التدقيق وإرسال الملاحظات والمساهمة. نتمسك برؤية أن الديمقراطية تحتاج إلى بنية تحتية رقمية يستطيع أي شخص استخدامها وتعديلها وتحسينها. خارطة طريق منتجنا مفتوحة أيضًا. [ساهم في تشكيل ما نبنيه لاحقًا](/activity/nRAynpw).",
           },
           {
             question: "هل يمكن أن تعمل Agora مع أدوات أخرى؟",
@@ -772,11 +733,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "خیر. آگورا گروه‌های دیدگاهی و زمینهٔ مشترک را با تحلیل قطعی الگوهای رأی‌گیری مشخص می‌کند، نه با هوش مصنوعی مولد. پس از مشخص‌شدن گروه‌ها، مدل Mistral Large بر پایهٔ گزاره‌هایی که دیدگاه هر گروه را بهتر از همه بازتاب می‌دهند، برای آن گروه نامی انتخاب می‌کند و دیدگاه‌هایش را خلاصه می‌کند. این نام‌ها و خلاصه‌ها به فهم نتایج کمک می‌کنند، اما آن‌ها را تعیین نمی‌کنند. گزاره‌های اصلی همچنان در بخش هر گروه دیده می‌شوند و مالکان گفت‌وگو می‌توانند خلاصه‌های هوش مصنوعی را غیرفعال کنند.",
           },
-          {
-            question: "حالت اولویت‌بندی چگونه کار می‌کند؟",
-            answer:
-              "آگورا در حال حاضر از رأی‌گیری به روش «بهترین و بدترین» استفاده می‌کند. در هر نوبت، شرکت‌کنندگان چند پیشنهاد می‌بینند و مهم‌ترین و کم‌اهمیت‌ترین را انتخاب می‌کنند. [Solidago](https://solidago.tournesol.app/) این انتخاب‌ها را تجمیع می‌کند و رتبه‌بندی مشترکی به دست می‌دهد. در تلاشیم رأی‌گیری درجه‌دوم را به‌عنوان گزینه‌ای دیگر اضافه کنیم.",
-          },
+          methodGuide("fa"),
         ],
       },
       {
@@ -811,7 +768,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "آیا Agora متن‌باز است؟",
             answer:
-              "بله. کد Agora در [GitHub](https://github.com/zkorum/agora) تحت مجوزهای متن‌باز در دسترس است. ما از ممیزی، بازخورد و مشارکت جامعه استقبال می‌کنیم. ما از این دیدگاه پشتیبانی می‌کنیم که دموکراسی به زیرساخت دیجیتالی نیاز دارد که هر کسی بتواند از آن استفاده کند، تغییرش دهد و بهترش کند. نقشه راه محصول ما نیز باز است. [در شکل‌دادن به آنچه در آینده می‌سازیم نقش داشته باشید](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "بله. کد Agora در [GitHub](https://github.com/zkorum/agora) تحت مجوزهای متن‌باز در دسترس است. ما از ممیزی، بازخورد و مشارکت جامعه استقبال می‌کنیم. ما از این دیدگاه پشتیبانی می‌کنیم که دموکراسی به زیرساخت دیجیتالی نیاز دارد که هر کسی بتواند از آن استفاده کند، تغییرش دهد و بهترش کند. نقشه راه محصول ما نیز باز است. [در شکل‌دادن به آنچه در آینده می‌سازیم نقش داشته باشید](/activity/nRAynpw).",
           },
           {
             question: "آیا Agora با ابزارهای دیگر کار می‌کند؟",
@@ -869,11 +826,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "לא. Agora מזהה קבוצות דעה ומוצאת מכנה משותף באמצעות ניתוח דטרמיניסטי של דפוסי ההצבעה, ולא בעזרת בינה מלאכותית יוצרת. רק לאחר זיהוי הקבוצות, המודל Mistral Large נעזר בהיגדים שמייצגים כל קבוצה בצורה הטובה ביותר כדי לתת לה שם ולסכם את עמדותיה. השמות והסיכומים עוזרים להבין את התוצאות, אך אינם קובעים אותן. ההיגדים המקוריים ממשיכים להופיע תחת כל קבוצה, ובעלי השיחה יכולים לכבות את הסיכומים שמופקים בבינה מלאכותית.",
           },
-          {
-            question: "איך עובד מצב תעדוף?",
-            answer:
-              "כיום Agora משתמשת בהצבעה בשיטת הטוב ביותר והגרוע ביותר (Best–Worst): המשתתפים רואים מקבצים קטנים של הצעות ובוחרים בכל מקבץ את ההצעה החשובה ביותר ואת ההצעה הפחות חשובה. [Solidago](https://solidago.tournesol.app/) משלבת את הבחירות האלה לדירוג משותף. אנחנו עובדים על הוספת הצבעה ריבועית כאפשרות נוספת.",
-          },
+          methodGuide("he"),
         ],
       },
       {
@@ -907,7 +860,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "האם Agora היא קוד פתוח?",
             answer:
-              "כן. הקוד של Agora זמין ב-[GitHub](https://github.com/zkorum/agora) תחת רישיונות קוד פתוח. אנו מעודדים ביקורת, משוב ותרומות מהקהילה. אנו מחזיקים בחזון שלפיו דמוקרטיה צריכה תשתית דיגיטלית שכל אחד יכול להשתמש בה, לשנות ולשפר. גם מפת הדרכים של המוצר שלנו פתוחה. [עזרו לעצב את מה שנבנה בהמשך](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "כן. הקוד של Agora זמין ב-[GitHub](https://github.com/zkorum/agora) תחת רישיונות קוד פתוח. אנו מעודדים ביקורת, משוב ותרומות מהקהילה. אנו מחזיקים בחזון שלפיו דמוקרטיה צריכה תשתית דיגיטלית שכל אחד יכול להשתמש בה, לשנות ולשפר. גם מפת הדרכים של המוצר שלנו פתוחה. [עזרו לעצב את מה שנבנה בהמשך](/activity/nRAynpw).",
           },
           {
             question: "האם Agora יכולה לעבוד עם כלים אחרים?",
@@ -966,11 +919,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "いいえ。Agoraは生成AIではなく、投票パターンの決定論的な分析によって意見グループを特定し、共通点を見つけます。グループが決まった後で、Mistral Largeが各グループを最もよく代表する意見をもとに、グループ名を付け、そのグループの考え方を要約します。名前や要約は結果を理解しやすくするためのもので、結果そのものを決めるわけではありません。元の意見は各グループの下に引き続き表示され、会話の作成者はAIによる要約をオフにできます。",
           },
-          {
-            question: "優先順位付けモードはどのように機能しますか？",
-            answer:
-              "現在、Agoraではベスト・ワースト投票を採用しています。参加者は少数の提案をまとめて提示され、各組から最も重要な提案と最も重要度の低い提案を選びます。[Solidago](https://solidago.tournesol.app/)がそれらの選択を集計し、全体の順位を算出します。選択肢を増やすため、二次投票（Quadratic Voting）の追加にも取り組んでいます。",
-          },
+          methodGuide("ja"),
         ],
       },
       {
@@ -1005,7 +954,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agoraはオープンソースですか？",
             answer:
-              "はい。Agoraのコードはオープンソースライセンスのもとで[GitHub](https://github.com/zkorum/agora)に公開されています。私たちはコミュニティからの監査、フィードバック、貢献を歓迎しています。民主主義には、誰もが使い、変更し、改善できるデジタルインフラが必要だというビジョンを大切にしています。 製品ロードマップも公開されています。[次に何をつくるか、一緒に考えましょう](https://www.agoracitizen.app/conversation/nRAynpw)。",
+              "はい。Agoraのコードはオープンソースライセンスのもとで[GitHub](https://github.com/zkorum/agora)に公開されています。私たちはコミュニティからの監査、フィードバック、貢献を歓迎しています。民主主義には、誰もが使い、変更し、改善できるデジタルインフラが必要だというビジョンを大切にしています。 製品ロードマップも公開されています。[次に何をつくるか、一緒に考えましょう](/activity/nRAynpw)。",
           },
           {
             question: "Agoraは他のツールと連携できますか？",
@@ -1063,11 +1012,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "不是。Agora 通过对投票模式的确定性分析来识别意见群体、找出共同点，而不是依赖生成式 AI。分组完成后，Agora 才使用 Mistral Large，根据最能代表各群体的陈述，为每个群体命名并概括其观点。这些名称和总结只是为了帮助理解结果，并不决定结果。原始陈述仍会显示在各群体下方，讨论创建者也可以关闭 AI 总结。",
           },
-          {
-            question: "优先级排序模式如何运作？",
-            answer:
-              "目前，Agora 使用最佳–最差投票法：参与者每次看到一小组提案，并从中选出最重要和最不重要的提案。[Solidago](https://solidago.tournesol.app/) 汇总这些选择，生成一份共同的排序。我们正在开发二次方投票，作为另一种选项。",
-          },
+          methodGuide("zh-hans"),
         ],
       },
       {
@@ -1101,7 +1046,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agora 是开源的吗？",
             answer:
-              "是的。Agora 的代码以开源许可证发布在 [GitHub](https://github.com/zkorum/agora) 上。我们鼓励社区进行审计、反馈和贡献。我们坚持这样的愿景：民主需要任何人都能使用、修改和改进的数字基础设施。 我们的产品路线图同样是开放的。[参与塑造 Agora 的下一步发展](https://www.agoracitizen.app/conversation/nRAynpw)。",
+              "是的。Agora 的代码以开源许可证发布在 [GitHub](https://github.com/zkorum/agora) 上。我们鼓励社区进行审计、反馈和贡献。我们坚持这样的愿景：民主需要任何人都能使用、修改和改进的数字基础设施。 我们的产品路线图同样是开放的。[参与塑造 Agora 的下一步发展](/activity/nRAynpw)。",
           },
           {
             question: "Agora 能与其他工具配合使用吗？",
@@ -1159,11 +1104,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "不是。Agora 透過對投票模式的確定性分析辨識意見群組、找出共同點，而不是依靠生成式 AI。分組完成後，Agora 才使用 Mistral Large，根據最能代表各群組的陳述，為每個群組命名並整理出觀點摘要。這些名稱與摘要能幫助理解結果，並不決定結果。原始陳述仍會顯示在各群組下方，對話建立者也可以關閉 AI 摘要。",
           },
-          {
-            question: "優先排序模式如何運作？",
-            answer:
-              "目前，Agora 使用最佳–最差投票法：參與者每次會看到幾項提案，並從中選出最重要和最不重要的提案。[Solidago](https://solidago.tournesol.app/) 彙整這些選擇，產生共同的排序。我們正在開發二次方投票，作為另一種選項。",
-          },
+          methodGuide("zh-hant"),
         ],
       },
       {
@@ -1197,7 +1138,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agora 是開源的嗎？",
             answer:
-              "是的。Agora 的程式碼以開源授權發布在 [GitHub](https://github.com/zkorum/agora) 上。我們鼓勵社群進行審計、回饋和貢獻。我們堅持這樣的願景：民主需要任何人都能使用、修改和改進的數位基礎設施。 我們的產品路線圖同樣是開放的。[參與塑造 Agora 的下一步發展](https://www.agoracitizen.app/conversation/nRAynpw)。",
+              "是的。Agora 的程式碼以開源授權發布在 [GitHub](https://github.com/zkorum/agora) 上。我們鼓勵社群進行審計、回饋和貢獻。我們堅持這樣的願景：民主需要任何人都能使用、修改和改進的數位基礎設施。 我們的產品路線圖同樣是開放的。[參與塑造 Agora 的下一步發展](/activity/nRAynpw)。",
           },
           {
             question: "Agora 能與其他工具配合使用嗎？",
@@ -1257,11 +1198,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Жок. Agora пикир топторун аныктап, орток пикирлерди табуу үчүн генеративдик ЖИни эмес, добуш берүү үлгүлөрүнүн детерминисттик талдоосун колдонот. Топтор аныкталгандан кийин гана Mistral Large ар бир топтун көз карашын эң жакшы чагылдырган пикирлерге таянып, топко ат коюп, анын көз карашын кыскача баяндайт. Аталыштар менен кыскача баяндар натыйжаларды түшүнүүгө жардам берет, бирок аларды аныктабайт. Баштапкы пикирлер ар бир топтун астында көрүнүп турат, ал эми талкуу ээлери ЖИ түзгөн кыскача баяндарды өчүрө алышат.",
           },
-          {
-            question: "Артыкчылык берүү режими кантип иштейт?",
-            answer:
-              "Азыр Agora эң жакшы жана эң начар вариантты тандоо ыкмасын колдонот: катышуучулар сунуштардын чакан топтомдорун көрүп, ар бир топтомдон эң маанилүү жана эң аз маанилүү сунушту тандашат. [Solidago](https://solidago.tournesol.app/) бул тандоолорду бириктирип, жалпы рейтингди түзөт. Квадраттык добуш берүүнү дагы бир вариант катары кошуунун үстүндө иштеп жатабыз.",
-          },
+          methodGuide("ky"),
         ],
       },
       {
@@ -1296,7 +1233,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agora ачык булактуубу?",
             answer:
-              "Ооба. Agoraнын коду [GitHub](https://github.com/zkorum/agora) сайтында ачык булак лицензиялары менен жеткиликтүү. Биз коомчулуктан аудитти, пикирди жана салымдарды кубаттайбыз. Демократияга ар ким колдонуп, өзгөртүп жана жакшырта ала турган санариптик инфраструктура керек деген көз карашты колдойбуз. Биздин өнүмдүн жол картасы да ачык. [Кийинки кадамдарыбызды аныктоого салым кошуңуз](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "Ооба. Agoraнын коду [GitHub](https://github.com/zkorum/agora) сайтында ачык булак лицензиялары менен жеткиликтүү. Биз коомчулуктан аудитти, пикирди жана салымдарды кубаттайбыз. Демократияга ар ким колдонуп, өзгөртүп жана жакшырта ала турган санариптик инфраструктура керек деген көз карашты колдойбуз. Биздин өнүмдүн жол картасы да ачык. [Кийинки кадамдарыбызды аныктоого салым кошуңуз](/activity/nRAynpw).",
           },
           {
             question: "Agora башка куралдар менен иштей алабы?",
@@ -1355,11 +1292,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Нет. Agora определяет группы мнений и находит точки соприкосновения с помощью детерминированного анализа того, как голосуют участники, а не с помощью генеративного ИИ. Только после этого Mistral Large даёт каждой группе название и кратко описывает её взгляды, опираясь на высказывания, которые лучше всего её характеризуют. Названия и описания помогают понять результаты, но не определяют их. Исходные высказывания остаются видны под каждой группой, а владельцы обсуждения могут отключить сводки ИИ.",
           },
-          {
-            question: "Как работает режим приоритизации?",
-            answer:
-              "Сейчас Agora использует голосование по методу «лучший — худший»: участники видят небольшие наборы предложений и выбирают самое важное и наименее важное в каждом наборе. [Solidago](https://solidago.tournesol.app/) объединяет этот выбор в общий рейтинг. Мы работаем над добавлением квадратичного голосования как ещё одного варианта.",
-          },
+          methodGuide("ru"),
         ],
       },
       {
@@ -1394,7 +1327,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Agora имеет открытый исходный код?",
             answer:
-              "Да. Код Agora доступен на [GitHub](https://github.com/zkorum/agora) под лицензиями открытого исходного кода. Мы поощряем аудит, обратную связь и вклад сообщества. Мы придерживаемся идеи, что демократии нужна цифровая инфраструктура, которую любой может использовать, изменять и улучшать. Наша дорожная карта продукта тоже открыта. [Помогите определить, что мы создадим дальше](https://www.agoracitizen.app/conversation/nRAynpw).",
+              "Да. Код Agora доступен на [GitHub](https://github.com/zkorum/agora) под лицензиями открытого исходного кода. Мы поощряем аудит, обратную связь и вклад сообщества. Мы придерживаемся идеи, что демократии нужна цифровая инфраструктура, которую любой может использовать, изменять и улучшать. Наша дорожная карта продукта тоже открыта. [Помогите определить, что мы создадим дальше](/activity/nRAynpw).",
           },
           {
             question: "Может ли Agora работать с другими инструментами?",

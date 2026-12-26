@@ -123,4 +123,4 @@ El formato funciona mucho más allá de la IA: cualquier organización que deba 
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), socio oficial de Agora, puede diseñar y facilitar un taller para tu equipo, comunidad, estudiantes o socios, sobre IA o cualquier otra decisión compartida. [Ponte en contacto con Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-¿Ya tienes experiencia como facilitador? [Empieza a utilizar Agora](https://www.agoracitizen.app/conversation/new/create) o [habla directamente con nosotros](https://linktr.ee/yuting_jiang).
+¿Ya tienes experiencia como facilitador? [Empieza a utilizar Agora](/home) o [habla directamente con nosotros](https://linktr.ee/yuting_jiang).

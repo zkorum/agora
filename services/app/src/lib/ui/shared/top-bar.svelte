@@ -2,32 +2,36 @@
   import { NavigationMenu } from "bits-ui";
   import type { Snippet } from "svelte";
 
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte.js";
 
   import Chip from "./chip.svelte";
+  import GradientText from "./gradient-text.svelte";
+
+  interface Link {
+    href: string;
+    label: string;
+  }
+  type NavigationLink =
+    | (Link & { submenu?: never })
+    | { href?: string; label: string; submenu: readonly Link[] };
 
   interface Props {
     hideOnScroll?: boolean;
     start?: Snippet;
-    nav?: Snippet;
     end?: Snippet;
     menu?: Snippet<[desktop: boolean]>;
-    links?: readonly { href: string; label: string }[];
+    links: readonly NavigationLink[];
   }
 
-  let {
-    hideOnScroll = false,
-    start,
-    nav,
-    end,
-    menu,
-    links = [],
-  }: Props = $props();
+  let { hideOnScroll = false, start, end, menu, links }: Props = $props();
 
   const scrollVisibility = createScrollVisibility();
   let availableWidth = $state(0);
   let rowWidth = $state(0);
   const overflowing = $derived(!!menu && rowWidth > availableWidth);
+  const focus =
+    "rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-base";
 
   const headerClass = $derived(
     hideOnScroll && scrollVisibility.hidden
@@ -44,28 +48,33 @@
 
 <header
   class="
-    fixed inset-x-0 top-0 z-50
+    fixed inset-x-0 top-0 z-50 overflow-x-clip bg-background/95
     focus-within:translate-y-0 focus-within:transition-none
     motion-safe:transition-transform motion-safe:duration-300
     {headerClass}"
 >
-  <div class="mx-auto max-w-[1440px] px-8 py-6">
+  <div
+    class="
+      mx-auto max-w-360 px-4 py-6
+      xl:px-8
+    "
+  >
     <div
       class="relative flex items-center justify-between"
       bind:clientWidth={availableWidth}
     >
-      <!-- Below lg, display: contents gives the row zero width. Above it,
-           keep the links measurable even when they don't fit. -->
       <div
         bind:offsetWidth={rowWidth}
         class="
           contents
-          lg:flex lg:w-full lg:min-w-min lg:items-center lg:justify-between
+          lg:flex lg:w-full lg:min-w-max lg:items-center lg:justify-between
+          lg:gap-3
         "
       >
         {@render start?.()}
         <NavigationMenu.Root
           orientation="horizontal"
+          dir={getTextDirection()}
           class={[
             `
               hidden items-center gap-1.5
@@ -74,16 +83,95 @@
             overflowing && "invisible",
           ]}
         >
-          <NavigationMenu.List class="flex items-center gap-1.5">
-            {#if nav}{@render nav()}{:else}
-              {#each links as link (link.href)}
-                <NavigationMenu.Item>
-                  <NavigationMenu.Link href={link.href}>
+          <NavigationMenu.List
+            class="
+              flex items-center gap-1 whitespace-nowrap
+              xl:gap-1.5
+            "
+          >
+            {#each links as link (link.href ?? link.label)}
+              <NavigationMenu.Item class="relative">
+                {#if link.submenu}
+                  <div
+                    class="
+                      flex items-stretch rounded-chip text-sm font-medium
+                      tracking-ui gradient-chip
+                    "
+                  >
+                    {#if link.href}
+                      <NavigationMenu.Link
+                        href={link.href}
+                        class="
+                          inline-flex items-center ps-2
+                          {focus}"
+                      >
+                        <GradientText angle={134}>{link.label}</GradientText>
+                      </NavigationMenu.Link>
+                    {/if}
+                    <NavigationMenu.Trigger
+                      aria-label={link.href ? link.label : undefined}
+                      class="
+                        group inline-flex min-h-7 min-w-7 cursor-pointer
+                        items-center justify-center gap-1.5 px-2
+                        {focus}"
+                    >
+                      {#if !link.href}
+                        <GradientText angle={134}>{link.label}</GradientText>
+                      {/if}
+                      <span
+                        class="
+                          icon-[lucide--chevron-down] size-3.5 gradient-primary
+                          group-data-[state=open]:rotate-180
+                          motion-safe:transition-transform
+                        "
+                        aria-hidden="true"
+                      ></span>
+                    </NavigationMenu.Trigger>
+                  </div>
+                  <NavigationMenu.Content
+                    class="
+                      absolute inset-s-0 top-full z-10 w-64 pt-2
+                      whitespace-normal
+                    "
+                  >
+                    <ul
+                      class="
+                        max-h-[calc(100dvh-6rem)] overflow-y-auto
+                        overscroll-contain rounded-xl border border-border
+                        bg-sky-white p-2 shadow-md
+                      "
+                    >
+                      {#each link.submenu as child (child.href)}
+                        <li>
+                          <NavigationMenu.Link
+                            href={child.href}
+                            class="
+                              block rounded-md px-3 py-2 text-sm wrap-anywhere
+                              text-foreground
+                              hover:bg-sky-lightest
+                              focus-visible:bg-sky-lightest
+                              focus-visible:outline-2
+                              focus-visible:outline-primary-base
+                            "
+                          >
+                            {child.label}
+                          </NavigationMenu.Link>
+                        </li>
+                      {/each}
+                    </ul>
+                  </NavigationMenu.Content>
+                {:else}
+                  <NavigationMenu.Link
+                    href={link.href}
+                    class="
+                      inline-flex
+                      {focus}"
+                  >
                     <Chip variant="nav">{link.label}</Chip>
                   </NavigationMenu.Link>
-                </NavigationMenu.Item>
-              {/each}
-            {/if}
+                {/if}
+              </NavigationMenu.Item>
+            {/each}
           </NavigationMenu.List>
         </NavigationMenu.Root>
         <div

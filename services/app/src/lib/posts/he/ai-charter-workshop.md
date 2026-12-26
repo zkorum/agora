@@ -123,4 +123,4 @@ Agora זיהתה **10 היגדים שאושרו בשתי קבוצות הדעה**
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), שותפה רשמית של Agora, יכולה לתכנן ולהנחות סדנה עבור הצוות, הקהילה, הסטודנטים או השותפים שלכם — בנושא בינה מלאכותית או כל החלטה משותפת אחרת. [צרו קשר עם Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-כבר יש לכם ניסיון בהנחיה? [התחילו להשתמש ב־Agora עכשיו](https://www.agoracitizen.app/conversation/new/create) או [דברו איתנו ישירות](https://linktr.ee/yuting_jiang).
+כבר יש לכם ניסיון בהנחיה? [התחילו להשתמש ב־Agora עכשיו](/home) או [דברו איתנו ישירות](https://linktr.ee/yuting_jiang).

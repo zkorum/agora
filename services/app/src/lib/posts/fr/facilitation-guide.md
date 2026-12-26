@@ -119,6 +119,8 @@ Utilisez le Mode Priorisation lorsque le consensus a plus ou moins émergé, ou 
 
 Dans ce mode, les participants comparent les propositions et expriment à quel point ils préfèrent une option à une autre. Cela aide le groupe à passer d'une discussion ouverte à des priorités collectives plus claires.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Interface du Mode Priorisation d’Agora pour sélectionner la proposition la plus importante et la moins importante" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

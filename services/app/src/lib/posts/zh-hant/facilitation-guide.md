@@ -119,6 +119,8 @@ Agora 的意見圖譜基於 [Red Dwarf](https://github.com/polis-community/red-d
 
 在這種模式中，參與者比較提案，並表達自己多大程度上更偏好某個選項。這幫助群體從開放討論走向更清晰的集體優先事項。
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Agora 優先順序模式介面，用於選擇最重要和最不重要的陳述" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

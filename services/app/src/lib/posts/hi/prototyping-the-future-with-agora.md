@@ -75,7 +75,7 @@ Agora नागरिक संवाद, सार्वजनिक परा�
 
 यह उन जगहों से शुरू होता है जहाँ लोग सुन सकते हैं, असहमत हो सकते हैं, विचार-विमर्श कर सकते हैं, और फिर भी वह पा सकते हैं जो वे साझा करते हैं। यही हम Agora Citizen Network के साथ बना रहे हैं: कोई और सोशल नेटवर्क नहीं, बल्कि सामूहिक बुद्धिमत्ता और लोकतांत्रिक नवाचार के लिए एक नागरिक नेटवर्क।
 
-पूरा मत मानचित्र यहाँ देखें: [Agora पर Protopia Paris का विश्लेषण](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+पूरा मत मानचित्र यहाँ देखें: [Agora पर Protopia Paris का विश्लेषण](/activity/rjB5Rio?tab=analysis).
 
 यह केस स्टडी [कार्यशाला पर Yuting Jiang के व्यक्तिगत विचारों](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h) पर आधारित है।
 

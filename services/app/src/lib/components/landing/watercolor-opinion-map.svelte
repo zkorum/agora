@@ -1,7 +1,11 @@
 <script lang="ts">
+  import {
+    formatExactAmount,
+    formatPercent,
+  } from "$logic/shared/format-amount.js";
+
   interface Group {
     label: string;
-    participants?: string;
     bounds: { cx: number; cy: number; rx: number; ry: number };
     points: number[][];
   }
@@ -20,6 +24,13 @@
     unclusteredLabel,
   }: Props = $props();
 
+  const total = $derived(
+    groups.reduce(
+      (count, group) => count + group.points.length,
+      unclustered.length,
+    ),
+  );
+
   const palette = [
     {
       tone: "purple",
@@ -32,7 +43,11 @@
 </script>
 
 <div
-  class="relative h-52 overflow-hidden rounded-xl border border-border bg-sky-white shadow-sm sm:h-[280px]"
+  class="
+    relative h-52 overflow-hidden rounded-xl border border-border bg-sky-white
+    shadow-sm
+    sm:h-[280px]
+  "
 >
   <div
     class="pointer-events-none absolute inset-x-3 top-1/2 h-px bg-border/45"
@@ -144,43 +159,44 @@
     {/each}
   </svg>
 
-  <ul class="absolute inset-0" role="list">
+  <div class="absolute inset-0" aria-hidden="true">
     {#each groups as group, index (group.label)}
       {@const { cx, cy, rx, ry } = group.bounds}
       {@const color = palette[index]}
-      <li
-        class="absolute"
-        style:left={`${((cx - rx) / 820) * 100}%`}
-        style:top={`${((cy - ry) / 290) * 100}%`}
-        style:width={`${((2 * rx) / 820) * 100}%`}
-        style:height={`${((2 * ry) / 290) * 100}%`}
+      <div
+        class="
+          absolute top-(--group-y) left-(--group-x) h-(--group-height)
+          w-(--group-width)
+        "
+        style:--group-x={`${((cx - rx) / 820) * 100}%`}
+        style:--group-y={`${((cy - ry) / 290) * 100}%`}
+        style:--group-width={`${((2 * rx) / 820) * 100}%`}
+        style:--group-height={`${((2 * ry) / 290) * 100}%`}
       >
-        <span
-          class="absolute -top-6 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-1 rounded-full border bg-sky-white/90 px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-ink-base {color.border}"
-        >
-          <span
-            class="size-1.5 shrink-0 rounded-full {color.dot}"
-            aria-hidden="true"
-          ></span>
-          {group.label} · {group.points.length}
-        </span>
         {#each group.points as point (point)}
           <span
-            class="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full opacity-75 sm:size-2 {color.dot}"
-            style:left={`${point[0]}%`}
-            style:top={`${point[1]}%`}
+            class="
+              absolute top-(--y) left-(--x) size-1.5 -translate-1/2 rounded-full
+              opacity-75
+              sm:size-2
+              {color.dot}"
+            style:--x={`${point[0]}%`}
+            style:--y={`${point[1]}%`}
             aria-hidden="true"
           ></span>
         {/each}
-      </li>
+      </div>
     {/each}
-  </ul>
+  </div>
   {#if unclustered.length}
     {#each unclustered as point (point)}
       <span
-        class="absolute size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-muted-foreground/55"
-        style:left={`${point[0]}%`}
-        style:top={`${point[1]}%`}
+        class="
+          absolute top-(--y) left-(--x) size-1.5 -translate-1/2 rounded-full
+          bg-muted-foreground/55
+        "
+        style:--x={`${point[0]}%`}
+        style:--y={`${point[1]}%`}
         aria-hidden="true"
       ></span>
     {/each}
@@ -189,18 +205,34 @@
 <ul class="mt-3 flex flex-wrap gap-2" role="list">
   {#each groups as group, index (group.label)}
     <li
-      class="inline-flex items-center gap-2 rounded-full border border-border bg-sky-white/75 px-3 py-2 text-xs font-medium text-ink-base sm:text-sm"
+      class="
+        inline-flex max-w-full items-center gap-2 rounded-full border
+        {palette[index].border}
+        bg-sky-white/75 px-3 py-2 text-xs font-medium text-ink-base
+        sm:text-sm
+      "
     >
       <span
-        class="size-2.5 shrink-0 rounded-full {palette[index].dot}"
+        class="
+          size-2.5 shrink-0 rounded-full
+          {palette[index].dot}"
         aria-hidden="true"
       ></span>
-      {group.label} · {group.participants ?? group.points.length}
+      <span
+        >{group.label} · {formatExactAmount(
+          group.points.length,
+        )}{#if unclustered.length}
+          ({formatPercent(group.points.length / total)}){/if}</span
+      >
     </li>
   {/each}
   {#if unclusteredLabel}
     <li
-      class="inline-flex items-center gap-2 rounded-full border border-border bg-sky-white/75 px-3 py-2 text-xs text-secondary-foreground sm:text-sm"
+      class="
+        inline-flex items-center gap-2 rounded-full border border-border
+        bg-sky-white/75 px-3 py-2 text-xs text-secondary-foreground
+        sm:text-sm
+      "
     >
       <span
         class="size-2.5 shrink-0 rounded-full bg-muted-foreground/55"

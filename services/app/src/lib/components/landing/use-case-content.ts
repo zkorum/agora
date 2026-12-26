@@ -1,27 +1,36 @@
-import { landingCopy } from "$components/landing/landing-copy.js";
+import type { Snippet } from "svelte";
 
+import * as m from "#lib/paraglide/messages.js";
+
+export type ConversationBadgeSnippet = Snippet<
+  [kind: "gathering" | "polis" | "prioritizing"]
+>;
 
 export const useCases = [
   {
     slug: "organizations",
-    label: () => landingCopy.landing_organizations_label,
-    description: () => landingCopy.landing_organizations_description,
+    label: m.landing_organizations_label,
+    description: m.landing_organizations_description,
+    intro: m.landing_organizations_description,
     resource: "/resources/ai-charter-workshop",
   },
   {
     slug: "communities-and-events",
-    label: () => landingCopy.landing_events_label,
-    description: () => landingCopy.landing_events_description,
+    label: m.landing_events_label,
+    description: m.landing_events_description,
+    intro: m.landing_events_intro,
   },
   {
     slug: "civic-engagement",
-    label: () => landingCopy.landing_consultation_label,
-    description: () => landingCopy.landing_consultation_description,
+    label: m.landing_consultation_label,
+    description: m.landing_consultation_description,
+    intro: m.landing_civic_intro,
   },
   {
     slug: "policy-and-research",
-    label: () => landingCopy.landing_policy_label,
-    description: () => landingCopy.landing_policy_description,
+    label: m.landing_policy_label,
+    description: m.landing_policy_description,
+    intro: m.landing_policy_intro,
   },
 ] as const;
 

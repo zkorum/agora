@@ -3,7 +3,11 @@
   import { MediaQuery } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { type Locale, locales } from "#lib/paraglide/runtime.js";
+  import {
+    type Locale,
+    locales,
+    localizeHref,
+  } from "#lib/paraglide/runtime.js";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import {
@@ -509,7 +513,7 @@
             <Button
               variant="unstyled"
               class={desktop.current ? navClass : rowClass}
-              href="https://www.agoracitizen.app/conversation/nRAynpw"
+              href={localizeHref("/activity/nRAynpw")}
               target={newTabTarget()}
               rel="noopener noreferrer"
             >

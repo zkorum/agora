@@ -32,7 +32,7 @@ Jean-Lou 從另一個方向抵達同一地點。透過氣候傳播工作以及�
 
 隨著 Jean-Lou 和其他引導者使用 Agora，一個問題自然出現：當群體已經達成共識，接下來做什麼？
 
-[Prioritizing](https://www.agoracitizen.network/resources/facilitation-guide)是我們的答案：參與者每次比較少量提案，Agora 產生共同排序。Mapping顯示群體在哪裡達成一致；Prioritizing顯示現在什麼最重要。你可以在[《30個人能在一天內就 AI 使用規則達成共識嗎？》](https://www.agoracitizen.network/resources/ai-charter-workshop)中看到實際案例。我們與 Jean-Lou 共同舉辦這場工作坊，一家 AI 新創公司的團隊共同撰寫自己的 AI 章程，並為其中的原則排定優先順序。
+[優先排序](https://www.agoracitizen.network/resources/facilitation-guide)是我們的答案：參與者每次比較少量提案，Agora 產生共同排序。觀點映射顯示群體在哪裡達成一致；優先排序顯示現在什麼最重要。你可以在[《30個人能在一天內就 AI 使用規則達成共識嗎？》](https://www.agoracitizen.network/resources/ai-charter-workshop)中看到實際案例。我們與 Jean-Lou 共同舉辦這場工作坊，一家 AI 新創公司的團隊共同撰寫自己的 AI 章程，並為其中的原則排定優先順序。
 
 每次部署都塑造了產品，而每項新功能最終都會服務所有引導者，而不只是提出需求的客戶。
 
@@ -77,4 +77,4 @@ Lyfe Catalyst 正在試驗一種彌補資金缺口的方法。為公共部門建
 
 Lyfe Catalyst 的再分配模式、我們的夥伴關係路徑與 DDS 都只是部分答案，任何一個單獨來看都不夠。如果你正在引導審議流程、資助民主基礎設施，或建設互補工具，我們希望了解你的方法，並探索是否能一起回答這些問題。
 
-[試用 Agora](https://www.agoracitizen.app/conversation/new/create) · [觀看社群會議](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[試用 Agora](/home) · [觀看社群會議](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

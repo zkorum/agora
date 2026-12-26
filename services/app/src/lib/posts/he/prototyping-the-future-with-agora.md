@@ -75,7 +75,7 @@ Agora נבנתה לדיאלוג אזרחי, להתייעצות ציבורית ו
 
 זה מתחיל במרחבים שבהם אנשים יכולים להקשיב, לא להסכים, לדון, ועדיין למצוא את המשותף ביניהם. זה מה שאנחנו בונים עם Agora Citizen Network: לא עוד רשת חברתית, אלא רשת אזרחית לאינטליגנציה קולקטיבית ולחדשנות דמוקרטית.
 
-אפשר לראות את מפת הדעות המלאה כאן: [ניתוח Protopia Paris ב־Agora](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+אפשר לראות את מפת הדעות המלאה כאן: [ניתוח Protopia Paris ב־Agora](/activity/rjB5Rio?tab=analysis).
 
 מקרה בוחן זה מעובד מתוך [הרהור אישי של Yuting Jiang על הסדנה](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h).
 

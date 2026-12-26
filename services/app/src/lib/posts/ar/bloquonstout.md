@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-في سبتمبر 2025، أطلق فريق [Lyfe Catalyst](https://lyfe-catalyst.org/)، الذي يضمّ خبيرَي التيسير والمشاركة [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) و[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)، [استشارة وطنية](https://www.agoracitizen.app/conversation/rZGrIg) على شبكة أجورا للمواطنين خلال إضراب **[#bloquonstout](https://ar.wikipedia.org/wiki/Bloquons_tout)** (أي «لنوقف كل شيء»). هدفت المبادرة إلى إظهار إمكانية توجيه طاقة الإحباط الاجتماعي نحو بناء التوافق، حتى في ظلّ تعبئة شريحة كبيرة من السكان وتباين توقّعاتهم.
+في سبتمبر 2025، أطلق فريق [Lyfe Catalyst](https://lyfe-catalyst.org/)، الذي يضمّ خبيرَي التيسير والمشاركة [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) و[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)، [استشارة وطنية](/activity/rZGrIg) على شبكة أجورا للمواطنين خلال إضراب **[#bloquonstout](https://ar.wikipedia.org/wiki/Bloquons_tout)** (أي «لنوقف كل شيء»). هدفت المبادرة إلى إظهار إمكانية توجيه طاقة الإحباط الاجتماعي نحو بناء التوافق، حتى في ظلّ تعبئة شريحة كبيرة من السكان وتباين توقّعاتهم.
 
 دعا الإضراب، المعلن عنه في 10 سبتمبر 2025، إلى إغلاق وطني احتجاجًا على خطة الميزانية المقترحة من حكومة رئيس الوزراء فرانسوا بايرو. ومع ذلك، أظهر استطلاع وطني أن 46٪ فقط من المواطنين الفرنسيين يدعمون الإجراء، مما يكشف عن استياء واسع النطاق، ولكن أيضًا انقسامات عميقة حول كيفية الاستجابة.
 

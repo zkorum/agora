@@ -76,7 +76,7 @@ For policymakers, experts, and research teams working with multiple stakeholders
 - **See where stakeholders stand.** Turn proposals into short statements and use Mapping.
 - **Compare a shortlist of research or funding proposals.** Use quadratic voting if the strength of support matters to the decision.
 
-For Agridelo, AgroToulouse turned interviews with farmers and institutions into statements farmers could vote on and add to. The team plans to present the results to the Adour-Garonne water agency. [View the Agora project](https://www.agoracitizen.app/project/agriculture-eau-grand-sud-ouest) or [read the coverage in Réussir (in French)](https://www.reussir.fr/articles/agriculture-et-eau-dans-le-grand-sud-ouest-les-agriculteurs-appeles-donner-leur-avis).
+For Agridelo, AgroToulouse turned interviews with farmers and institutions into statements farmers could vote on and add to. The team plans to present the results to the Adour-Garonne water agency. [View the Agora project](/project/agriculture-eau-grand-sud-ouest) or [read the coverage in Réussir (in French)](https://www.reussir.fr/articles/agriculture-et-eau-dans-le-grand-sud-ouest-les-agriculteurs-appeles-donner-leur-avis).
 
 ## Set up your activity
 
@@ -105,7 +105,7 @@ As people vote, the **Analysis** tab shows opinion groups, the ideas that divide
 
 For a quick brainstorm, run a round of pairwise or best–worst voting. Start with your own list or let people add ideas as they vote. For a decision, consider collecting proposals in Gathering first and give people time to review the options. Choose the voting method before you publish.
 
-<!-- prioritizing-method-picker -->
+<!-- prioritization-method-picker -->
 
 <div class="overflow-x-auto" role="region" aria-label="Voting method comparison" tabindex="0">
 <table class="min-w-[40rem]">

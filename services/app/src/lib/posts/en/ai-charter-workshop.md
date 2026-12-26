@@ -123,4 +123,4 @@ The format travels well beyond AI: any organization facing a shared decision can
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), an official partner of Agora, can design and facilitate a workshop for your team, community, students, or partners—on AI or any other shared decision. [Get in touch with Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-Already an experienced facilitator? [Start using Agora now](https://www.agoracitizen.app/conversation/new/create) or [talk to us directly](https://linktr.ee/yuting_jiang).
+Already an experienced facilitator? [Start using Agora now](/home) or [talk to us directly](https://linktr.ee/yuting_jiang).

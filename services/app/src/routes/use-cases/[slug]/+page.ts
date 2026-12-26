@@ -1,7 +1,7 @@
 import { error, redirect } from "@sveltejs/kit";
 
-import { useCases } from "$components/landing/use-case-content";
 import { localizeHref } from "#lib/paraglide/runtime.js";
+import { useCases } from "$components/landing/use-case-content.js";
 
 import type { EntryGenerator, PageLoad } from "./$types.js";
 
@@ -25,8 +25,9 @@ export const load: PageLoad = ({ params }) => {
   if (!useCase) error(404);
 
   return {
-    slug: useCase.slug,
+    useCase,
     seo: {
+      canonicalPath: `/use-cases/${useCase.slug}`,
       title: useCase.label(),
       description: useCase.description(),
       ogType: "website",

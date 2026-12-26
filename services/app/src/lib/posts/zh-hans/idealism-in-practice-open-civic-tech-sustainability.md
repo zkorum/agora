@@ -77,4 +77,4 @@ Lyfe Catalyst 正在试验一种弥补资金缺口的方法。为公共部门构
 
 Lyfe Catalyst 的再分配模式、我们的伙伴关系路径和 DDS 都只是部分答案，任何一个单独来看都不够。如果你正在引导协商流程、资助民主基础设施，或建设互补工具，我们希望了解你的方法，并探索是否能一起回答这些问题。
 
-[试用 Agora](https://www.agoracitizen.app/conversation/new/create) · [观看社区会议](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[试用 Agora](/home) · [观看社区会议](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

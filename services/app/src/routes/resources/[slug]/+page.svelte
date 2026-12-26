@@ -1,6 +1,6 @@
 <script lang="ts">
-  import PrioritizingMethodPicker from "$components/landing/prioritizing-method-picker.svelte";
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import PrioritizationMethodPicker from "$components/landing/prioritization-method-picker.svelte";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -8,12 +8,17 @@
   import type { PageData } from "./$types.js";
 
   let { data }: { data: PageData } = $props();
-  const [body, afterPicker] = $derived(
-    data.post.content.split("<!-- prioritizing-method-picker -->"),
+  const sections = $derived(
+    data.post.content.split("<!-- prioritization-method-picker -->"),
   );
 </script>
 
-<article class="mx-auto max-w-3xl px-6 pb-20">
+<article
+  class="
+    mx-auto max-w-3xl px-4 pb-20 wrap-anywhere
+    sm:px-6
+  "
+>
   <header class="mb-12">
     <Text size="title-md" weight="bold" element="h1" class="mb-4">
       <GradientText>{data.post.title}</GradientText>
@@ -33,13 +38,13 @@
     </Text>
   </header>
 
-  <div class="prose prose-lg max-w-none font-sans">
-    <!-- Repository-owned Markdown is rendered on the server, including authored HTML. -->
-    {@html body}
-    {#if afterPicker !== undefined}
-      <div class="not-prose"><PrioritizingMethodPicker /></div>
-      {@html afterPicker}
-    {/if}
-
-  </div>
+  {@render articleContent(sections[0])}
+  {#if sections.length > 1}
+    <PrioritizationMethodPicker />
+    {@render articleContent(sections[1])}
+  {/if}
 </article>
+
+{#snippet articleContent(html: string)}
+  <div class="prose prose-lg max-w-none font-sans">{@html html}</div>
+{/snippet}

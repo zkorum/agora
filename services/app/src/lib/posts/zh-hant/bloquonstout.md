@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-2025 年 9 月，[Lyfe Catalyst](https://lyfe-catalyst.org/) 團隊的引導與公民參與專家 [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) 和 [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev) 在 Agora Citizen Network 上發起了一次[全國協商](https://www.agoracitizen.app/conversation/rZGrIg)，當時正值 **[#bloquonstout](https://zh.wikipedia.org/wiki/Bloquons_tout)**（意為「讓我們封鎖一切」）罷工期間。該倡議旨在證明，即使在大部分人口被動員起來、有許多不同期望的複雜情況下，也可以將社會挫折的能量引導到建設性的共識建設過程中。
+2025 年 9 月，[Lyfe Catalyst](https://lyfe-catalyst.org/) 團隊的引導與公民參與專家 [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) 和 [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev) 在 Agora Citizen Network 上發起了一次[全國協商](/activity/rZGrIg)，當時正值 **[#bloquonstout](https://zh.wikipedia.org/wiki/Bloquons_tout)**（意為「讓我們封鎖一切」）罷工期間。該倡議旨在證明，即使在大部分人口被動員起來、有許多不同期望的複雜情況下，也可以將社會挫折的能量引導到建設性的共識建設過程中。
 
 罷工訂於 2025 年 9 月 10 日舉行，呼籲全國停工，抗議總理弗朗索瓦·巴魯政府提出的預算計劃。然而，一項全國民意調查顯示，只有 46% 的法國公民支持這一行動，揭示了廣泛的不滿，但也揭示了對如何應對的深刻分歧。
 

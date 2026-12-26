@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-در سپتامبر ۲۰۲۵، [Lyfe Catalyst](https://lyfe-catalyst.org/)، تیمی از متخصصان تسهیل‌گری و مشارکت، [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) و [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)، یک [مشورت ملی](https://www.agoracitizen.app/conversation/rZGrIg) را در شبکهٔ شهروندی آگورا در جریان اعتصاب **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** (به معنی «بیایید همه چیز را متوقف کنیم») راه‌اندازی کردند. هدف این ابتکار نشان دادن این بود که می‌توان انرژی ناشی از نارضایتی اجتماعی را به فرایندی سازنده برای ایجاد اجماع تبدیل کرد، حتی در شرایط پیچیده‌ای که بخش بزرگی از جمعیت با انتظارات بسیار متفاوت بسیج شده‌اند.
+در سپتامبر ۲۰۲۵، [Lyfe Catalyst](https://lyfe-catalyst.org/)، تیمی از متخصصان تسهیل‌گری و مشارکت، [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) و [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)، یک [مشورت ملی](/activity/rZGrIg) را در شبکهٔ شهروندی آگورا در جریان اعتصاب **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** (به معنی «بیایید همه چیز را متوقف کنیم») راه‌اندازی کردند. هدف این ابتکار نشان دادن این بود که می‌توان انرژی ناشی از نارضایتی اجتماعی را به فرایندی سازنده برای ایجاد اجماع تبدیل کرد، حتی در شرایط پیچیده‌ای که بخش بزرگی از جمعیت با انتظارات بسیار متفاوت بسیج شده‌اند.
 
 اعتصاب که برای ۱۰ سپتامبر ۲۰۲۵ اعلام شده بود، خواستار تعطیلی سراسری در اعتراض به طرح بودجه پیشنهادی دولت نخست‌وزیر François Bayrou بود. با این حال، یک نظرسنجی ملی نشان داد که تنها ۴۶ درصد از شهروندان فرانسوی از این اقدام حمایت می‌کنند، که نارضایتی گسترده اما همچنین اختلافات عمیق درباره نحوه واکنش را آشکار کرد.
 

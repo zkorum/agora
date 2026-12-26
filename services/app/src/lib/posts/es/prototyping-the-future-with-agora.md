@@ -75,7 +75,7 @@ El futuro no es solo algo que predecimos. Es algo que aprendemos a cocrear.
 
 Eso empieza con espacios donde las personas pueden escuchar, discrepar, deliberar y aun así encontrar lo que comparten. Esto es lo que estamos construyendo con Agora Citizen Network: no otra red social, sino una red ciudadana para la inteligencia colectiva y la innovación democrática.
 
-Explora el mapa de opinión completo aquí: [análisis de Protopia Paris en Agora](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+Explora el mapa de opinión completo aquí: [análisis de Protopia Paris en Agora](/activity/rjB5Rio?tab=analysis).
 
 Este caso está adaptado de [la reflexión personal de Yuting Jiang sobre el taller](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h).
 

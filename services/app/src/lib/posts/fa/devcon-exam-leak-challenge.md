@@ -87,7 +87,7 @@ PreeGee در پایان کارگاه چنین گفت:
 
 امیدواریم این کارگاه کوچک شهروندان، جوامع و نهادها را تشویق کند که آگورا را امتحان کنند و برای مسائل مهم خود با هم راه‌حل پیدا کنند. [راهنمای تسهیل‌گری آگورا را بخوانید](/resources/facilitation-guide)
 
-[گفت‌وگوی اصلی را در آگورا ببینید](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [صفحهٔ رسمی جلسه را در بایگانی Devcon ببینید](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[گفت‌وگوی اصلی را در آگورا ببینید](/project/devcon8/activity/Z-n7k2Q) · [صفحهٔ رسمی جلسه را در بایگانی Devcon ببینید](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="شش نفر در کارگاه جلوی نمایشگر Devcon India سلفی گروهی می‌گیرند." width="1600" height="1201" loading="lazy" decoding="async" />
