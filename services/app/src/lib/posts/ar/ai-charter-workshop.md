@@ -123,4 +123,4 @@ _يكشف وضع المحادثة ما تتفق عليه المجموعة، وي
 
 يمكن لـ[Lyfe Catalyst](https://lyfe-catalyst.org/)، الشريك الرسمي لأغورا، تصميم ورشة وتيسيرها لفريقك أو مجتمعك أو طلابك أو شركائك، حول الذكاء الاصطناعي أو أي قرار مشترك آخر. [تواصل مع Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-هل أنت ميسّر ذو خبرة بالفعل؟ [ابدأ استخدام أغورا الآن](https://www.agoracitizen.app/conversation/new/create) أو [تحدّث إلينا مباشرة](https://linktr.ee/yuting_jiang).
+هل أنت ميسّر ذو خبرة بالفعل؟ [ابدأ استخدام أغورا الآن](/home) أو [تحدّث إلينا مباشرة](https://linktr.ee/yuting_jiang).

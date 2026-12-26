@@ -21,7 +21,7 @@ We used **Agora Citizen Network** to help the room see where its visions overlap
 [![Four workshop steps: questionnaire, vote and read the opinion map, talk in pairs, then submit new statements, vote again and debrief.](/images/resources/ethical-dream-weaving-flow.png)](/images/resources/ethical-dream-weaving-flow.png)
 
 1. **Collect hopes and fears.** Before the workshop, 11 people shared a dream and a fear in a questionnaire. We distilled their responses into 14 statements that participants could vote on.
-2. **Vote and read the map.** In Conversation Mode, participants chose Agree, Disagree or Unsure on each statement they voted on. The room looked at the first opinion map together.
+2. **Vote and read the map.** In Mapping, participants chose Agree, Disagree or Unsure on each statement they voted on. The room looked at the first opinion map together.
 3. **Talk in pairs.** Participants stepped away from the voting interface for one-to-one conversations about how their dreams might fit together.
 4. **Submit, vote and debrief.** Participants returned to Agora to propose new statements and vote again. The group debriefed with the updated map, and the conversation stayed open.
 

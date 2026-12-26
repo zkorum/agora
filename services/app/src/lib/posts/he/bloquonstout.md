@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-בספטמבר 2025 השיקו מומחי ההנחיה וההשתתפות של [Lyfe Catalyst](https://lyfe-catalyst.org/), [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) ו־[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev), [התייעצות לאומית](https://www.agoracitizen.app/conversation/rZGrIg) ב־Agora Citizen Network במהלך השביתה **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** (בתרגום "בואו נחסום הכול"). היוזמה שאפה להדגים שניתן לתעל את האנרגיה של תסכול חברתי לגיבוש קונצנזוס, גם במצב מורכב שבו חלק גדול מהאוכלוסייה מגויס, עם ציפיות רבות ושונות.
+בספטמבר 2025 השיקו מומחי ההנחיה וההשתתפות של [Lyfe Catalyst](https://lyfe-catalyst.org/), [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) ו־[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev), [התייעצות לאומית](/activity/rZGrIg) ב־Agora Citizen Network במהלך השביתה **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** (בתרגום "בואו נחסום הכול"). היוזמה שאפה להדגים שניתן לתעל את האנרגיה של תסכול חברתי לגיבוש קונצנזוס, גם במצב מורכב שבו חלק גדול מהאוכלוסייה מגויס, עם ציפיות רבות ושונות.
 
 מארגני השביתה קראו להשבתה ארצית ב־10 בספטמבר 2025 במחאה על תוכנית התקציב שהציעה ממשלתו של ראש הממשלה François Bayrou. עם זאת, סקר לאומי הראה שרק 46% מאזרחי צרפת תמכו בפעולה, מה שחשף מורת רוח נרחבת, אך גם חילוקי דעות עמוקים לגבי אופן התגובה.
 

@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-2025年9月、ファシリテーションと参加の専門家チームである[Lyfe Catalyst](https://lyfe-catalyst.org/)の[Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet)氏と[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)氏は、ストライキ中にAgora Citizen Networkで[全国協議](https://www.agoracitizen.app/conversation/rZGrIg)を開始しました。**[#bloquonstout](https://ja.wikipedia.org/wiki/Bloquons_tout)**(「すべてをブロックしよう」と訳される)です。この取り組みは、人口の大部分が動員され、多くの異なる期待がある複雑な状況においても、社会的不満のエネルギーを建設的なコンセンサス構築プロセスに向けることが可能であることを示すことを目的としていました。
+2025年9月、ファシリテーションと参加の専門家チームである[Lyfe Catalyst](https://lyfe-catalyst.org/)の[Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet)氏と[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)氏は、ストライキ中にAgora Citizen Networkで[全国協議](/activity/rZGrIg)を開始しました。**[#bloquonstout](https://ja.wikipedia.org/wiki/Bloquons_tout)**(「すべてをブロックしよう」と訳される)です。この取り組みは、人口の大部分が動員され、多くの異なる期待がある複雑な状況においても、社会的不満のエネルギーを建設的なコンセンサス構築プロセスに向けることが可能であることを示すことを目的としていました。
 
 2025年9月10日に予定されていたストライキは、フランソワ・バイル首相の政府が提案した予算計画に抗議する全国的な閉鎖を求めました。しかし、全国調査では、フランス市民の46%のみが行動を支持していることが示され、広範な不満があることが明らかになりましたが、どのように対応するかについても深い分裂がありました。
 

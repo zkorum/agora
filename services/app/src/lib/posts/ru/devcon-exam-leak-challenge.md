@@ -87,7 +87,7 @@ Agora объединяет в группы людей, которые голос
 
 Надеемся, этот небольшой воркшоп вдохновит граждан, сообщества и учреждения попробовать Agora и вместе искать решения важных для них проблем. [Читать руководство Agora по фасилитации](/resources/facilitation-guide)
 
-[Посмотреть исходное обсуждение в Agora](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [Открыть официальную страницу в архиве Devcon](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[Посмотреть исходное обсуждение в Agora](/project/devcon8/activity/Z-n7k2Q) · [Открыть официальную страницу в архиве Devcon](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="Шесть человек делают общее селфи на воркшопе на фоне экрана с надписью Devcon India." width="1600" height="1201" loading="lazy" decoding="async" />

@@ -87,7 +87,7 @@ Agoraのレポートには、参加者18人、330票、22件の意見が記録�
 
 この小さなワークショップをきっかけに、市民や地域のコミュニティ、組織がAgoraを使い、自分たちにとって大切な課題の解決策を共に探してくれることを願っています。[Agoraのファシリテーションガイドを読む](/resources/facilitation-guide)
 
-[Agoraの元の議論を見る](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [Devcon公式アーカイブを見る](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[Agoraの元の議論を見る](/project/devcon8/activity/Z-n7k2Q) · [Devcon公式アーカイブを見る](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="ワークショップ会場で、Devcon Indiaのスクリーンを背に6人が自撮りしている様子。" width="1600" height="1201" loading="lazy" decoding="async" />

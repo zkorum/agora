@@ -68,7 +68,7 @@ describe("landing localization", () => {
         ),
       ).toBe(true);
       expect(
-        items.some((item) => item.answer.includes("/conversation/nRAynpw")),
+        items.some((item) => item.answer.includes("](/activity/nRAynpw)")),
       ).toBe(true);
     },
   );

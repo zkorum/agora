@@ -77,4 +77,4 @@ image: "/images/resources/idealism-in-practice-title-slide.webp"
 
 نموذج إعادة التوزيع لدى Lyfe Catalyst، ونهجنا في الشراكات، ومبادرة DDS إجابات جزئية. ولا يكفي أيٌّ منها بمفرده. إذا كنتم تيسّرون عمليات مداولة، أو تموّلون بنية تحتية ديمقراطية، أو تطوّرون أدوات تكمّل أدواتنا، فنودّ أن نعرف كيف تتعاملون مع هذه الأسئلة وما إذا كان في وسعنا الإجابة عنها معًا.
 
-[تجربة أغورا](https://www.agoracitizen.app/conversation/new/create) · [مشاهدة تسجيل اللقاء](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[تجربة أغورا](/home) · [مشاهدة تسجيل اللقاء](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

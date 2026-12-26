@@ -87,7 +87,7 @@ Agoraнын отчётунда 18 катышуучу, 330 добуш жана 22
 
 Бул чакан семинар жарандарды, коомчулуктарды жана мекемелерди Agoraны сынап көрүүгө жана өздөрү үчүн маанилүү маселелерди чогуу чечүүгө шыктандырат деп үмүттөнөбүз. [Agoraнын талкуу өткөрүү боюнча колдонмосун окуңуз](/resources/facilitation-guide)
 
-[Agoraдагы баштапкы талкууну көрүү](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [Devcon архивиндеги расмий баракты көрүү](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[Agoraдагы баштапкы талкууну көрүү](/project/devcon8/activity/Z-n7k2Q) · [Devcon архивиндеги расмий баракты көрүү](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="Семинарда алты адам Devcon India деген жазуусу бар экрандын алдында чогуу селфиге түшүп жатат." width="1600" height="1201" loading="lazy" decoding="async" />

@@ -123,4 +123,4 @@ Das Format lässt sich weit über KI hinaus anwenden: Jede Organisation, die vor
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), ein offizieller Partner von Agora, kann einen Workshop für Ihr Team, Ihre Gemeinschaft, Ihre Studenten oder Ihre Partner gestalten und moderieren – zu KI oder jeder anderen gemeinsamen Entscheidung. [Kontaktieren Sie Lyfe Catalyst](mailto:hello@lyfe-catalyst.org).
 
-Sind Sie bereits ein erfahrener Moderator? [Nutzen Sie Agora jetzt](https://www.agoracitizen.app/conversation/new/create) oder [sprechen Sie direkt mit uns](https://linktr.ee/yuting_jiang).
+Sind Sie bereits ein erfahrener Moderator? [Nutzen Sie Agora jetzt](/home) oder [sprechen Sie direkt mit uns](https://linktr.ee/yuting_jiang).

@@ -119,6 +119,8 @@ Agora יכולה להישאר פתוחה גם אחרי האירוע. כך המש
 
 במצב זה, המשתתפים משווים בין הצעות ומבטאים עד כמה הם מעדיפים אפשרות אחת על פני אחרת. זה עוזר לקבוצה לעבור מדיון פתוח לסדרי עדיפויות קולקטיביים ברורים יותר.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="ממשק מצב תעדוף של Agora לבחירת ההיגד החשוב ביותר וההיגד הכי פחות חשוב" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

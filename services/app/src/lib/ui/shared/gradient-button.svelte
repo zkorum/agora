@@ -8,6 +8,7 @@
     href?: string;
     target?: string;
     rel?: string;
+    download?: string;
     variant?: "primary" | "secondary" | "soft";
     size?: "sm" | "md" | "lg" | "block";
     disabled?: boolean;
@@ -20,6 +21,7 @@
     href,
     target,
     rel,
+    download,
     variant = "primary",
     size = "md",
     disabled = false,
@@ -29,7 +31,7 @@
   }: Props = $props();
 
   const linkAttributes = $derived(
-    href === undefined ? {} : { href, target, rel },
+    href === undefined ? {} : { href, target, rel, download },
   );
 </script>
 

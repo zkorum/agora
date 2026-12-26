@@ -87,7 +87,7 @@ Agora 的報告記錄了 18 名參與者、330 票與 22 則陳述。其中 12 �
 
 我們希望這次小型工作坊能鼓勵公民、社群及機構試用 Agora，一起為自己關心的問題尋找解決方法。[閱讀 Agora 引導指南](/resources/facilitation-guide)
 
-[查看 Agora 上的原始討論](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [查看 Devcon 官方檔案條目](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[查看 Agora 上的原始討論](/project/devcon8/activity/Z-n7k2Q) · [查看 Devcon 官方檔案條目](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="工作坊現場，六個人在寫著 Devcon India 的螢幕前一起自拍。" width="1600" height="1201" loading="lazy" decoding="async" />

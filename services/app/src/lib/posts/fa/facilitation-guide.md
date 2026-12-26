@@ -119,6 +119,8 @@ image: "/images/facilitation-guide-thumbnail.jpg"
 
 در این حالت، شرکت‌کنندگان پیشنهادها را مقایسه می‌کنند و بیان می‌کنند که یک گزینه را تا چه اندازه بر گزینه دیگر ترجیح می‌دهند. این کار به گروه کمک می‌کند از بحث باز به اولویت‌های جمعی روشن‌تر برسد.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="رابط حالت اولویت‌بندی آگورا برای انتخاب مهم‌ترین و کم‌اهمیت‌ترین گزاره‌ها" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

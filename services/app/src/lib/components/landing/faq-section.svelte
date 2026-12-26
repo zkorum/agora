@@ -1,21 +1,27 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
+
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
-  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
-  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 
   import { getFaqContent } from "./faq-content.js";
+  import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
+  import PrioritizationMethodPicker from "./prioritization-method-picker.svelte";
+
+  let { prioritizationExamples }: { prioritizationExamples: Snippet } =
+    $props();
 
   interface AnswerSegment {
     text: string;
     href?: string;
   }
 
-  const markdownLinkPattern = /\[([^\]]+)\]\((https?:\/\/[^)\s]+|\/[^)]+)\)/g;
+  const markdownLinkPattern =
+    /\[([^\]]+)\]\((https?:\/\/[^)\s]+|mailto:[^)\s]+|\/[^)]+)\)/g;
 
   function parseAnswer(answer: string): AnswerSegment[] {
     const segments: AnswerSegment[] = [];
@@ -45,83 +51,127 @@
   }
 
   function getSegmentHref(href: string) {
-    return isExternalHref(href) ? href : localizeHref(href);
+    return href.startsWith("/") ? localizeHref(href) : href;
   }
 
   const faqContent = $derived(getFaqContent(getLocale()));
   const faqGroups = $derived(faqContent.groups);
 </script>
 
+{#snippet linkedText(answer: string)}
+  {#each parseAnswer(answer) as segment, segmentIndex (segmentIndex)}
+    {#if segment.href}
+      {@const isSkillDownload = segment.href === facilitationSkillHref}
+      <a
+        href={isSkillDownload
+          ? facilitationSkillHref
+          : getSegmentHref(segment.href)}
+        download={isSkillDownload ? facilitationSkillFilename : undefined}
+        target={isExternalHref(segment.href) ? "_blank" : undefined}
+        rel={isExternalHref(segment.href) ? "noreferrer" : undefined}
+        class="font-semibold text-brand-purple underline underline-offset-2"
+      >
+        {segment.text}
+      </a>
+    {:else}
+      {segment.text}
+    {/if}
+  {/each}
+{/snippet}
+
 <section
   id="faq"
   class="
-    px-4 py-20
+    scroll-mt-24 px-4 py-12
     sm:px-8
+    md:py-20
   "
 >
   <div class="mx-auto max-w-[1120px]">
-    <div class="mb-12 max-w-[720px]">
-      <SectionHeading label={m.faq_label()} />
+    <div
+      class="
+        mb-6
+        md:mb-8
+      "
+    >
+      <Text element="h2" size="title-sm" weight="bold">
+        <GradientText>{m.faq_label()}</GradientText>
+      </Text>
     </div>
 
-    <div class="max-w-[1040px] border-y border-border">
+    <div class="border-y border-border">
       {#each faqGroups as group (group.title)}
         <FaqDisclosure level="group" label={group.title}>
           {#snippet heading()}
             <span>
-              <Text size="title-sm" weight="bold" element="span"
-                ><GradientText>{group.title}</GradientText></Text
-              >
+              <Text size="title-sm" weight="bold" element="span">
+                <GradientText>{group.title}</GradientText>
+              </Text>
               <Text
+                element="span"
                 size="xs"
                 weight="bold"
-                element="span"
                 class="mt-1 block text-muted-foreground"
-                >{formatAmount(group.items.length)}
-                {faqContent.questionCountLabel}</Text
               >
+                {formatAmount(group.items.length)}
+                {faqContent.questionCountLabel}
+              </Text>
             </span>
           {/snippet}
 
           <div
             class="
-              px-5 pb-5
+              px-2 pb-2
               sm:px-6
             "
           >
             {#each group.items as item (item.question)}
               <FaqDisclosure level="question" label={item.question}>
-                {#snippet heading()}<Text
+                {#snippet heading()}
+                  <Text size="base" weight="semibold" element="span">
+                    {item.question}
+                  </Text>
+                {/snippet}
+                {#each item.answer.split("\n\n") as paragraph, index (index)}
+                  <Text
                     size="base"
-                    weight="semibold"
-                    element="span">{item.question}</Text
-                  >{/snippet}
-                <Text
-                  size="base"
-                  class="mt-4 max-w-[820px] text-secondary-foreground"
-                >
-                  {#each parseAnswer(item.answer) as segment, segmentIndex (segmentIndex)}
-                    {#if segment.href}
-                      <a
-                        href={getSegmentHref(segment.href)}
-                        target={isExternalHref(segment.href)
-                          ? newTabTarget()
-                          : undefined}
-                        rel={isExternalHref(segment.href)
-                          ? "noreferrer"
-                          : undefined}
-                        class="
-                          font-semibold text-brand-purple underline
-                          underline-offset-2
-                        "
-                      >
-                        {segment.text}
-                      </a>
-                    {:else}
-                      {segment.text}
-                    {/if}
+                    class="mt-4 max-w-[820px] text-secondary-foreground"
+                  >
+                    {@render linkedText(paragraph)}
+                  </Text>
+                {/each}
+                {#if item.bullets}
+                  <ul class="mt-3 max-w-[820px] list-disc space-y-2 ps-5">
+                    {#each item.bullets as bullet (bullet.lead)}
+                      <li>
+                        <Text
+                          size="base"
+                          element="span"
+                          class="text-secondary-foreground"
+                        >
+                          <strong>{bullet.lead}</strong>
+                          {bullet.description}
+                        </Text>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+                {#if item.closing}
+                  {#each item.closing.split("\n\n") as paragraph, index (index)}
+                    <Text
+                      size="base"
+                      class="mt-4 max-w-[820px] text-secondary-foreground"
+                    >
+                      {#if index === 0 && item.closingLead}
+                        <strong class="me-1">{item.closingLead}</strong>
+                      {/if}{@render linkedText(paragraph)}
+                    </Text>
                   {/each}
-                </Text>
+                {/if}
+                {#if item.prioritizationGuide}
+                  {@render prioritizationExamples()}
+                  <PrioritizationMethodPicker />
+                {/if}
                 {#if item.comparison}
                   <div
                     class="

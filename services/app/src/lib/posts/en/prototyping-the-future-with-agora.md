@@ -75,7 +75,7 @@ The future is not only something we predict. It is something we learn to co-crea
 
 That starts with spaces where people can listen, disagree, deliberate, and still find what they share. This is what we are building with Agora Citizen Network: not another social network, but a citizen network for collective intelligence and democratic innovation.
 
-Explore the full opinion map here: [Protopia Paris analysis on Agora](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+Explore the full opinion map here: [Protopia Paris analysis on Agora](/activity/rjB5Rio?tab=analysis).
 
 This case study is adapted from [Yuting Jiang's personal reflection on the workshop](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h).
 

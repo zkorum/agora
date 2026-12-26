@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-सितंबर 2025 में [Lyfe Catalyst](https://lyfe-catalyst.org/) की टीम के संवाद संचालन और भागीदारी के विशेषज्ञों [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) और [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev) ने Agora Citizen Network पर एक [राष्ट्रीय परामर्श](https://www.agoracitizen.app/conversation/rZGrIg) शुरू किया। यह **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** हड़ताल के दौरान हुआ (जिसका अनुवाद "सब कुछ रोकते हैं" है)। इस पहल का उद्देश्य दिखाना था कि सामाजिक निराशा की ऊर्जा को आम सहमति बनाने की रचनात्मक प्रक्रिया में बदला जा सकता है, तब भी जब आबादी का एक बड़ा हिस्सा लामबंद हो और लोगों की अपेक्षाएँ बहुत अलग-अलग हों।
+सितंबर 2025 में [Lyfe Catalyst](https://lyfe-catalyst.org/) की टीम के संवाद संचालन और भागीदारी के विशेषज्ञों [Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet) और [Gaëtan Séverac](https://www.linkedin.com/in/gaetansev) ने Agora Citizen Network पर एक [राष्ट्रीय परामर्श](/activity/rZGrIg) शुरू किया। यह **[#bloquonstout](https://en.wikipedia.org/wiki/Bloquons_tout)** हड़ताल के दौरान हुआ (जिसका अनुवाद "सब कुछ रोकते हैं" है)। इस पहल का उद्देश्य दिखाना था कि सामाजिक निराशा की ऊर्जा को आम सहमति बनाने की रचनात्मक प्रक्रिया में बदला जा सकता है, तब भी जब आबादी का एक बड़ा हिस्सा लामबंद हो और लोगों की अपेक्षाएँ बहुत अलग-अलग हों।
 
 10 सितंबर 2025 के लिए घोषित हड़ताल, प्रधानमंत्री फ्रांस्वा बैरू की सरकार द्वारा प्रस्तावित बजट योजना के विरोध में राष्ट्रव्यापी बंद का आह्वान करती थी। फिर भी एक राष्ट्रीय सर्वेक्षण से पता चला कि केवल 46% फ्रांसीसी नागरिक इस कार्रवाई का समर्थन करते थे, जो व्यापक असंतोष, लेकिन यह भी दर्शाता है कि प्रतिक्रिया कैसे दी जाए, इस पर गहरी दरारें हैं।
 

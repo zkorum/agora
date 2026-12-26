@@ -77,4 +77,4 @@ Wir haben das Gespräch mit zwei offenen Fragen beendet, und diese bleiben für 
 
 Lyfe Catalysts Umverteilungsmodell, unser Partnerschaftsansatz und DDS liefern jeweils nur einen Teil der Antwort. Für sich genommen reicht keiner dieser Ansätze aus. Wenn Sie deliberative Prozesse moderieren, demokratische Infrastruktur finanzieren oder ergänzende Werkzeuge entwickeln, möchten wir hören, wie Sie diese Fragen angehen – und herausfinden, ob wir sie gemeinsam beantworten können.
 
-[Agora ausprobieren](https://www.agoracitizen.app/conversation/new/create) · [Gespräch ansehen](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)
+[Agora ausprobieren](/home) · [Gespräch ansehen](https://www.youtube.com/watch?v=UmP1Rpi8-68) · [Lyfe Catalyst](https://lyfe-catalyst.org/)

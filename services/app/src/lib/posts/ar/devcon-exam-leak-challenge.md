@@ -87,7 +87,7 @@ image: "/images/resources/devcon-exam-leak-opinion-map.webp"
 
 نأمل أن تشجّع هذه الورشة الصغيرة المواطنين والمجتمعات والمؤسّسات على تجربة أغورا والبحث معًا عن حلول للقضايا التي تهمّهم. [قراءة دليل أغورا للتيسير](/resources/facilitation-guide)
 
-[استكشاف المحادثة الأصلية في أغورا](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [عرض صفحة الجلسة الرسمية في أرشيف ديفكون](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[استكشاف المحادثة الأصلية في أغورا](/project/devcon8/activity/Z-n7k2Q) · [عرض صفحة الجلسة الرسمية في أرشيف ديفكون](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="ستة أشخاص يلتقطون صورة سيلفي جماعية أمام شاشة ديفكون الهند خلال الورشة." width="1600" height="1201" loading="lazy" decoding="async" />

@@ -1,14 +1,15 @@
 import { locales } from "#lib/paraglide/runtime.js";
 import { publishedUrl } from "#lib/seo.js";
+import { useCases } from "$components/landing/use-case-content.js";
 import { getAllSlugs } from "$server/landing/resources.js";
 
 export const prerender = true;
 
-// Keep builds independent of Fastify. The discovery pages link to live
-// listings; never persist revocable project or activity links in a deploy.
 export function GET() {
   const paths = [
     "/",
+    "/contribute",
+    ...useCases.map(({ slug }) => `/use-cases/${slug}`),
     "/resources",
     ...getAllSlugs().map((slug) => `/resources/${encodeURIComponent(slug)}`),
     "/explore",

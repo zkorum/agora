@@ -119,6 +119,8 @@ Agora также можно использовать перед местными
 
 В этом режиме участники сравнивают предложения и выражают, насколько они предпочитают один вариант другому. Это помогает группе перейти от открытого обсуждения к более ясным коллективным приоритетам.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Интерфейс режима приоритизации (Prioritization Mode) в Agora для выбора самого важного и наименее важного высказываний" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

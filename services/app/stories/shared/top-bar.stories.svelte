@@ -5,7 +5,7 @@
   import Button from "$ui/shared/button.svelte";
   import TopBar from "$ui/shared/top-bar.svelte";
 
-  type Args = Omit<ComponentProps<typeof TopBar>, "start" | "nav" | "end"> & {
+  type Args = Omit<ComponentProps<typeof TopBar>, "start" | "links" | "end"> & {
     minimal?: boolean;
     dir?: "ltr" | "rtl";
   };
@@ -20,13 +20,25 @@
 
 {#snippet template({ minimal = false, dir = "ltr", ...args }: Args)}
   <div {dir} class={args.hideOnScroll ? "min-h-[220vh]" : "min-h-55"}>
-    <TopBar {...args}>
+    <TopBar
+      {...args}
+      links={minimal
+        ? []
+        : [
+            { label: "Home", href: "/" },
+            {
+              label: "Use cases",
+              submenu: [
+                { label: "Organizations", href: "/use-cases/organizations" },
+                {
+                  label: "Civic engagement",
+                  href: "/use-cases/civic-engagement",
+                },
+              ],
+            },
+          ]}
+    >
       {#snippet start()}<span>Agora</span>{/snippet}
-      {#snippet nav()}{#if !minimal}<li>
-            <Button variant="quiet" size="control" disabled
-              >Navigation item</Button
-            >
-          </li>{/if}{/snippet}
       {#snippet end()}{#if !minimal}<Button
             variant="solid"
             size="control"

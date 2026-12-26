@@ -119,6 +119,8 @@ Agoraの意見マッピングは、[Red Dwarf](https://github.com/polis-communit
 
 このモードでは、参加者が提案を比較し、どちらの選択肢をどの程度好むかを表明します。これにより、グループは開かれた議論から、より明確な集合的優先順位へ移行できます。
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="最も重要な文と最も重要でない文を選ぶAgora優先順位付けモードの画面" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

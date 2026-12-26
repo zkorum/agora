@@ -119,6 +119,8 @@ Agora 的意见图谱基于 [Red Dwarf](https://github.com/polis-community/red-d
 
 在这种模式中，参与者比较提案，并表达自己多大程度上更偏好某个选项。这帮助群体从开放讨论走向更清晰的集体优先事项。
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Agora 优先级模式界面，用于选择最重要和最不重要的陈述" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

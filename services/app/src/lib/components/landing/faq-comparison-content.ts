@@ -1,6 +1,6 @@
 import type { locales } from "#lib/paraglide/runtime.js";
 
-import type { FaqItem } from "./faq-content";
+import type { FaqItem } from "./faq-content.js";
 
 type Locale = (typeof locales)[number];
 
@@ -30,7 +30,7 @@ const comparisonCopyByLocale: Record<Locale, ComparisonCopy> = {
   en: {
     question: "How is Agora different from Pol.is?",
     answer:
-      "Agora is built for collective decision-making, from finding consensus to identifying shared priorities. It’s inspired by Pol.is, but it isn’t a fork of the app. Conversation Mode uses [Red Dwarf](https://github.com/polis-community/red-dwarf), an open-source Python library, to map opinions and surface common ground. Prioritization Mode then lets participants compare proposals and identify what to focus on first. The table compares Agora with the standard Pol.is experience; features may differ in other deployments or forks.",
+      "Agora is built for collective decision-making, from finding consensus to identifying shared priorities. It’s inspired by Pol.is, but it isn’t a fork of the app. Mapping uses [Red Dwarf](https://github.com/polis-community/red-dwarf), an open-source Python library, to map opinions and surface common ground. Prioritizing then lets participants compare proposals and identify what to focus on first. The table compares Agora with the standard Pol.is experience; features may differ in other deployments or forks.",
     featureLabel: "Feature",
     features: {
       openSource: "Open source",
@@ -38,13 +38,13 @@ const comparisonCopyByLocale: Record<Locale, ComparisonCopy> = {
       llmLabels: "LLM labeling of opinion groups",
       wikiSurvey: "One-statement-at-a-time (wiki-survey) view",
       listView: "List view, forum-style",
-      prioritization: "Prioritization: rank proposals after consensus",
+      prioritization: "Prioritizing: rank proposals after consensus",
       clusterCount: "Facilitator chooses the number of opinion clusters",
       clusterHistory: "Opinion clusters tracked over time",
       login: "Participant login",
       projectPage: "Branded project page",
       translation: "Multilingual translation",
-      community: "Community network",
+      community: "Explore public projects",
     },
     loginValues: [
       "✓ Anonymous and/or verified (email, phone or zero-knowledge proof)",

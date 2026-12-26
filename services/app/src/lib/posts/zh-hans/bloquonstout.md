@@ -8,7 +8,7 @@ thumbnail: "/images/bloquonstout-thumbnail.jpg"
 image: "/images/bloquonstout-thumbnail.jpg"
 ---
 
-2025年9月，[Lyfe Catalyst](https://lyfe-catalyst.org/)团队的讨论引导和公众参与专家[Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet)和[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)在罢工期间通过Agora Citizen Network发起了一次[全国协商](https://www.agoracitizen.app/conversation/rZGrIg)，**[#bloquonstout](https://zh.wikipedia.org/wiki/Bloquons_tout)**（意为“让我们封锁一切”）。该倡议旨在证明，即使在大部分人口被动员起来、各方期望不一的复杂情况下，也可以将社会不满转化为建设性地凝聚共识的动力。
+2025年9月，[Lyfe Catalyst](https://lyfe-catalyst.org/)团队的讨论引导和公众参与专家[Jean Lou Fourquet](https://www.linkedin.com/in/jean-lou-fourquet)和[Gaëtan Séverac](https://www.linkedin.com/in/gaetansev)在罢工期间通过Agora Citizen Network发起了一次[全国协商](/activity/rZGrIg)，**[#bloquonstout](https://zh.wikipedia.org/wiki/Bloquons_tout)**（意为“让我们封锁一切”）。该倡议旨在证明，即使在大部分人口被动员起来、各方期望不一的复杂情况下，也可以将社会不满转化为建设性地凝聚共识的动力。
 
 罢工定于2025年9月10日举行，发起者呼吁全国停工，抗议总理弗朗索瓦·巴鲁政府提出的预算计划。然而，一项全国民意调查显示，只有46%的法国公民支持这一行动，揭示了广泛的不满，也揭示了人们对如何应对的深刻分歧。
 

@@ -119,6 +119,8 @@ Agoraнын пикир картасы [Red Dwarf](https://github.com/polis-commu
 
 Бул режимде катышуучулар сунуштарды салыштырып, бир вариантты башкасына караганда канчалык артык көрөрүн билдиришет. Бул топко ачык талкуудан такыраак жамааттык артыкчылыктарга өтүүгө жардам берет.
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Agoraнын Артыкчылык режиминде эң маанилүү жана эң аз маанилүү пикирлерди тандоо интерфейси" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

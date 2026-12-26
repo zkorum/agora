@@ -75,7 +75,7 @@ Le futur n'est pas seulement quelque chose que nous prédisons. C'est quelque ch
 
 Cela commence par des espaces où les personnes peuvent écouter, être en désaccord, délibérer, et tout de même trouver ce qu'elles partagent. C'est ce que nous construisons avec Agora Citizen Network : non pas un autre réseau social, mais un réseau citoyen pour l'intelligence collective et l'innovation démocratique.
 
-Explorez la carte d'opinion complète ici : [analyse Protopia Paris sur Agora](https://www.agoracitizen.app/conversation/rjB5Rio/analysis).
+Explorez la carte d'opinion complète ici : [analyse Protopia Paris sur Agora](/activity/rjB5Rio?tab=analysis).
 
 Cette étude de cas est adaptée de [la réflexion personnelle de Yuting Jiang sur l'atelier](https://whtwnd.com/yutingjiang.com/3mht5w6aobw2h).
 

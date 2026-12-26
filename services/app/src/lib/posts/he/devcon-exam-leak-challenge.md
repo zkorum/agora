@@ -87,7 +87,7 @@ Agora מקבצת אנשים שדפוסי ההצבעה שלהם דומים ומב
 
 אנו מקווים שהסדנה הקטנה תעודד אזרחים, קהילות ומוסדות לנסות את Agora ולמצוא יחד פתרונות לסוגיות החשובות להם. [קראו את מדריך ההנחיה של Agora](/resources/facilitation-guide)
 
-[קראו את השיחה המקורית ב־Agora](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [עיינו בעמוד הרשמי בארכיון Devcon](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[קראו את השיחה המקורית ב־Agora](/project/devcon8/activity/Z-n7k2Q) · [עיינו בעמוד הרשמי בארכיון Devcon](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="שישה אנשים מצטלמים לסלפי קבוצתי מול המסך של Devcon India בסדנה." width="1600" height="1201" loading="lazy" decoding="async" />

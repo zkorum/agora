@@ -119,6 +119,8 @@ Agora राय का मानचित्र बनाने के लिए
 
 इस मोड में, प्रतिभागी प्रस्तावों की तुलना करते हैं और व्यक्त करते हैं कि वे एक विकल्प को दूसरे पर कितना पसंद करते हैं। यह समूह को खुली चर्चा से अधिक स्पष्ट सामूहिक प्राथमिकताओं की ओर बढ़ने में मदद करता है।
 
+<!-- prioritization-method-picker -->
+
 <figure style="margin: 1.5rem auto; max-width: 640px;">
   <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Agora के प्राथमिकता निर्धारण मोड का इंटरफ़ेस, जिसमें सबसे महत्त्वपूर्ण और सबसे कम महत्त्वपूर्ण कथन चुने जाते हैं" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
 </figure>

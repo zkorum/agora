@@ -123,4 +123,4 @@ Agora ने **10 ऐसे कथन पहचाने जिन पर दो
 
 [Lyfe Catalyst](https://lyfe-catalyst.org/), Agora के आधिकारिक भागीदार, आपकी टीम, समुदाय, छात्रों या भागीदारों के लिए एआई या किसी अन्य साझा निर्णय पर एक कार्यशाला डिज़ाइन और संचालित कर सकता है। [Lyfe Catalyst से संपर्क करें](mailto:hello@lyfe-catalyst.org)।
 
-पहले से ही अनुभवी संचालक हैं? [अभी Agora का उपयोग करना शुरू करें](https://www.agoracitizen.app/conversation/new/create) या [सीधे हमसे बात करें](https://linktr.ee/yuting_jiang)।
+पहले से ही अनुभवी संचालक हैं? [अभी Agora का उपयोग करना शुरू करें](/home) या [सीधे हमसे बात करें](https://linktr.ee/yuting_jiang)।

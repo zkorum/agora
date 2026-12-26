@@ -87,7 +87,7 @@ Agora रिपोर्ट में 18 प्रतिभागी, 330 मत
 
 हमें उम्मीद है कि इस छोटी कार्यशाला से नागरिकों, समुदायों और संस्थाओं को Agora आज़माने और अपने अहम मुद्दों पर मिलकर हल तलाशने की प्रेरणा मिलेगी। [Agora की संचालन मार्गदर्शिका पढ़ें](/resources/facilitation-guide)
 
-[मूल Agora चर्चा देखें](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [आधिकारिक Devcon संग्रह प्रविष्टि देखें](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[मूल Agora चर्चा देखें](/project/devcon8/activity/Z-n7k2Q) · [आधिकारिक Devcon संग्रह प्रविष्टि देखें](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="कार्यशाला में Devcon India स्क्रीन के सामने छह लोग समूह सेल्फी ले रहे हैं।" width="1600" height="1201" loading="lazy" decoding="async" />

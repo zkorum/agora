@@ -87,7 +87,7 @@ In fünfzig Minuten konnten wir feinere Meinungsunterschiede sichtbar machen und
 
 Wir hoffen, dass dieser kleine Workshop Bürgerinnen und Bürger, Gemeinschaften und Institutionen dazu inspiriert, Agora auszuprobieren und gemeinsam Lösungen für die Themen zu finden, die ihnen wichtig sind. [Lesen Sie den Agora-Moderationsleitfaden](/resources/facilitation-guide)
 
-[Erkunden Sie die ursprüngliche Agora-Diskussion](https://www.agoracitizen.app/project/devcon8/conversation/Z-n7k2Q) · [Sehen Sie den offiziellen Devcon-Archivbeitrag](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
+[Erkunden Sie die ursprüngliche Agora-Diskussion](/project/devcon8/activity/Z-n7k2Q) · [Sehen Sie den offiziellen Devcon-Archivbeitrag](https://archive.devcon.org/devcon8/what-can-ethereum-do-for-india-the-exam-leak-challenge/)
 
 <figure>
   <img src="https://d36w59669phgb2.cloudfront.net/workshop-devcon-india.jpg" alt="Sechs Personen posieren beim Workshop vor dem Bildschirm der Devcon India für ein Gruppen-Selfie." width="1600" height="1201" loading="lazy" decoding="async" />
