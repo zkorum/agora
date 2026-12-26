@@ -2,7 +2,7 @@
   import photoNicolas from "#lib/assets/team/nicolas.png?enhanced";
   import photoYuting from "#lib/assets/team/yuting.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
   import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -64,22 +64,17 @@
         </div>
       {/each}
     </div>
-    {#if getLocale() === "en"}
-      <div class="mx-auto mt-10 max-w-2xl text-center">
-        <Text size="base">
-          Agora is shaped by active users, advisors, open-source collaborators,
-          and communities.
-        </Text>
-        <Text size="base" class="mt-2">
-          <GradientLink
-            href={localizeHref("/contribute#people")}
-            class="font-medium"
-            underline
-          >
-            Meet the people behind it
-          </GradientLink>
-        </Text>
-      </div>
-    {/if}
+    <div class="mx-auto mt-10 max-w-2xl text-center">
+      <Text size="base">{m.team_contributors_intro()}</Text>
+      <Text size="base" class="mt-2">
+        <GradientLink
+          href={localizeHref("/contribute#people")}
+          class="font-medium"
+          underline
+        >
+          {m.team_contributors_link()}
+        </GradientLink>
+      </Text>
+    </div>
   </div>
 </section>
