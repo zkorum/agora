@@ -6499,7 +6499,7 @@ test("a superseded optional survey answer can be revisited or withdrawn without 
   await expect(privacy).toContainText(en.participant_survey_export_notice);
   await expect(
     privacy.getByRole("link", { name: en.settings_privacy_policy }),
-  ).toHaveAttribute("href", /\/legal\/privacy\//);
+  ).toHaveAttribute("href", "/legal/privacy");
   await page.keyboard.press("Escape");
   await expect(privacy).toBeHidden();
   await dialog.getByRole("radio", { name: "South" }).check();

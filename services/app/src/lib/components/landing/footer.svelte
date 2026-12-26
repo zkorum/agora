@@ -66,7 +66,7 @@
       </Text>
 
       <Text size="sm" weight="medium" element="span" class="mt-2">
-        <GradientLink href="https://www.agoracitizen.app/legal/" underline>
+        <GradientLink href={localizeHref("/legal")} underline>
           {m.legal_and_privacy()}
         </GradientLink>
       </Text>

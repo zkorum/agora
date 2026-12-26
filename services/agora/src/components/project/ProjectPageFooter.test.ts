@@ -16,19 +16,7 @@ describe("ProjectPageFooter", () => {
   it("renders localized legal links in separate tabs with a decorative middle dot", async () => {
     const router = createRouter({
       history: createMemoryHistory(),
-      routes: [
-        { path: "/", component: { render: () => null } },
-        {
-          path: "/legal/terms",
-          name: "/legal/terms/",
-          component: { render: () => null },
-        },
-        {
-          path: "/legal/privacy",
-          name: "/legal/privacy/",
-          component: { render: () => null },
-        },
-      ],
+      routes: [{ path: "/", component: { render: () => null } }],
     });
     await router.push("/");
     const languageCode = ref("fr");
@@ -55,7 +43,8 @@ describe("ProjectPageFooter", () => {
         { href: "/legal/terms", label: translations.termsOfService },
         { href: "/legal/privacy", label: translations.privacyPolicy },
       ]) {
-        const link = container.querySelector(`a[href="${href}"]`);
+        const prefix = locale === "en" ? "" : `/${locale.toLowerCase()}`;
+        const link = container.querySelector(`a[href$="${prefix}${href}"]`);
         expect(link?.textContent?.trim()).toBe(label);
         expect(link?.getAttribute("target")).toBe("_blank");
         expect(link?.getAttribute("rel")).toBe("noopener noreferrer");

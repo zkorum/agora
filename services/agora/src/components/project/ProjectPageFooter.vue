@@ -10,25 +10,25 @@
       </SpaLink>
     </PoweredByAgora>
     <span class="project-page-footer__line project-page-footer__legal-links">
-      <SpaLink
-        :to="{ name: '/legal/terms/' }"
+      <a
+        :href="legalUrl({ path: '/legal/terms', locale: language })"
         class="project-page-footer__link"
         target="_blank"
         rel="noopener noreferrer"
       >
         <ZKStyledText :text="t('termsOfService')" :add-gradient="true" />
-      </SpaLink>
+      </a>
       <span class="project-page-footer__separator" aria-hidden="true"
         >&middot;</span
       >
-      <SpaLink
-        :to="{ name: '/legal/privacy/' }"
+      <a
+        :href="legalUrl({ path: '/legal/privacy', locale: language })"
         class="project-page-footer__link"
         target="_blank"
         rel="noopener noreferrer"
       >
         <ZKStyledText :text="t('privacyPolicy')" :add-gradient="true" />
-      </SpaLink>
+      </a>
     </span>
   </footer>
 </template>
@@ -38,6 +38,7 @@ import SpaLink from "src/components/ui-library/SpaLink.vue";
 import ZKStyledText from "src/components/ui-library/ZKStyledText.vue";
 import PoweredByAgora from "src/shared/branding/PoweredByAgora.vue";
 import { parseSupportedDisplayLanguageOrUndefined } from "src/shared/languages";
+import { legalUrl } from "src/utils/url/legalUrl";
 import { computed } from "vue";
 
 import {

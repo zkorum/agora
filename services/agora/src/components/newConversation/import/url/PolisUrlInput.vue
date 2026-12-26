@@ -42,8 +42,6 @@
             </q-input>
             <div class="legal-notice">
               <i18n-t keypath="importConversation.legalNotice" tag="p">
-                <!-- TODO: move to 't' and v-html. This is loaded from global i18n -->
-                <!-- Polis Terms link -->
                 <template #polisTerms>
                   <a
                     href="https://pol.is/tos"
@@ -55,17 +53,17 @@
                   </a>
                 </template>
 
-                <!-- Local Terms of Use link -->
                 <template #termsOfUse>
-                  <RouterLink
-                    :to="{ name: '/legal/terms/' }"
+                  <a
+                    :href="legalUrl({ path: '/legal/terms', locale })"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     class="terms-link"
                   >
-                    {{ t("termsOfUse") }}
-                  </RouterLink>
+                    {{ t("termsOfUse") }} <q-icon name="mdi-open-in-new" />
+                  </a>
                 </template>
 
-                <!-- Creative Commons license link -->
                 <template #ccLicense>
                   <a
                     href="https://creativecommons.org/licenses/by/4.0/"
@@ -88,18 +86,15 @@
 <script setup lang="ts">
 import ZKCard from "src/components/ui-library/ZKCard.vue";
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { legalUrl } from "src/utils/url/legalUrl";
 import { computed } from "vue";
-import { useI18n } from "vue-i18n";
 
 import {
   type PolisUrlInputTranslations,
   polisUrlInputTranslations,
 } from "./PolisUrlInput.i18n";
 
-// Establish global i18n scope for <i18n-t> component
-useI18n();
-
-const { t } = useComponentI18n<PolisUrlInputTranslations>(
+const { t, locale } = useComponentI18n<PolisUrlInputTranslations>(
   polisUrlInputTranslations
 );
 

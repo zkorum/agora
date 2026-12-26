@@ -1,7 +1,12 @@
 # Legacy Vue/Quasar application (`@zkorum/agora-app`)
 
 Use the [SvelteKit application](../app/README.md) for new frontend development.
-This service maintains the legacy client, including the published legal pages.
+This service maintains the legacy client. For legal pages, run `make dev-app`
+alongside `make dev-legacy` from the repository root. The Vue routes open
+SvelteKit at `VITE_MANAGEMENT_ORIGIN` (default `http://localhost:5173`) locally.
+Deploy the [SvelteKit site](../app/README.md) before the Vue image. The image's
+Nginx serves legal documents and their Svelte assets from `www.agoracitizen.network`
+on the existing `.app` URLs. It needs outbound HTTPS to that host.
 
 ## Prepare the dependencies
 
