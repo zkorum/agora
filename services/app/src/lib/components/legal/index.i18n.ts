@@ -1,4 +1,4 @@
-import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
+import type { Locale } from "#lib/paraglide/runtime.js";
 
 interface LegalTranslations {
   title: string;
@@ -98,7 +98,7 @@ export const legalTranslations = {
     publisher: "Издатель и хостинг-провайдер",
     capital: "Уставный капитал",
   },
-  "zh-Hans": {
+  "zh-hans": {
     title: "法律信息与隐私",
     retention: "数据保留与删除",
     providers: "服务提供商",
@@ -106,7 +106,7 @@ export const legalTranslations = {
     publisher: "发布方与托管服务提供商",
     capital: "注册资本",
   },
-  "zh-Hant": {
+  "zh-hant": {
     title: "法律資訊與隱私",
     retention: "資料保留與刪除",
     providers: "服務供應商",
@@ -114,4 +114,4 @@ export const legalTranslations = {
     publisher: "發布者與主機代管服務供應商",
     capital: "股本",
   },
-} satisfies Record<SupportedDisplayLanguageCodes, LegalTranslations>;
+} satisfies Record<Locale, LegalTranslations>;

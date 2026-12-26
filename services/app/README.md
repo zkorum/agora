@@ -1,7 +1,7 @@
 # Agora web application
 
 The SvelteKit app serves the public website, participant pages and workspace.
-The [legacy Vue app](../agora/README.md) still serves `/legal/` and its public pages.
+The [legal documents](src/lib/components/legal/) are published here for both domains.
 
 ## Development
 
@@ -28,7 +28,7 @@ of the signed URLs, without a trailing slash.
 
 | Location                                                                  | Runtime behavior                                                      |
 | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `/`, `/resources`                                                         | Prerendered during the build. Old `/blog` URLs redirect to resources. |
+| `/`, `/resources`, `/legal` and its documents                             | Prerendered during the build. Old `/blog` URLs redirect to resources. |
 | `/explore`, `/project/[projectAddress]`, `/activity/[conversationSlugId]` | Public reads can run on the server for the first document request.    |
 | `/manage`, `/organizations`, `/notifications`, `/history`                 | Workspace layout with browser-side session and account-scoped data.   |
 | `/home`, `/projects`                                                      | Locale-preserving redirects to `/manage`.                             |

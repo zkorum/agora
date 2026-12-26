@@ -2,14 +2,22 @@
   <span>
     {{ variant === "verify" ? t("agreementTextVerify") : t("agreementText") }}
     <span class="hrefLink">
-      <RouterLink :to="{ name: '/legal/terms/' }">
-        {{ t("termsOfService") }}</RouterLink
+      <a
+        :href="legalUrl({ path: '/legal/terms', locale })"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ t("termsOfService") }}</a
       >
     </span>
     {{ t("and") }}
     <span class="hrefLink">
-      <RouterLink :to="{ name: '/legal/privacy/' }">
-        {{ t("privacyPolicy") }}</RouterLink
+      <a
+        :href="legalUrl({ path: '/legal/privacy', locale })"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {{ t("privacyPolicy") }}</a
       > </span
     >.
   </span>
@@ -17,6 +25,7 @@
 
 <script setup lang="ts">
 import { useComponentI18n } from "src/composables/ui/useComponentI18n";
+import { legalUrl } from "src/utils/url/legalUrl";
 
 import {
   type SignupAgreementTranslations,
@@ -32,7 +41,7 @@ withDefaults(
   }
 );
 
-const { t } = useComponentI18n<SignupAgreementTranslations>(
+const { t, locale } = useComponentI18n<SignupAgreementTranslations>(
   signupAgreementTranslations
 );
 </script>

@@ -2,7 +2,7 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import {
@@ -126,13 +126,13 @@
         >
         <Button
           variant="quiet"
-          href="https://www.agoracitizen.app/legal/privacy/"
+          href={localizeHref("/legal/privacy")}
           target="_blank"
           rel="noopener noreferrer">{m.settings_privacy_policy()} ↗</Button
         >
         <Button
           variant="quiet"
-          href="https://www.agoracitizen.app/legal/terms/"
+          href={localizeHref("/legal/terms")}
           target="_blank"
           rel="noopener noreferrer">{m.settings_terms_of_service()} ↗</Button
         >

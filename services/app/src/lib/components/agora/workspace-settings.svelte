@@ -100,19 +100,19 @@
   const legalLinks = $derived([
     {
       label: m.legal_and_privacy(),
-      href: "https://www.agoracitizen.app/legal/",
+      href: localizeHref("/legal"),
     },
     {
       label: m.settings_privacy_policy(),
-      href: "https://www.agoracitizen.app/legal/privacy/",
+      href: localizeHref("/legal/privacy"),
     },
     {
       label: m.settings_terms_of_service(),
-      href: "https://www.agoracitizen.app/legal/terms/",
+      href: localizeHref("/legal/terms"),
     },
     {
       label: m.settings_community_guidelines(),
-      href: "https://www.agoracitizen.app/legal/guidelines/",
+      href: localizeHref("/legal/guidelines"),
     },
   ]);
   const navClass =

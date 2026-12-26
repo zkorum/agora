@@ -22,7 +22,11 @@
     confirmWrite,
   } from "#lib/api/write-recovery.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection, type Locale } from "#lib/paraglide/runtime.js";
+  import {
+    getTextDirection,
+    type Locale,
+    localizeHref,
+  } from "#lib/paraglide/runtime.js";
   import {
     matchesSurveyAnswer,
     type ParticipantSurveyAnswer,
@@ -482,7 +486,7 @@
     {/if}
     <a
       class="font-medium text-primary-dark underline underline-offset-2"
-      href="https://www.agoracitizen.app/legal/privacy/"
+      href={localizeHref("/legal/privacy")}
       target="_blank"
       rel="noopener noreferrer"
       >{m.settings_privacy_policy()}<span

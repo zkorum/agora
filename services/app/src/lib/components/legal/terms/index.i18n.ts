@@ -1,4 +1,4 @@
-import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
+import type { Locale } from "#lib/paraglide/runtime.js";
 
 export type TermsText =
   | { text: string; kind?: undefined }
@@ -37,10 +37,7 @@ export interface TermsOfServiceContent {
   sections: readonly TermsSection[];
 }
 
-export const termsOfServiceContent: Record<
-  SupportedDisplayLanguageCodes,
-  TermsOfServiceContent
-> = {
+export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
   en: {
     termsOfService: "Terms of Service",
     automatedTranslationNoticeTitle: "Automated translation notice",
@@ -1942,9 +1939,7 @@ export const termsOfServiceContent: Record<
             ordered: false,
             items: [
               {
-                content: [
-                  { text: "हिंसा या अवैध गतिविधियों को बढ़ावा देती हो।" },
-                ],
+                content: [{ text: "हिंसा या अवैध गतिविधियों को बढ़ावा देती हो।" }],
               },
               {
                 content: [
@@ -1959,9 +1954,7 @@ export const termsOfServiceContent: Record<
                 ],
               },
               {
-                content: [
-                  { text: "बौद्धिक संपदा अधिकारों का उल्लंघन करती हो।" },
-                ],
+                content: [{ text: "बौद्धिक संपदा अधिकारों का उल्लंघन करती हो।" }],
               },
             ],
           },
@@ -9541,7 +9534,7 @@ export const termsOfServiceContent: Record<
       },
     ],
   },
-  "zh-Hans": {
+  "zh-hans": {
     termsOfService: "服务条款",
     automatedTranslationNoticeTitle: "自动翻译声明",
     automatedTranslationNotice:
@@ -10428,7 +10421,7 @@ export const termsOfServiceContent: Record<
       },
     ],
   },
-  "zh-Hant": {
+  "zh-hant": {
     termsOfService: "服務條款",
     automatedTranslationNoticeTitle: "自動翻譯通知",
     automatedTranslationNotice:

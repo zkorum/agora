@@ -29,7 +29,7 @@
   } from "#lib/api/signup.js";
   import type { SignInPhone } from "#lib/logic/agora/sign-in-phone.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { getTextDirection, localizeHref } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { getStatementDraftSession } from "$state/agora/statement-draft-session.svelte.js";
@@ -1076,14 +1076,14 @@
           {:else if part.type === "markup-standalone" && part.name === "terms"}
             <a
               class="text-primary-base underline"
-              href="https://www.agoracitizen.app/legal/terms/"
+              href={localizeHref("/legal/terms")}
               target={newTabTarget()}
               rel="noopener noreferrer">{m.settings_terms_of_service()}</a
             >
           {:else if part.type === "markup-standalone" && part.name === "privacy"}
             <a
               class="text-primary-base underline"
-              href="https://www.agoracitizen.app/legal/privacy/"
+              href={localizeHref("/legal/privacy")}
               target={newTabTarget()}
               rel="noopener noreferrer">{m.settings_privacy_policy()}</a
             >

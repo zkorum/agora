@@ -1,4 +1,4 @@
-import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
+import type { Locale } from "#lib/paraglide/runtime.js";
 
 interface LabelledGuideline {
   label: string;
@@ -52,10 +52,7 @@ export interface GuidelinesContent {
   };
 }
 
-export const guidelinesContent: Record<
-  SupportedDisplayLanguageCodes,
-  GuidelinesContent
-> = {
+export const guidelinesContent: Record<Locale, GuidelinesContent> = {
   en: {
     title: "Community Guidelines",
     automatedTranslationNotice: {
@@ -466,8 +463,7 @@ export const guidelinesContent: Record<
           },
           {
             label: "अवैध:",
-            description:
-              "कानूनों का उल्लंघन या अवैध गतिविधियों को बढ़ावा देना।",
+            description: "कानूनों का उल्लंघन या अवैध गतिविधियों को बढ़ावा देना।",
           },
           {
             label: "डॉक्सिंग:",
@@ -1772,7 +1768,7 @@ export const guidelinesContent: Record<
       contactAfterEmail: ".",
     },
   },
-  "zh-Hans": {
+  "zh-hans": {
     title: "社区准则",
     automatedTranslationNotice: {
       title: "自动翻译",
@@ -1917,7 +1913,7 @@ export const guidelinesContent: Record<
       contactAfterEmail: " 联系我们。",
     },
   },
-  "zh-Hant": {
+  "zh-hant": {
     title: "社群準則",
     automatedTranslationNotice: {
       title: "自動翻譯",

@@ -175,7 +175,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "Who can see my data and how I voted?",
             answer:
-              "You take part under a username, which doesn't have to be your real name. Public results show totals, not how each person voted. We don't use advertising cookies or sell your data for advertising. Organizers can access more detail for their own projects. Our [Privacy Policy](https://www.agoracitizen.app/legal/privacy/) explains who can see what.",
+              "You take part under a username, which doesn't have to be your real name. Public results show totals, not how each person voted. We don't use advertising cookies or sell your data for advertising. Organizers can access more detail for their own projects. Our [Privacy Policy](/legal/privacy) explains who can see what.",
           },
           {
             question:

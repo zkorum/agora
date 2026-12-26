@@ -1,6 +1,6 @@
-import type { SupportedDisplayLanguageCodes } from "src/shared/languages";
+import type { Locale } from "#lib/paraglide/runtime.js";
 
-import type { PrivacyTopic } from "./topics";
+import type { PrivacyTopic } from "./topics.js";
 
 export type PrivacyPolicyTag =
   | "section"
@@ -34,9 +34,7 @@ export interface PrivacyPolicyLink {
 }
 
 export type PrivacyPolicyNode =
-  | string
-  | PrivacyPolicyElement
-  | PrivacyPolicyLink;
+  string | PrivacyPolicyElement | PrivacyPolicyLink;
 
 export interface PrivacyPolicyContent {
   title: string;
@@ -2930,9 +2928,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "p",
-            children: [
-              " आप बिना खाते के सामग्री देख सकते हैं। भाग लेने के लिए: ",
-            ],
+            children: [" आप बिना खाते के सामग्री देख सकते हैं। भाग लेने के लिए: "],
           },
           {
             tag: "ul",
@@ -3270,9 +3266,7 @@ export const privacyPolicyContent = {
         children: [
           {
             tag: "h2",
-            children: [
-              "2. हम कौन सा व्यक्तिगत डेटा संसाधित करते हैं और क्यों?",
-            ],
+            children: ["2. हम कौन सा व्यक्तिगत डेटा संसाधित करते हैं और क्यों?"],
           },
           {
             tag: "p",
@@ -3340,9 +3334,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "बंद हो चुकी कार्यक्रम-टिकट जाँच के रिकॉर्ड",
-                            ],
+                            children: ["बंद हो चुकी कार्यक्रम-टिकट जाँच के रिकॉर्ड"],
                           },
                         ],
                       },
@@ -3472,9 +3464,7 @@ export const privacyPolicyContent = {
                       },
                       {
                         tag: "td",
-                        children: [
-                          " सेवा की सुरक्षा और हमलों की रोकथाम के लिए। ",
-                        ],
+                        children: [" सेवा की सुरक्षा और हमलों की रोकथाम के लिए। "],
                       },
                       {
                         tag: "td",
@@ -3594,15 +3584,11 @@ export const privacyPolicyContent = {
                       },
                       {
                         tag: "td",
-                        children: [
-                          "कानूनी कार्यवाही में अपना बचाव करने के लिए।",
-                        ],
+                        children: ["कानूनी कार्यवाही में अपना बचाव करने के लिए।"],
                       },
                       {
                         tag: "td",
-                        children: [
-                          " क़ानूनी दावों के विरुद्ध बचाव में वैध हित। ",
-                        ],
+                        children: [" क़ानूनी दावों के विरुद्ध बचाव में वैध हित। "],
                       },
                     ],
                   },
@@ -3686,9 +3672,7 @@ export const privacyPolicyContent = {
                         children: [
                           {
                             tag: "strong",
-                            children: [
-                              "व्युत्पन्न विश्लेषण और रैंकिंग जानकारी",
-                            ],
+                            children: ["व्युत्पन्न विश्लेषण और रैंकिंग जानकारी"],
                           },
                         ],
                       },
@@ -3835,18 +3819,14 @@ export const privacyPolicyContent = {
           },
           {
             tag: "p",
-            children: [
-              " 3.1. सुविधा और अनुमतियों के अनुसार प्राप्तकर्ताओं में शामिल हैं: ",
-            ],
+            children: [" 3.1. सुविधा और अनुमतियों के अनुसार प्राप्तकर्ताओं में शामिल हैं: "],
           },
           {
             tag: "ul",
             children: [
               {
                 tag: "li",
-                children: [
-                  "आप स्वयं, खाते तक पहुँच और अधिकारों के अनुरोधों के लिए;",
-                ],
+                children: ["आप स्वयं, खाते तक पहुँच और अधिकारों के अनुरोधों के लिए;"],
               },
               {
                 tag: "li",
@@ -3868,9 +3848,7 @@ export const privacyPolicyContent = {
               },
               {
                 tag: "li",
-                children: [
-                  " प्राधिकरण, जहाँ प्रकटीकरण क़ानून द्वारा आवश्यक हो। ",
-                ],
+                children: [" प्राधिकरण, जहाँ प्रकटीकरण क़ानून द्वारा आवश्यक हो। "],
               },
             ],
           },
@@ -4019,9 +3997,7 @@ export const privacyPolicyContent = {
           },
           {
             tag: "p",
-            children: [
-              " 6.2. प्रसंस्करण और क़ानूनी आधार के अनुसार आपके ये अधिकार हैं: ",
-            ],
+            children: [" 6.2. प्रसंस्करण और क़ानूनी आधार के अनुसार आपके ये अधिकार हैं: "],
           },
           {
             tag: "ul",
@@ -4036,9 +4012,7 @@ export const privacyPolicyContent = {
               },
               {
                 tag: "li",
-                children: [
-                  "अपने व्यक्तिगत डेटा के प्रसंस्करण पर आपत्ति करने का अधिकार",
-                ],
+                children: ["अपने व्यक्तिगत डेटा के प्रसंस्करण पर आपत्ति करने का अधिकार"],
               },
               {
                 tag: "li",
@@ -15487,7 +15461,7 @@ export const privacyPolicyContent = {
       },
     ],
   },
-  "zh-Hans": {
+  "zh-hans": {
     title: "隐私政策",
     automatedTranslationNotice: {
       title: "自动翻译",
@@ -16838,7 +16812,7 @@ export const privacyPolicyContent = {
       },
     ],
   },
-  "zh-Hant": {
+  "zh-hant": {
     title: "隱私權政策",
     automatedTranslationNotice: {
       title: "自動翻譯",
@@ -18191,4 +18165,4 @@ export const privacyPolicyContent = {
       },
     ],
   },
-} satisfies Record<SupportedDisplayLanguageCodes, PrivacyPolicyContent>;
+} satisfies Record<Locale, PrivacyPolicyContent>;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
 
+  import agoraIcon from "#lib/assets/agora-icon.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { baseLocale, getLocale, locales } from "#lib/paraglide/runtime.js";
   import { DEFAULT_OG_IMAGE, isMarketingPage, publishedUrl } from "#lib/seo.js";
@@ -18,6 +19,9 @@
   const seo = $derived(page.data.seo);
   const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
   const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
+  const isLegal = $derived(
+    page.route.id === "/legal" || page.route.id?.startsWith("/legal/"),
+  );
   const isActivityPreview = $derived(page.route.id === "/activity-preview");
   // Only successful public reads can supply a product address. Never copy a
   // request host, query, invitation or private bookmark into metadata.
@@ -142,20 +146,23 @@
   <meta name="twitter:description" content={description} />
   <meta name="twitter:image" content={ogImage} />
 
-  <!-- Favicon -->
-  <link
-    rel="icon"
-    type="image/png"
-    href="/images/favicon/favicon-96x96.png"
-    sizes="96x96"
-  />
-  <link rel="icon" type="image/svg+xml" href="/images/favicon/favicon.svg" />
-  <link rel="shortcut icon" href="/images/favicon/favicon.ico" />
-  <link
-    rel="apple-touch-icon"
-    sizes="180x180"
-    href="/images/favicon/apple-touch-icon.png"
-  />
+  {#if isLegal}
+    <link rel="icon" type="image/svg+xml" href={agoraIcon} />
+  {:else}
+    <link
+      rel="icon"
+      type="image/png"
+      href="/images/favicon/favicon-96x96.png"
+      sizes="96x96"
+    />
+    <link rel="icon" type="image/svg+xml" href="/images/favicon/favicon.svg" />
+    <link rel="shortcut icon" href="/images/favicon/favicon.ico" />
+    <link
+      rel="apple-touch-icon"
+      sizes="180x180"
+      href="/images/favicon/apple-touch-icon.png"
+    />
+  {/if}
 
   <!-- Language alternates -->
   {#if path}
@@ -196,7 +203,7 @@
   >
 {/if}
 
-{#if isAgora || isActivityPreview}
+{#if isAgora || isActivityPreview || isLegal}
   {@render children()}
 {:else}
   <div

@@ -69,7 +69,6 @@ import { useNotify } from "src/utils/ui/notify";
 import { computed } from "vue";
 import { useRouter } from "vue-router";
 
-import { legalTranslations } from "../legal/index.i18n";
 import { accountDeletionTranslations } from "./accountDeletion.i18n";
 import { type SettingsTranslations, settingsTranslations } from "./index.i18n";
 
@@ -88,12 +87,10 @@ const { deleteUserAccount } = useBackendAccountApi();
 const { showNotifyMessage } = useNotify();
 const { logoutRequested } = useAuthSetup();
 const { t } = useComponentI18n<SettingsTranslations>(settingsTranslations);
-const { t: tLegal } = useComponentI18n(legalTranslations);
 const { t: tDeletion } = useComponentI18n(accountDeletionTranslations);
 const { t: tSecurity } = useComponentI18n<SecurityAddEmailTranslations>(
   securityAddEmailTranslations
 );
-
 
 const router = useRouter();
 const { setActiveUserIntention } = useLoginIntentionStore();
@@ -226,7 +223,7 @@ const aboutSettings = computed<SettingsInterface[]>(() => [
   },
   {
     type: "navigation",
-    label: tLegal("title"),
+    label: t("legalAndPrivacy"),
     to: "/legal/",
     style: "none",
   },
