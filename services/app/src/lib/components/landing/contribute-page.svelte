@@ -1,8 +1,78 @@
 <script lang="ts">
+  import jeanLouPhoto from "#lib/assets/team/lyfe-jean-lou.jpg?enhanced";
   import * as m from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
   import LandingAction from "$ui/landing/landing-action.svelte";
   import PageHeading from "$ui/landing/page-heading.svelte";
+  import GradientLink from "$ui/shared/gradient-link.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
+
+  const jeanLou = {
+    id: "jean-lou",
+    name: "Jean-Lou Fourquet",
+    label: "Facilitation",
+    href: "https://www.linkedin.com/in/jean-lou-fourquet",
+    photo: jeanLouPhoto,
+    story:
+      "Jean-Lou helps fund and develop Agora features he uses in his facilitation work.",
+  };
+  const puja = {
+    id: "puja",
+    name: "Puja Ohlhaver",
+    label: "Research",
+    href: "https://pujaohlhaver.com/",
+    initials: "PO",
+    story:
+      "Puja advises us on mechanism design and the political economy of building digital commons.",
+  };
+  const featured = [jeanLou, puja];
+  const people = [
+    { name: "Christophe Gautier", label: "Community" },
+    {
+      name: "François Taddei",
+      label: "Community",
+      href: "https://www.learningplanetinstitute.org/en/bio/francois-taddei/",
+    },
+    {
+      name: "Gaëtan Séverac",
+      label: "Facilitation",
+      href: "https://www.linkedin.com/in/gaetansev",
+    },
+    {
+      name: "George Charnley",
+      label: "Code & Design",
+      href: "https://www.georgecharnley.com/agora",
+    },
+    {
+      name: "hanaan",
+      label: "Code & Design",
+      href: "https://github.com/zkorum/agora/commit/57eb7b960b109d43c76490ed9a5c0e7338a71953",
+    },
+    jeanLou,
+    {
+      name: "Lê Nguyên Hoang",
+      label: "Research",
+      href: "https://arxiv.org/abs/2211.01179",
+    },
+    {
+      name: "Lena Slachmuijlder",
+      label: "Community",
+      href: "https://www.techandsocialcohesion.org/",
+    },
+    {
+      name: "patcon",
+      label: "Code & Design",
+      href: "https://github.com/patcon",
+    },
+    puja,
+    {
+      name: "Tony Elkington",
+      label: "Community",
+      href: "https://www.linkedin.com/in/tony-elkington/",
+    },
+  ];
 </script>
 
 <section
@@ -79,5 +149,121 @@
         </div>
       </section>
     </div>
+
+    {#if getLocale() === "en"}
+      <section
+        id="people"
+        aria-labelledby="contribute-people-heading"
+        class="mt-12 scroll-mt-24"
+      >
+        <h2 id="contribute-people-heading" class="text-title-sm font-bold">
+          <GradientText>Meet the people behind Agora</GradientText>
+        </h2>
+        <ul
+          class="
+            mt-8 grid gap-x-10 gap-y-9
+            lg:grid-cols-2
+          "
+        >
+          {#each featured as person (person.name)}
+            <li
+              id={person.id}
+              class="
+                flex scroll-mt-28 flex-col gap-4
+                sm:flex-row sm:items-start
+              "
+            >
+              {#if "photo" in person}
+                <div
+                  class="
+                    size-40 shrink-0 overflow-hidden rounded-2xl
+                    bg-primary-lightest
+                  "
+                >
+                  <enhanced:img
+                    src={person.photo}
+                    alt=""
+                    sizes="160px"
+                    loading="lazy"
+                    class="size-full object-cover object-center"
+                  />
+                </div>
+              {:else}
+                <div
+                  aria-hidden="true"
+                  class="
+                    grid size-40 shrink-0 place-items-center rounded-2xl
+                    bg-primary-lightest text-3xl font-medium text-primary-dark
+                  "
+                >
+                  {person.initials}
+                </div>
+              {/if}
+              <div>
+                <h3 class="text-lg font-semibold text-ink-darkest">
+                  {person.name}
+                </h3>
+                <p class="text-sm text-primary-dark">{person.label}</p>
+                <p class="mt-2 text-base text-secondary-foreground">
+                  {person.story}
+                </p>
+                <p class="mt-2 text-base text-secondary-foreground italic">
+                  [Why I got involved with Agora]
+                </p>
+              </div>
+            </li>
+          {/each}
+        </ul>
+        <h2 class="mt-12 text-title-sm font-semibold text-ink-darkest">
+          Everyone who shaped Agora
+        </h2>
+        <p class="mt-1 text-sm text-secondary-foreground">
+          In alphabetical order
+        </p>
+        <ul
+          class="
+            mt-8 grid gap-x-8 gap-y-7
+            sm:grid-cols-2
+            lg:grid-cols-3
+          "
+        >
+          {#each people as person (person.name)}
+            <li class="text-lg font-medium text-ink-darkest">
+              {#if "href" in person}
+                <a
+                  href={person.href}
+                  target={newTabTarget()}
+                  rel="noopener noreferrer"
+                  class="
+                    inline-flex items-center gap-1.5
+                    hover:underline
+                  "
+                >
+                  {person.name}
+                  <span
+                    class="
+                      icon-[lucide--arrow-up-right] size-4 shrink-0
+                      text-secondary-foreground
+                    "
+                    aria-hidden="true"
+                  ></span>
+                </a>
+              {:else}
+                <span>{person.name}</span>
+              {/if}
+              <p class="mt-1 text-base font-normal text-secondary-foreground">
+                {person.label}
+              </p>
+            </li>
+          {/each}
+        </ul>
+        <p class="mt-10 text-center">
+          Want to be part of this?
+          <GradientLink href="#contribute-options" underline>
+            Here’s how to contribute.
+          </GradientLink>
+        </p>
+      </section>
+    {/if}
   </div>
 </section>
