@@ -19,10 +19,24 @@ docker() {
     [[ -f "$2" ]] || return 94
     shift 2
   done
+  if [[ "$*" == "exec -T nginx curl "* ]]; then
+    case "$*" in
+      *'--json {"conversationSlugId":"readiness"} http://api:8080/api/v1/conversation/indexing') target=api ;;
+      *'http://app/index.html') target=app ;;
+      *) return 95 ;;
+    esac
+    echo "call: probe $target" >&2
+    if [[ "$FAIL_STEP" == "probe $target" ]]; then echo 503
+    elif [[ "$FAIL_STEP" == slow && ! -f retried ]]; then touch retried; echo 302
+    else echo 200
+    fi
+    return
+  fi
   echo "call: $*" >&2
   [[ "$FAIL_STEP" != "$*" ]] || return 42
   if [[ "$*" == "config --images"* ]]; then echo "quay.io/zkorum/agora-api:$IMAGE_TAG"; fi
 }
+sleep() { SECONDS=$((SECONDS + 90)); }
 curl() {
   echo "call: hook" >&2
   [[ "$*" != *"synthetic-hook"* && "$*" == *"--data {}"* ]] || return 92
@@ -40,6 +54,8 @@ const backend = [
   "config --quiet",
   "pull",
   "up -d --pull never",
+  "probe api",
+  "probe app",
   "exec -T nginx nginx -t",
   "exec -T nginx nginx -s reload",
 ];
@@ -60,6 +76,18 @@ const scenarios = [
     files: ["docker-compose.yml", "docker-compose-production.yml"],
     args: ["apply"], calls: [], status: 1 },
   { name: "applies local images without pulling", args: ["apply"], calls: backend.slice(2), status: 0 },
+  ...[["all"], ["backend"], ["apply"], ["apply", "app", "nginx"]].map((args) => ({
+    name: `protects Nginx during maintenance: ${args.join(" ")}`, args,
+    files: ["docker-compose-production.yml", "vhosts/maintenance/enabled"], calls: [], status: 1,
+  })),
+  { name: "waits past a redirect before reloading", args: ["reload"], fail: "slow",
+    calls: ["probe api", ...backend.slice(3)], status: 0 },
+  { name: "checks only the API while Vue is stopped", args: ["apply", "api"],
+    files: ["docker-compose-production.yml", "vhosts/maintenance/enabled"],
+    calls: ["up -d --no-deps --pull never api", "probe api"], status: 0 },
+  { name: "reload checks both services during maintenance", args: ["reload"],
+    files: ["docker-compose-production.yml", "vhosts/maintenance/enabled"],
+    calls: backend.slice(3), status: 0 },
   { name: "applies only selected workers", args: ["apply", "math-updater", "export-worker"],
     calls: ["up -d --no-deps --pull never math-updater export-worker"], status: 0 },
   { name: "rejects pull options as service names", args: ["pull", "--include-deps"], calls: [], status: 2 },
@@ -72,8 +100,8 @@ const scenarios = [
   ...backend.map((fail, i) => ({
     name: `stops after failed ${fail}`,
     fail,
-    calls: backend.slice(0, i + 1),
-    status: 42,
+    calls: [...backend.slice(0, i + 1), ...(fail.startsWith("probe ") ? [fail] : [])],
+    status: fail.startsWith("probe ") ? 1 : 42,
   })),
 ];
 
@@ -84,6 +112,7 @@ for (const { name, calls, status, args = [], url = hook, fail = "", http = "202"
     t.after(() => rmSync(home, { recursive: true, force: true }));
     const helper = join(home, "update-agora.sh");
     copyFileSync(script, helper);
+    mkdirSync(join(home, "vhosts", "maintenance"), { recursive: true });
     for (const file of files) writeFileSync(join(home, file), "services: {}\n");
     const dir = join(home, ".config", "agora");
     if (url) {
@@ -139,6 +168,8 @@ test("service pins survive failed updates and never rewrite secrets", (t) => {
   const staged = "RELEASE_TAG=v2\nMATH_UPDATER_IMAGE_TAG=v3\n";
   assert.equal(readFileSync(pins, "utf8"), staged);
   run("service", "api", "v4", "pull api", 42);
+  run("service", "api", "v4", "probe api", 1);
+  run("service", "api", "v4", "exec -T nginx nginx -t", 42);
   assert.equal(readFileSync(pins, "utf8"), staged);
   const calls = run("service", "api", "v4");
   assert.match(calls, /call: pull api\ncall: up -d --no-deps --pull never api\n/);

@@ -53,14 +53,15 @@ Copy [maintenance/](maintenance/) to `vhosts/maintenance/` in the host
 directory, without an `enabled` file. Back up the production virtual host
 outside `vhosts/`. Check the allowed origins against the API configuration.
 In the production virtual host file, add these includes in the indicated
-contexts (the first belongs outside all server blocks):
+contexts (both HTTP includes belong outside all server blocks):
 
 | Context | Directive |
 | --- | --- |
 | HTTP | `include /etc/nginx/conf.d/maintenance/origins.conf;` |
-| HTTPS server proxying the app | `include /etc/nginx/conf.d/maintenance/server.inc;` |
+| HTTPS server proxying the API | `include /etc/nginx/conf.d/maintenance/server.inc;` |
 | Start of each API, integration and exact stream location | `include /etc/nginx/conf.d/maintenance/api.inc;` |
-| Start of the Vue `location /` | `include /etc/nginx/conf.d/maintenance/web.inc;` |
+| HTTP, Vue only | `include /etc/nginx/conf.d/maintenance/vue/requests.inc;` |
+| Start of the Vue `location /` only | `include /etc/nginx/conf.d/maintenance/vue/fallback.inc;` |
 
 Keep redirects and ACME challenges unchanged. Check for conflicting `error_page`
 directives and inherited security headers. Test with `docker exec agora_nginx nginx -t`
@@ -68,22 +69,38 @@ before `docker exec agora_nginx nginx -s reload`. Verify `GET /api/maintenance`
 returns 204 with `X-Agora-Maintenance: off`. To undo installation, restore the
 previous virtual host, test and reload.
 
-From the host directory, `touch vhosts/maintenance/enabled` starts downtime.
-Verify a new HTML navigation serves the update page and an API request returns
-503 with `X-Agora-Maintenance: on` and `Retry-After: 30`. Static assets still
-use the Vue upstream. Existing streams and in-flight requests may continue;
+From the host directory, `touch vhosts/maintenance/enabled` pauses API access.
+Verify an API request returns 503 with `X-Agora-Maintenance: on` and
+`Retry-After: 30`. Keep Vue running until its replacement. New visits still
+load Vue. Only an HTML GET that encounters an Nginx gateway failure (502 or
+504) during maintenance receives the static 503 page. It retries the original
+page when Vue serves `HEAD /index.html` again, even if the API is still paused.
+Existing streams and in-flight requests may continue;
 drain them and stop writers before [database upgrades](../../services/api/database/flyway/README.md).
-Keep Nginx running. After replacing upstream containers, test and reload Nginx
-to refresh DNS, then verify upstream readiness from inside the network.
+Keep Nginx running and use [staged releases](#image-versions). The helper
+blocks whole-stack updates and `apply` commands targeting Nginx while the
+flag exists. It also defers automatic reloads.
+Once both API and Vue are running, run `./update-agora.sh reload` to check
+both upstreams, test Nginx and request a graceful reload to refresh DNS.
+Verify the reload in the Nginx logs before reopening.
 
 Only then run `rm vhosts/maintenance/enabled` and verify the public API and
 both clients. The flag controls the status endpoint independently of upstream
 health. Updated clients detect maintenance on a marked response and check
 every 30 seconds until explicitly cleared. Tabs running older builds retain
-their existing error handling. The standalone update page reloads automatically;
-open workspaces keep their current page and local Retry controls. SvelteKit
+their existing error handling. Open workspaces keep their current page and
+local Retry controls. SvelteKit
 offers an optional refresh when it detects a different build. Check API
 compatibility with open tabs before releasing; users may defer refreshing.
+
+#### Retiring Vue
+
+When the last Vue routes have moved, remove both `maintenance/vue/` includes
+and replace the `app` proxy in the production virtual host. Test and reload
+Nginx before retiring the container. Remove the `maintenance/vue/` directory,
+Compose `app` service, and its image pin, probe and reload conditions in
+`update-agora.sh` and tests. Preserve the assets volume for rollback. Keep
+the API maintenance includes, flag, API probe and Netlify hook.
 
 ### Renew TLS certificates
 
@@ -182,6 +199,23 @@ Keep Netlify builds and auto publishing enabled.
 For compatible releases, run `./update-agora.sh` in the host directory.
 `backend` updates the full Compose stack, including Vue. `frontend` triggers
 only SvelteKit. Check Netlify **Deploys** before retrying a failed hook.
+
+The helper uses curl 7.82+ inside the Nginx container to check the API's
+read-only conversation indexing route (including a primary database read)
+and Vue's `index.html`. Check `docker exec agora_nginx curl --version` before
+the first release. Allow about 90 seconds per upstream. Check Valkey, signed
+requests and worker progress separately. A failed check stops the release
+before reload or the combined Netlify trigger. Containers may already have
+changed even if `service` kept the old pin. Inspect the running images and
+logs before retrying; only restore previous images with a compatible schema.
+
+Before stopping the API for a migration, block new writes, drain in-flight
+requests and verify `ZCARD queue:votes:index` and `HLEN queue:votes:data`
+are both zero on the queue Valkey primary. Recheck after shutdown. The API
+attempts one final bounded batch. Stop the upgrade if votes remain or the
+queue cannot be checked. Allow two minutes for API shutdown (use
+`docker compose stop -t 120 api` for an existing container with the old
+timeout, using the host's Compose file and environment overrides).
 
 ## Image versions
 

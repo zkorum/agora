@@ -15,17 +15,17 @@
     <main>
       <strong>Agora</strong>
       <h1>We’re updating Agora</h1>
-      <p>This page will reopen automatically when the update is complete.</p>
+      <p>This page will reopen automatically when it’s available again.</p>
       <button onclick="location.reload()">Try again</button>
     </main>
     <script>
       async function check() {
         try {
-          const status = await fetch("/api/maintenance", {
-            cache: "no-store", credentials: "omit", redirect: "error",
+          const status = await fetch("/index.html", {
+            method: "HEAD", cache: "no-store", credentials: "omit", redirect: "error",
             signal: AbortSignal.timeout(8000)
           });
-          if (status.status === 204 && status.headers.get("X-Agora-Maintenance") === "off") {
+          if (status.status === 200) {
             location.reload();
             return;
           }

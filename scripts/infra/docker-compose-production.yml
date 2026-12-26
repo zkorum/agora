@@ -93,6 +93,7 @@ services:
     volumes: *google-credentials
     expose:
       - "8080"
+    stop_grace_period: 2m
     restart: unless-stopped
   organization-invitation-email-worker:
     container_name: agora_organization_invitation_email_worker
