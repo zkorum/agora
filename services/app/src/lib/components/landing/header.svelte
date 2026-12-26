@@ -74,7 +74,7 @@
 
   {#snippet end()}
     {#if variant !== "resources"}
-      <GradientButton href={localizeHref("/home")} size="sm"
+      <GradientButton href={localizeHref("/manage")} size="sm"
         >{m.landing_open_app()}</GradientButton
       >
     {/if}
@@ -212,7 +212,7 @@
 
         {#if variant !== "resources"}
           <GradientButton
-            href={localizeHref("/home")}
+            href={localizeHref("/manage")}
             size="sm"
             class="min-h-11"
           >

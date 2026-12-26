@@ -99,11 +99,11 @@
                 t("projectScope")
               }}</span>
               {{ t("exportNotice") }}
-              <SpaLink
-                :to="{ name: '/legal/privacy/' }"
+              <a
+                :href="legalUrl({ path: '/legal/privacy', locale })"
                 target="_blank"
                 rel="noopener noreferrer"
-                >{{ settings("privacyPolicy") }}</SpaLink
+                >{{ settings("privacyPolicy") }}</a
               >
             </div>
             <div v-if="questionDescription" class="survey-card__description">
@@ -154,7 +154,6 @@ import SurveyChoiceInput from "src/components/survey/SurveyChoiceInput.vue";
 import ContentTranslationControl from "src/components/translation/ContentTranslationControl.vue";
 import ErrorRetryBlock from "src/components/ui/ErrorRetryBlock.vue";
 import PageLoadingSpinner from "src/components/ui/PageLoadingSpinner.vue";
-import SpaLink from "src/components/ui-library/SpaLink.vue";
 import { useConversationOnboardingCompletion } from "src/composables/conversation/useConversationOnboardingCompletion";
 import { useConversationOnboardingExit } from "src/composables/conversation/useConversationOnboardingExit";
 import { useConversationOnboardingRoute } from "src/composables/conversation/useConversationOnboardingRoute";
@@ -189,6 +188,7 @@ import { getConversationLanguageSettingSourceLanguageCode } from "src/utils/tran
 import { useSurveyQuestionDisplayContent } from "src/utils/translation/useSurveyQuestionDisplayContent";
 import type { DismissalController } from "src/utils/ui/dismissalController";
 import { useNotify } from "src/utils/ui/notify";
+import { legalUrl } from "src/utils/url/legalUrl";
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
@@ -225,7 +225,7 @@ const { safeNavigateBack } = useGoBackButtonHandler();
 const { showNotifyMessage } = useNotify();
 const { exitToConversation } = useConversationOnboardingExit();
 const { completeOnboarding } = useConversationOnboardingCompletion();
-const { t: settings } = useComponentI18n(settingsTranslations);
+const { t: settings, locale } = useComponentI18n(settingsTranslations);
 const { t: summary } = useComponentI18n(conversationSurveySummaryTranslations);
 const { t } = useComponentI18n<ConversationSurveyQuestionTranslations>(
   conversationSurveyQuestionTranslations

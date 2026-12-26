@@ -57,10 +57,41 @@ test("the root shows the landing page and links to the app", async ({
   const links = page.getByRole("link", { name: messages.landing_open_app });
   await expect(links.first()).toBeVisible();
   for (const link of await links.all()) {
-    await expect(link).toHaveAttribute("href", "/home");
+    await expect(link).toHaveAttribute("href", "/manage");
   }
   await links.first().click();
   await expect(page).toHaveURL("/manage");
+});
+
+test("choosing a different destination clears pending Open app feedback", async ({
+  page,
+}) => {
+  const pending = Promise.withResolvers<undefined>();
+  await page.route("**/manage/__data.json*", async (route) => {
+    await pending.promise;
+    await route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const progress = page.getByText(messages.workspace_page_loading);
+  try {
+    await page
+      .getByRole("link", { name: messages.landing_open_app })
+      .first()
+      .click();
+    await expect(progress).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: messages.landing_hero_heading }),
+    ).toBeVisible();
+    await page
+      .getByRole("banner")
+      .getByRole("link", { name: messages.nav_contribute })
+      .click();
+    await expect(page).toHaveURL("/contribute");
+    await expect(progress).toHaveCount(0);
+  } finally {
+    pending.resolve(undefined);
+  }
 });
 
 test("a keyboard vote advances inside the FAQ preview and Back restores the method", async ({

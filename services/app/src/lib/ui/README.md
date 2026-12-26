@@ -102,7 +102,7 @@ uses the seed avatar and translated label.
   label through session discovery and the first read. On later client-side
   visits, delay the indicator by 200 ms to avoid a flash on fast reads.
   Show the empty state only after a successful read confirms it.
-- During a slow internal path change, the workspace keeps the current page
+- During a slow internal path change, the root layout keeps the current page
   visible and shows the navigation variant of `LoadingStatus` after 200 ms.
   Same-page filters and fragments use local feedback. Respect reduced motion
   for scrolling as well as animation.

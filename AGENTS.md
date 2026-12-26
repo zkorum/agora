@@ -85,7 +85,7 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
 
 - Before the final response, check whether the work changed personal data flows,
   providers, retention, safeguards or user rights. Skip routine reminders.
-- If relevant, check the [Privacy Policy](services/agora/src/pages/legal/privacy/index.i18n.ts),
+- If relevant, check the [Privacy Policy](services/app/src/lib/components/legal/privacy/index.i18n.ts),
   Terms and in-product notices. Independently check the relevant records in
   ZKorum's private compliance repository, even if public wording stays valid:
   processing register, retention, providers and transfers, assessments or procedures.
@@ -93,8 +93,8 @@ not an implementation plan. Use the project-local `domain-modeling` skill in
   name the records that need review, including any notification or consent issues.
   Ask only when a decision is needed. Keep internal records and legal advice private.
 - Verify deletion deadlines and exceptions against the API and workers. After
-  policy edits, align translations and run `pnpm test src/pages/legal/participationRetention.test.ts`
-  in `services/agora`.
+  policy edits, align translations and run `pnpm test:unit --run src/lib/components/legal/participation-retention.test.ts`
+  in `services/app`.
 
 ## Development
 

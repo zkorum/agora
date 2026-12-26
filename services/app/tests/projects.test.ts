@@ -70,17 +70,14 @@ test("visitors can open legal and privacy links from mobile settings before logi
   });
   await expect(back).toBeFocused();
   for (const [name, path] of [
-    [messages.legal_and_privacy, "/legal/"],
-    [messages.settings_privacy_policy, "/legal/privacy/"],
-    [messages.settings_terms_of_service, "/legal/terms/"],
-    [messages.settings_community_guidelines, "/legal/guidelines/"],
+    [messages.legal_and_privacy, "/legal"],
+    [messages.settings_privacy_policy, "/legal/privacy"],
+    [messages.settings_terms_of_service, "/legal/terms"],
+    [messages.settings_community_guidelines, "/legal/guidelines"],
   ]) {
     const link = legal.getByRole("link", { name, exact: true });
     await expect(link).toBeVisible();
-    await expect(link).toHaveAttribute(
-      "href",
-      `https://www.agoracitizen.app${path}`,
-    );
+    await expect(link).toHaveAttribute("href", path);
     await expect(link).not.toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
