@@ -835,6 +835,7 @@
   "polis_analysis_divisive_summary": "जिन पर समूहों में **मतभेद** है",
   "polis_analysis_load_more": "और लोड करें",
   "polis_analysis_lower_ranked": "कमज़ोर सांख्यिकीय प्रमाण",
+  "polis_analysis_reveal_help": "ये कथन इस श्रेणी के लिए तय सीमा तक नहीं पहुँचे हैं। इन्हें विभाजक रेखा के नीचे सबसे ज़्यादा से सबसे कम स्कोर के क्रम में दिखाया जाएगा।",
   "polis_analysis_survey": "सर्वेक्षण",
   "polis_analysis_totals": "प्रतिभागी: {participants} · मत: {votes} · कथन: {opinions}",
   "polis_analysis_view_more": "और देखें",

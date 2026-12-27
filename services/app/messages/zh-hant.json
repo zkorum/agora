@@ -835,6 +835,7 @@
   "polis_analysis_divisive_summary": "各群組之間有**分歧**的陳述",
   "polis_analysis_load_more": "載入更多",
   "polis_analysis_lower_ranked": "統計顯著性較低",
+  "polis_analysis_reveal_help": "這些陳述未達此類別的門檻。這些陳述會依得分由高到低顯示在分隔線下方。",
   "polis_analysis_survey": "問卷",
   "polis_analysis_totals": "{participants} 位參與者 · {votes} 票 · {opinions} 則陳述",
   "polis_analysis_view_more": "查看更多",

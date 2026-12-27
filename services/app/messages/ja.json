@@ -835,6 +835,7 @@
   "polis_analysis_divisive_summary": "グループ間で**賛否が分かれた**意見",
   "polis_analysis_load_more": "さらに読み込む",
   "polis_analysis_lower_ranked": "統計的有意性が低い",
+  "polis_analysis_reveal_help": "これらの意見はこのカテゴリーの基準を満たしていません。区切り線の下にスコアの高い順に表示します。",
   "polis_analysis_survey": "アンケート",
   "polis_analysis_totals": "参加者 {participants} 人 · 投票 {votes} 票 · 意見 {opinions} 件",
   "polis_analysis_view_more": "もっと見る",

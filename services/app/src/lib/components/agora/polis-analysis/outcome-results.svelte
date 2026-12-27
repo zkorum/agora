@@ -140,6 +140,7 @@
             {onopen}
             {opinion}
             {rank}
+            lowerRanked={rank > qualified.length}
             {groups}
             total={snapshot.participantCount}
           />

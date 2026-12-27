@@ -835,6 +835,7 @@
   "polis_analysis_divisive_summary": "Вызывают **разногласия** между группами",
   "polis_analysis_load_more": "Загрузить ещё",
   "polis_analysis_lower_ranked": "Менее статистически значимые",
+  "polis_analysis_reveal_help": "Эти высказывания не достигли порога для этой категории. Они появятся под разделительной линией в порядке убывания баллов.",
   "polis_analysis_survey": "Опрос",
   "polis_analysis_totals": "Участники: {participants} · Голоса: {votes} · Высказывания: {opinions}",
   "polis_analysis_view_more": "Показать ещё",

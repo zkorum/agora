@@ -879,6 +879,7 @@
   "polis_analysis_divisive_summary": "**Divisive** across groups",
   "polis_analysis_load_more": "Load more",
   "polis_analysis_lower_ranked": "Less statistically significant",
+  "polis_analysis_reveal_help": "These statements fall below the threshold for this category. They’ll appear below the divider, from highest to lowest score.",
   "polis_analysis_survey": "Survey",
   "polis_analysis_totals": "Participants: {participants} · Votes: {votes} · Statements: {opinions}",
   "polis_analysis_view_more": "View more",

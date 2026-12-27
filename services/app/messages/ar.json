@@ -831,6 +831,7 @@
   "polis_analysis_divisive_summary": "عبارات **تختلف** حولها المجموعات",
   "polis_analysis_load_more": "تحميل المزيد",
   "polis_analysis_lower_ranked": "أقل دلالة إحصائيًا",
+  "polis_analysis_reveal_help": "لم تبلغ هذه العبارات الحد المطلوب لهذه الفئة. ستظهر أسفل الخط الفاصل، مرتبة من أعلى درجة إلى أدناها.",
   "polis_analysis_survey": "استبيان",
   "polis_analysis_totals": "المشاركون: {participants} · الأصوات: {votes} · العبارات: {opinions}",
   "polis_analysis_view_more": "عرض أكثر",

@@ -831,6 +831,7 @@
   "polis_analysis_divisive_summary": "**Dividen** a los grupos",
   "polis_analysis_load_more": "Cargar más",
   "polis_analysis_lower_ranked": "Menos significativas estadísticamente",
+  "polis_analysis_reveal_help": "Estas afirmaciones no alcanzan el umbral de esta categoría. Aparecerán debajo de la línea divisoria, de mayor a menor puntuación.",
   "polis_analysis_survey": "Encuesta",
   "polis_analysis_totals": "Participantes: {participants} · Votos: {votes} · Afirmaciones: {opinions}",
   "polis_analysis_view_more": "Ver más",
