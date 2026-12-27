@@ -53,6 +53,7 @@
   let {
     client,
     opener,
+    initialIntent = "login",
     returnTo,
     activeUserId,
     participationVisit: initialParticipationVisit,
@@ -64,6 +65,7 @@
   }: {
     client: NonNullable<ReturnType<typeof createConfiguredSessionClient>>;
     opener: HTMLElement;
+    initialIntent?: "login" | "signup";
     returnTo: WorkspaceLoginTarget["returnTo"];
     activeUserId: string | undefined;
     participationVisit?: string;
@@ -89,7 +91,7 @@
   const step = $derived(view.step);
   const participationVisit = untrack(() => initialParticipationVisit);
   let participationChallenge: { id: string; recipient: Recipient } | undefined;
-  let intent = $state<"login" | "signup">("login");
+  let intent = $state(untrack(() => initialIntent));
   let phoneInput = $state("");
   let phoneCountry = $state<CountryCode>();
   let phonePanel = $state.raw<

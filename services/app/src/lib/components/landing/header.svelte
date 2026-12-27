@@ -9,10 +9,10 @@
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
   import Button from "$ui/shared/button.svelte";
   import Chip from "$ui/shared/chip.svelte";
-  import GradientButton from "$ui/shared/gradient-button.svelte";
   import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
   import TopBar from "$ui/shared/top-bar.svelte";
 
+  import AppActions from "./app-actions.svelte";
   import { useCases } from "./use-case-content.js";
 
   interface Props {
@@ -74,9 +74,7 @@
 
   {#snippet end()}
     {#if variant !== "resources"}
-      <GradientButton href={localizeHref("/manage")} size="sm"
-        >{m.landing_open_app()}</GradientButton
-      >
+      <AppActions placement="header" />
     {/if}
     <LanguageSwitcher />
   {/snippet}
@@ -211,13 +209,7 @@
         </nav>
 
         {#if variant !== "resources"}
-          <GradientButton
-            href={localizeHref("/manage")}
-            size="sm"
-            class="min-h-11"
-          >
-            {m.landing_open_app()}
-          </GradientButton>
+          <AppActions placement="drawer" />
         {/if}
         <LanguageSwitcher />
       {/snippet}

@@ -10,12 +10,12 @@
   id="privacy"
   class="
     scroll-mt-24 px-4 wrap-anywhere
-    sm:px-8
+    sm:px-8 sm:pb-12
   "
   aria-labelledby="privacy-heading"
 >
   <div class="mx-auto max-w-280">
-    <h2 id="privacy-heading" class="text-title-sm font-bold tracking-ui">
+    <h2 id="privacy-heading" class="text-xl font-bold">
       <GradientText>{m.landing_civic_trust_heading()}</GradientText>
     </h2>
     <div

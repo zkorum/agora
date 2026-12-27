@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
+  import Dialog from "$ui/shared/dialog.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
 
@@ -33,6 +34,9 @@
   } = $props();
 
   const resultsId = $props.id();
+  const revealId = `${resultsId}-reveal`;
+  let confirming = $state(false);
+  let confirmed = false;
   const pageSize = 20;
   let input = $state.raw<HTMLInputElement | null>(null);
   const getReading = analysisListReading();
@@ -74,15 +78,21 @@
     reading.expanded = { resetKey, limit: page.limit + pageSize };
   }
 
-  async function loadManually({
-    event,
-    reveal = false,
-  }: {
-    event: MouseEvent;
-    reveal?: boolean;
-  }) {
+  function afterConfirmation(event: Event) {
+    event.preventDefault();
+    const trigger = document.getElementById(revealId);
+    if (!trigger) return;
+    if (confirmed) void loadManually({ reveal: true });
+    else trigger.focus({ preventScroll: true });
+  }
+
+  async function loadManually(
+    action: { event: MouseEvent } | { reveal: true },
+  ) {
     const firstNew = visible.length;
-    const focused = event.currentTarget === document.activeElement;
+    const reveal = "reveal" in action;
+    const focused =
+      reveal || action.event.currentTarget === document.activeElement;
     loadMore(reveal);
     if (!focused) return;
     await tick();
@@ -173,12 +183,39 @@
     {/key}
   {:else if !compact && collapsed && collapsed.initialCount < rows.length}
     <Button
+      id={revealId}
       class="max-w-full justify-self-center whitespace-normal"
       variant="secondary"
       size="control"
-      aria-controls={resultsId}
-      onclick={(event: MouseEvent) => loadManually({ event, reveal: true })}
-      >{collapsed.label}</Button
+      aria-haspopup="dialog"
+      onclick={() => {
+        confirmed = false;
+        confirming = true;
+      }}>{collapsed.label}</Button
     >
+    <Dialog
+      bind:open={confirming}
+      headingRole="confirmation"
+      title={m.polis_analysis_lower_ranked()}
+      description={m.polis_analysis_reveal_help()}
+      contentProps={{ onCloseAutoFocus: afterConfirmation }}
+    >
+      {#snippet footer()}
+        <Button
+          variant="neutral"
+          size="control"
+          onclick={() => (confirming = false)}
+          >{m.project_create_cancel()}</Button
+        >
+        <Button
+          variant="primary"
+          size="control"
+          onclick={() => {
+            confirmed = true;
+            confirming = false;
+          }}>{collapsed.label}</Button
+        >
+      {/snippet}
+    </Dialog>
   {/if}
 </div>

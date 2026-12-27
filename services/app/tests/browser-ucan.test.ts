@@ -104,6 +104,37 @@ test("concurrent tabs and a reload keep the device identity but sign each reques
   expect(nonces.size).toBe(3);
 });
 
+test("landing signup cannot send a code using a device created in another tab", async ({
+  page,
+  context,
+}) => {
+  let sent = false;
+  await page.route("**/api/v1/auth/session", (route) =>
+    route.fulfill({ json: { kind: "visitor" } }),
+  );
+  await page.route("**/api/v1/auth/email/authenticate", (route) => {
+    sent = true;
+    return route.abort();
+  });
+  const session = page.waitForResponse("**/api/v1/auth/session");
+  await page.goto("/");
+  await session;
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: messages.landing_try_now })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("textbox", { name: messages.auth_email })
+    .fill("visitor@example.org");
+  await provisionExistingDevice(await context.newPage());
+  await dialog
+    .getByRole("button", { name: messages.auth_continue, exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(sent).toBe(false);
+});
+
 test("a tab with an open sign-in cannot send a code under another tab's replacement identity", async ({
   page,
   context,

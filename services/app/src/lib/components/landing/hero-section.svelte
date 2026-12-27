@@ -2,24 +2,21 @@
   import { prefersReducedMotion } from "svelte/motion";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
-  import LandingAction from "$ui/landing/landing-action.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import AppActions from "./app-actions.svelte";
+
   const topics = [
-    "climate policy",
-    "team roadmaps",
-    "AI alignment",
-    "city planning",
-    "community priorities",
-    "research agendas",
+    m.landing_hero_climate,
+    m.landing_hero_roadmaps,
+    m.landing_hero_ai,
+    m.landing_hero_cities,
+    m.landing_hero_community,
+    m.landing_hero_research,
   ];
 
   let topicIndex = $state(0);
-  const rotate = $derived(
-    getLocale() === "en" && !prefersReducedMotion.current,
-  );
 
   function rotateTopics() {
     const timer = window.setInterval(() => {
@@ -33,77 +30,72 @@
 
 <section
   class="
-    px-4
-    sm:px-8
+    px-4 pb-12
+    sm:px-8 sm:pb-16
   "
 >
   <div
     class="
       relative isolate mx-auto max-w-344 overflow-hidden rounded-3xl
-      lg:min-h-[clamp(32rem,51vw,44rem)]
+      bg-landing-hero
+      lg:min-h-[55vw]
+      xl:min-h-176.5
     "
   >
-    <enhanced:img
-      src="#lib/assets/hero-bg-base.png"
-      alt=""
-      sizes="min(1376px, 100vw)"
-      fetchpriority="high"
-      class="absolute inset-0 -z-20 size-full object-cover"
-    />
     <div
       class="
         mx-auto flex max-w-xl flex-col gap-6 px-5 pt-10 text-center
         wrap-anywhere
         sm:px-12 sm:pt-16
-        lg:ms-0 lg:w-1/2 lg:gap-8 lg:py-20 lg:text-start
-        xl:ps-20
+        lg:ms-0 lg:w-[56%] lg:max-w-160 lg:gap-8 lg:py-20 lg:pe-0 lg:text-start
+        xl:py-24 xl:ps-20
       "
     >
       <div>
-        <h1 class="text-title-md font-bold text-balance">
+        <h1
+          class="
+            text-[clamp(2rem,3vw,2.25rem)] leading-tight font-bold text-balance
+            lg:max-w-97.5
+          "
+        >
           <GradientText>{m.landing_hero_heading()}</GradientText>
         </h1>
         <Text size="lg" class="mt-4 text-pretty">
-          {#if rotate}
+          {#if prefersReducedMotion.current}
+            {m.landing_hero_description()}
+          {:else}
             <span class="sr-only">{m.landing_hero_description()}</span>
             <span aria-hidden="true">
-              Use Agora to deliberate in depth and coordinate at scale
+              {m.landing_hero_intro()}
               <span class="grid" {@attach rotateTopics}>
                 {#each topics as topic, index (topic)}
-                  <span
+                  <em
                     class={[
                       `
-                        col-start-1 row-start-1
+                        col-start-1 row-start-1 select-none
                         motion-safe:transition-opacity motion-safe:duration-300
                       `,
                       index !== topicIndex && "opacity-0",
-                    ]}>on <em>{topic}</em>.</span
+                    ]}>{topic()}</em
                   >
                 {/each}
               </span>
             </span>
-          {:else}
-            {m.landing_hero_description()}
           {/if}
         </Text>
       </div>
-      <div>
-        <LandingAction
-          href={localizeHref("/manage")}
-          label={m.landing_open_app()}
-        />
-      </div>
+      <AppActions />
     </div>
     <enhanced:img
       src="#lib/assets/hero-overlay.png"
       alt=""
-      sizes="min(1740px, 130vw)"
+      sizes="(min-width: 1280px) 1739px, (min-width: 1024px) 136vw, 100vw"
       fetchpriority="high"
       class="
         relative -z-10 h-auto w-full -scale-x-100 mask-t-from-85%
-        lg:absolute lg:inset-s-0 lg:top-0 lg:h-full lg:w-[130%] lg:max-w-none
-        lg:mask-t-from-100% lg:mask-r-from-60% lg:mask-r-to-75% lg:object-cover
-        lg:object-top
+        lg:absolute lg:inset-s-0 lg:top-0 lg:w-[136vw] lg:max-w-none
+        lg:mask-none
+        xl:h-289.75 xl:w-434.75 xl:object-cover
         rtl:scale-x-100
       "
     />

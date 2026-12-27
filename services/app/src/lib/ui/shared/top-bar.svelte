@@ -1,6 +1,6 @@
 <script lang="ts">
   import { NavigationMenu } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { onDestroy, type Snippet } from "svelte";
 
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte.js";
@@ -30,6 +30,32 @@
   let availableWidth = $state(0);
   let rowWidth = $state(0);
   const overflowing = $derived(!!menu && rowWidth > availableWidth);
+  let activeMenu = $state("");
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function cancelHover() {
+    clearTimeout(hoverTimer);
+  }
+
+  onDestroy(cancelHover);
+
+  function enterMenu({ event, value }: { event: PointerEvent; value: string }) {
+    cancelHover();
+    if (event.pointerType !== "mouse" || activeMenu === value) return;
+    hoverTimer = setTimeout(() => {
+      activeMenu = value;
+    }, 120);
+  }
+
+  function leaveMenu(event: PointerEvent) {
+    cancelHover();
+    const item = event.currentTarget;
+    if (event.pointerType !== "mouse" || !(item instanceof HTMLElement)) return;
+    hoverTimer = setTimeout(() => {
+      if (!item.querySelector(":focus-visible")) activeMenu = "";
+    }, 350);
+  }
+
   const focus =
     "rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-base";
 
@@ -47,11 +73,15 @@
 />
 
 <header
-  class="
-    fixed inset-x-0 top-0 z-50 overflow-x-clip bg-background/95
-    focus-within:translate-y-0 focus-within:transition-none
-    motion-safe:transition-transform motion-safe:duration-300
-    {headerClass}"
+  class={[
+    `
+      fixed inset-x-0 top-0 z-50 bg-background/95
+      focus-within:translate-y-0 focus-within:transition-none
+      motion-safe:transition-transform motion-safe:duration-300
+    `,
+    headerClass,
+    overflowing && "overflow-x-clip",
+  ]}
 >
   <div
     class="
@@ -73,6 +103,8 @@
       >
         {@render start?.()}
         <NavigationMenu.Root
+          bind:value={activeMenu}
+          onValueChange={cancelHover}
           orientation="horizontal"
           dir={getTextDirection()}
           class={[
@@ -90,7 +122,18 @@
             "
           >
             {#each links as link (link.href ?? link.label)}
-              <NavigationMenu.Item class="relative">
+              {@const value = link.href ?? link.label}
+              <NavigationMenu.Item
+                {value}
+                openOnHover={false}
+                onpointerenter={link.submenu
+                  ? (event) => {
+                      enterMenu({ event, value });
+                    }
+                  : undefined}
+                onpointerleave={link.submenu ? leaveMenu : undefined}
+                class="relative"
+              >
                 {#if link.submenu}
                   <div
                     class="
@@ -111,7 +154,7 @@
                     <NavigationMenu.Trigger
                       aria-label={link.href ? link.label : undefined}
                       class="
-                        group inline-flex min-h-7 min-w-7 cursor-pointer
+                        group inline-flex min-h-8 min-w-9 cursor-pointer
                         items-center justify-center gap-1.5 px-2
                         {focus}"
                     >
@@ -130,8 +173,7 @@
                   </div>
                   <NavigationMenu.Content
                     class="
-                      absolute inset-s-0 top-full z-10 w-64 pt-2
-                      whitespace-normal
+                      absolute inset-s-0 top-full z-10 w-64 whitespace-normal
                     "
                   >
                     <ul
@@ -167,7 +209,15 @@
                       inline-flex
                       {focus}"
                   >
-                    <Chip variant="nav">{link.label}</Chip>
+                    {#snippet child({ props })}
+                      <a
+                        {...props}
+                        onpointerenter={undefined}
+                        onpointermove={undefined}
+                      >
+                        <Chip variant="nav">{link.label}</Chip>
+                      </a>
+                    {/snippet}
                   </NavigationMenu.Link>
                 {/if}
               </NavigationMenu.Item>

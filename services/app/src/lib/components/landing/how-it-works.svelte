@@ -71,8 +71,8 @@
     </Text>
     <ul
       class="
-        grid list-none gap-4
-        lg:grid-cols-3 lg:gap-6
+        grid list-none gap-6
+        md:grid-cols-3
       "
       role="list"
     >

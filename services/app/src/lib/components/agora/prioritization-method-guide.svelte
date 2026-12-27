@@ -4,6 +4,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
+  import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
@@ -108,6 +109,9 @@
     : { kind: "index" }}
   bind:open={() => open, setOpen}
 >
+  <div hidden={preview !== undefined}>
+    <PrioritizationMethodPicker />
+  </div>
   <ul hidden={preview !== undefined} class="space-y-2">
     {#each methods as method (method.value)}
       {@const current = method.value === selectedMethod}

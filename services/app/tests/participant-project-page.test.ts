@@ -1505,6 +1505,19 @@ test("Mapping search finds statements below the threshold without changing the r
   await search.clear();
   await expect(row).toHaveCount(0);
   await reveal.press("Enter");
+  const dialog = page.getByRole("dialog", {
+    name: en.polis_analysis_lower_ranked,
+  });
+  await expect(dialog.getByText(en.polis_analysis_reveal_help)).toBeVisible();
+  await dialog.getByRole("button", { name: en.project_create_cancel }).click();
+  await expect(reveal).toBeFocused();
+  await expect(row).toHaveCount(0);
+  await reveal.press("Enter");
+  await dialog
+    .getByRole("button", {
+      name: en.polis_analysis_load_statements.replace("{count}", "1"),
+    })
+    .press("Enter");
   await expect(row).toBeFocused();
   await expect(finding).toBeVisible();
   await expect(divider).toBeVisible();

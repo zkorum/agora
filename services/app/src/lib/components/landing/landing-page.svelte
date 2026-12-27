@@ -29,29 +29,36 @@
 <HeroSection />
 <section
   class="
-    px-4 pt-12 text-center
-    sm:px-8 sm:pt-20
+    px-4 text-center
+    sm:px-8
   "
   aria-labelledby="coordination-heading"
 >
-  <div class="mx-auto max-w-344">
-    <div class="relative z-10 mx-auto max-w-180 wrap-anywhere">
-      <h2
-        id="coordination-heading"
+  <div class="mx-auto grid max-w-344 grid-cols-1">
+    <div class="z-10 col-start-1 row-start-1 pb-[35%]">
+      <div
         class="
-          text-title-sm font-semibold text-balance text-ink-base
-          sm:text-title-md
+          mx-auto max-w-205 px-5 pt-14 wrap-anywhere
+          sm:px-12 sm:pt-24
         "
       >
-        <span class="block">{m.landing_coordination_heading()}</span>
-        <GradientText>{m.landing_coordination_emphasis()}</GradientText>
-      </h2>
-      <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
-        {m.landing_coordination_description()}
-      </Text>
-      <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
-        {m.landing_coordination_resolution()}
-      </Text>
+        <h2
+          id="coordination-heading"
+          class="
+            text-[clamp(1.75rem,3vw,2.5rem)] leading-tight font-semibold
+            text-balance text-ink-base
+          "
+        >
+          <span class="block">{m.landing_coordination_heading()}</span>
+          <GradientText>{m.landing_coordination_emphasis()}</GradientText>
+        </h2>
+        <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
+          {m.landing_coordination_description()}
+        </Text>
+        <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
+          {m.landing_coordination_resolution()}
+        </Text>
+      </div>
     </div>
     <enhanced:img
       src="#lib/assets/citizens-illustration.png"
@@ -59,9 +66,8 @@
       loading="lazy"
       sizes="min(1376px, 100vw)"
       class="
-        mt-[-23%] h-auto w-full mask-y-from-60% mask-x-from-93%
-        mix-blend-multiply
-        lg:mt-[-30%]
+        col-start-1 row-start-1 h-auto w-full self-end mask-t-from-80%
+        mask-x-from-93% mask-b-from-86% mix-blend-multiply
       "
     />
   </div>

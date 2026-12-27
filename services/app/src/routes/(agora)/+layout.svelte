@@ -1,7 +1,12 @@
 <script lang="ts">
-  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
-  import type { Snippet } from "svelte";
+  import {
+    QueryClient,
+    QueryClientProvider,
+    useQueryClient,
+  } from "@tanstack/svelte-query";
+  import { onDestroy, type Snippet } from "svelte";
 
+  import { sessionKey } from "#lib/api/active-session.js";
   import { page } from "$app/state";
   import EmbedLayout from "$components/agora/embed-layout.svelte";
   import WorkspaceLayout from "$components/agora/workspace-layout.svelte";
@@ -15,7 +20,13 @@
   import type { LayoutProps } from "./$types.js";
 
   let { children: pageContent }: LayoutProps = $props();
-  const client = new QueryClient();
+  const client = useQueryClient();
+  const previewClient = new QueryClient();
+  onDestroy(() => {
+    client.removeQueries({
+      predicate: (query) => query.queryKey[0] !== sessionKey[0],
+    });
+  });
   const embedded = $derived(isEmbedRoute(page.route.id));
   const preview = $derived(embedded && page.url.searchParams.has("preview"));
   const requiredIdentity = $derived(
@@ -26,7 +37,7 @@
   const keepParticipantMounted = $derived(isParticipantRoute(page.route.id));
 </script>
 
-<QueryClientProvider {client}>
+{#snippet workspace()}
   {#key preview ? "preview" : embedded ? "embed" : "workspace"}
     <WorkspaceSession
       {requiredIdentity}
@@ -61,4 +72,12 @@
       {/snippet}
     </WorkspaceSession>
   {/key}
-</QueryClientProvider>
+{/snippet}
+
+{#if preview}
+  <QueryClientProvider client={previewClient}
+    >{@render workspace()}</QueryClientProvider
+  >
+{:else}
+  {@render workspace()}
+{/if}
