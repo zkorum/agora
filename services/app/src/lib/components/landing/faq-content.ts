@@ -15,7 +15,7 @@ export interface FaqItem {
   closingLead?: string;
   closing?: string;
   comparison?: FaqComparison;
-  prioritizationGuide?: boolean;
+  prioritizationGuide?: "examples" | "picker";
 }
 
 export interface FaqComparison {
@@ -41,12 +41,19 @@ interface FaqContent {
 
 type Locale = (typeof locales)[number];
 
-function methodGuide(locale: Locale): FaqItem {
-  return {
-    question: m.landing_methods_question({}, { locale }),
-    answer: m.landing_methods_try({}, { locale }),
-    prioritizationGuide: true,
-  };
+function methodQuestions(locale: Locale): FaqItem[] {
+  return [
+    {
+      question: m.landing_methods_question({}, { locale }),
+      answer: m.landing_methods_try({}, { locale }),
+      prioritizationGuide: "examples",
+    },
+    {
+      question: m.landing_methods_heading({}, { locale }),
+      answer: "",
+      prioritizationGuide: "picker",
+    },
+  ];
 }
 
 export const faqContentByLocale: Record<Locale, FaqContent> = {
@@ -158,7 +165,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
       {
         title: "How Prioritizing Works",
         items: [
-          methodGuide("en"),
+          ...methodQuestions("en"),
           {
             question: "What is Plural Voting?",
             answer: [
@@ -266,7 +273,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Nein. Agora erkennt Meinungsgruppen und Gemeinsamkeiten anhand einer deterministischen Auswertung der Stimmen. Erst danach benennt Mistral Large die Gruppen und fasst deren Sichtweisen anhand der jeweils charakteristischen Aussagen zusammen. Namen und Zusammenfassungen erläutern das Ergebnis, sie bestimmen es nicht. Die ursprünglichen Aussagen bleiben bei jeder Gruppe sichtbar. Wer die Diskussion organisiert, kann die KI-Zusammenfassungen abschalten.",
           },
-          methodGuide("de"),
+          ...methodQuestions("de"),
         ],
       },
       {
@@ -358,7 +365,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "नहीं। Agora मत समूहों और सहमति के बिंदुओं की पहचान मतदान के रुझानों के विश्लेषण से करता है, जनरेटिव एआई से नहीं। समूह बनने के बाद Mistral Large हर समूह का प्रतिनिधित्व करने वाले कथनों के आधार पर उसे एक नाम देता है और उसकी राय का सार लिखता है। ये नाम और सार नतीजे समझने में मदद करते हैं, उन्हें तय नहीं करते। हर समूह के मूल कथन दिखाई देते हैं। चर्चा के आयोजक एआई सारांश बंद कर सकते हैं।",
           },
-          methodGuide("hi"),
+          ...methodQuestions("hi"),
         ],
       },
       {
@@ -452,7 +459,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Non. Agora identifie les groupes d’opinion et fait ressortir le terrain d’entente grâce à une analyse déterministe des schémas de vote, sans IA générative. Ce n’est qu’ensuite que Mistral Large s’appuie sur les propositions les plus représentatives de chaque groupe pour lui donner un nom et résumer ses points de vue. Ces noms et résumés aident à comprendre les résultats, sans les déterminer. Les propositions d’origine restent visibles sous chaque groupe, et les propriétaires de la conversation peuvent désactiver les résumés par IA.",
           },
-          methodGuide("fr"),
+          ...methodQuestions("fr"),
         ],
       },
       {
@@ -547,7 +554,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "No. Agora identifica los grupos de opinión y sus puntos en común mediante un análisis determinista de los patrones de voto, no con IA generativa. Una vez formados los grupos, Mistral Large se basa en las afirmaciones más representativas de cada uno para darle un nombre y resumir sus puntos de vista. Los nombres y resúmenes ayudan a interpretar los resultados, pero no los determinan. Las afirmaciones originales siguen visibles debajo de cada grupo y los propietarios de la conversación pueden desactivar los resúmenes con IA.",
           },
-          methodGuide("es"),
+          ...methodQuestions("es"),
         ],
       },
       {
@@ -640,7 +647,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "لا. تحدّد أغورا مجموعات الرأي وتكشف الأرضية المشتركة بتحليل حتمي لأنماط التصويت، لا باستخدام الذكاء الاصطناعي التوليدي. وبعد تحديد المجموعات، يستند نموذج Mistral Large إلى العبارات الأكثر تمثيلًا لكل مجموعة ليمنحها اسمًا ويلخّص وجهات نظرها. تُسهّل الأسماء والملخصات فهم النتائج، لكنها لا تحدّدها. وتظلّ العبارات الأصلية ظاهرة تحت كل مجموعة، ويمكن لمالكي المحادثة تعطيل ملخصات الذكاء الاصطناعي.",
           },
-          methodGuide("ar"),
+          ...methodQuestions("ar"),
         ],
       },
       {
@@ -733,7 +740,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "خیر. آگورا گروه‌های دیدگاهی و زمینهٔ مشترک را با تحلیل قطعی الگوهای رأی‌گیری مشخص می‌کند، نه با هوش مصنوعی مولد. پس از مشخص‌شدن گروه‌ها، مدل Mistral Large بر پایهٔ گزاره‌هایی که دیدگاه هر گروه را بهتر از همه بازتاب می‌دهند، برای آن گروه نامی انتخاب می‌کند و دیدگاه‌هایش را خلاصه می‌کند. این نام‌ها و خلاصه‌ها به فهم نتایج کمک می‌کنند، اما آن‌ها را تعیین نمی‌کنند. گزاره‌های اصلی همچنان در بخش هر گروه دیده می‌شوند و مالکان گفت‌وگو می‌توانند خلاصه‌های هوش مصنوعی را غیرفعال کنند.",
           },
-          methodGuide("fa"),
+          ...methodQuestions("fa"),
         ],
       },
       {
@@ -826,7 +833,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "לא. Agora מזהה קבוצות דעה ומוצאת מכנה משותף באמצעות ניתוח דטרמיניסטי של דפוסי ההצבעה, ולא בעזרת בינה מלאכותית יוצרת. רק לאחר זיהוי הקבוצות, המודל Mistral Large נעזר בהיגדים שמייצגים כל קבוצה בצורה הטובה ביותר כדי לתת לה שם ולסכם את עמדותיה. השמות והסיכומים עוזרים להבין את התוצאות, אך אינם קובעים אותן. ההיגדים המקוריים ממשיכים להופיע תחת כל קבוצה, ובעלי השיחה יכולים לכבות את הסיכומים שמופקים בבינה מלאכותית.",
           },
-          methodGuide("he"),
+          ...methodQuestions("he"),
         ],
       },
       {
@@ -919,7 +926,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "いいえ。Agoraは生成AIではなく、投票パターンの決定論的な分析によって意見グループを特定し、共通点を見つけます。グループが決まった後で、Mistral Largeが各グループを最もよく代表する意見をもとに、グループ名を付け、そのグループの考え方を要約します。名前や要約は結果を理解しやすくするためのもので、結果そのものを決めるわけではありません。元の意見は各グループの下に引き続き表示され、会話の作成者はAIによる要約をオフにできます。",
           },
-          methodGuide("ja"),
+          ...methodQuestions("ja"),
         ],
       },
       {
@@ -1012,7 +1019,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "不是。Agora 通过对投票模式的确定性分析来识别意见群体、找出共同点，而不是依赖生成式 AI。分组完成后，Agora 才使用 Mistral Large，根据最能代表各群体的陈述，为每个群体命名并概括其观点。这些名称和总结只是为了帮助理解结果，并不决定结果。原始陈述仍会显示在各群体下方，讨论创建者也可以关闭 AI 总结。",
           },
-          methodGuide("zh-hans"),
+          ...methodQuestions("zh-hans"),
         ],
       },
       {
@@ -1104,7 +1111,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "不是。Agora 透過對投票模式的確定性分析辨識意見群組、找出共同點，而不是依靠生成式 AI。分組完成後，Agora 才使用 Mistral Large，根據最能代表各群組的陳述，為每個群組命名並整理出觀點摘要。這些名稱與摘要能幫助理解結果，並不決定結果。原始陳述仍會顯示在各群組下方，對話建立者也可以關閉 AI 摘要。",
           },
-          methodGuide("zh-hant"),
+          ...methodQuestions("zh-hant"),
         ],
       },
       {
@@ -1198,7 +1205,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Жок. Agora пикир топторун аныктап, орток пикирлерди табуу үчүн генеративдик ЖИни эмес, добуш берүү үлгүлөрүнүн детерминисттик талдоосун колдонот. Топтор аныкталгандан кийин гана Mistral Large ар бир топтун көз карашын эң жакшы чагылдырган пикирлерге таянып, топко ат коюп, анын көз карашын кыскача баяндайт. Аталыштар менен кыскача баяндар натыйжаларды түшүнүүгө жардам берет, бирок аларды аныктабайт. Баштапкы пикирлер ар бир топтун астында көрүнүп турат, ал эми талкуу ээлери ЖИ түзгөн кыскача баяндарды өчүрө алышат.",
           },
-          methodGuide("ky"),
+          ...methodQuestions("ky"),
         ],
       },
       {
@@ -1292,7 +1299,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Нет. Agora определяет группы мнений и находит точки соприкосновения с помощью детерминированного анализа того, как голосуют участники, а не с помощью генеративного ИИ. Только после этого Mistral Large даёт каждой группе название и кратко описывает её взгляды, опираясь на высказывания, которые лучше всего её характеризуют. Названия и описания помогают понять результаты, но не определяют их. Исходные высказывания остаются видны под каждой группой, а владельцы обсуждения могут отключить сводки ИИ.",
           },
-          methodGuide("ru"),
+          ...methodQuestions("ru"),
         ],
       },
       {

@@ -3,6 +3,7 @@
   import Button from "$ui/shared/button.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
+  let { showHeading = true }: { showHeading?: boolean } = $props();
   const id = $props.id();
   const goals = [
     { value: "order", label: m.landing_methods_order },
@@ -85,16 +86,18 @@
 </script>
 
 <section
-  aria-labelledby={id}
+  aria-labelledby={showHeading ? id : undefined}
   class="
-    my-6 space-y-5 rounded-2xl border border-border bg-sky-white p-4
+    @container my-6 space-y-5 rounded-2xl border border-border bg-sky-white p-4
     text-ink-base
     sm:p-6
   "
 >
-  <h4 {id} class="text-xl font-semibold text-ink-darkest"
-    >{m.landing_methods_heading()}</h4
-  >
+  {#if showHeading}
+    <h4 {id} class="text-xl font-semibold text-ink-darkest"
+      >{m.landing_methods_heading()}</h4
+    >
+  {/if}
   <fieldset id={`${id}-first`}>
     <legend class="font-semibold">{m.landing_methods_goal()}</legend>
     <p class="mt-1 text-sm text-secondary-foreground"
@@ -103,7 +106,7 @@
     <div
       class="
         mt-3 grid gap-2
-        sm:grid-cols-2
+        @md:grid-cols-2
       "
     >
       {#each goals as option (option.value)}
@@ -127,7 +130,7 @@
       <div
         class="
           mt-3 grid gap-2
-          sm:grid-cols-2
+          @md:grid-cols-2
         "
       >
         {#each followUp.options as option (option.value)}

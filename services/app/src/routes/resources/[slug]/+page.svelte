@@ -1,6 +1,6 @@
 <script lang="ts">
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import PrioritizationMethodPicker from "$components/landing/prioritization-method-picker.svelte";
+  import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";

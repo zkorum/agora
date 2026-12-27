@@ -21,12 +21,12 @@
 <section
   id="usecases"
   class="
-    scroll-mt-24 px-4 pt-12 wrap-anywhere
-    sm:px-8 sm:pt-20
+    scroll-mt-24 px-4 py-12 wrap-anywhere
+    sm:px-8 sm:py-20
   "
 >
   <div class="mx-auto max-w-280">
-    <Text element="h2" size="title-sm" weight="bold">
+    <Text element="h2" size="base" weight="bold">
       <GradientText>{m.usecases_label()}</GradientText>
     </Text>
     <Text size="base" class="mt-2 mb-8 text-secondary-foreground">
@@ -43,8 +43,9 @@
         <a
           href={localizeHref(`/use-cases/${useCase.slug}`)}
           class="
-            group grid items-center gap-4 rounded-2xl border
-            border-gradient-border-light-purple bg-background p-4
+            group grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-4
+            rounded-2xl border border-gradient-border-light-purple bg-background
+            p-3
             hover:border-primary-light
             focus-visible:outline-2 focus-visible:outline-offset-4
             focus-visible:outline-primary-base
@@ -59,10 +60,7 @@
             decoding="async"
             width="480"
             height="480"
-            class="
-              aspect-square h-auto w-40 justify-self-center rounded-xl
-              object-cover
-            "
+            class="aspect-square h-auto w-full rounded-xl object-cover"
           />
           <div class="min-w-0 py-2">
             <Text element="h3" size="lg" weight="bold">

@@ -47,11 +47,10 @@
         <a
           href={localizeHref(`/resources/${slug}`)}
           class="
-            group relative flex aspect-544/305 flex-col justify-end
-            overflow-hidden rounded-2xl bg-black p-5
+            group relative flex min-h-64 min-w-0 flex-col justify-end
+            overflow-hidden rounded-2xl bg-black
             focus-visible:outline-2 focus-visible:outline-offset-4
             focus-visible:outline-primary-base
-            lg:p-8
           "
         >
           {#if slug === "bloquonstout"}
@@ -95,15 +94,20 @@
           {/if}
           <div
             class="
-              absolute inset-0 bg-linear-to-b from-black/55 to-overlay-dark
+              relative z-10 flex flex-col gap-2 bg-linear-to-b from-transparent
+              via-black/65 via-[5rem] to-overlay-dark px-5 pt-24 pb-5
+              wrap-anywhere
+              lg:px-6 lg:pb-6
             "
-          ></div>
-          <div class="relative z-10 flex flex-col gap-2 drop-shadow-lg">
+          >
             <Text
-              size="title-sm"
+              size="lg"
               weight="semibold"
               element="h3"
-              class="wrap-break-word text-white"
+              class="
+                text-white
+                lg:text-xl
+              "
             >
               {title()}
             </Text>

@@ -3,6 +3,7 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -10,7 +11,6 @@
 
   import { getFaqContent } from "./faq-content.js";
   import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
-  import PrioritizationMethodPicker from "./prioritization-method-picker.svelte";
 
   let { prioritizationExamples }: { prioritizationExamples: Snippet } =
     $props();
@@ -132,7 +132,9 @@
                     {item.question}
                   </Text>
                 {/snippet}
-                {#each item.answer.split("\n\n") as paragraph, index (index)}
+                {#each item.answer
+                  .split("\n\n")
+                  .filter(Boolean) as paragraph, index (index)}
                   <Text
                     size="base"
                     class="mt-4 max-w-[820px] text-secondary-foreground"
@@ -168,9 +170,10 @@
                     </Text>
                   {/each}
                 {/if}
-                {#if item.prioritizationGuide}
+                {#if item.prioritizationGuide === "examples"}
                   {@render prioritizationExamples()}
-                  <PrioritizationMethodPicker />
+                {:else if item.prioritizationGuide === "picker"}
+                  <PrioritizationMethodPicker showHeading={false} />
                 {/if}
                 {#if item.comparison}
                   <div

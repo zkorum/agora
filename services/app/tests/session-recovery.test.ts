@@ -10,6 +10,7 @@ import type {
 import { app_account_menu_for } from "#lib/paraglide/messages.js";
 
 import messages from "../messages/en.json" with { type: "json" };
+import fr from "../messages/fr.json" with { type: "json" };
 import ja from "../messages/ja.json" with { type: "json" };
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
 import {
@@ -39,6 +40,31 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("Try now opens signup once and Log in preserves the landing language", async ({
+  page,
+}) => {
+  await mockSession({ page, session: unknown });
+  await page.goto("/fr/");
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  await main.getByRole("link", { name: fr.landing_try_now }).click();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveAccessibleName(fr.auth_create_account);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/fr\/?$/);
+  await page.goForward();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await main
+    .getByRole("link", { name: fr.app_account_login, exact: true })
+    .click();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveAccessibleName(fr.app_account_login);
+});
+
 test("Open app keeps Projects loading from session discovery through the first read", async ({
   page,
 }) => {
@@ -59,7 +85,7 @@ test("Open app keeps Projects loading from session discovery through the first r
   const loading = main.getByText(messages.project_create_loading);
   try {
     await page
-      .getByRole("link", { name: messages.landing_open_app })
+      .getByRole("link", { name: messages.landing_try_now })
       .first()
       .press("Enter");
     await expect(page).toHaveURL("/manage");
@@ -81,6 +107,15 @@ test("Open app keeps Projects loading from session discovery through the first r
   await expect(
     main.getByRole("heading", { name: messages.project_create_empty }),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(
+    main.getByRole("link", { name: messages.landing_open_app }),
+  ).toHaveAttribute("href", "/manage");
+  await expect(
+    main.getByRole("link", { name: messages.landing_try_now }),
+  ).toHaveCount(0);
 });
 
 test("planned maintenance clears without replaying the session request or reloading", async ({

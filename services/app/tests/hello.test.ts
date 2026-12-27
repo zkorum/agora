@@ -54,16 +54,16 @@ test("the root shows the landing page and links to the app", async ({
     page.getByRole("heading", { name: messages.landing_hero_heading }),
   ).toBeVisible();
   await expect(page.getByRole("contentinfo")).toBeVisible();
-  const links = page.getByRole("link", { name: messages.landing_open_app });
+  const links = page.getByRole("link", { name: messages.landing_try_now });
   await expect(links.first()).toBeVisible();
   for (const link of await links.all()) {
-    await expect(link).toHaveAttribute("href", "/manage");
+    await expect(link).toHaveAttribute("href", "/manage?signup=1");
   }
   await links.first().click();
   await expect(page).toHaveURL("/manage");
 });
 
-test("choosing a different destination clears pending Open app feedback", async ({
+test("choosing a different destination clears pending app entry feedback", async ({
   page,
 }) => {
   const pending = Promise.withResolvers<undefined>();
@@ -73,12 +73,13 @@ test("choosing a different destination clears pending Open app feedback", async 
   });
   await page.goto("/");
   await expect(page.locator("#svelte-announcer")).toBeAttached();
-  const progress = page.getByText(messages.workspace_page_loading);
+  const progress = page.locator('a[aria-busy="true"]');
   try {
-    await page
-      .getByRole("link", { name: messages.landing_open_app })
-      .first()
-      .click();
+    const action = page
+      .getByRole("main")
+      .getByRole("link", { name: messages.landing_try_now });
+    await action.press("Enter");
+    await expect(action).toHaveAttribute("aria-busy", "true");
     await expect(progress).toBeVisible();
     await expect(
       page.getByRole("heading", { name: messages.landing_hero_heading }),
@@ -167,7 +168,7 @@ test("landing mobile drawer traps focus, restores it and closes at desktop width
   await expect(trigger).toBeFocused();
   await trigger.click();
   await expect(dialog).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 874 });
+  await page.setViewportSize({ width: 1440, height: 874 });
   await expect(dialog).not.toBeVisible();
   await page.setViewportSize({ width: 402, height: 874 });
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
