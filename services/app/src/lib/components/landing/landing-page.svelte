@@ -60,16 +60,18 @@
         </Text>
       </div>
     </div>
-    <enhanced:img
-      src="#lib/assets/citizens-illustration.png"
-      alt=""
-      loading="lazy"
-      sizes="min(1376px, 100vw)"
-      class="
-        col-start-1 row-start-1 h-auto w-full self-end mask-t-from-80%
-        mask-x-from-93% mask-b-from-86% mix-blend-multiply
-      "
-    />
+    <div class="col-start-1 row-start-1 self-end">
+      <enhanced:img
+        src="#lib/assets/citizens-illustration.png"
+        alt=""
+        loading="lazy"
+        sizes="min(1376px, 100vw)"
+        class="
+          h-auto w-full mask-t-from-80% mask-x-from-93% mask-b-from-86%
+          mix-blend-multiply
+        "
+      />
+    </div>
   </div>
 </section>
 <HowItWorks {conversationBadge} />
