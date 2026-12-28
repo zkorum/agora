@@ -373,11 +373,109 @@
   "notification_more_error": "Impossible de charger les notifications plus anciennes.",
   "notification_mark_read_error": "Impossible de confirmer que les notifications ont été marquées comme lues.",
   "notification_unread": "Non lue",
+  "notification_all": "Toutes",
+  "notification_action_required": "Action requise",
+  "notification_personal": "Personnelles",
+  "notification_project_updates": "Actualités des projets",
+  "notification_see_all": "Tout voir",
+  "notification_collapse_all": "Tout réduire",
+  "notification_expand_all": "Tout développer",
+  "notification_today": "Aujourd’hui",
+  "notification_yesterday": "Hier",
+  "notification_join": "Invitation à rejoindre {organization}",
+  "notification_co_own": "Invitation à la copropriété du projet {project} pour votre organisation",
+  "notification_created": "Un membre de votre équipe a créé ce projet",
+  "notification_published": "Un membre de votre équipe a publié une activité",
+  "notification_role_changed": "Votre rôle au sein de l’organisation a changé",
+  "notification_invitation_accepted": "Votre invitation a été acceptée",
+  "notification_invitation_declined": "Votre invitation a été refusée",
+  "notification_access_gained": "Vous avez désormais accès à ce projet",
+  "notification_access_lost": "Vous avez perdu l’accès à un projet",
+  "notification_participation_changed": "Les conditions de participation ont changé",
+  "notification_approval_changed": "Les règles de validation avant publication ont changé",
+  "notification_contributions_changed": "Les autorisations d’envoi de contributions ont changé",
+  "notification_visibility_changed": "La visibilité des réponses a changé",
+  "notification_unread_filter": "Non lues",
+  "notification_mark_all": "Tout marquer comme lu",
+  "notification_mark_one": "Marquer comme lue",
+  "notification_more": "Afficher plus",
+  "notification_less": "Afficher moins",
+  "notification_caught_up": "Aucune notification non lue.",
+  "notification_other": "Autres notifications",
+  "notification_search": "Rechercher des notifications",
+  "notification_filter_type": "Type de notification",
+  "notification_filter_all": "Tous les types",
+  "notification_filter_contributions": "Contributions",
+  "notification_filter_milestones": "Seuils de participation atteints",
+  "notification_filter_votes": "Votes",
+  "notification_filter_follow_ups": "Activités de suivi",
+  "notification_filter_jobs": "Imports et exports",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} contribution à examiner",
+        "n=*": "{count: number notation=compact} contributions à examiner"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count"],
+      "selectors": ["count"],
+      "match": {
+        "count=1": "Un premier participant a rejoint l’activité",
+        "count=*": "Le cap des {count: number notation=compact} participants est atteint"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} nouvelle proposition",
+        "n=*": "{count: number notation=compact} nouvelles propositions"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} proposition modifiée",
+        "n=*": "{count: number notation=compact} propositions modifiées"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} nouvelle réponse",
+        "n=*": "{count: number notation=compact} nouvelles réponses"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} réponse modifiée",
+        "n=*": "{count: number notation=compact} réponses modifiées"
+      }
+    }
+  ],
+  "notification_new_response": "{username} a envoyé une réponse",
   "notification_follow_up_published": "Une activité de suivi a été publiée",
   "notification_new_opinion": "{username} a ajouté une proposition",
   "notification_contribution_approved": "Votre contribution a été approuvée",
   "notification_contribution_rejected": "Votre contribution a été refusée",
-  "notification_contribution_moved": "Votre contribution a été déplacée dans l’historique de modération",
+  "notification_contribution_moved": "Votre contribution a été retirée de l’activité. Elle reste visible dans l’historique de modération.",
   "notification_contribution_restored": "Votre contribution a été rétablie",
   "notification_contribution_unavailable": "Cette contribution n’est plus disponible.",
   "notification_current_reason": "Motif actuel du déplacement",
@@ -630,8 +728,11 @@
   "participant_moderation_changed": "Le contenu, le statut de modération ou les restrictions ont changé. Vérifiez les informations à jour avant de continuer.",
   "participant_moderation_saved": "Décision de modération enregistrée.",
   "participant_moderation_notice_posts": "Vous ne pouvez plus publier ni modifier de contributions.",
-  "participant_moderation_notice_all": "Vous ne pouvez plus participer.",
+  "participant_moderation_notice_all": "Vous ne pouvez plus publier ni modifier de contributions. Vous ne pouvez pas non plus voter, classer des propositions ni répondre aux questionnaires.",
   "participant_moderation_notice_lift": "Une restriction de participation a été levée.",
+  "notification_lift_contributions": "Une restriction a été levée. À ce moment-là, vous ne pouviez toujours pas publier ni modifier de contributions dans le projet.",
+  "notification_lift_all": "Une restriction a été levée. À ce moment-là, toute participation au projet vous était encore interdite.",
+  "notification_lift_activities": "Une restriction à l’échelle du projet a été levée. Des restrictions restaient en vigueur dans certaines activités.",
   "participant_moderation_notice_activity": "Activité : {title}",
   "participant_moderation_notice_project": "Projet : {title}",
   "participant_qv_votes": "Voix",

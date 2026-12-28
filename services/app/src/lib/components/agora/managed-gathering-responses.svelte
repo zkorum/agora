@@ -378,12 +378,15 @@
       {#each rows.responses as response (response.responseSlugId)}
         {@const display = response.displayContent}
         {@const review = feed.review(response.responseSlugId)}
+        {@const target = feed.contributionTarget(response.responseSlugId)}
         <article
+          {@attach target}
           animate:reorderResult={section === "analysis"}
           in:revealResult={section === "analysis"}
           class="
             grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
             wrap-anywhere
+            focus:outline-2 focus:outline-primary-base
           "
         >
           <strong dir="auto"

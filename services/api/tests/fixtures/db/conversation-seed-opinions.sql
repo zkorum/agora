@@ -367,6 +367,15 @@ CREATE TABLE "conversation_export_disclosure" (
 	"prune_after" timestamp
 );
 
+CREATE TABLE "conversation_inbox" (
+	"conversation_id" integer PRIMARY KEY,
+	"revision" bigint DEFAULT 0 NOT NULL,
+	"participant_peak" integer DEFAULT 0 NOT NULL,
+	"gathering_participants" integer DEFAULT 0 NOT NULL,
+	"milestone" integer DEFAULT 0 NOT NULL,
+	"milestone_at" timestamp(3)
+);
+
 CREATE TABLE "conversation_link" (
 	"target_conversation_id" integer PRIMARY KEY,
 	"source_conversation_id" integer,
@@ -504,6 +513,15 @@ CREATE TABLE "email" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "email_user_id_id_unique" UNIQUE("user_id","id"),
 	CONSTRAINT "email_canonical_check" CHECK ("email" = lower(btrim("email")))
+);
+
+CREATE TABLE "inbox_contribution" (
+	"conversation_id" integer,
+	"contribution_slug_id" varchar(8),
+	"created_revision" bigint,
+	"revision" bigint NOT NULL,
+	"updated_at" timestamp(3) DEFAULT now() NOT NULL,
+	CONSTRAINT "inbox_contribution_pkey" PRIMARY KEY("conversation_id","contribution_slug_id")
 );
 
 CREATE TABLE "mapping_setup_save" (
@@ -1297,6 +1315,8 @@ CREATE UNIQUE INDEX "email_active_unique" ON "email" ("email") WHERE "is_deleted
 CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WHERE "type" = 'primary' AND "is_deleted" = false;
 
 CREATE INDEX "email_idx" ON "email" ("email");
+
+CREATE INDEX "inbox_contribution_revision_idx" ON "inbox_contribution" ("conversation_id","revision");
 
 CREATE INDEX "notification_user_created_id_idx" ON "notification" ("user_id","created_at" DESC,"id" DESC);
 

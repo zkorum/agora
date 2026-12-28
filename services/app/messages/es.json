@@ -387,11 +387,109 @@
   "notification_more_error": "No se pudieron cargar las notificaciones anteriores.",
   "notification_mark_read_error": "No se pudo confirmar que las notificaciones se marcaron como leídas.",
   "notification_unread": "Sin leer",
+  "notification_all": "Todas",
+  "notification_action_required": "Requieren acción",
+  "notification_personal": "Personales",
+  "notification_project_updates": "Novedades de proyectos",
+  "notification_see_all": "Ver todas",
+  "notification_collapse_all": "Contraer todo",
+  "notification_expand_all": "Expandir todo",
+  "notification_today": "Hoy",
+  "notification_yesterday": "Ayer",
+  "notification_join": "Invitación para unirte a {organization}",
+  "notification_co_own": "Invitación para compartir la propiedad de {project}",
+  "notification_created": "Alguien de tu equipo creó este proyecto",
+  "notification_published": "Alguien de tu equipo publicó una actividad",
+  "notification_role_changed": "Cambió tu rol en la organización",
+  "notification_invitation_accepted": "Se aceptó tu invitación",
+  "notification_invitation_declined": "Se rechazó tu invitación",
+  "notification_access_gained": "Ahora tienes acceso a este proyecto",
+  "notification_access_lost": "Ya no tienes acceso a un proyecto",
+  "notification_participation_changed": "Cambiaron los requisitos para participar",
+  "notification_approval_changed": "Cambiaron los requisitos de aprobación",
+  "notification_contributions_changed": "Cambiaron los permisos para enviar contribuciones",
+  "notification_visibility_changed": "Cambió la visibilidad de las respuestas",
+  "notification_unread_filter": "Sin leer",
+  "notification_mark_all": "Marcar todas como leídas",
+  "notification_mark_one": "Marcar como leída",
+  "notification_more": "Mostrar más",
+  "notification_less": "Mostrar menos",
+  "notification_caught_up": "No hay notificaciones sin leer.",
+  "notification_other": "Otras notificaciones",
+  "notification_search": "Buscar notificaciones",
+  "notification_filter_type": "Tipo de notificación",
+  "notification_filter_all": "Todos los tipos",
+  "notification_filter_contributions": "Contribuciones",
+  "notification_filter_milestones": "Hitos de participación",
+  "notification_filter_votes": "Votos",
+  "notification_filter_follow_ups": "Actividades de seguimiento",
+  "notification_filter_jobs": "Importaciones y exportaciones",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 contribución pendiente de revisión",
+        "n=*": "{count: number notation=compact} contribuciones pendientes de revisión"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Se unió la primera persona",
+        "n=*": "Se alcanzaron los {count: number notation=compact} participantes"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 afirmación nueva",
+        "n=*": "{count: number notation=compact} afirmaciones nuevas"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 afirmación editada",
+        "n=*": "{count: number notation=compact} afirmaciones editadas"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 respuesta nueva",
+        "n=*": "{count: number notation=compact} respuestas nuevas"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 respuesta editada",
+        "n=*": "{count: number notation=compact} respuestas editadas"
+      }
+    }
+  ],
+  "notification_new_response": "{username} envió una respuesta",
   "notification_follow_up_published": "Se publicó una actividad de seguimiento",
   "notification_new_opinion": "{username} añadió una afirmación",
   "notification_contribution_approved": "Se aprobó tu contribución",
   "notification_contribution_rejected": "Se rechazó tu contribución",
-  "notification_contribution_moved": "Se trasladó tu contribución al historial de moderación",
+  "notification_contribution_moved": "Se retiró tu contribución de la actividad, pero sigue visible en el historial de moderación.",
   "notification_contribution_restored": "Se restauró tu contribución",
   "notification_contribution_unavailable": "Esta contribución ya no está disponible.",
   "notification_current_reason": "Motivo actual del traslado",
@@ -638,8 +736,11 @@
   "participant_moderation_changed": "El contenido, el estado o las restricciones han cambiado. Revisa la información actualizada antes de continuar.",
   "participant_moderation_saved": "Se ha guardado la decisión de moderación.",
   "participant_moderation_notice_posts": "Ya no puedes publicar ni editar contribuciones.",
-  "participant_moderation_notice_all": "Ya no puedes participar.",
+  "participant_moderation_notice_all": "Ya no puedes publicar ni editar contribuciones, votar, ordenar afirmaciones ni responder encuestas.",
   "participant_moderation_notice_lift": "Se ha levantado una restricción a tu participación.",
+  "notification_lift_contributions": "Se levantó una restricción. Seguías sin poder publicar ni editar contribuciones en el proyecto.",
+  "notification_lift_all": "Se levantó una restricción. Seguías sin poder participar de ninguna forma en el proyecto.",
+  "notification_lift_activities": "Se levantó una restricción del proyecto. En algunas actividades seguía habiendo restricciones.",
   "participant_moderation_notice_activity": "Actividad: {title}",
   "participant_moderation_notice_project": "Proyecto: {title}",
   "participant_qv_votes": "Votos",

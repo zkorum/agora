@@ -1,3 +1,4 @@
+import { recordProjectEvent, recordDefaultChanges } from "../inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     wakeProjectSurveyAnalysis,
@@ -1074,8 +1075,12 @@ export async function createProject({
                     },
                     ownerOrganizationIds,
                 });
-            // Only a caller choosing an address reserves it. Managed creation
-            // supplies an internal UUID placeholder until first publication.
+            await recordProjectEvent({
+                tx,
+                projectId: insertedProject.projectId,
+                actorId: userId,
+                kind: "created",
+            });
             if (!management) {
                 await tx.insert(projectPublicSlugTable).values({
                     projectId: insertedProject.projectId,
@@ -2099,6 +2104,7 @@ export async function getProjectManagementSettings({
 }
 
 async function applyManagedProjectDefaults({
+    userId,
     tx,
     emailFields,
     current: { project, settings },
@@ -2108,6 +2114,7 @@ async function applyManagedProjectDefaults({
     now,
 }: {
     tx: PostgresTransaction;
+    userId:string;
     emailFields: ReturnType<typeof projectEmailUpdateFields> | undefined;
     current: Awaited<ReturnType<typeof readProjectSettings>>;
     request: NonNullable<ProjectSettingsSave["defaults"]>;
@@ -2146,6 +2153,15 @@ async function applyManagedProjectDefaults({
         })
         .where(eq(projectTable.id, project.id));
 
+    await recordDefaultChanges({
+        tx,
+        actorId: userId,
+        projectId: project.id,
+        participation: request.participationMode !== project.participationMode,
+        approval:
+            request.preModerationEnabled !== undefined &&
+            request.preModerationEnabled !== project.preModerationEnabled,
+    });
     if (!languageChanged) return { languageChanged, workIds: [] };
     await writeProjectLanguageTargets({
         db: tx,
@@ -2453,6 +2469,7 @@ export async function saveProjectManagementSettings({
             }
             const { workIds, languageChanged } = request.defaults
                 ? await applyManagedProjectDefaults({
+                      userId,
                       tx,
                       emailFields: emailChanged
                           ? projectEmailUpdateFields({

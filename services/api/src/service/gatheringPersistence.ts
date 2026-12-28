@@ -187,37 +187,34 @@ export async function insertInitialGatheringResponses({
             })),
         ),
     );
-    await tx
-        .update(gatheringResponseTable)
-        .set({
-            currentContentId: sql<number>`(${tx
-                .select({ id: gatheringResponseContentTable.id })
-                .from(gatheringResponseContentTable)
-                .where(
-                    eq(
-                        gatheringResponseContentTable.responseId,
-                        gatheringResponseTable.id,
-                    ),
-                )})`,
-        })
+    const currentContentId = sql<number>`(${tx
+        .select({ id: gatheringResponseContentTable.id })
+        .from(gatheringResponseContentTable)
         .where(
-            inArray(
+            eq(
+                gatheringResponseContentTable.responseId,
                 gatheringResponseTable.id,
-                roots.map((root) => root.id),
             ),
-        );
+        )})`;
+    const originals = versions.flatMap(({ content, input }) =>
+        input.source === undefined ? [content.responseId] : [],
+    );
+    if (originals.length)
+        await tx
+            .update(gatheringResponseTable)
+            .set({ currentContentId })
+            .where(inArray(gatheringResponseTable.id, originals));
     const copies = versions.flatMap(({ content, input }) =>
         input.source === undefined
             ? []
             : [{ responseId: content.responseId, source: input.source }],
     );
     if (copies.length > 0) {
-        // Drizzle has no CASE helper. Keep batch provenance updates over real roots,
-        // with all IDs and values bound as parameters rather than a fabricated VALUES table.
         await tx
             .update(gatheringResponseTable)
             .set({
-                baselineContentId: gatheringResponseTable.currentContentId,
+                currentContentId,
+                baselineContentId: currentContentId,
                 sourceConversationId: sql<number>`case ${sql.join(
                     copies.map(
                         (copy) =>

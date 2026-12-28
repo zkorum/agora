@@ -373,6 +373,7 @@ export const zodSSEConversationQvStatsUpdatedData = z
     .strict();
 
 export const zodSSEEventDataByType = {
+    inbox_changed: z.strictObject({ timestamp: z.number() }),
     conversation_results_visibility_updated: z
         .object({ conversationSlugId: zodSlugId, timestamp: z.number() })
         .strict(),
@@ -502,6 +503,7 @@ export type SSEShutdownEvent = SSEEvent<"shutdown">;
  * Union of all possible SSE events
  */
 export type AnySSEEvent =
+    | SSEEvent<"inbox_changed">
     | SSEEvent<"conversation_results_visibility_updated">
     | SSEEvent<"gathering_responses_updated">
     | SSEEvent<"comparison_items_updated">

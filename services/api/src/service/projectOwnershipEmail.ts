@@ -1,3 +1,4 @@
+import { recordPersonalEvent, recordProjectEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import { activeManagementAccount } from "./authUtil.js";
 import {
@@ -336,7 +337,33 @@ export async function resolveOwnershipEmail({
             resolvedByUserId: userId,
             ...closedInvitationDelivery,
         })
-        .where(and(eq(invitation.id, offer.invitationId), pending));
-    if (!resolved.count) throw httpErrors.notFound("Invitation unavailable");
+        .where(and(eq(invitation.id, offer.invitationId), pending))
+        .returning({ inviter: invitation.createdByUserId });
+    const result = resolved.at(0);
+    if (!result) throw httpErrors.notFound("Invitation unavailable");
+    if (status !== "revoked" && result.inviter)
+        await recordPersonalEvent({
+            tx: db,
+            actorId: userId,
+            entry: {
+                userId: result.inviter,
+                projectId,
+                organizationId: target?.id,
+                kind:
+                    status === "accepted"
+                        ? "invitation_accepted"
+                        : "invitation_declined",
+                sourceKey: `email:${offer.invitationId}`,
+            },
+        });
+    if (status === "accepted" && target)
+        await recordProjectEvent({
+            tx: db,
+            projectId,
+            organizationId: target.id,
+            actorId: userId,
+            excludeUserId: result.inviter,
+            kind: "owner_added",
+        });
     return { status };
 }

@@ -455,24 +455,40 @@ export class RealtimeSSEManager {
         });
     }
 
-    /**
-     * Broadcast a notification to a specific user's active connections
-     */
     public broadcastToUser(
         userId: string,
         notification: RegularNotificationItem,
     ): void {
-        const userConnections = this.connections.get(userId);
-        if (!userConnections || userConnections.size === 0) {
-            // User not connected, notification will be fetched via polling fallback
-            return;
-        }
-
-        const frame = realtimeFrame({
-            event: "notification",
-            data: { notification },
+        this.sendUserFrame({
+            userId,
+            frame: realtimeFrame({
+                event: "notification",
+                data: { notification },
+            }),
         });
-        for (const reply of userConnections) {
+    }
+
+    public get hasAuthenticatedConnections(): boolean {
+        return this.connections.size > 0;
+    }
+
+    public refreshInboxes(userIds: ReadonlySet<string>): void {
+        if (!userIds.size) return;
+        const frame = realtimeFrame({
+            event: "inbox_changed",
+            data: { timestamp: Date.now() },
+        });
+        for (const userId of userIds) this.sendUserFrame({ userId, frame });
+    }
+
+    private sendUserFrame({
+        userId,
+        frame,
+    }: {
+        userId: string;
+        frame: ReturnType<typeof realtimeFrame>;
+    }): void {
+        for (const reply of this.connections.get(userId) ?? []) {
             this.writers.get(reply)?.writer.broadcast(frame);
         }
     }

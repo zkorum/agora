@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "55c2897e-0e02-4e9a-b722-155e3c25319e",
+  "prevIds": [
+    "e262b85a-0b5e-453e-bc5d-a0d061528836"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_inbox",
+        "gathering_participants"
+      ],
+      "writes": [
+        "s|col|public.conversation_inbox.gathering_participants",
+        "n|col|public.conversation_inbox.gathering_participants",
+        "e|col|public.conversation_inbox.gathering_participants"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_inbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_inbox",
+        "name": "gathering_participants",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

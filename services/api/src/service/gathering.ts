@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import {
     latestSiteDecision,
     reportedCondition,
@@ -90,6 +91,7 @@ import { GATHERING_RESPONSE_PAGE_SIZE } from "@/shared/gatheringLimits.js";
 import { publicGatheringPageVersion } from "./gatheringWindow.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
+import { recordInboxContribution } from "./inboxContribution.js";
 
 type Response = typeof gatheringResponseTable.$inferSelect;
 type Answers = z.infer<typeof Dto.gatheringResponse>["answers"];
@@ -483,6 +485,14 @@ export async function manageGatheringResultsVisibility({
                 ),
             })
             .where(eq(gatheringConfigTable.id, gathering.config.id));
+        if (visibility !== change.visibility)
+            await recordProjectEvent({
+                tx,
+                actorId: userId,
+                projectId: gathering.projectId,
+                conversationId: gathering.id,
+                kind: "visibility_changed",
+            });
         if (visibility !== change.visibility && gathering.isIndexed)
             await queueResultsChangeEvent({
                 db: tx,
@@ -1247,6 +1257,12 @@ export async function saveGatheringResponse({
                 newSourceVersion,
             });
             response = { ...existing, currentContentId: content.id };
+            await recordInboxContribution({
+                tx,
+                conversationId: conversation.id,
+                contributionSlugId: response.slugId,
+                edit: true,
+            });
         } else {
             if (
                 !conversation.config.allowNewResponses &&
@@ -1290,6 +1306,12 @@ export async function saveGatheringResponse({
                 authorId: userId,
                 answers,
             }));
+            await recordInboxContribution({
+                tx,
+                conversationId: conversation.id,
+                contributionSlugId: response.slugId,
+                edit: false,
+            });
         }
         await tx
             .update(conversationTable)
@@ -1692,6 +1714,7 @@ export async function updateGatheringSettings({
         if (!ctx.access.canEdit) throw httpErrors.forbidden();
         await applyGatheringAdmission({
             tx,
+            actorId: ctx.userId,
             conversation: ctx.conversation,
             ...request,
         });
@@ -1700,12 +1723,14 @@ export async function updateGatheringSettings({
 }
 
 export async function applyGatheringAdmission({
+    actorId,
     tx,
     conversation,
     allowNewResponses,
     expected,
 }: {
     tx: PostgresTransaction;
+    actorId: string | undefined;
     conversation: Awaited<ReturnType<typeof lockGatheringConversation>>;
     allowNewResponses: boolean;
     expected?: boolean;
@@ -1722,12 +1747,25 @@ export async function applyGatheringAdmission({
     const changed = conversation.config.allowNewResponses !== allowNewResponses;
     const conversationId = conversation.id;
     if (changed) {
-        if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId }))
+        if (
+            await useCommonPost().isConversationIdLocked({
+                db: tx,
+                conversationId,
+            })
+        )
             throw httpErrors.forbidden();
         await tx
             .update(gatheringConfigTable)
             .set({ allowNewResponses })
             .where(eq(gatheringConfigTable.id, conversation.config.id));
+        if (actorId)
+            await recordProjectEvent({
+                tx,
+                actorId,
+                projectId: conversation.projectId,
+                conversationId,
+                kind: "contributions_changed",
+            });
     } else if (conversation.isClosed) return;
     const settings = conversation.isClosed
         ? await fetchCurrentConversationTypeSettings({ db: tx, conversationId })

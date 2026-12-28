@@ -60,6 +60,7 @@ import {
 import { getCommunityResultsRestriction } from "./communityResultsRestriction.js";
 import { readWithinRealtimeReplayWindow } from "./realtimeReplayWindow.js";
 import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
+import { inboxRefreshRecipients } from "./inboxRealtime.js";
 import {
     fetchRealtimeDispatchProgress,
     initializeRealtimeDispatch,
@@ -1553,6 +1554,15 @@ export function createRealtimeEventOutboxBridge({
                 db: primaryDb,
                 notificationIds: [...notificationIds.values()],
             });
+            if (realtimeSSEManager.hasAuthenticatedConnections) {
+                const recipients = await inboxRefreshRecipients({
+                    db: primaryDb,
+                    rows,
+                });
+                for (const event of exportEvents.values())
+                    recipients.add(event.userId);
+                realtimeSSEManager.refreshInboxes(recipients);
+            }
             const events = rows.map(parseRealtimeEventOutboxRow);
             await redactRestrictedVoteCounts({ db: primaryDb, events });
             for (const [index, row] of rows.entries()) {
@@ -1572,7 +1582,7 @@ export function createRealtimeEventOutboxBridge({
                             );
                     } else if (event !== undefined) {
                         broadcastOutboxEvent(event);
-                    } else {
+                    } else if (row.eventType !== "inbox_changed") {
                         realtimeSSEManager.closeAllForResync();
                         log.warn(
                             "[RealtimeOutbox] Ignoring unsupported event type",

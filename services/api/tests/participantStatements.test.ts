@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { and, eq } from "drizzle-orm";
 import { pushTestSchema } from "./pushTestSchema.js";
 import { drizzle as drizzlePg } from "drizzle-orm/node-postgres";
@@ -16,6 +17,7 @@ import {
 import * as languageMetadata from "../src/service/contentLanguageMetadata.js";
 import * as schema from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
+import { inboxRefreshRecipients } from "../src/service/inboxRealtime.js";
 import { createComparisonStatement } from "../src/service/comparisonStatements.js";
 import { readComparisonBallot } from "../src/service/comparisonBallot.js";
 import { withParticipantStatementAdmission } from "../src/service/participantStatementAdmission.js";
@@ -49,6 +51,7 @@ import { createConversationViewSnapshotsFromCurrentState } from "../src/service/
 import { seedOpinionGroupSpecs } from "./fixtures/analysisSnapshot.js";
 import { readParticipantFeedback } from "../src/service/participantFeedback.js";
 import {
+    ensureAddEmailSecurityNotification,
     getInbox,
     getNotifications,
     markNotificationsAsRead,
@@ -90,15 +93,41 @@ describe("participant statement policy", () => {
     const databaseName = "participant_statements";
     const pg = createTestPostgres(databaseName);
     let db: PostgresJsDatabase;
+    let statements = 0;
     beforeAll(async () => {
         const { client, connection } = await pg.start({
             max: 8,
             onnotice: () => undefined,
         });
-        db = drizzle({ client });
+        db = drizzle({
+            client,
+            logger: {
+                logQuery() {
+                    statements++;
+                },
+            },
+        });
         const pool = new Pool(connection);
         try {
             await pushTestSchema(drizzlePg({ client: pool }));
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0151.1__inbox_realtime.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0149.1__activity_participation_milestones.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
         } finally {
             await pool.end();
         }
@@ -307,6 +336,466 @@ describe("participant statement policy", () => {
         },
     );
 
+    it("keeps flat Vue statement links and reads separate from grouped summaries", async () => {
+        const f = await fixture("polis");
+        const moderator = await fixture("polis");
+        const owner = { db, userId: moderator.userId, lastSlugId: undefined };
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: owner.userId,
+            organizationId: f.organizationId,
+            role: "moderator",
+        });
+        await postNewOpinion({
+            ...f.context,
+            isSeed: false,
+            commentBody: "<p>Extend the cycle path</p>",
+            useGoogleLanguageDetection: false,
+            voteBuffer: createVoteBufferMock(),
+        });
+        const legacy = (await getNotifications(owner)).notificationList;
+        expect(legacy).toMatchObject([
+            {
+                type: "new_opinion",
+                isRead: false,
+                routeTarget: { conversationSlugId: f.conversation.slugId },
+            },
+        ]);
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "legacy",
+            notificationSlugIds: [first(legacy).slugId],
+        });
+        expect((await getNotifications(owner)).notificationList).toMatchObject([
+            { isRead: true },
+        ]);
+        expect((await getInbox(owner)).notificationList).toMatchObject([
+            { kind: "contributions", count: 1, isRead: false },
+        ]);
+        const selection = {
+            category: "projects",
+            conversationSlugId: f.conversation.slugId,
+        } as const;
+        expect(await getInbox({ ...owner, ...selection })).toMatchObject({
+            counts: { action: 0, personal: 0, projects: 1 },
+            notificationList: [{ kind: "contributions", count: 1 }],
+        });
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            selection: {
+                ...selection,
+                conversationSlugId: moderator.conversation.slugId,
+            },
+        });
+        expect(
+            (await getInbox({ ...owner, category: "all" })).unreadCount,
+        ).toBe(1);
+        await markNotificationsAsRead({ ...owner, scope: "inbox", selection });
+        expect(
+            (await getInbox({ ...owner, category: "all" })).unreadCount,
+        ).toBe(0);
+    });
+
+    it("keeps imported Mapping counts silent and reports only a newly exceeded threshold", async () => {
+        const f = await fixture("polis");
+        const conversationId = f.conversation.id;
+        const spec = first(
+            await seedOpinionGroupSpecs({ db, keys: ["inbox"] }),
+        );
+        const snapshot = async (participantCount: number) =>
+            await db.insert(schema.conversationViewSnapshotTable).values({
+                conversationId,
+                opinionGroupSpecId: spec.id,
+                conversationContentId: f.conversationContentId,
+                viewReason: "conversation_lifecycle_updated",
+                isClosed: false,
+                participantCount,
+                totalParticipantCount: participantCount,
+                opinionCount: 1,
+                totalOpinionCount: 1,
+                voteCount: participantCount,
+                totalVoteCount: participantCount,
+                moderatedOpinionCount: 0,
+                hiddenOpinionCount: 0,
+                activatedAt: new Date(),
+            });
+        const read = async () =>
+            first(
+                await db
+                    .select()
+                    .from(schema.conversationInboxTable)
+                    .where(
+                        eq(
+                            schema.conversationInboxTable.conversationId,
+                            conversationId,
+                        ),
+                    ),
+            );
+        await db
+            .update(schema.conversationTable)
+            .set({ isImporting: true })
+            .where(eq(schema.conversationTable.id, conversationId));
+        await snapshot(52);
+        await db
+            .update(schema.conversationTable)
+            .set({ isImporting: false })
+            .where(eq(schema.conversationTable.id, conversationId));
+        await snapshot(53);
+        expect((await read()).milestone).toBe(0);
+        await snapshot(2560);
+        const high = await read();
+        expect(high.milestone).toBe(2500);
+        await snapshot(9);
+        await snapshot(2500);
+        expect(await read()).toEqual(high);
+    });
+
+    it.each(["qv", "bws", "pairwise"] as const)(
+        "reports the highest %s participation milestone",
+        async (family) => {
+            const f = await fixture(family);
+            const conversationId = f.conversation.id;
+            if (family === "qv")
+                await db
+                    .insert(schema.qvLiveStatsTable)
+                    .values({ conversationId, participantCount: 31 });
+            else
+                await db
+                    .insert(schema.rankingConversationStatsSnapshotTable)
+                    .values({
+                        conversationId,
+                        participantCount: 31,
+                        totalParticipantCount: 31,
+                        itemCount: 2,
+                        totalItemCount: 2,
+                        voteCount: 31,
+                        totalVoteCount: 31,
+                        scoringInputRevision: 1,
+                        isClosed: false,
+                    });
+            expect(
+                await db
+                    .select()
+                    .from(schema.conversationInboxTable)
+                    .where(
+                        eq(
+                            schema.conversationInboxTable.conversationId,
+                            conversationId,
+                        ),
+                    ),
+            ).toMatchObject([{ milestone: 25 }]);
+        },
+    );
+
+    it("shares one contribution summary but keeps reads private and rechecks moderator access", async () => {
+        const f = await fixture("bws");
+        await f.edit({ expectedEnabled: false, enabled: true });
+        const firstReader = await fixture("polis");
+        const secondReader = await fixture("polis");
+        await db.insert(schema.organizationMembershipTable).values(
+            [firstReader, secondReader].map(({ userId }) => ({
+                organizationId: f.organizationId,
+                userId,
+                role: "moderator" as const,
+            })),
+        );
+        const owner = { db, userId: firstReader.userId };
+        expect((await f.submit()).success).toBe(true);
+        expect(
+            (await f.submit({ statementBody: "<p>More benches</p>" })).success,
+        ).toBe(true);
+        const page = await getInbox(owner);
+        expect(await getInbox({ ...owner, badgeOnly: true })).toMatchObject({
+            unreadCount: 1,
+            notificationList: [],
+        });
+        expect(page.notificationList).toMatchObject([
+            { kind: "contributions", count: 2, isRead: false },
+        ]);
+        expect(page.sources).toMatchObject([
+            { conversationSlugId: f.conversation.slugId, canManage: true },
+        ]);
+        expect(await getInbox({ ...owner, search: "%" })).toMatchObject({
+            notificationList: [],
+            unreadCount: 1,
+        });
+        expect(await getInbox({ ...owner, search: "STATEMENT" })).toEqual(page);
+        const summary = first(page.notificationList);
+        if (summary.type !== "activity_summary")
+            throw new Error("Missing summary");
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            row: { slugId: summary.slugId, version: summary.version },
+        });
+        expect((await getInbox(owner)).unreadCount).toBe(0);
+        expect(
+            (await getInbox({ ...owner, badgeOnly: true })).unreadCount,
+        ).toBe(0);
+        expect(
+            (await getInbox({ db, userId: secondReader.userId })).unreadCount,
+        ).toBe(1);
+        await db
+            .update(schema.organizationMembershipTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.organizationMembershipTable.userId, owner.userId));
+        expect(await getInbox(owner)).toMatchObject({
+            notificationList: [],
+            sources: [],
+            unreadCount: 0,
+        });
+    });
+
+    function changes() {
+        const outbox = schema.realtimeEventOutboxTable;
+        return db
+            .select()
+            .from(outbox)
+            .where(eq(outbox.eventType, "inbox_changed"))
+            .orderBy(outbox.id);
+    }
+
+    it("refreshes the email reminder only for the account that had one", async () => {
+        const { userId } = await fixture("polis");
+        const other = await fixture("polis");
+        const badge = () => getInbox({ db, userId, badgeOnly: true });
+        await ensureAddEmailSecurityNotification({ db, userId });
+        expect((await badge()).stickyNotificationList).toHaveLength(1);
+        const before = (await changes()).length;
+        await db.insert(schema.emailTable).values([
+            { userId, email: `${userId}@example.org`, type: "primary" },
+            {
+                userId: other.userId,
+                email: `${other.userId}@example.org`,
+                type: "primary",
+            },
+        ]);
+        const rows = (await changes()).slice(before);
+        expect(rows).toHaveLength(1);
+        expect(await inboxRefreshRecipients({ db, rows })).toEqual(
+            new Set([userId]),
+        );
+        expect((await badge()).stickyNotificationList).toEqual([]);
+    });
+
+    it("targets committed inbox changes once per recipient and rechecks moderator access", async () => {
+        const f = await fixture("polis");
+        const moderator = await fixture("polis");
+        const member = schema.organizationMembershipTable;
+        await db.insert(member).values({
+            userId: moderator.userId,
+            organizationId: f.organizationId,
+            role: "moderator",
+        });
+        const before = (await changes()).length;
+        await db.transaction(async (tx) => {
+            await tx.insert(schema.inboxEventTable).values(
+                Array.from({ length: 70 }, (_, index) => ({
+                    userId: f.userId,
+                    projectId: f.conversation.projectId,
+                    sourceKey: `settings:${String(index)}`,
+                    kind: "approval_changed" as const,
+                })),
+            );
+            await tx.insert(schema.notificationTable).values({
+                userId: f.userId,
+                slugId: randomUUID().slice(0, 8),
+                notificationType: "follow_up_published",
+                followUpConversationId: f.conversation.id,
+            });
+            await tx
+                .insert(schema.conversationInboxTable)
+                .values({ conversationId: f.conversation.id, revision: 1 });
+            expect(await changes()).toHaveLength(before);
+        });
+        const rows = (await changes()).slice(before);
+        expect(rows.length).toBeLessThan(10);
+        const initialStatements = statements;
+        const recipients = await inboxRefreshRecipients({
+            db,
+            rows: [...rows, ...rows],
+        });
+        expect(statements - initialStatements).toBe(1);
+        expect(recipients).toEqual(new Set([f.userId, moderator.userId]));
+        await db
+            .update(member)
+            .set({ deletedAt: new Date() })
+            .where(eq(member.userId, moderator.userId));
+        expect(
+            (await inboxRefreshRecipients({ db, rows })).has(moderator.userId),
+        ).toBe(false);
+    });
+
+    it("bounds a large project card and pages all its updates without losing tied rows", async () => {
+        const f = await fixture("polis");
+        await db.insert(schema.organizationMembershipTable).values({
+            userId: f.userId,
+            organizationId: f.organizationId,
+            role: "manager",
+        });
+        await db.insert(schema.inboxEventTable).values(
+            Array.from({ length: 25 }, (_, i) => ({
+                userId: f.userId,
+                projectId: f.conversation.projectId,
+                sourceKey: `settings:${String(i)}`,
+                kind: "approval_changed" as const,
+            })),
+        );
+        const owner = { db, userId: f.userId };
+        const overview = await getInbox({ ...owner, category: "all" });
+        expect(await getInbox({ ...owner, badgeOnly: true })).toMatchObject({
+            unreadCount: 25,
+            notificationList: [],
+        });
+        const preview = first(overview.projectPreviews ?? []);
+        expect(preview.unreadCount).toBe(25);
+        expect(preview.nextCursor).toBeDefined();
+        expect(overview.notificationList).toHaveLength(20);
+        const scope = {
+            ...owner,
+            category: "projects" as const,
+            projectSlugId: preview.projectSlugId,
+        };
+        const head = await getInbox(scope);
+        expect(head.nextCursor).toEqual(preview.nextCursor);
+        const tail = await getInbox({
+            ...scope,
+            lastSlugId: preview.nextCursor,
+        });
+        expect(tail.nextCursor).toBeUndefined();
+        expect(tail.notificationList).toHaveLength(5);
+        expect(
+            new Set(
+                [...overview.notificationList, ...tail.notificationList].map(
+                    (row) => row.slugId,
+                ),
+            ).size,
+        ).toBe(25);
+        const before = (await changes()).length;
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            selection: { category: "projects" },
+        });
+        const rows = (await changes()).slice(before);
+        expect(rows).toHaveLength(1);
+        expect(await inboxRefreshRecipients({ db, rows })).toEqual(
+            new Set([f.userId]),
+        );
+        expect(
+            (await getInbox({ ...owner, badgeOnly: true })).unreadCount,
+        ).toBe(0);
+    });
+
+    it("pages and counts jobs after consolidation, including ties and acknowledgements", async () => {
+        const f = await fixture("polis");
+        const owner = { db, userId: f.userId };
+        const jobs = Array.from({ length: 25 }, () => randomUUID().slice(0, 8));
+        const notices = jobs
+            .flatMap((job) => [
+                { job, notificationType: "export_started" as const },
+                { job, notificationType: "export_completed" as const },
+            ])
+            .map((entry) => ({ ...entry, slugId: randomUUID().slice(0, 8) }));
+        await db.transaction(async (tx) => {
+            const inserted = await tx
+                .insert(schema.notificationTable)
+                .values(
+                    notices.map(({ slugId, notificationType }) => ({
+                        slugId,
+                        notificationType,
+                        userId: f.userId,
+                    })),
+                )
+                .returning({
+                    id: schema.notificationTable.id,
+                    slugId: schema.notificationTable.slugId,
+                });
+            await tx.insert(schema.notificationExportTable).values(
+                inserted.map((row) => ({
+                    notificationId: row.id,
+                    conversationId: f.conversation.id,
+                    exportSlugId: first(
+                        notices.filter((n) => n.slugId === row.slugId),
+                    ).job,
+                })),
+            );
+        });
+        const head = await getInbox(owner);
+        expect(head.unreadCount).toBe(25);
+        const overview = await getInbox({ ...owner, category: "all" });
+        expect(overview.notificationList).toHaveLength(3);
+        expect(overview.moreCategories).toEqual(["personal"]);
+        expect(overview.counts?.personal).toBe(25);
+        expect(
+            await getInbox({
+                ...owner,
+                category: "personal",
+                search: "absent",
+            }),
+        ).toMatchObject({
+            counts: { personal: 0 },
+            unreadCount: 25,
+            notificationList: [],
+        });
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            selection: { category: "projects" },
+        });
+        expect(
+            (await getInbox({ ...owner, category: "personal" })).unreadCount,
+        ).toBe(25);
+        expect(
+            await getInbox({
+                ...owner,
+                filter: "jobs",
+                search: "export ready",
+                searchTypes: ["export_completed"],
+            }),
+        ).toEqual(head);
+        expect(
+            await getInbox({ ...owner, filter: "votes", search: "tests" }),
+        ).toMatchObject({ notificationList: [], unreadCount: 25 });
+        expect(
+            await getInbox({
+                ...owner,
+                search: "started",
+                searchTypes: ["export_started"],
+            }),
+        ).toMatchObject({ notificationList: [], unreadCount: 25 });
+        expect(head.notificationList).toHaveLength(20);
+        expect(await getInbox({ ...owner, search: "absent" })).toMatchObject({
+            notificationList: [],
+            unreadCount: 25,
+        });
+        const tail = await getInbox({ ...owner, lastSlugId: head.nextCursor });
+        expect(
+            await getInbox({
+                ...owner,
+                search: "tests",
+                lastSlugId: head.nextCursor,
+            }),
+        ).toEqual(tail);
+        expect(tail.notificationList).toHaveLength(5);
+        expect(tail.nextCursor).toBeUndefined();
+        const rows = [...head.notificationList, ...tail.notificationList];
+        expect(rows.every((row) => row.type === "export_completed")).toBe(true);
+        expect(new Set(rows.map((row) => row.slugId)).size).toBe(25);
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            row: { slugId: first(rows).slugId },
+        });
+        expect(
+            (await getInbox({ ...owner, unreadOnly: true })).unreadCount,
+        ).toBe(24);
+        await markNotificationsAsRead({ ...owner, scope: "inbox" });
+        expect(
+            (await getInbox({ ...owner, unreadOnly: true })).notificationList,
+        ).toEqual([]);
+    });
+
     it("notifies each linked activity participant once and hides a deleted destination", async () => {
         const source = await fixture("polis");
         const other = await fixture("polis");
@@ -344,6 +833,44 @@ describe("participant statement policy", () => {
         expect(await inbox(source.userId)).toMatchObject(expected);
         expect(await inbox(other.userId)).toMatchObject(expected);
         expect(await inbox(target.userId)).toEqual([]);
+        const reader = { db, userId: other.userId };
+        await db
+            .update(schema.projectContentTable)
+            .set({ title: "Bridge planning" })
+            .where(
+                eq(
+                    schema.projectContentTable.projectId,
+                    target.conversation.projectId,
+                ),
+            );
+        expect(
+            (await getInbox({ ...reader, search: "bridge" })).notificationList,
+        ).toMatchObject(expected);
+        expect((await getInbox(reader)).sources).toHaveLength(1);
+        const lookup = {
+            ...reader,
+            category: "action",
+            search: "bridge",
+        } as const;
+        expect(await getInbox(lookup)).toMatchObject({
+            notificationList: [],
+            suggestions: [
+                {
+                    projectTitle: "Bridge planning",
+                    conversationSlugId: target.conversation.slugId,
+                },
+            ],
+        });
+        await db
+            .update(schema.projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(schema.projectTable.id, target.conversation.projectId));
+        expect((await getInbox(reader)).sources).toEqual([]);
+        expect((await getInbox(lookup)).suggestions).toEqual([]);
+        expect(
+            (await getInbox({ ...reader, search: "bridge" })).notificationList,
+        ).toEqual([]);
+        expect(await inbox(other.userId)).toMatchObject(expected);
         await db.transaction((tx) =>
             mergeGuestIntoVerifiedUser({
                 db: tx,
@@ -357,7 +884,9 @@ describe("participant statement policy", () => {
             .update(schema.conversationTable)
             .set({ deletedAt: new Date(), currentContentId: null })
             .where(eq(schema.conversationTable.id, target.conversation.id));
-        expect(await inbox(other.userId)).toMatchObject([{ target: undefined }]);
+        expect(await inbox(other.userId)).toMatchObject([
+            { target: undefined },
+        ]);
     });
 
     it("searches beyond the first review page and continues past a withdrawn anchor", async () => {
@@ -567,16 +1096,21 @@ describe("participant statement policy", () => {
                         conversationSlugId,
                         submissionSlugId,
                         expectedRevision,
-                        change: { action: "reject", reason: "Already proposed" },
+                        change: {
+                            action: "reject",
+                            reason: "Already proposed",
+                        },
                     },
                 });
             const history = async () =>
-                (await readParticipantFeedback({
-                    db,
-                    request: { conversationSlugId, view: "history" },
-                    displayLanguage: "en",
-                    userId: undefined,
-                })).items;
+                (
+                    await readParticipantFeedback({
+                        db,
+                        request: { conversationSlugId, view: "history" },
+                        displayLanguage: "en",
+                        userId: undefined,
+                    })
+                ).items;
             await save(0);
             expect(await history()).toEqual([]);
             expect(
@@ -719,9 +1253,20 @@ describe("participant statement policy", () => {
                 "rejected",
             ]);
             const notices = async () =>
-                (await getInbox({ db, userId: f.userId, lastSlugId: undefined }))
-                    .notificationList.filter((row) => row.type === "contribution_decision");
+                (
+                    await getInbox({
+                        db,
+                        userId: f.userId,
+                        lastSlugId: undefined,
+                    })
+                ).notificationList.filter(
+                    (row) => row.type === "contribution_decision",
+                );
             const approved = await notices();
+            expect(
+                (await getInbox({ db, userId: f.userId, search: "tests" }))
+                    .notificationList,
+            ).toContainEqual(first(approved));
             expect(approved).toMatchObject([
                 { target: { decision: "approved", conversationSlugId } },
             ]);
@@ -732,7 +1277,9 @@ describe("participant statement policy", () => {
                     userId,
                     request: { conversationSlugId, notificationSlugId },
                 });
-            await expect(open(reviewer.userId)).rejects.toMatchObject({ statusCode: 404 });
+            await expect(open(reviewer.userId)).rejects.toMatchObject({
+                statusCode: 404,
+            });
             expect((await open(f.userId)).decision).toBe("approved");
             const table =
                 family === "polis"
@@ -797,9 +1344,14 @@ describe("participant statement policy", () => {
                 });
                 expect((await current()).content).toContain("cycling bridge");
                 // A previous approval must not appear to endorse new wording.
-                await expect(open(f.userId)).rejects.toMatchObject({ statusCode: 404 });
+                await expect(open(f.userId)).rejects.toMatchObject({
+                    statusCode: 404,
+                });
                 expect(await notices()).toContainEqual(
-                    expect.objectContaining({ slugId: notificationSlugId, target: undefined }),
+                    expect.objectContaining({
+                        slugId: notificationSlugId,
+                        target: undefined,
+                    }),
                 );
             }
             expect(voteBuffer.add).toHaveBeenCalledTimes(
@@ -865,7 +1417,10 @@ describe("participant statement policy", () => {
                     credentials: { email: null, phone: null, rarimo: null },
                 },
             }),
-        ).resolves.toMatchObject({ success: false, reason: "account_required" });
+        ).resolves.toMatchObject({
+            success: false,
+            reason: "account_required",
+        });
         await db
             .update(schema.projectTable)
             .set({ preModerationEnabled: true })
@@ -982,10 +1537,72 @@ describe("participant statement policy", () => {
                 .notificationList,
         ).toMatchObject([
             { type: "participant_moderation", restriction: "lifted" },
-            { type: "contribution_decision" },
+            {
+                type: "contribution_decision",
+                target: { decision: "moved", reason: "Spam: Duplicate" },
+            },
             { type: "participant_moderation", restriction: "contributions" },
         ]);
         expect((await f.submit()).success).toBe(true);
+    });
+
+    it("keeps the overlapping project restriction on a lift notice even after both are lifted", async () => {
+        const f = await fixture("pairwise");
+        const { userId } = await fixture("polis");
+        await db.insert(schema.organizationMembershipTable).values({
+            organizationId: f.organizationId,
+            userId,
+            role: "moderator",
+        });
+        const activity = randomUUID();
+        const project = randomUUID();
+        const base = {
+            userId: f.userId,
+            moderatorId: userId,
+            projectId: f.conversation.projectId,
+            conversationId: f.conversation.id,
+            movedCount: 0,
+            reason: "spam" as const,
+            explanation: "",
+        };
+        await db.insert(schema.participantModerationTable).values([
+            {
+                ...base,
+                decisionSlugId: activity,
+                projectWide: false,
+                restriction: "all",
+            },
+            {
+                ...base,
+                decisionSlugId: project,
+                projectWide: true,
+                restriction: "contributions",
+            },
+        ]);
+        for (const restrictionSlugId of [activity, project]) {
+            await liftRestriction({
+                db,
+                userId,
+                request: {
+                    conversationSlugId: f.conversation.slugId,
+                    restrictionSlugId,
+                    decisionSlugId: randomUUID(),
+                },
+            });
+        }
+        const page = await getInbox({
+            db,
+            userId: f.userId,
+            category: "personal",
+        });
+        expect(page.notificationList).toMatchObject([
+            { scope: "project", restriction: "lifted" },
+            {
+                scope: "activity",
+                restriction: "lifted",
+                remainingRestriction: "contributions",
+            },
+        ]);
     });
 
     it("rejects a lift when the moderator loses access while waiting for the participant", async () => {
@@ -993,7 +1610,11 @@ describe("participant statement policy", () => {
         const { userId } = await fixture("polis");
         const [membership] = await db
             .insert(schema.organizationMembershipTable)
-            .values({ organizationId: f.organizationId, userId, role: "moderator" })
+            .values({
+                organizationId: f.organizationId,
+                userId,
+                role: "moderator",
+            })
             .returning({ id: schema.organizationMembershipTable.id });
         const restrictionSlugId = randomUUID();
         await db.insert(schema.participantModerationTable).values({
@@ -1027,7 +1648,9 @@ describe("participant statement policy", () => {
             await tx
                 .update(schema.organizationMembershipTable)
                 .set({ deletedAt: new Date() })
-                .where(eq(schema.organizationMembershipTable.id, membership.id));
+                .where(
+                    eq(schema.organizationMembershipTable.id, membership.id),
+                );
             return { lift };
         });
         await expect(lift).rejects.toMatchObject({ statusCode: 404 });
@@ -1112,6 +1735,15 @@ describe("participant statement policy", () => {
             { kind: "opinion" },
             { kind: "opinion" },
         ]);
+        const inbox = await getInbox({ db, userId: f.userId });
+        expect(
+            inbox.notificationList.filter(
+                (row) => row.type === "contribution_decision",
+            ),
+        ).toMatchObject([
+            { target: { decision: "moved", moderationReason: "spam" } },
+            { target: { decision: "moved", moderationReason: "spam" } },
+        ]);
         const qv = await fixture("qv");
         const check = (action: "vote" | "survey" | "withdraw") =>
             checkConversationParticipation({
@@ -1186,23 +1818,33 @@ describe("participant statement policy", () => {
     it("keeps one active conversation lock across concurrent decisions and rejects a restricted moderator", async () => {
         const { userId, conversation } = await fixture("polis");
         const target = { db, postSlugId: conversation.slugId };
-        const lock = () => moderateByPostSlugId({
-            ...target,
-            userId,
-            moderationAction: "lock",
-            moderationReason: "spam",
-            moderationExplanation: "Repeated spam",
-        });
-        await db.update(schema.userTable)
+        const lock = () =>
+            moderateByPostSlugId({
+                ...target,
+                userId,
+                moderationAction: "lock",
+                moderationReason: "spam",
+                moderationExplanation: "Repeated spam",
+            });
+        await db
+            .update(schema.userTable)
             .set({ isSiteModerator: true })
             .where(eq(schema.userTable.id, userId));
         await Promise.all([lock(), lock()]);
-        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("moderated");
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe(
+            "moderated",
+        );
         await withdrawModerationReportByPostSlugId(target);
-        expect((await fetchModerationReportByPostSlugId(target)).status).toBe("unmoderated");
+        expect((await fetchModerationReportByPostSlugId(target)).status).toBe(
+            "unmoderated",
+        );
         await lock();
-        await db.update(schema.userTable)
-            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+        await db
+            .update(schema.userTable)
+            .set({
+                authRestrictedAt: new Date(),
+                authRestrictionReason: "test restriction",
+            })
             .where(eq(schema.userTable.id, userId));
         await expect(lock()).rejects.toMatchObject({ statusCode: 403 });
     });
@@ -1253,9 +1895,14 @@ describe("participant statement policy", () => {
             moderationAction: "hide",
             moderationReason: "off_topic",
         });
-        expect((await getNotifications(alerts)).notificationList).toMatchObject([
-            { routeTarget: { opinionSlugId: visible.seed.opinionSlugId }, isRead: false },
-        ]);
+        expect((await getNotifications(alerts)).notificationList).toMatchObject(
+            [
+                {
+                    routeTarget: { opinionSlugId: visible.seed.opinionSlugId },
+                    isRead: false,
+                },
+            ],
+        );
         await notify(await publishedSeed());
         await markNotificationsAsRead({
             db,
@@ -1263,10 +1910,9 @@ describe("participant statement policy", () => {
             scope: "legacy",
             notificationSlugIds,
         });
-        expect((await getNotifications(alerts)).notificationList).toMatchObject([
-            { isRead: false },
-            { isRead: true },
-        ]);
+        expect((await getNotifications(alerts)).notificationList).toMatchObject(
+            [{ isRead: false }, { isRead: true }],
+        );
         const [missed, unavailable, older] = (await getInbox(alerts))
             .notificationList;
         expect(missed).toMatchObject({ isRead: false });
@@ -1643,10 +2289,12 @@ describe("participant statement policy", () => {
         const other = await fixture("polis");
         await f.edit({ expectedEnabled: false, enabled: true });
         expect(await f.submit()).toMatchObject({ success: true });
-        expect(await f.submit({
-            statementBody: "<p>Add bike lanes</p>",
-            author: other.context.didWrite,
-        })).toMatchObject({ success: true });
+        expect(
+            await f.submit({
+                statementBody: "<p>Add bike lanes</p>",
+                author: other.context.didWrite,
+            }),
+        ).toMatchObject({ success: true });
         await f.edit({ expectedEnabled: true, enabled: false });
         await db
             .update(schema.conversationTable)
@@ -1777,11 +2425,15 @@ describe("participant statement policy", () => {
                         ),
                     ),
             ).not.toHaveLength(0);
-            await expect(f.edit({ expectedEnabled: true, enabled: false }))
-                .rejects.toMatchObject({ statusCode: 422 });
-            expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
-            expect(await f.edit({ expectedEnabled: true, enabled: false }))
-                .toMatchObject({ success: true });
+            await expect(
+                f.edit({ expectedEnabled: true, enabled: false }),
+            ).rejects.toMatchObject({ statusCode: 422 });
+            expect(
+                await f.submit({ statementBody: "<p>Add bike lanes</p>" }),
+            ).toMatchObject({ success: true });
+            expect(
+                await f.edit({ expectedEnabled: true, enabled: false }),
+            ).toMatchObject({ success: true });
             expect(await f.submit()).toEqual({
                 success: false,
                 reason: "participant_statements_disabled",
@@ -2069,7 +2721,9 @@ describe("participant statement policy", () => {
         const f = await fixture("pairwise");
         await f.edit({ expectedEnabled: false, enabled: true });
         expect(await f.submit()).toMatchObject({ success: true });
-        expect(await f.submit({ statementBody: "<p>Add bike lanes</p>" })).toMatchObject({ success: true });
+        expect(
+            await f.submit({ statementBody: "<p>Add bike lanes</p>" }),
+        ).toMatchObject({ success: true });
         const entered = barrier();
         const release = barrier();
         vi.spyOn(

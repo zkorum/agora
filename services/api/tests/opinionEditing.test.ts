@@ -517,7 +517,7 @@ describe("statement editing and seed deletion", () => {
         }
     });
 
-    it("records only the highest seed milestone and excludes members who cast the votes", async () => {
+    it("does not notify project members about seed vote milestones", async () => {
         const { opinion, content } = await statement(true);
         const secondSeed = await statement(true);
         const buffer = createVoteBuffer(bufferOptions());
@@ -575,12 +575,8 @@ describe("statement editing and seed deletion", () => {
                 },
             });
             await buffer.flush();
-            expect(await voteNotifications(opinion.id)).toEqual([
-                { userId: authorId, count: 5, isSeed: true },
-            ]);
-            expect(await voteNotifications(secondSeed.opinion.id)).toEqual([
-                { userId: editorId, count: 1, isSeed: true },
-            ]);
+            expect(await voteNotifications(opinion.id)).toEqual([]);
+            expect(await voteNotifications(secondSeed.opinion.id)).toEqual([]);
         } finally {
             await buffer.shutdown();
         }
@@ -862,7 +858,7 @@ describe("statement editing and seed deletion", () => {
                 await secondConversation();
             const blocked = await statement();
             const healthy = await statementForConversation({
-                isSeed: true,
+                isSeed: false,
                 conversationId: otherConversation.id,
                 conversationContentId: otherContent.id,
             });
@@ -887,7 +883,7 @@ describe("statement editing and seed deletion", () => {
                     });
                 }
                 await db.execute(
-                    sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_non_seed CHECK (is_seed) NOT VALID`,
+                    sql`ALTER TABLE notification_opinion_vote ADD CONSTRAINT fail_non_seed CHECK (opinion_id <> ${blocked.opinion.id}) NOT VALID`.inlineParams(),
                 );
                 try {
                     await expect(buffer.flush()).rejects.toThrow();
@@ -896,7 +892,7 @@ describe("statement editing and seed deletion", () => {
                         [],
                     );
                     expect(await voteNotifications(healthy.opinion.id)).toEqual(
-                        [{ userId: editorId, count: 1, isSeed: true }],
+                        [{ userId: authorId, count: 1, isSeed: false }],
                     );
                     expect(broadcast).toHaveBeenCalledTimes(1);
                 } finally {

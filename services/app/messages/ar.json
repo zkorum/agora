@@ -387,11 +387,129 @@
   "notification_more_error": "تعذّر تحميل الإشعارات الأقدم.",
   "notification_mark_read_error": "تعذّر تأكيد تمييز الإشعارات كمقروءة.",
   "notification_unread": "غير مقروء",
+  "notification_lift_contributions": "رُفع قيد عن مشاركتك. وظلّ المشروع حينها يقيّد نشر المساهمات وتعديلها.",
+  "notification_lift_all": "رُفع قيد عن مشاركتك. وظلّ المشروع حينها يمنعك من جميع أشكال المشاركة.",
+  "notification_lift_activities": "رُفع أحد قيود المشروع. وبقيت قيود سارية حينها في بعض الأنشطة.",
+  "notification_all": "الكل",
+  "notification_action_required": "تتطلب إجراءً",
+  "notification_personal": "شخصية",
+  "notification_project_updates": "مستجدات المشاريع",
+  "notification_see_all": "عرض الكل",
+  "notification_collapse_all": "طي الكل",
+  "notification_expand_all": "توسيع الكل",
+  "notification_today": "اليوم",
+  "notification_yesterday": "أمس",
+  "notification_join": "دعوة للانضمام إلى {organization}",
+  "notification_co_own": "دعوة للمشاركة في ملكية مشروع {project}",
+  "notification_created": "أنشأ أحد أعضاء فريقك هذا المشروع",
+  "notification_published": "نشر أحد أعضاء فريقك نشاطًا",
+  "notification_role_changed": "تغيّر دورك في المنظمة",
+  "notification_invitation_accepted": "قُبلت دعوتك",
+  "notification_invitation_declined": "رُفضت دعوتك",
+  "notification_access_gained": "حصلت على صلاحية الوصول إلى هذا المشروع",
+  "notification_access_lost": "فقدت صلاحية الوصول إلى أحد المشاريع",
+  "notification_participation_changed": "تغيّرت متطلبات المشاركة",
+  "notification_approval_changed": "تغيّرت متطلبات الموافقة",
+  "notification_contributions_changed": "تغيّرت صلاحيات إرسال المساهمات",
+  "notification_visibility_changed": "تغيّرت إعدادات ظهور الإجابات",
+  "notification_unread_filter": "غير مقروءة",
+  "notification_mark_all": "تمييز كل الإشعارات كمقروءة",
+  "notification_mark_one": "تمييز الإشعار كمقروء",
+  "notification_more": "عرض المزيد",
+  "notification_less": "عرض أقل",
+  "notification_caught_up": "لا توجد إشعارات غير مقروءة.",
+  "notification_other": "إشعارات أخرى",
+  "notification_search": "ابحث في الإشعارات",
+  "notification_filter_type": "نوع الإشعار",
+  "notification_filter_all": "جميع الأنواع",
+  "notification_filter_contributions": "المساهمات",
+  "notification_filter_milestones": "محطات في نمو عدد المشاركين",
+  "notification_filter_votes": "الأصوات",
+  "notification_filter_follow_ups": "أنشطة المتابعة",
+  "notification_filter_jobs": "الاستيراد والتصدير",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لا توجد مساهمات بانتظار المراجعة",
+        "n=one": "مساهمة واحدة بانتظار المراجعة",
+        "n=two": "مساهمتان بانتظار المراجعة",
+        "n=few": "{count: number notation=compact} مساهمات بانتظار المراجعة",
+        "n=*": "{count: number notation=compact} مساهمة بانتظار المراجعة"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لم ينضمّ أحد بعد",
+        "n=one": "انضمّ أول مشارك",
+        "n=two": "بلغ عدد المشاركين اثنين",
+        "n=*": "بلغ عدد المشاركين {count: number notation=compact}"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لا توجد عبارات جديدة",
+        "n=one": "عبارة جديدة",
+        "n=two": "عبارتان جديدتان",
+        "n=few": "{count: number notation=compact} عبارات جديدة",
+        "n=*": "{count: number notation=compact} عبارة جديدة"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لا توجد عبارات معدّلة",
+        "n=one": "عبارة معدّلة",
+        "n=two": "عبارتان معدّلتان",
+        "n=few": "{count: number notation=compact} عبارات معدّلة",
+        "n=*": "{count: number notation=compact} عبارة معدّلة"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لا توجد إجابات جديدة",
+        "n=one": "إجابة جديدة",
+        "n=two": "إجابتان جديدتان",
+        "n=few": "{count: number notation=compact} إجابات جديدة",
+        "n=*": "{count: number notation=compact} إجابة جديدة"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=zero": "لا توجد إجابات معدّلة",
+        "n=one": "إجابة معدّلة",
+        "n=two": "إجابتان معدّلتان",
+        "n=few": "{count: number notation=compact} إجابات معدّلة",
+        "n=*": "{count: number notation=compact} إجابة معدّلة"
+      }
+    }
+  ],
+  "notification_new_response": "قدّم {username} إجابة",
   "notification_follow_up_published": "نُشر نشاط متابعة",
   "notification_new_opinion": "أضاف {username} عبارة",
   "notification_contribution_approved": "تمت الموافقة على مساهمتك",
   "notification_contribution_rejected": "رُفضت مساهمتك",
-  "notification_contribution_moved": "نُقلت مساهمتك إلى سجل الإشراف",
+  "notification_contribution_moved": "استُبعدت مساهمتك من المشاركة، ولا تزال ظاهرة في سجل الإشراف.",
   "notification_contribution_restored": "تمت استعادة مساهمتك",
   "notification_contribution_unavailable": "لم تعد هذه المساهمة متاحة.",
   "notification_current_reason": "السبب الحالي للنقل",
@@ -642,7 +760,7 @@
   "participant_moderation_changed": "تغيّر المحتوى أو حالته أو القيود. راجع أحدث التفاصيل قبل المتابعة.",
   "participant_moderation_saved": "تم حفظ قرار الإشراف.",
   "participant_moderation_notice_posts": "لم يعد بإمكانك نشر المساهمات أو تعديلها.",
-  "participant_moderation_notice_all": "لم يعد بإمكانك المشاركة.",
+  "participant_moderation_notice_all": "لم يعد بإمكانك نشر المساهمات أو تعديلها أو التصويت أو ترتيب الخيارات أو الإجابة عن الاستبيانات.",
   "participant_moderation_notice_lift": "رُفع قيد عن مشاركتك.",
   "participant_moderation_notice_activity": "النشاط: {title}",
   "participant_moderation_notice_project": "المشروع: {title}",

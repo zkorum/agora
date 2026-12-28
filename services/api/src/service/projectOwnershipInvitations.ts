@@ -1,3 +1,4 @@
+import { recordPersonalEvent, recordProjectEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     and,
@@ -355,6 +356,14 @@ export async function offerProjectOwnership({
                 throw httpErrors.conflict(
                     "Project ownership invitation changed; retry the request",
                 );
+            if (action === "add")
+                await recordProjectEvent({
+                    tx,
+                    projectId,
+                    organizationId: targetOrganizationId,
+                    actorId: userId,
+                    kind: "owner_added",
+                });
             return action === "add"
                 ? ({
                       status: "accepted",
@@ -591,9 +600,35 @@ export async function respondToProjectOwnershipInvitation({
                             eq(invitation.id, offer.invitationId),
                             currentOffer,
                         ),
-                    );
-                if (!resolved.count)
+                    )
+                    .returning({ inviter: invitation.createdByUserId });
+                const result = resolved.at(0);
+                if (!result)
                     throw httpErrors.notFound("Invitation unavailable");
+                if (status !== "revoked" && result.inviter)
+                    await recordPersonalEvent({
+                        tx,
+                        actorId: userId,
+                        entry: {
+                            userId: result.inviter,
+                            projectId: offer.projectId,
+                            organizationId: offer.targetOrganization.id,
+                            kind:
+                                status === "accepted"
+                                    ? "invitation_accepted"
+                                    : "invitation_declined",
+                            sourceKey: `ownership:${offer.invitationId}`,
+                        },
+                    });
+                if (status === "accepted")
+                    await recordProjectEvent({
+                        tx,
+                        projectId: offer.projectId,
+                        organizationId: offer.targetOrganization.id,
+                        actorId: userId,
+                        excludeUserId: result.inviter,
+                        kind: "owner_added",
+                    });
             }
             return status === "accepted"
                 ? ({ status, projectSlug: project.slug } as const)
@@ -644,6 +679,13 @@ export async function removeProjectOwningOrganization({
                 .update(ownership)
                 .set({ deletedAt: wallTime })
                 .where(eq(ownership.id, target.ownershipId));
+            await recordProjectEvent({
+                tx,
+                projectId,
+                organizationId: targetOrganizationId,
+                actorId: userId,
+                kind: "owner_removed",
+            });
             await revokeProjectOwnershipInvitations({
                 db: tx,
                 projectId,

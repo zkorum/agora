@@ -47,6 +47,26 @@ export function managementConversationHref(
   );
 }
 
+export function moderationContributionHash(contributionSlugId: string) {
+  return `#contribution-${encodeURIComponent(contributionSlugId)}`;
+}
+
+export function moderationQueueHref({
+  conversationSlugId,
+  filter,
+  contributionSlugId,
+}: {
+  conversationSlugId: string;
+  filter: "pending" | "visible";
+  contributionSlugId?: string;
+}) {
+  const href = managementConversationHref(conversationSlugId, "moderation");
+  const hash = contributionSlugId
+    ? moderationContributionHash(contributionSlugId)
+    : "";
+  return `${href}?filter=${filter}${hash}`;
+}
+
 export function managementConversationTab({
   section,
   url,

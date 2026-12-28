@@ -6883,7 +6883,58 @@ export const opinionModerationTable = pgTable(
     ],
 );
 
-// WARNING: if you change this, also change this in shared/zod.ts!
+export const conversationInboxTable = pgTable("conversation_inbox", {
+    conversationId: integer("conversation_id").primaryKey().references(() => conversationTable.id),
+    revision: bigint("revision", { mode: "number" }).notNull().default(0),
+    participantPeak: integer("participant_peak").notNull().default(0),
+    gatheringParticipants: integer("gathering_participants").notNull().default(0),
+    milestone: integer("milestone").notNull().default(0),
+    milestoneAt: timestamp("milestone_at", { mode: "date", precision: 3 }),
+});
+
+export const inboxContributionTable = pgTable("inbox_contribution", {
+    conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+    contributionSlugId: varchar("contribution_slug_id", { length: 8 }).notNull(),
+    createdRevision: bigint("created_revision", { mode: "number" }),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", precision: 3 }).notNull().defaultNow(),
+}, (t) => [
+    primaryKey({ columns: [t.conversationId, t.contributionSlugId] }),
+    index("inbox_contribution_revision_idx").on(t.conversationId, t.revision),
+]);
+
+export const inboxReceiptTable = pgTable("inbox_receipt", {
+    userId: uuid("user_id").notNull().references(() => userTable.id, { onDelete: "cascade" }),
+    conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+    kind: text("kind", { enum: ["review", "contributions", "milestone"] }).notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    previousRevision: bigint("previous_revision", { mode: "number" }).notNull().default(0),
+}, (t) => [
+    primaryKey({ columns: [t.userId, t.conversationId, t.kind] }),
+]);
+
+export const inboxEventTable = pgTable("inbox_event", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => userTable.id, { onDelete: "cascade" }),
+    sourceKey: text("source_key").notNull(),
+    kind: text("kind", { enum: [
+        "created", "listed", "unlisted", "published", "closed", "reopened",
+        "owner_added", "owner_removed", "role_changed", "membership_removed",
+        "invitation_accepted", "invitation_declined", "access_gained", "access_lost",
+        "participation_changed", "approval_changed", "contributions_changed", "visibility_changed",
+    ] }).notNull(),
+    projectId: integer("project_id").references(() => projectTable.id),
+    conversationId: integer("conversation_id").references(() => conversationTable.id),
+    organizationId: integer("organization_id").references(() => organizationTable.id),
+    previousRole: organizationRoleEnum("previous_role"),
+    role: organizationRoleEnum("role"),
+    createdAt: timestamp("created_at", {precision: 3}).notNull().defaultNow(),
+    isRead: boolean("is_read").notNull().default(false),
+}, (t) => [
+    unique("inbox_event_recipient_source").on(t.userId, t.sourceKey),
+    index("inbox_event_recipient_time").on(t.userId, t.createdAt),
+]);
+
 export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "opinion_vote",
     "new_opinion",

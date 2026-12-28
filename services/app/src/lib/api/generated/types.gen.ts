@@ -1953,7 +1953,15 @@ export type PostApiV1NotificationDecisionResponse = PostApiV1NotificationDecisio
 
 export type PostApiV1NotificationInboxData = {
     body: {
+        category?: 'all' | 'action' | 'personal' | 'projects';
+        projectSlugId?: string;
+        conversationSlugId?: string;
+        badgeOnly?: boolean;
         lastSlugId?: string;
+        unreadOnly?: boolean;
+        search?: string;
+        filter?: 'moderation' | 'contributions' | 'milestones' | 'votes' | 'followUps' | 'jobs';
+        searchTypes?: Array<'review' | 'milestone' | 'new_statements' | 'edited_statements' | 'new_responses' | 'edited_responses' | 'approved' | 'rejected' | 'moved' | 'restored' | 'participant_moderation' | 'opinion_vote' | 'follow_up_published' | 'export_started' | 'export_completed' | 'export_failed' | 'export_cancelled' | 'import_started' | 'import_completed' | 'import_failed' | 'membership' | 'ownership' | 'created' | 'listed' | 'unlisted' | 'published' | 'closed' | 'reopened' | 'owner_added' | 'owner_removed' | 'role_changed' | 'membership_removed' | 'invitation_accepted' | 'invitation_declined' | 'access_gained' | 'access_lost' | 'participation_changed' | 'approval_changed' | 'contributions_changed' | 'visibility_changed'>;
     };
     path?: never;
     query?: never;
@@ -1965,7 +1973,69 @@ export type PostApiV1NotificationInboxResponses = {
      * Default Response
      */
     200: {
+        refreshAfterMs?: number;
+        suggestions?: Array<{
+            projectSlugId: string;
+            projectTitle: string;
+            conversationSlugId?: string;
+            conversationTitle?: string;
+            conversationType?: 'polis' | 'prioritizing' | 'gathering';
+        }>;
+        projectPreviews?: Array<{
+            projectSlugId: string;
+            unreadCount: number;
+            nextCursor?: string;
+        }>;
+        counts?: {
+            action: number;
+            personal: number;
+            projects: number;
+        };
+        moreCategories?: Array<'action' | 'personal' | 'projects'>;
+        invitations?: Array<{
+            kind: 'membership' | 'ownership';
+            invitationSlugId: string;
+            title: string;
+            subtitle?: string;
+            projectSlugId?: string;
+            expiresAt: string;
+        }>;
+        unreadCount?: number;
+        sources?: Array<{
+            slugId: string;
+            projectSlugId: string;
+            projectTitle: string;
+            publicSlug?: string;
+            canManage: boolean;
+            conversationTitle?: string;
+            conversationSlugId?: string;
+            prioritizationType?: 'comparisons' | 'qv';
+        }>;
         notificationList: Array<{
+            type: 'inbox_event';
+            category: 'personal' | 'projects';
+            slugId: string;
+            isRead: boolean;
+            createdAt: string;
+            kind: 'created' | 'listed' | 'unlisted' | 'published' | 'closed' | 'reopened' | 'owner_added' | 'owner_removed' | 'role_changed' | 'membership_removed' | 'invitation_accepted' | 'invitation_declined' | 'access_gained' | 'access_lost' | 'participation_changed' | 'approval_changed' | 'contributions_changed' | 'visibility_changed';
+            organizationName?: string;
+            previousRole?: 'admin' | 'manager' | 'moderator';
+            role?: 'admin' | 'manager' | 'moderator';
+        } | {
+            type: 'activity_summary';
+            slugId: string;
+            createdAt: string;
+            isRead: boolean;
+            kind: 'contributions' | 'review' | 'milestone';
+            conversationSlugId: string;
+            conversationTitle: string;
+            conversationType: 'polis' | 'prioritizing' | 'gathering';
+            count: number;
+            updatedCount: number;
+            username?: string;
+            contributionSlugId?: string;
+            version: string;
+        } | {
             slugId: string;
             isRead: boolean;
             createdAt: string;
@@ -2084,6 +2154,7 @@ export type PostApiV1NotificationInboxResponses = {
             scope: 'activity' | 'project';
             title: string;
             restriction: 'contributions' | 'all' | 'lifted';
+            remainingRestriction?: 'contributions' | 'all' | 'activities';
             reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
             explanation: string;
         } | {
@@ -2103,6 +2174,8 @@ export type PostApiV1NotificationInboxResponses = {
             isRead: boolean;
             target?: {
                 decision: 'approved' | 'rejected' | 'moved' | 'restored';
+                moderationReason?: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+                reason?: string;
                 publicSlug?: string;
                 conversationSlugId: string;
                 conversationTitle: string;
@@ -2145,8 +2218,29 @@ export type PostApiV1NotificationMarkReadResponses = {
     200: unknown;
 };
 
+export type PostApiV1NotificationInboxMarkReadData = {
+    body: {
+        slugId: string;
+        version?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/notification/inbox/mark-read';
+};
+
+export type PostApiV1NotificationInboxMarkReadResponses = {
+    /**
+     * Default Response
+     */
+    200: unknown;
+};
+
 export type PostApiV1NotificationInboxMarkAllReadData = {
-    body?: never;
+    body: {
+        category: 'all' | 'action' | 'personal' | 'projects';
+        projectSlugId?: string;
+        conversationSlugId?: string;
+    };
     path?: never;
     query?: never;
     url: '/api/v1/notification/inbox/mark-all-read';

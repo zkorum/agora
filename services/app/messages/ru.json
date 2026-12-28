@@ -391,11 +391,116 @@
   "notification_more_error": "Не удалось загрузить более ранние уведомления.",
   "notification_mark_read_error": "Не удалось подтвердить, что уведомления отмечены как прочитанные.",
   "notification_unread": "Не прочитано",
+  "notification_all": "Все",
+  "notification_action_required": "Требуют действий",
+  "notification_personal": "Личные",
+  "notification_project_updates": "Новости проектов",
+  "notification_see_all": "Показать все",
+  "notification_collapse_all": "Свернуть все",
+  "notification_expand_all": "Развернуть все",
+  "notification_today": "Сегодня",
+  "notification_yesterday": "Вчера",
+  "notification_join": "Приглашение вступить в организацию «{organization}»",
+  "notification_co_own": "Вашей организации предлагают стать совладельцем проекта «{project}»",
+  "notification_created": "Кто-то из вашей команды создал этот проект",
+  "notification_published": "Кто-то из вашей команды опубликовал активность",
+  "notification_role_changed": "Ваша роль в организации изменилась",
+  "notification_invitation_accepted": "Ваше приглашение принято",
+  "notification_invitation_declined": "Ваше приглашение отклонено",
+  "notification_access_gained": "Вы получили доступ к этому проекту",
+  "notification_access_lost": "Вы потеряли доступ к проекту",
+  "notification_participation_changed": "Изменились условия участия",
+  "notification_approval_changed": "Изменились требования к проверке материалов перед публикацией",
+  "notification_contributions_changed": "Изменились права на отправку материалов",
+  "notification_visibility_changed": "Изменились настройки видимости ответов",
+  "notification_unread_filter": "Непрочитанные",
+  "notification_mark_all": "Отметить все как прочитанные",
+  "notification_mark_one": "Отметить как прочитанное",
+  "notification_more": "Показать ещё",
+  "notification_less": "Свернуть",
+  "notification_caught_up": "Нет непрочитанных уведомлений.",
+  "notification_other": "Другие уведомления",
+  "notification_search": "Поиск по уведомлениям",
+  "notification_filter_type": "Тип уведомления",
+  "notification_filter_all": "Все типы",
+  "notification_filter_contributions": "Публикации",
+  "notification_filter_milestones": "Рост числа участников",
+  "notification_filter_votes": "Голоса",
+  "notification_filter_follow_ups": "Следующие активности",
+  "notification_filter_jobs": "Импорт и экспорт",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Нужно проверить {count: number notation=compact} публикацию",
+        "n=few": "Нужно проверить {count: number notation=compact} публикации",
+        "n=*": "Нужно проверить {count: number notation=compact} публикаций"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["count", "n"],
+      "match": {
+        "count=1, n=*": "Присоединился первый участник",
+        "count=*, n=one": "Уже {count: number notation=compact} участник",
+        "count=*, n=few": "Уже {count: number notation=compact} участника",
+        "count=*, n=*": "Уже {count: number notation=compact} участников"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} новое высказывание",
+        "n=few": "{count: number notation=compact} новых высказывания",
+        "n=*": "{count: number notation=compact} новых высказываний"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} отредактированное высказывание",
+        "n=few": "{count: number notation=compact} отредактированных высказывания",
+        "n=*": "{count: number notation=compact} отредактированных высказываний"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} новый ответ",
+        "n=few": "{count: number notation=compact} новых ответа",
+        "n=*": "{count: number notation=compact} новых ответов"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "{count: number notation=compact} отредактированный ответ",
+        "n=few": "{count: number notation=compact} отредактированных ответа",
+        "n=*": "{count: number notation=compact} отредактированных ответов"
+      }
+    }
+  ],
+  "notification_new_response": "Новый ответ от пользователя {username}",
   "notification_follow_up_published": "Опубликована следующая активность",
   "notification_new_opinion": "Новое высказывание от пользователя {username}",
   "notification_contribution_approved": "Ваша публикация одобрена",
   "notification_contribution_rejected": "Ваша публикация отклонена",
-  "notification_contribution_moved": "Ваша публикация перенесена в историю модерации",
+  "notification_contribution_moved": "Вашу публикацию исключили из активности, но её по-прежнему можно прочитать в истории модерации.",
   "notification_contribution_restored": "Ваша публикация восстановлена",
   "notification_contribution_unavailable": "Эта публикация больше недоступна.",
   "notification_current_reason": "Текущая причина переноса",
@@ -644,8 +749,11 @@
   "participant_moderation_changed": "Содержание, статус или ограничения изменились. Прежде чем продолжить, проверьте актуальные данные.",
   "participant_moderation_saved": "Решение о модерации сохранено.",
   "participant_moderation_notice_posts": "Вы больше не можете публиковать или редактировать материалы.",
-  "participant_moderation_notice_all": "Вы больше не можете участвовать.",
+  "participant_moderation_notice_all": "Вы больше не можете публиковать или редактировать материалы, голосовать, ранжировать высказывания или проходить опросы.",
   "participant_moderation_notice_lift": "Ограничение на участие снято.",
+  "notification_lift_contributions": "Ограничение сняли. В проекте по-прежнему действовали ограничения на публикацию и редактирование материалов.",
+  "notification_lift_all": "Ограничение сняли. Участие в проекте по-прежнему было полностью запрещено.",
+  "notification_lift_activities": "Ограничение на уровне проекта сняли. В некоторых активностях ограничения сохранились.",
   "participant_moderation_notice_activity": "Активность: {title}",
   "participant_moderation_notice_project": "Проект: {title}",
   "participant_qv_votes": "Голоса",

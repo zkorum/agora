@@ -331,11 +331,109 @@
   "notification_more_error": "Couldn’t load older notifications.",
   "notification_mark_read_error": "Couldn’t confirm that your notifications were marked as read.",
   "notification_unread": "Unread",
+  "notification_all": "All",
+  "notification_action_required": "Action required",
+  "notification_personal": "Personal",
+  "notification_project_updates": "Project updates",
+  "notification_see_all": "See all",
+  "notification_collapse_all": "Collapse all",
+  "notification_expand_all": "Expand all",
+  "notification_today": "Today",
+  "notification_yesterday": "Yesterday",
+  "notification_join": "Invitation to join {organization}",
+  "notification_co_own": "Invitation to co-own {project}",
+  "notification_created": "A teammate created this project",
+  "notification_published": "A teammate published an activity",
+  "notification_role_changed": "Your organization role changed",
+  "notification_invitation_accepted": "Your invitation was accepted",
+  "notification_invitation_declined": "Your invitation was declined",
+  "notification_access_gained": "You gained access to this project",
+  "notification_access_lost": "You lost access to a project",
+  "notification_participation_changed": "Participation requirements changed",
+  "notification_approval_changed": "Approval requirements changed",
+  "notification_contributions_changed": "Submission permissions changed",
+  "notification_visibility_changed": "Response visibility changed",
+  "notification_unread_filter": "Unread",
+  "notification_mark_all": "Mark all as read",
+  "notification_mark_one": "Mark as read",
+  "notification_more": "Show more",
+  "notification_less": "Show less",
+  "notification_caught_up": "No unread notifications.",
+  "notification_other": "Other notifications",
+  "notification_search": "Search notifications",
+  "notification_filter_type": "Notification type",
+  "notification_filter_all": "All types",
+  "notification_filter_contributions": "Contributions",
+  "notification_filter_milestones": "Participant milestones",
+  "notification_filter_votes": "Votes",
+  "notification_filter_follow_ups": "Follow-ups",
+  "notification_filter_jobs": "Imports and exports",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 submission needs review",
+        "n=*": "{count: number notation=compact} submissions need review"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "The first participant joined",
+        "n=*": "Reached {count: number notation=compact} participants"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 new statement",
+        "n=*": "{count: number notation=compact} new statements"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 edited statement",
+        "n=*": "{count: number notation=compact} edited statements"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 new response",
+        "n=*": "{count: number notation=compact} new responses"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 edited response",
+        "n=*": "{count: number notation=compact} edited responses"
+      }
+    }
+  ],
+  "notification_new_response": "{username} submitted a response",
   "notification_follow_up_published": "A follow-up activity was published",
   "notification_new_opinion": "{username} added a statement",
   "notification_contribution_approved": "Your contribution was approved",
   "notification_contribution_rejected": "Your contribution was rejected",
-  "notification_contribution_moved": "Your contribution was moved to Moderation History",
+  "notification_contribution_moved": "Your contribution was removed from participation but is still visible in Moderation History.",
   "notification_contribution_restored": "Your contribution was restored",
   "notification_contribution_unavailable": "This contribution is no longer available.",
   "notification_current_reason": "Current reason for the move",
@@ -546,8 +644,11 @@
   "participant_moderation_changed": "The content, moderation status, or restrictions have changed. Review the latest details before continuing.",
   "participant_moderation_saved": "Moderation decision saved.",
   "participant_moderation_notice_posts": "You can no longer post or edit contributions.",
-  "participant_moderation_notice_all": "You can no longer participate.",
+  "participant_moderation_notice_all": "You can no longer post or edit contributions, vote, rank statements, or answer surveys.",
   "participant_moderation_notice_lift": "A participation restriction was lifted.",
+  "notification_lift_contributions": "A restriction was lifted. Posting and editing were still restricted across the project.",
+  "notification_lift_all": "A restriction was lifted. All participation was still blocked across the project.",
+  "notification_lift_activities": "A project restriction was lifted. Restrictions remained in some activities.",
   "participant_moderation_notice_activity": "Activity: {title}",
   "participant_moderation_notice_project": "Project: {title}",
   "participant_qv_votes": "Votes",

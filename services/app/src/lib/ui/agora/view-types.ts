@@ -284,7 +284,18 @@ export interface ChoiceGroupProps {
 export interface NotificationItemProps {
   title: string;
   linkLabel?: string;
-  conversation?: Pick<ConversationView, "kind" | "title">;
+  projectTitle?: string;
+  organizationName?: string;
+  roleChange?: { previous: string; current: string };
+  pending?: boolean;
+  disclosure?: { expanded: boolean; toggle: () => void };
+  conversation?: {
+    title: string;
+    kind?: ConversationViewKind;
+    method?: PrioritizationMethod;
+  };
+  onread?: () => void;
+  marking?: boolean;
   href?: string;
   dialog?: { row: string; open: (trigger: HTMLElement) => void };
   leading: IconName | { username: string };

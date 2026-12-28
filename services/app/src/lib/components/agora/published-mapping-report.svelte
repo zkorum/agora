@@ -4,6 +4,7 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import type { ActivityReportScope } from "#lib/api/activity-report-scope.js";
+  import { createLiveRead } from "#lib/api/live-read.js";
   import {
     type MappingAnalysisView,
     mappingLabelsOptions,
@@ -36,7 +37,7 @@
   import ClosingResultNotice from "./closing-result-notice.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
   import { focusAnalysisSection } from "./focus-analysis-section.js";
-  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import MappingDescriptionAction from "./mapping-description-action.svelte";
   import {
     mappingCheckpointLabel,

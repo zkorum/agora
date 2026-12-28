@@ -391,11 +391,91 @@
   "notification_more_error": "पुरानी सूचनाएँ लोड नहीं हो सकीं।",
   "notification_mark_read_error": "इसकी पुष्टि नहीं हो सकी कि सूचनाओं को पढ़ा हुआ चिह्नित किया गया है।",
   "notification_unread": "अपठित",
+  "notification_all": "सभी",
+  "notification_action_required": "कार्रवाई ज़रूरी है",
+  "notification_personal": "व्यक्तिगत",
+  "notification_project_updates": "प्रोजेक्ट के अपडेट",
+  "notification_see_all": "सभी देखें",
+  "notification_collapse_all": "सभी समेटें",
+  "notification_expand_all": "सभी फैलाएँ",
+  "notification_today": "आज",
+  "notification_yesterday": "कल",
+  "notification_join": "{organization} में शामिल होने का निमंत्रण",
+  "notification_co_own": "{project} का सह-स्वामी बनने का निमंत्रण",
+  "notification_created": "आपकी टीम के एक सदस्य ने यह परियोजना बनाई",
+  "notification_published": "आपकी टीम के एक सदस्य ने एक गतिविधि प्रकाशित की",
+  "notification_role_changed": "संगठन में आपकी भूमिका बदल गई है",
+  "notification_invitation_accepted": "आपका निमंत्रण स्वीकार कर लिया गया",
+  "notification_invitation_declined": "आपका निमंत्रण अस्वीकार कर दिया गया",
+  "notification_access_gained": "आपको इस परियोजना का ऐक्सेस मिल गया है",
+  "notification_access_lost": "अब आपके पास एक परियोजना का ऐक्सेस नहीं है",
+  "notification_participation_changed": "भाग लेने की शर्तें बदल गई हैं",
+  "notification_approval_changed": "मंज़ूरी की शर्तें बदल गई हैं",
+  "notification_contributions_changed": "योगदान भेजने की अनुमतियाँ बदल गई हैं",
+  "notification_visibility_changed": "जवाब कब दिखेंगे, इसकी सेटिंग बदल गई है",
+  "notification_unread_filter": "अपठित",
+  "notification_mark_all": "सभी को पढ़ा हुआ चिह्नित करें",
+  "notification_mark_one": "पढ़ा हुआ चिह्नित करें",
+  "notification_more": "और दिखाएँ",
+  "notification_less": "कम दिखाएँ",
+  "notification_caught_up": "कोई अपठित सूचना नहीं है।",
+  "notification_other": "अन्य सूचनाएँ",
+  "notification_search": "सूचनाएँ खोजें",
+  "notification_filter_type": "सूचना का प्रकार",
+  "notification_filter_all": "सभी प्रकार",
+  "notification_filter_contributions": "योगदान",
+  "notification_filter_milestones": "प्रतिभागियों की संख्या के अहम पड़ाव",
+  "notification_filter_votes": "वोट",
+  "notification_filter_follow_ups": "अगली गतिविधियाँ",
+  "notification_filter_jobs": "आयात और निर्यात",
+  "notification_pending": [
+    {
+      "declarations": ["input count"],
+      "selectors": ["count"],
+      "match": {
+        "count=1": "{count: number notation=compact} प्रविष्टि की समीक्षा करनी है",
+        "count=*": "{count: number notation=compact} प्रविष्टियों की समीक्षा करनी है"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count"],
+      "selectors": ["count"],
+      "match": {
+        "count=1": "पहला प्रतिभागी जुड़ा",
+        "count=*": "प्रतिभागियों की संख्या {count: number notation=compact} तक पहुँची"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count"],
+      "selectors": ["count"],
+      "match": {
+        "count=1": "{count: number notation=compact} नया कथन",
+        "count=*": "{count: number notation=compact} नए कथन"
+      }
+    }
+  ],
+  "notification_updated_statements": "{count: number notation=compact} संपादित कथन",
+  "notification_new_responses": [
+    {
+      "declarations": ["input count"],
+      "selectors": ["count"],
+      "match": {
+        "count=1": "{count: number notation=compact} नया जवाब",
+        "count=*": "{count: number notation=compact} नए जवाब"
+      }
+    }
+  ],
+  "notification_updated_responses": "{count: number notation=compact} संपादित जवाब",
+  "notification_new_response": "{username} ने एक जवाब भेजा",
   "notification_follow_up_published": "अगली गतिविधि प्रकाशित की गई",
   "notification_new_opinion": "{username} ने एक कथन जोड़ा",
   "notification_contribution_approved": "आपका योगदान स्वीकार कर लिया गया",
   "notification_contribution_rejected": "आपका योगदान अस्वीकार कर दिया गया",
-  "notification_contribution_moved": "आपका योगदान “मॉडरेशन का इतिहास” में भेज दिया गया",
+  "notification_contribution_moved": "आपका योगदान अब आगे की भागीदारी के लिए उपलब्ध नहीं है। इसे अब भी “मॉडरेशन का इतिहास” में पढ़ा जा सकता है।",
   "notification_contribution_restored": "आपका योगदान बहाल कर दिया गया",
   "notification_contribution_unavailable": "यह योगदान अब उपलब्ध नहीं है।",
   "notification_current_reason": "“मॉडरेशन का इतिहास” में भेजने का मौजूदा कारण",
@@ -642,8 +722,11 @@
   "participant_moderation_changed": "सामग्री, स्थिति या पाबंदियों में बदलाव हुआ है। आगे बढ़ने से पहले नई जानकारी की समीक्षा करें।",
   "participant_moderation_saved": "मॉडरेशन का फ़ैसला सहेज लिया गया है।",
   "participant_moderation_notice_posts": "अब आप नए योगदान नहीं भेज सकते और न ही अपने मौजूदा योगदानों में बदलाव कर सकते हैं।",
-  "participant_moderation_notice_all": "अब आप भाग नहीं ले सकते।",
+  "participant_moderation_notice_all": "अब आप नए योगदान नहीं भेज सकते और न ही अपने मौजूदा योगदानों में बदलाव कर सकते हैं। आप वोट भी नहीं दे सकते, रैंकिंग नहीं कर सकते और सर्वेक्षणों के सवालों के जवाब नहीं दे सकते।",
   "participant_moderation_notice_lift": "आपकी भागीदारी पर लगी एक पाबंदी हटा दी गई है।",
+  "notification_lift_contributions": "एक पाबंदी हटा दी गई। उस समय परियोजना में नए योगदान भेजने और मौजूदा योगदानों में बदलाव करने पर पाबंदी बनी हुई थी।",
+  "notification_lift_all": "एक पाबंदी हटा दी गई। उस समय परियोजना में किसी भी तरह से भाग लेने पर पाबंदी बनी हुई थी।",
+  "notification_lift_activities": "परियोजना में लगी एक पाबंदी हटा दी गई। उस समय कुछ गतिविधियों में पाबंदियाँ बनी हुई थीं।",
   "participant_moderation_notice_activity": "गतिविधि: {title}",
   "participant_moderation_notice_project": "परियोजना: {title}",
   "participant_qv_votes": "वोट",

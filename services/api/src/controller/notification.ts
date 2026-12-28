@@ -58,7 +58,7 @@ export const notificationRoutes: FastifyPluginCallbackZod<
         "/inbox",
         {
             schema: {
-                body: Dto.fetchNotificationsRequest,
+                body: Dto.fetchInboxRequest,
                 response: { 200: Dto.fetchInboxResponse },
             },
         },
@@ -68,7 +68,7 @@ export const notificationRoutes: FastifyPluginCallbackZod<
             return await getInbox({
                 db,
                 userId: deviceStatus.userId,
-                lastSlugId: request.body.lastSlugId,
+                ...request.body,
             });
         },
     );
@@ -87,13 +87,31 @@ export const notificationRoutes: FastifyPluginCallbackZod<
         },
     );
 
-    api.post("/inbox/mark-all-read", { schema: {} }, async (request) => {
-        const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
-        await markNotificationsAsRead({
-            db,
-            userId: deviceStatus.userId,
-            scope: "inbox",
-        });
-    });
+    api.post(
+        "/inbox/mark-read",
+        { schema: { body: Dto.markInboxReadRequest } },
+        async (request) => {
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            await markNotificationsAsRead({
+                db,
+                userId: deviceStatus.userId,
+                scope: "inbox",
+                row: request.body,
+            });
+        },
+    );
+    api.post(
+        "/inbox/mark-all-read",
+        { schema: { body: Dto.inboxSelection } },
+        async (request) => {
+            const { deviceStatus } = await auth.requireGuestOrLoggedIn(request);
+            await markNotificationsAsRead({
+                db,
+                userId: deviceStatus.userId,
+                scope: "inbox",
+                selection: request.body,
+            });
+        },
+    );
     done();
 };

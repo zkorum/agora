@@ -391,11 +391,109 @@
   "notification_more_error": "Ältere Benachrichtigungen konnten nicht geladen werden.",
   "notification_mark_read_error": "Es konnte nicht bestätigt werden, dass Ihre Benachrichtigungen als gelesen markiert wurden.",
   "notification_unread": "Ungelesen",
+  "notification_all": "Alle",
+  "notification_action_required": "Handlungsbedarf",
+  "notification_personal": "Persönlich",
+  "notification_project_updates": "Projektneuigkeiten",
+  "notification_see_all": "Alle anzeigen",
+  "notification_collapse_all": "Alle einklappen",
+  "notification_expand_all": "Alle ausklappen",
+  "notification_today": "Heute",
+  "notification_yesterday": "Gestern",
+  "notification_join": "Einladung zum Beitritt zu {organization}",
+  "notification_co_own": "Einladung zur Mitinhaberschaft am Projekt „{project}“",
+  "notification_created": "Ein Teammitglied hat dieses Projekt erstellt",
+  "notification_published": "Ein Teammitglied hat eine Aktivität veröffentlicht",
+  "notification_role_changed": "Ihre Rolle in der Organisation hat sich geändert",
+  "notification_invitation_accepted": "Ihre Einladung wurde angenommen",
+  "notification_invitation_declined": "Ihre Einladung wurde abgelehnt",
+  "notification_access_gained": "Sie haben jetzt Zugriff auf dieses Projekt",
+  "notification_access_lost": "Sie haben keinen Zugriff mehr auf ein Projekt",
+  "notification_participation_changed": "Die Teilnahmevoraussetzungen haben sich geändert",
+  "notification_approval_changed": "Die Regeln für die Freigabe von Beiträgen haben sich geändert",
+  "notification_contributions_changed": "Die Berechtigungen zum Einreichen von Beiträgen haben sich geändert",
+  "notification_visibility_changed": "Die Sichtbarkeit der Antworten hat sich geändert",
+  "notification_unread_filter": "Ungelesen",
+  "notification_mark_all": "Alle als gelesen markieren",
+  "notification_mark_one": "Als gelesen markieren",
+  "notification_more": "Mehr anzeigen",
+  "notification_less": "Weniger anzeigen",
+  "notification_caught_up": "Keine ungelesenen Benachrichtigungen.",
+  "notification_other": "Sonstige Benachrichtigungen",
+  "notification_search": "Benachrichtigungen suchen",
+  "notification_filter_type": "Benachrichtigungsart",
+  "notification_filter_all": "Alle Arten",
+  "notification_filter_contributions": "Beiträge",
+  "notification_filter_milestones": "Meilensteine bei der Teilnehmerzahl",
+  "notification_filter_votes": "Stimmen",
+  "notification_filter_follow_ups": "Folgeaktivitäten",
+  "notification_filter_jobs": "Importe und Exporte",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 Beitrag wartet auf Prüfung",
+        "n=*": "{count: number notation=compact} Beiträge warten auf Prüfung"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Die erste Person nimmt teil",
+        "n=*": "Meilenstein erreicht: {count: number notation=compact} Teilnehmende"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 neue Aussage",
+        "n=*": "{count: number notation=compact} neue Aussagen"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 überarbeitete Aussage",
+        "n=*": "{count: number notation=compact} überarbeitete Aussagen"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 neue Antwort",
+        "n=*": "{count: number notation=compact} neue Antworten"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 überarbeitete Antwort",
+        "n=*": "{count: number notation=compact} überarbeitete Antworten"
+      }
+    }
+  ],
+  "notification_new_response": "{username} hat eine Antwort eingereicht",
   "notification_follow_up_published": "Eine Folgeaktivität wurde veröffentlicht",
   "notification_new_opinion": "{username} hat eine Aussage hinzugefügt",
   "notification_contribution_approved": "Ihr Beitrag wurde freigegeben",
   "notification_contribution_rejected": "Ihr Beitrag wurde abgelehnt",
-  "notification_contribution_moved": "Ihr Beitrag wurde in den Moderationsverlauf verschoben",
+  "notification_contribution_moved": "Ihr Beitrag steht für die weitere Teilnahme nicht mehr zur Verfügung. Er bleibt im Moderationsverlauf sichtbar.",
   "notification_contribution_restored": "Ihr Beitrag wurde wiederhergestellt",
   "notification_contribution_unavailable": "Dieser Beitrag ist nicht mehr verfügbar.",
   "notification_current_reason": "Aktueller Grund für die Verschiebung",
@@ -642,8 +740,11 @@
   "participant_moderation_changed": "Der Inhalt, der Status oder die Einschränkungen haben sich geändert. Prüfen Sie die aktuellen Angaben, bevor Sie fortfahren.",
   "participant_moderation_saved": "Moderationsentscheidung gespeichert.",
   "participant_moderation_notice_posts": "Sie können keine Beiträge mehr einreichen oder bearbeiten.",
-  "participant_moderation_notice_all": "Sie können nicht mehr teilnehmen.",
+  "participant_moderation_notice_all": "Sie können keine Beiträge mehr einreichen oder bearbeiten. Sie können auch nicht mehr abstimmen, Aussagen in eine Rangfolge bringen oder Umfragen beantworten.",
   "participant_moderation_notice_lift": "Eine Einschränkung Ihrer Teilnahme wurde aufgehoben.",
+  "notification_lift_contributions": "Eine Einschränkung wurde aufgehoben. Im Projekt blieb das Einreichen und Bearbeiten von Beiträgen eingeschränkt.",
+  "notification_lift_all": "Eine Einschränkung wurde aufgehoben. Sie blieben von jeder Teilnahme am Projekt ausgeschlossen.",
+  "notification_lift_activities": "Eine Einschränkung auf Projektebene wurde aufgehoben. In einigen Aktivitäten galten weiterhin Einschränkungen.",
   "participant_moderation_notice_activity": "Aktivität: {title}",
   "participant_moderation_notice_project": "Projekt: {title}",
   "participant_qv_votes": "Stimmen",

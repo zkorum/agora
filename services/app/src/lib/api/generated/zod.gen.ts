@@ -5145,7 +5145,114 @@ export const zPostApiV1NotificationDecisionResponse = z.object({
  * Default Response
  */
 export const zPostApiV1NotificationInboxResponse = z.object({
+    refreshAfterMs: z.int().gte(1000).lte(2000000000).optional(),
+    suggestions: z.array(z.object({
+        projectSlugId: z.string().max(10),
+        projectTitle: z.string(),
+        conversationSlugId: z.string().max(10).optional(),
+        conversationTitle: z.string().optional(),
+        conversationType: z.enum([
+            'polis',
+            'prioritizing',
+            'gathering'
+        ]).optional()
+    })).max(12).optional(),
+    projectPreviews: z.array(z.object({
+        projectSlugId: z.string().max(10),
+        unreadCount: z.int().gte(0).lte(9007199254740991),
+        nextCursor: z.string().max(80).optional()
+    })).optional(),
+    counts: z.object({
+        action: z.int().gte(0).lte(9007199254740991),
+        personal: z.int().gte(0).lte(9007199254740991),
+        projects: z.int().gte(0).lte(9007199254740991)
+    }).optional(),
+    moreCategories: z.array(z.enum([
+        'action',
+        'personal',
+        'projects'
+    ])).optional(),
+    invitations: z.array(z.object({
+        kind: z.enum(['membership', 'ownership']),
+        invitationSlugId: z.string(),
+        title: z.string(),
+        subtitle: z.string().optional(),
+        projectSlugId: z.string().max(10).optional(),
+        expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/)
+    })).optional(),
+    unreadCount: z.int().gte(0).lte(9007199254740991).optional(),
+    sources: z.array(z.object({
+        slugId: z.string(),
+        projectSlugId: z.string().max(10),
+        projectTitle: z.string(),
+        publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
+        canManage: z.boolean(),
+        conversationTitle: z.string().optional(),
+        conversationSlugId: z.string().max(10).optional(),
+        prioritizationType: z.enum(['comparisons', 'qv']).optional()
+    })).optional(),
     notificationList: z.array(z.union([
+        z.object({
+            type: z.enum(['inbox_event']),
+            category: z.enum(['personal', 'projects']),
+            slugId: z.string(),
+            isRead: z.boolean(),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            kind: z.enum([
+                'created',
+                'listed',
+                'unlisted',
+                'published',
+                'closed',
+                'reopened',
+                'owner_added',
+                'owner_removed',
+                'role_changed',
+                'membership_removed',
+                'invitation_accepted',
+                'invitation_declined',
+                'access_gained',
+                'access_lost',
+                'participation_changed',
+                'approval_changed',
+                'contributions_changed',
+                'visibility_changed'
+            ]),
+            organizationName: z.string().optional(),
+            previousRole: z.enum([
+                'admin',
+                'manager',
+                'moderator'
+            ]).optional(),
+            role: z.enum([
+                'admin',
+                'manager',
+                'moderator'
+            ]).optional()
+        }),
+        z.object({
+            type: z.enum(['activity_summary']),
+            slugId: z.string(),
+            createdAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
+            isRead: z.boolean(),
+            kind: z.enum([
+                'contributions',
+                'review',
+                'milestone'
+            ]),
+            conversationSlugId: z.string().max(10),
+            conversationTitle: z.string(),
+            conversationType: z.enum([
+                'polis',
+                'prioritizing',
+                'gathering'
+            ]),
+            count: z.int().gte(0).lte(9007199254740991),
+            updatedCount: z.int().gte(0).lte(9007199254740991),
+            username: z.string().optional(),
+            contributionSlugId: z.string().max(10).optional(),
+            version: z.string()
+        }),
         z.union([
             z.object({
                 slugId: z.string().max(10),
@@ -5291,6 +5398,11 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                 'all',
                 'lifted'
             ]),
+            remainingRestriction: z.enum([
+                'contributions',
+                'all',
+                'activities'
+            ]).optional(),
             reason: z.enum([
                 'misleading',
                 'antisocial',
@@ -5326,6 +5438,17 @@ export const zPostApiV1NotificationInboxResponse = z.object({
                     'moved',
                     'restored'
                 ]),
+                moderationReason: z.enum([
+                    'misleading',
+                    'antisocial',
+                    'illegal',
+                    'doxing',
+                    'sexual',
+                    'spam',
+                    'off_topic',
+                    'other'
+                ]).optional(),
+                reason: z.string().optional(),
                 publicSlug: z.string().max(65).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
                 conversationSlugId: z.string().max(10),
                 conversationTitle: z.string()
@@ -5348,7 +5471,7 @@ export const zPostApiV1NotificationInboxResponse = z.object({
         }),
         isSticky: z.literal(true)
     })),
-    nextCursor: z.string().max(10).optional()
+    nextCursor: z.string().max(80).optional()
 });
 
 /**

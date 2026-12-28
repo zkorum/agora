@@ -1,6 +1,6 @@
 import { httpErrors } from "@fastify/sensible";
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
@@ -404,6 +404,7 @@ export async function applyModeration({
             throw httpErrors.badRequest();
         await tx.insert(decision).values({
             decisionSlugId,
+            createdAt: sql`clock_timestamp()`,
             moderatorId: userId,
             userId: authorId,
             projectId: parent.projectId,
@@ -526,7 +527,7 @@ export async function liftRestriction({
             .update(decision)
             .set({
                 liftedBy: userId,
-                liftedAt: new Date(),
+                liftedAt: sql`clock_timestamp()`,
                 liftSlugId: request.decisionSlugId,
                 liftNotificationId: await notify({ tx, userId: row.userId }),
             })

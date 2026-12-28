@@ -51,6 +51,7 @@ export const participantModerationNotice = z.strictObject({
     scope,
     title: z.string(),
     restriction: z.enum(["contributions", "all", "lifted"]),
+    remainingRestriction: z.enum(["contributions", "all", "activities"]).optional(),
     reason: zodModerationReason,
     explanation: z.string(),
 });

@@ -20,6 +20,353 @@ const anonymousStatus = {
   kind: "visitor",
 } satisfies PostApiV1AuthSessionResponse;
 
+test("the overview separates reviews from project groups and acknowledges only the activated summary version", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  const summary = {
+    type: "activity_summary",
+    kind: "contributions",
+    slugId: "recent",
+    createdAt: "2026-11-05T00:00:00Z",
+    isRead: false,
+    conversationSlugId: "water",
+    conversationTitle: "Rain tanks",
+    conversationType: "polis",
+    count: 1,
+    updatedCount: 0,
+    username: "river",
+    contributionSlugId: "tank",
+    version: "version1",
+  } satisfies PostApiV1NotificationInboxResponse["notificationList"][number];
+  const rows = [
+    summary,
+    {
+      ...summary,
+      slugId: "other",
+      conversationSlugId: "roads",
+      conversationTitle: "Road repairs",
+      createdAt: "2026-11-04T00:00:00Z",
+      kind: "milestone",
+      count: 10_000,
+    },
+    {
+      ...summary,
+      slugId: "mixed",
+      conversationSlugId: "parks",
+      conversationTitle: "Local parks",
+      conversationType: "prioritizing",
+      createdAt: "2026-11-03T00:00:00Z",
+      count: 2,
+      updatedCount: 3,
+    },
+    {
+      ...summary,
+      slugId: "single",
+      conversationSlugId: "wells",
+      conversationTitle: "Water wells",
+      conversationType: "gathering",
+      contributionSlugId: "spring",
+      createdAt: "2026-11-02T12:00:00Z",
+    },
+    {
+      ...summary,
+      slugId: "choice",
+      conversationSlugId: "pools",
+      conversationTitle: "New pools",
+      conversationType: "prioritizing",
+      contributionSlugId: "swim",
+      createdAt: "2026-11-02T08:00:00Z",
+    },
+    {
+      type: "import_completed",
+      slugId: "import",
+      createdAt: "2026-11-02T00:00:00Z",
+      isRead: true,
+      routeTarget: {
+        type: "import",
+        importSlugId: "upload",
+        conversationSlugId: "garden",
+      },
+      conversationTitle: "Garden plans",
+    },
+    {
+      ...summary,
+      kind: "review",
+      slugId: "pending",
+      conversationTitle: "Drainage",
+      conversationSlugId: "drains",
+      createdAt: "2026-11-01T00:00:00Z",
+    },
+  ] satisfies PostApiV1NotificationInboxResponse["notificationList"];
+  const sources = rows.map(({ slugId }) =>
+    slugId === "other"
+      ? {
+          slugId,
+          projectSlugId: "north",
+          publicSlug: "north-road",
+          projectTitle: "North",
+          canManage: false,
+        }
+      : {
+          slugId,
+          projectSlugId: "south",
+          publicSlug: "south-bank",
+          projectTitle: "South",
+          canManage: true,
+        },
+  );
+  await page.route("**/api/v1/notification/inbox", (route) => {
+    const body: unknown = route.request().postDataJSON();
+    const filtered =
+      typeof body === "object" &&
+      body !== null &&
+      "search" in body &&
+      body.search === "Drainage";
+    return route.fulfill({
+      json: {
+        notificationList: filtered
+          ? rows.filter((row) => row.slugId === "pending")
+          : rows,
+        sources,
+        unreadCount: 8,
+        stickyNotificationList: [],
+      } satisfies PostApiV1NotificationInboxResponse,
+    });
+  });
+  const marks: unknown[] = [];
+  await page.route("**/api/v1/notification/inbox/mark-read", (route) => {
+    expectBearerToken(route.request());
+    marks.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/notifications");
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("tab", { name: messages.notification_all }),
+  ).toHaveAttribute("aria-selected", "true");
+  await expect(main.getByText("Reached 10K participants")).toBeVisible();
+  const project = main.getByRole("button", { name: /South/ }).first();
+  await project.press("Enter");
+  await expect(project).toHaveAttribute("aria-expanded", "false");
+  await expect(main.getByText("Local parks")).toHaveCount(0);
+  await project.press("Space");
+  const review = main.getByRole("article").filter({ hasText: "Drainage" });
+  await expect(review.getByRole("link")).toHaveAttribute(
+    "href",
+    "/manage/activity/drains/moderation?filter=pending",
+  );
+  await expect(
+    review.getByRole("button", { name: messages.notification_mark_one }),
+  ).toHaveCount(0);
+  const parks = main.getByRole("article").filter({ hasText: "Local parks" });
+  await expect(parks.getByRole("link")).toHaveText(
+    "2 new statements · 3 edited statements",
+  );
+  await expect(parks.getByRole("link")).toHaveAttribute(
+    "href",
+    "/manage/activity/parks/moderation?filter=visible",
+  );
+  await expect(
+    page.getByRole("link", { name: /Notifications/ }),
+  ).toHaveAccessibleName("Notifications (8)");
+  await main.getByRole("button", { name: messages.notification_more }).click();
+  await expect(
+    main
+      .getByRole("article")
+      .filter({ hasText: "Water wells" })
+      .getByRole("link"),
+  ).toHaveAttribute(
+    "href",
+    "/manage/activity/wells/moderation?filter=visible#contribution-spring",
+  );
+  await expect(
+    main
+      .getByRole("article")
+      .filter({ hasText: "New pools" })
+      .getByRole("link"),
+  ).toHaveAttribute(
+    "href",
+    "/manage/activity/pools/moderation?filter=visible#contribution-swim",
+  );
+  await expect(
+    main
+      .getByRole("article")
+      .filter({ hasText: "Garden plans" })
+      .getByRole("link"),
+  ).toHaveAttribute("href", "/manage/activity/garden");
+  await main.getByRole("button", { name: messages.notification_less }).click();
+  await expect(main.getByText("New pools")).toHaveCount(0);
+  const search = main.getByRole("searchbox", {
+    name: messages.notification_search,
+  });
+  await search.fill("Drainage");
+  await expect(main.getByRole("article")).toHaveCount(1);
+  await expect(main.getByRole("article")).toContainText(
+    "1 submission needs review",
+  );
+  await expect(
+    main.getByRole("button", { name: messages.notification_mark_all }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Notifications (8)" }),
+  ).toBeVisible();
+  await search.clear();
+  await expect(parks).toBeVisible();
+  expect(marks).toEqual([]);
+  const statement = main
+    .getByRole("article")
+    .filter({ hasText: "Rain tanks" })
+    .getByRole("link");
+  await expect(statement).toHaveAttribute(
+    "href",
+    "/project/south-bank/activity/water?opinion=tank",
+  );
+  await statement.press("Enter");
+  await expect
+    .poll(() => marks)
+    .toEqual([{ slugId: "recent", version: "version1" }]);
+});
+
+test("one expansion scrolls through older project updates in place and Show less stops a pending read", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  await page.setViewportSize({ width: 390, height: 650 });
+  const release = Promise.withResolvers<undefined>();
+  const requests: string[] = [];
+  await page.route("**/api/v1/notification/inbox", async (route) => {
+    const body: unknown = route.request().postDataJSON();
+    const cursor =
+      typeof body === "object" && body && "lastSlugId" in body
+        ? body.lastSlugId
+        : undefined;
+    if (typeof cursor === "string") {
+      expect(body).toMatchObject({
+        category: "projects",
+        projectSlugId: "south",
+      });
+      requests.push(cursor);
+      if (cursor === "older2") await release.promise;
+    }
+    const start = cursor === "older2" ? 40 : cursor === "older1" ? 20 : 0;
+    const notificationList = Array.from({ length: 20 }, (_, i) => ({
+      type: "activity_summary" as const,
+      kind: "milestone" as const,
+      slugId: `milestone:a${String(start + i)}`,
+      createdAt: new Date(Date.UTC(2026, 10, 1, 0, -start - i)).toISOString(),
+      isRead: false,
+      conversationSlugId: `a${String(start + i)}`,
+      conversationTitle: `Activity ${String(start + i)}`,
+      conversationType: "polis" as const,
+      count: 10,
+      updatedCount: 0,
+      version: "10",
+    }));
+    await route.fulfill({
+      json: {
+        notificationList,
+        stickyNotificationList: [],
+        unreadCount: 60,
+        sources: notificationList.map(({ slugId }) => ({
+          slugId,
+          projectSlugId: "south",
+          projectTitle: "South",
+          canManage: true,
+        })),
+        projectPreviews: cursor
+          ? undefined
+          : [{ projectSlugId: "south", unreadCount: 60, nextCursor: "older1" }],
+        nextCursor: cursor === "older1" ? "older2" : undefined,
+      } satisfies PostApiV1NotificationInboxResponse,
+    });
+  });
+  await page.goto("/notifications");
+  const card = page.locator("[data-inbox-group]");
+  const rows = card.getByRole("article");
+  await expect(rows).toHaveCount(3);
+  await card.getByRole("button", { name: messages.notification_more }).click();
+  await expect(rows).toHaveCount(20);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(40);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect.poll(() => requests).toEqual(["older1", "older2"]);
+  const less = card.getByRole("button", { name: messages.notification_less });
+  await expect(less).toBeInViewport();
+  await less.click();
+  release.resolve(undefined);
+  await expect(rows).toHaveCount(3);
+  await expect(card.getByRole("button", { name: /South/ })).toBeFocused();
+  await expect(
+    page.getByRole("tab", { name: messages.notification_all }),
+  ).toHaveAttribute("aria-selected", "true");
+});
+
+test("Personal uses the server category and offers a retry for an unavailable notice without a destination", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  const marks: unknown[] = [];
+  const filters: boolean[] = [];
+  await page.route("**/api/v1/notification/inbox", (route) => {
+    const body: unknown = route.request().postDataJSON();
+    const personal =
+      typeof body === "object" &&
+      body !== null &&
+      "category" in body &&
+      body.category === "personal";
+    filters.push(personal);
+    const read = marks.length === 2;
+    return route.fulfill({
+      json: {
+        stickyNotificationList: [],
+        unreadCount: read ? 0 : 1,
+        notificationList: [
+          {
+            type: "opinion_unavailable",
+            slugId: "gone",
+            isRead: read,
+            createdAt: "2026-11-01T00:00:00Z",
+          },
+        ],
+      } satisfies PostApiV1NotificationInboxResponse,
+    });
+  });
+  await page.route("**/api/v1/notification/inbox/mark-read", (route) => {
+    marks.push(route.request().postDataJSON());
+    return route.fulfill({ status: marks.length === 1 ? 400 : 204 });
+  });
+  await page.goto("/notifications");
+  const main = page.getByRole("main");
+  await main
+    .getByRole("tab", {
+      name: messages.notification_personal,
+    })
+    .click();
+  await expect.poll(() => filters.at(-1)).toBe(true);
+  await main
+    .getByRole("button", { name: messages.notification_mark_one })
+    .press("Enter");
+  await expect(
+    main.getByText(messages.notification_mark_read_error),
+  ).toBeVisible();
+  expect(marks).toEqual([{ slugId: "gone" }]);
+  await main.getByRole("button", { name: messages.auth_retry }).click();
+  await expect(
+    main.getByRole("button", { name: messages.notification_mark_one }),
+  ).toHaveCount(0);
+  await main
+    .getByRole("tab", { name: messages.notification_all, exact: true })
+    .click();
+  await expect(
+    main.getByText(messages.participant_statement_unavailable),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: messages.notification_mark_one }),
+  ).toHaveCount(0);
+  expect(marks).toEqual([{ slugId: "gone" }, { slugId: "gone" }]);
+});
+
 test("an older export notice opens the exact current receipt and checks Analysis and Download separately", async ({
   page,
 }) => {
@@ -141,6 +488,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   );
 
   await page.goto("/fr/notifications");
+  await page.getByRole("tab", { name: fr.notification_personal }).click();
   const trigger = page
     .getByRole("button", { name: fr.notification_export_started })
     .last();
@@ -187,7 +535,7 @@ test("an older export notice opens the exact current receipt and checks Analysis
   await expect(trigger).toBeFocused();
   await expect.poll(scroll).toBe(top);
   expect(unexpected).toEqual([]);
-  expect(marks).toBe(1);
+  expect(marks).toBe(0);
   expect(await page.pageErrors()).toEqual([]);
 });
 
@@ -215,7 +563,7 @@ test("cancelling login on a private inbox bookmark keeps its address and makes n
   expect(inboxRequests).toEqual([]);
 });
 
-test("a known guest sees their private inbox only for the current identity and acknowledges it in the foreground", async ({
+test("a known guest sees their private inbox only for the current identity without automatic acknowledgements", async ({
   page,
   context,
 }) => {
@@ -282,8 +630,8 @@ test("a known guest sees their private inbox only for the current identity and a
     });
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
   });
-  await expect.poll(() => marks).toBe(1);
-  // A later session check can retire this guest without a page navigation.
+  await page.clock.fastForward(31_000);
+  expect(marks).toBe(0);
   await mockSession({ page, session: anonymousStatus });
   await page.clock.fastForward(31_000);
   await context.setOffline(true);
@@ -324,7 +672,33 @@ async function checkScrollTitle(page: Page) {
   await expect(compactTitle).toBeHidden();
 }
 
-test("a live alert updates the workspace badge and shows the activity from the inbox", async ({
+test("the badge refreshes at invitation expiry without a stream event", async ({
+  page,
+}) => {
+  await mockSession({ page, session: signedInSession });
+  await page.route("**/api/v1/realtime/stream", (route) =>
+    route.fulfill({ status: 503, headers: { "Retry-After": "60" } }),
+  );
+  let reads = 0;
+  await page.route("**/api/v1/notification/inbox", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        notificationList: [],
+        stickyNotificationList: [],
+        unreadCount: reads === 1 ? 1 : 0,
+        refreshAfterMs: reads === 1 ? 1500 : undefined,
+      } satisfies PostApiV1NotificationInboxResponse,
+    });
+  });
+  await page.goto("/projects");
+  const link = page.getByRole("link", { name: /Notifications/ });
+  await expect(link).toHaveAccessibleName("Notifications (1)");
+  await expect(link).toHaveAccessibleName("Notifications");
+  expect(reads).toBe(2);
+});
+
+test("a burst of inbox changes refreshes only the badge until the inbox opens", async ({
   page,
 }) => {
   await mockSession({ page, session: signedInSession });
@@ -352,14 +726,23 @@ test("a live alert updates the workspace badge and shows the activity from the i
       opinionSlugId: "rain",
     },
   } satisfies PostApiV1NotificationInboxResponse["notificationList"][number];
-  await page.route("**/api/v1/notification/inbox", (route) =>
-    route.fulfill({
+  const requests: boolean[] = [];
+  await page.route("**/api/v1/notification/inbox", (route) => {
+    const body: unknown = route.request().postDataJSON();
+    const badgeOnly =
+      typeof body === "object" &&
+      body !== null &&
+      "badgeOnly" in body &&
+      body.badgeOnly === true;
+    requests.push(badgeOnly);
+    return route.fulfill({
       json: {
-        notificationList: available ? [notice] : [],
+        notificationList: available && !badgeOnly ? [notice] : [],
+        unreadCount: available ? 1 : 0,
         stickyNotificationList: [],
       },
-    }),
-  );
+    });
+  });
   await page.route("**/api/v1/notification/inbox/mark-all-read", (route) =>
     route.fulfill({ status: 204 }),
   );
@@ -369,8 +752,12 @@ test("a live alert updates the workspace badge and shows the activity from the i
   const link = page.getByRole("link", { name: /Notifications/ });
   await expect(link).toHaveAccessibleName("Notifications");
   available = true;
-  delivery.resolve("event: notification\ndata: {}\n\n".repeat(3));
+  delivery.resolve(
+    `event: connected\ndata: {"timestamp":1,"userId":"${signedInSession.userId}"}\n\n` +
+      'event: inbox_changed\ndata: {"timestamp":1}\n\n'.repeat(20),
+  );
   await expect(link).toHaveAccessibleName("Notifications (1)");
+  expect(requests).toEqual([true, true]);
   await link.click();
   await page.setViewportSize({ width: 360, height: 650 });
   const row = page.getByRole("article").filter({ hasText: notice.message });
@@ -383,9 +770,10 @@ test("a live alert updates the workspace badge and shows the activity from the i
     true,
   );
   await expect(row.locator("time")).toBeInViewport({ ratio: 1 });
+  expect(requests.at(-1)).toBe(false);
 });
 
-test("opening the inbox acknowledges regular alerts; the email reminder stays pinned through pagination and retry", async ({
+test("explicitly marking all survives a lost response; the email reminder stays pinned through pagination and retry", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1100, height: 650 });
@@ -404,7 +792,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
           opinionSlugId: `s${String(index)}`,
         },
         isRead: false,
-        numVotes: 1,
+        numVotes: index === 0 ? 10_000 : 1,
         message: `<p>Statement ${String(index)}</p>`,
         isSeed: false,
       }) satisfies PostApiV1NotificationInboxResponse["notificationList"][number],
@@ -433,6 +821,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       const oldest = {
         ...rows[0],
         slugId: "oldest",
+        routeTarget: { ...rows[0].routeTarget, opinionSlugId: "oldest" },
         message: olderReads === 1 ? "Oldest statement" : "Updated statement",
         isRead: true,
         createdAt: "2026-10-01T00:00:00Z",
@@ -453,6 +842,7 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
     await route.fulfill({
       json: {
         nextCursor: "n19",
+        unreadCount: marks ? 0 : 20,
         stickyNotificationList: [
           {
             type: "security_add_email",
@@ -479,8 +869,16 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
       .filter({ hasText: "Statement 0" })
       .getByRole("link"),
   ).toHaveAttribute("href", "/activity/activity?opinion=s0");
+  expect(marks).toBe(0);
+  await expect(
+    page.getByText("10K people voted on your statement"),
+  ).toBeVisible();
+  await page.getByRole("tab", { name: messages.notification_personal }).click();
+  await page
+    .getByRole("button", { name: messages.notification_mark_all })
+    .click();
   await expect.poll(() => marks).toBe(1);
-  await expect(inboxLink).toHaveAccessibleName("Notifications (1)");
+  await expect(inboxLink).toHaveAccessibleName("Notifications");
   await checkScrollTitle(page);
   await page.setViewportSize({ width: 390, height: 650 });
   await checkScrollTitle(page);
@@ -519,7 +917,9 @@ test("opening the inbox acknowledges regular alerts; the email reminder stays pi
   await expect(loadError).toHaveCount(0);
   await expect(page.getByText("Statement 0", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(messages.notification_unread, { exact: true }),
+    page
+      .getByRole("article")
+      .getByText(messages.notification_unread, { exact: true }),
   ).toHaveCount(0);
   await page.getByText("Oldest statement").scrollIntoViewIfNeeded();
   await expect(page.getByText("Updated statement")).toBeInViewport();

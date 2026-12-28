@@ -391,11 +391,112 @@
   "notification_more_error": "Мурунку билдирмелерди жүктөө мүмкүн болгон жок.",
   "notification_mark_read_error": "Билдирмелер окулду деп белгиленгенин ырастоо мүмкүн болгон жок.",
   "notification_unread": "Окула элек",
+  "notification_all": "Баары",
+  "notification_action_required": "Аракет керек",
+  "notification_personal": "Жеке",
+  "notification_project_updates": "Долбоор жаңылыктары",
+  "notification_see_all": "Баарын көрүү",
+  "notification_collapse_all": "Баарын жыйноо",
+  "notification_expand_all": "Баарын жайып ачуу",
+  "notification_today": "Бүгүн",
+  "notification_yesterday": "Кечээ",
+  "notification_join": "«{organization}» уюмуна кошулууга чакыруу",
+  "notification_co_own": "«{project}» долбооруна биргелешип ээлик кылууга чакыруу",
+  "notification_created": "Командаңыздын мүчөсү бул долбоорду түздү",
+  "notification_published": "Командаңыздын мүчөсү иш-чара жарыялады",
+  "notification_role_changed": "Уюмдагы ролуңуз өзгөрдү",
+  "notification_invitation_accepted": "Чакырууңуз кабыл алынды",
+  "notification_invitation_declined": "Чакырууңуз четке кагылды",
+  "notification_access_gained": "Сиз бул долбоорго кирүү укугуна ээ болдуңуз",
+  "notification_access_lost": "Сиз долбоорго кирүү укугунан ажырадыңыз",
+  "notification_participation_changed": "Катышуу талаптары өзгөрдү",
+  "notification_approval_changed": "Жарыялоодон мурун жактыруу талаптары өзгөрдү",
+  "notification_contributions_changed": "Материал жөнөтүүгө берилген уруксаттар өзгөрдү",
+  "notification_visibility_changed": "Жооптордун көрүнүү жөндөөлөрү өзгөрдү",
+  "notification_lift_contributions": "Чектөө алып салынды. Ошол учурда долбоордо материалдарды жарыялоого жана түзөтүүгө коюлган чектөө күчүндө калган.",
+  "notification_lift_all": "Чектөө алып салынды. Ошол учурда долбоордо катышуунун бардык түрүнө салынган тыюу күчүндө калган.",
+  "notification_lift_activities": "Долбоор деңгээлинде коюлган чектөө алып салынды. Ошол учурда айрым иш-чараларда чектөөлөр күчүндө калган.",
+  "notification_unread_filter": "Окула элек",
+  "notification_mark_all": "Баарын окулду деп белгилөө",
+  "notification_mark_one": "Окулду деп белгилөө",
+  "notification_more": "Көбүрөөк көрсөтүү",
+  "notification_less": "Азыраак көрсөтүү",
+  "notification_caught_up": "Окула элек билдирмелер жок.",
+  "notification_other": "Башка билдирмелер",
+  "notification_search": "Билдирмелерди издөө",
+  "notification_filter_type": "Билдирменин түрү",
+  "notification_filter_all": "Бардык түрлөрү",
+  "notification_filter_contributions": "Салымдар",
+  "notification_filter_milestones": "Катышуучулардын саны боюнча маанилүү чектер",
+  "notification_filter_votes": "Добуштар",
+  "notification_filter_follow_ups": "Кийинки иш-чаралар",
+  "notification_filter_jobs": "Импорт жана экспорт",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 материал текшерүүнү күтүп жатат",
+        "n=*": "{count: number notation=compact} материал текшерүүнү күтүп жатат"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "Биринчи катышуучу кошулду",
+        "n=*": "Катышуучулардын саны {count: number notation=compact} адамга жетти"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 жаңы пикир",
+        "n=*": "{count: number notation=compact} жаңы пикир"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 түзөтүлгөн пикир",
+        "n=*": "{count: number notation=compact} түзөтүлгөн пикир"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 жаңы жооп",
+        "n=*": "{count: number notation=compact} жаңы жооп"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "1 түзөтүлгөн жооп",
+        "n=*": "{count: number notation=compact} түзөтүлгөн жооп"
+      }
+    }
+  ],
+  "notification_new_response": "{username} жооп жөнөттү",
   "notification_follow_up_published": "Кийинки иш-чара жарыяланды",
   "notification_new_opinion": "{username} пикир кошту",
   "notification_contribution_approved": "Сиздин салымыңыз жактырылды",
   "notification_contribution_rejected": "Сиздин салымыңыз четке кагылды",
-  "notification_contribution_moved": "Сиз жөнөткөн материал «Модерация тарыхы» бөлүмүнө жылдырылды",
+  "notification_contribution_moved": "Сиз жөнөткөн материал иш-чарадан алынды, бирок аны «Модерация тарыхы» бөлүмүнөн дагы эле көрүүгө болот",
   "notification_contribution_restored": "Сиздин салымыңыз калыбына келтирилди",
   "notification_contribution_unavailable": "Бул салым мындан ары жеткиликтүү эмес.",
   "notification_current_reason": "Жылдыруунун учурдагы себеби",
@@ -646,7 +747,7 @@
   "participant_moderation_changed": "Мазмун, анын абалы же чектөөлөр өзгөрдү. Улантуудан мурун акыркы маалыматты карап чыгыңыз.",
   "participant_moderation_saved": "Модерация боюнча чечим сакталды.",
   "participant_moderation_notice_posts": "Мындан ары материалдарды жарыялай же түзөтө албайсыз.",
-  "participant_moderation_notice_all": "Мындан ары катыша албайсыз.",
+  "participant_moderation_notice_all": "Мындан ары материалдарды жарыялай же түзөтө албайсыз, добуш бере албайсыз, пикирлерди иреттей албайсыз жана сурамжылоолорго жооп бере албайсыз.",
   "participant_moderation_notice_lift": "Катышууга коюлган чектөө алып салынды.",
   "participant_moderation_notice_activity": "Иш-чара: {title}",
   "participant_moderation_notice_project": "Долбоор: {title}",

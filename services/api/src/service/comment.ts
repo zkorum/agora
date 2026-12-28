@@ -44,10 +44,8 @@ import {
     voteTable,
 } from "@/shared-backend/schema.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
-import {
-    createOpinionNotifications,
-    getProjectNotificationRecipientIds,
-} from "./notification.js";
+import { recordInboxContribution } from "./inboxContribution.js";
+import { notifyLegacyStatement } from "./legacyStatementNotification.js";
 import { scheduleConversationAnalysisRefresh } from "@/shared-backend/conversationCounters.js";
 import { createConversationViewSnapshotsFromCurrentState } from "./conversationViewSnapshot.js";
 import {
@@ -3782,11 +3780,20 @@ export async function postNewOpinion(
             userAgent: props.userAgent,
             now,
             currentDisplayLanguage: props.currentDisplayLanguage,
-            persist: async ({ tx: transactionDb, ...context }) =>
-                await persistNewOpinion({
+            persist: async ({ tx: transactionDb, ...context }) => {
+                const saved = await persistNewOpinion({
                     transactionDb,
                     participationContext: context,
-                }),
+                });
+                if (!isSeed)
+                    await recordInboxContribution({
+                        tx: transactionDb,
+                        conversationId: context.conversationId,
+                        contributionSlugId: opinionSlugId,
+                        edit: false,
+                    });
+                return saved;
+            },
         });
     };
     const persisted = await persist();
@@ -3848,29 +3855,19 @@ export async function postNewOpinion(
             }
         }
 
-        // Notify members of the project's owning organizations after statement creation.
         if (!isSeed) {
             try {
-                const recipientUserIds =
-                    await getProjectNotificationRecipientIds({
-                        db,
-                        conversationId: participationContext.conversationId,
-                        excludeUserId: participationContext.participantId,
-                    });
-                if (recipientUserIds.length > 0) {
-                    await createOpinionNotifications({
-                        db,
-                        recipientUserIds,
-                        opinionAuthorId: participationContext.participantId,
-                        opinionId,
-                        conversationId: participationContext.conversationId,
-                        conversationSlugId,
-                        opinionSlugId,
-                        opinionContent: commentBody,
-                        username: opinionItem.username,
-                        realtimeSSEManager,
-                    });
-                }
+                await notifyLegacyStatement({
+                    db,
+                    realtimeSSEManager,
+                    opinionId,
+                    opinionSlugId,
+                    conversationSlugId,
+                    conversationId: participationContext.conversationId,
+                    opinionAuthorId: participationContext.participantId,
+                    opinionContent: commentBody,
+                    username: opinionItem.username,
+                });
             } catch (error) {
                 logApiError({
                     logger: log,

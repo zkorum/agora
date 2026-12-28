@@ -4,7 +4,7 @@ import {
   getExponentialBackoffDelayMs,
   parseRetryAfterMs,
   shouldRetrySSEStatus,
-} from "./backoff";
+} from "../../shared/utils/sseBackoff";
 
 describe("getExponentialBackoffDelayMs", () => {
   it("grows exponentially and caps the jitter range", () => {

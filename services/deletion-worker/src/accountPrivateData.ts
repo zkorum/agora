@@ -31,6 +31,8 @@ import {
   guestSignInTable as guest,
   mappingSetupSaveTable,
   mediaAssetTable as media,
+  inboxReceiptTable,
+  inboxEventTable,
   notificationContributionDecisionTable,
   notificationExportTable,
   notificationImportTable,
@@ -55,8 +57,8 @@ import {
 import type { Page } from "./accountPurge.js";
 
 export async function eraseNotifications({ db, userId, limit }: Page) {
-  // Detail integrity is deferred until commit. Remove both sides, including
-  // notices sent to other accounts that identify the deleted author.
+  await db.delete(inboxEventTable).where(eq(inboxEventTable.userId, userId));
+  await db.delete(inboxReceiptTable).where(eq(inboxReceiptTable.userId, userId));
   const rows = await db
     .select({ id: notification.id })
     .from(notification)

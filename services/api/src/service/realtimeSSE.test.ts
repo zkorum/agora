@@ -232,6 +232,7 @@ describe("realtime SSE delivery", () => {
             isRead: false,
             createdAt: new Date(),
         });
+        manager.refreshInboxes(new Set(["guest-a"]));
         manager.broadcastToConversationSubscribersExcept({
             conversationSlugId,
             excludeUserId: "guest-a",
@@ -243,7 +244,10 @@ describe("realtime SSE delivery", () => {
         });
         expect(guest.events).toEqual(["connected", "subscription_ready"]);
         await manager.finishReplay(guest.reply);
-        expect(guest.events.slice(2)).toEqual(["notification"]);
+        expect(guest.events.slice(2)).toEqual([
+            "notification",
+            "inbox_changed",
+        ]);
         expect(subscriber.frames.slice(2).map(({ id }) => id)).toEqual([
             "delivery:3",
             undefined,

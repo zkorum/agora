@@ -386,12 +386,110 @@
   "notification_load_error": "לא ניתן היה לטעון את ההתראות.",
   "notification_more_error": "לא ניתן היה לטעון התראות קודמות.",
   "notification_mark_read_error": "לא ניתן היה לוודא שההתראות סומנו כנקראו.",
-  "notification_unread": "לא נקראה",
+  "notification_unread": "טרם קראתי",
+  "notification_all": "הכול",
+  "notification_action_required": "נדרשת פעולה",
+  "notification_personal": "אישיות",
+  "notification_project_updates": "עדכוני פרויקטים",
+  "notification_see_all": "הצגת הכול",
+  "notification_collapse_all": "כיווץ הכול",
+  "notification_expand_all": "הרחבת הכול",
+  "notification_today": "היום",
+  "notification_yesterday": "אתמול",
+  "notification_join": "הזמנה להצטרף לארגון {organization}",
+  "notification_co_own": "הזמנה לבעלות משותפת על הפרויקט {project}",
+  "notification_created": "מישהו מהצוות יצר את הפרויקט הזה",
+  "notification_published": "מישהו מהצוות פרסם פעילות",
+  "notification_role_changed": "התפקיד שלך בארגון השתנה",
+  "notification_invitation_accepted": "ההזמנה ששלחת אושרה",
+  "notification_invitation_declined": "ההזמנה ששלחת נדחתה",
+  "notification_access_gained": "קיבלת גישה לפרויקט הזה",
+  "notification_access_lost": "אין לך עוד גישה לאחד הפרויקטים",
+  "notification_participation_changed": "תנאי ההשתתפות השתנו",
+  "notification_approval_changed": "דרישות האישור לפני הפרסום השתנו",
+  "notification_contributions_changed": "ההרשאות לשליחת תוכן השתנו",
+  "notification_visibility_changed": "ההרשאות לצפייה בתגובות השתנו",
+  "notification_unread_filter": "טרם קראתי",
+  "notification_mark_all": "לסמן את כל ההתראות כנקראו",
+  "notification_mark_one": "לסמן כנקראה",
+  "notification_more": "הצגת עוד",
+  "notification_less": "הצגת פחות",
+  "notification_caught_up": "אין התראות שלא נקראו.",
+  "notification_other": "התראות אחרות",
+  "notification_search": "חיפוש בהתראות",
+  "notification_filter_type": "סוג ההתראה",
+  "notification_filter_all": "כל הסוגים",
+  "notification_filter_contributions": "היגדים ותגובות",
+  "notification_filter_milestones": "אבני דרך במספר המשתתפים",
+  "notification_filter_votes": "הצבעות",
+  "notification_filter_follow_ups": "פעילויות המשך",
+  "notification_filter_jobs": "ייבוא וייצוא",
+  "notification_pending": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "הגשה אחת ממתינה לבדיקה",
+        "n=*": "{count: number notation=compact} הגשות ממתינות לבדיקה"
+      }
+    }
+  ],
+  "notification_participants": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "הצטרף המשתתף הראשון",
+        "n=*": "מספר המשתתפים הגיע ל־{count: number notation=compact}"
+      }
+    }
+  ],
+  "notification_new_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "היגד חדש אחד",
+        "n=*": "{count: number notation=compact} היגדים חדשים"
+      }
+    }
+  ],
+  "notification_updated_statements": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "היגד אחד שנערך",
+        "n=*": "{count: number notation=compact} היגדים שנערכו"
+      }
+    }
+  ],
+  "notification_new_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "תגובה חדשה אחת",
+        "n=*": "{count: number notation=compact} תגובות חדשות"
+      }
+    }
+  ],
+  "notification_updated_responses": [
+    {
+      "declarations": ["input count", "local n = count: plural"],
+      "selectors": ["n"],
+      "match": {
+        "n=one": "תגובה אחת שנערכה",
+        "n=*": "{count: number notation=compact} תגובות שנערכו"
+      }
+    }
+  ],
+  "notification_new_response": "התקבלה תגובה מאת {username}",
   "notification_follow_up_published": "פורסמה פעילות המשך",
   "notification_new_opinion": "נוסף היגד מאת {username}",
   "notification_contribution_approved": "התרומה שלך אושרה",
   "notification_contribution_rejected": "התרומה שלך נדחתה",
-  "notification_contribution_moved": "התרומה שלך הועברה להיסטוריית ניהול התוכן",
+  "notification_contribution_moved": "התרומה שלך הוסרה מאזור ההשתתפות, אך עדיין אפשר לראות אותה בהיסטוריית ניהול התוכן.",
   "notification_contribution_restored": "התרומה שלך שוחזרה",
   "notification_contribution_unavailable": "התרומה הזו כבר לא זמינה.",
   "notification_current_reason": "הסיבה הנוכחית להעברה",
@@ -638,8 +736,11 @@
   "participant_moderation_changed": "התוכן, הסטטוס או ההגבלות השתנו. יש לבדוק את הפרטים העדכניים לפני ההמשך.",
   "participant_moderation_saved": "ההחלטה בנושא ניהול התוכן נשמרה.",
   "participant_moderation_notice_posts": "אין לך עוד אפשרות לפרסם היגדים ותגובות או לערוך אותם.",
-  "participant_moderation_notice_all": "אין לך עוד אפשרות להשתתף.",
+  "participant_moderation_notice_all": "אין לך עוד אפשרות לפרסם היגדים ותגובות, לערוך אותם, להצביע, לדרג או לענות על סקרים.",
   "participant_moderation_notice_lift": "הוסרה הגבלה על ההשתתפות שלך.",
+  "notification_lift_contributions": "הוסרה הגבלה. באותו זמן עדיין חלה בפרויקט הגבלה על פרסום ועריכה.",
+  "notification_lift_all": "הוסרה הגבלה. באותו זמן עדיין לא הייתה לך אפשרות להשתתף בפרויקט בשום דרך.",
+  "notification_lift_activities": "הוסרה הגבלה ברמת הפרויקט. בחלק מהפעילויות נותרו הגבלות.",
   "participant_moderation_notice_activity": "פעילות: {title}",
   "participant_moderation_notice_project": "פרויקט: {title}",
   "participant_qv_votes": "קולות",

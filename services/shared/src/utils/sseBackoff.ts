@@ -25,7 +25,6 @@ export function getExponentialBackoffDelayMs({
     initialDelayMs * multiplier ** failureCount,
     maximumDelayMs
   );
-  // Equal jitter avoids immediate retries while spreading reconnect attempts.
   const jitteredDelay = Math.round(
     exponentialMaximum * (0.5 + randomUnitInterval * 0.5)
   );

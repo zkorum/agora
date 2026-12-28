@@ -20,6 +20,7 @@
   } from "#lib/api/active-session.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
+  import { createLiveRead } from "#lib/api/live-read.js";
   import {
     type BallotUpdate,
     createMappingBallot,
@@ -73,7 +74,7 @@
   import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import { focusedMenuTrigger } from "./focused-menu-trigger.js";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
-  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
   import { createMappingOpinionTarget } from "./mapping-opinion-target.svelte.js";
   import { opinionList } from "./opinion-list.js";
