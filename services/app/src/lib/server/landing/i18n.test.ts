@@ -28,6 +28,24 @@ const englishPostPaths = Object.keys(posts).filter((path) =>
 );
 const translatedLocales = locales.filter((locale) => locale !== baseLocale);
 
+function faqCoverage(locale: string) {
+  return getFaqContent(locale).groups.map((group) =>
+    group.items.map((item) => ({
+      hasQuestion: Boolean(item.question.trim()),
+      hasAnswer: Boolean(item.answer.trim()),
+      bullets: item.bullets?.length,
+      hasClosing: Boolean(item.closing?.trim()),
+      comparisonRows: item.comparison?.rows.length,
+      conversationGuide: item.conversationGuide,
+      prioritizationGuide: item.prioritizationGuide,
+      links: Array.from(
+        `${item.answer} ${item.closing ?? ""}`.matchAll(/\]\(([^)]+)\)/g),
+        (match) => match[1],
+      ).sort(),
+    })),
+  );
+}
+
 describe("landing localization", () => {
   it("supports the shared display languages in order", () => {
     expect([...locales]).toEqual(
@@ -70,6 +88,23 @@ describe("landing localization", () => {
       expect(
         items.some((item) => item.answer.includes("](/activity/nRAynpw)")),
       ).toBe(true);
+    },
+  );
+
+  it.each(translatedLocales)(
+    "includes the same FAQ sections, answers, guides and links in %s",
+    (locale) => {
+      expect(faqCoverage(locale)).toEqual(faqCoverage(baseLocale));
+    },
+  );
+
+  it.each(translatedLocales)(
+    "includes both interactive guides and the skill download in the %s facilitation guide",
+    (locale) => {
+      const guide = posts[`/src/lib/posts/${locale}/facilitation-guide.md`];
+      expect(guide).toContain("<!-- conversation-type-guide -->");
+      expect(guide).toContain("<!-- prioritization-method-picker -->");
+      expect(guide).toContain("/downloads/agora-facilitation.zip");
     },
   );
 

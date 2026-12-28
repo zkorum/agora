@@ -1,6 +1,6 @@
 ---
-title: "Mit Agora Veranstaltungen und Beteiligungsprojekte moderieren"
-description: "Ein praktischer Leitfaden zur Nutzung von Agora bei Veranstaltungen, Konferenzen, Workshops und längeren Deliberationsprojekten."
+title: "Agora in der Praxis: Ein Leitfaden nach Anwendungsfall"
+description: "Planen Sie ein Treffen, einen Workshop oder eine Konsultation mit Ideensammlung, Meinungsbild und Priorisierung. Erfahren Sie, welche Aktivitäten zu Ihrem Projekt passen und wie Sie sie durchführen."
 author: "Agora-Team"
 date: "2025-09-01"
 type: "guide"
@@ -8,161 +8,133 @@ thumbnail: "/images/facilitation-guide-thumbnail.jpg"
 image: "/images/facilitation-guide-thumbnail.jpg"
 ---
 
-Agora ersetzt persönliche Treffen, Versammlungen, Workshops oder Online-Veranstaltungen nicht. Es ergänzt diese.
+Agora hilft Gruppen, sich ein Bild von den unterschiedlichen Standpunkten zu machen und gemeinsam zu entscheiden, was am wichtigsten ist. Nutzen Sie Agora begleitend zu Ihren Treffen, Workshops oder Versammlungen.
 
-Fragen Sie zuerst: „Wie sollen die Menschen hier mitentscheiden?“ Die Wahl des Werkzeugs kommt danach. Mit Agora können Sie zuhören, Meinungsunterschiede sichtbar machen, Gemeinsamkeiten finden, Ideen sammeln und Vorschläge priorisieren.
-
-Für den Einstieg macht es einen Unterschied, ob Sie eine einzelne Veranstaltung planen oder einen längeren Beteiligungsprozess begleiten. Beides lässt sich mit Agora gestalten.
-
-## Welche Aktivität soll ich wählen?
+## Drei Arten von Aktivitäten
 
 <!-- conversation-type-guide -->
 
-So starten Sie mit einem Meinungsbild:
+Für ein kurzes Brainstorming können Sie direkt mit einem **Meinungsbild** beginnen, um zu sehen, wo die Ansichten auseinandergehen. Wenn Sie eine Rangliste möchten, starten Sie mit der **Priorisierung**. Wenn es zum Ablauf passt, können die Teilnehmenden während der Abstimmung eigene Ideen hinzufügen.
 
-- **Beginnen Sie mit Startaussagen.** Formulieren Sie einige klare Aussagen, denen die Teilnehmenden zustimmen oder widersprechen können.
-- **Sammeln Sie Sichtweisen.** Die Teilnehmenden stimmen über die Aussagen ab und können eigene hinzufügen.
-- **Machen Sie das Meinungsbild sichtbar.** Schauen Sie sich an, welche Meinungsgruppen entstanden sind und worüber sie sich uneinig sind.
-- **Finden Sie Gemeinsamkeiten.** Welche Aussagen erhalten Unterstützung aus unterschiedlichen Meinungsgruppen?
-- **Wandeln Sie Erkenntnisse in Maßnahmen um** mit Berichten, Zusammenfassungen und dem Priorisierungsmodus, wenn die Gruppe eine Rangliste von Vorschlägen benötigt.
+Nutzen Sie die **Ideensammlung**, wenn die Teilnehmenden Zeit brauchen, um ihre Ideen auszuarbeiten, und Sie die Beiträge vor Beginn der nächsten Aktivität sichten möchten. Sie können jederzeit eine weitere Aktivität anschließen. Zeigt das Meinungsbild Gemeinsamkeiten, lassen Sie die Teilnehmenden die gemeinsam getragenen Vorschläge nach Wichtigkeit ordnen. Gehen bei der Ideensammlung mehrere Fassungen einer Idee ein, behalten Sie diejenigen bei, die unterschiedliche Reaktionen hervorrufen könnten. Im Meinungsbild sehen Sie, wie die einzelnen Formulierungen ankommen.
 
-Wählen Sie Ihren Weg:
+## Ihr Projekt mit dem Agora-Skill planen
 
-- [Ich plane eine Veranstaltung oder Konferenz](#events-and-conferences)
-- [Ich gestalte ein Deliberationsprojekt](#deliberation-projects)
+Fügen Sie den Agora-Skill für die Moderation Ihrem KI-Tool hinzu und beschreiben Sie Ihr Projekt in eigenen Worten. Der Skill kann Ihnen helfen, eine Aktivität auszuwählen, Aussagen aus Ihrem eigenen Material zu formulieren und die Vorbereitung, den Ablauf und die Nachbereitung zu planen.
+
+<a href="/downloads/agora-facilitation.zip" download>Agora-Skill für die Moderation herunterladen</a>
+
+## Finden Sie Ihren Anwendungsfall
+
+- [Organisationen](#organizations)
+- [Gemeinschaften und Veranstaltungen](#communities-and-events)
+- [Bürgerbeteiligung](#civic-engagement)
+- [Politik und Forschung](#policy-and-research)
+
+<h3 id="organizations">Organisationen</h3>
+
+Für Unternehmen, gemeinnützige Organisationen und Schulen.
+
+- **Schnell Ideen sammeln und ordnen.** Starten Sie die Priorisierung mit einer vorbereiteten Liste oder lassen Sie die Teilnehmenden während der Abstimmung eigene Ideen hinzufügen.
+- **Prioritäten für einen Fahrplan oder Maßnahmenplan setzen.** Beginnen Sie mit einer Ideensammlung und lassen Sie die Vorschläge anschließend bei der Priorisierung in eine Rangfolge bringen.
+- **Herausfinden, wie ein Team zu einem Thema steht.** Erstellen Sie ein Meinungsbild.
+- **Sich auf gemeinsame Regeln oder Grundsätze einigen.** Finden Sie mit dem Meinungsbild Gemeinsamkeiten und ermitteln Sie anschließend mit der Priorisierung, was am wichtigsten ist.
+
+Beim Start-up Leviathan erstellte das 30-köpfige Team ein Meinungsbild zum Einsatz von KI. Anschließend ordnete es die Ideen, die beide Meinungsgruppen unterstützten, nach Wichtigkeit. Am Ende des Tages lag der Entwurf einer KI-Charta vor. [Lesen Sie die Fallstudie zu Leviathan](/resources/ai-charter-workshop).
 
 <a id="events-and-conferences"></a>
 
-## Agora für Veranstaltungen und Konferenzen
+<h3 id="communities-and-events">Gemeinschaften und Veranstaltungen</h3>
 
-Auf einer Veranstaltung macht Agora das Meinungsbild zu einem Thema in Echtzeit sichtbar. Die Teilnehmenden sehen die Bandbreite der Sichtweisen im Raum, erkennen Gemeinsamkeiten und erfahren, welche Fragen eine vertiefte Diskussion verdienen.
+Für Konferenzen, Workshops, Livestreams und Treffen in der Gemeinschaft.
 
-Dies eignet sich besonders gut für Podiumsdiskussionen, Konferenzen, Workshops, Livestreams und hybride Veranstaltungen, bei denen viele Menschen zuhören, aber nur wenige sprechen können.
+- **Erkennen, was die Anwesenden verbindet und was sie trennt.** Erstellen Sie ein Meinungsbild.
+- **Fragen oder Ideen aus dem Publikum live sammeln und ordnen.** Wählen Sie bei der Priorisierung „Paarvergleich“ oder „Beste – schlechteste Option“.
+- **Zwischen wenigen ausgewählten Vorschlägen entscheiden.** Beginnen Sie mit einer Ideensammlung. Nutzen Sie anschließend die quadratische Abstimmung, wenn die Teilnehmenden zeigen sollen, wie wichtig ihnen jede Option ist.
 
-Sie können Agora vor, während oder nach einer Veranstaltung nutzen.
-
-Für ein reales Event-Beispiel siehe [Blockchain im Naturschutz: Worüber besteht Konsens?](https://www.agoracitizen.network/resources/tech4nature), wo Agora während des Tech4Nature Blockchain Innovation Challenge Workshops verwendet wurde, um die Perspektiven der Teilnehmenden in Echtzeit abzubilden, Bereiche des Konsenses aufzuzeigen und die Fragen zu identifizieren, die eine tiefere Diskussion verdienen.
-
-### Vor dem Event
-
-Bereiten Sie einige Startaussagen zum Thema des Events vor. Diese Aussagen sollten verschiedene Perspektiven widerspiegeln, die die Teilnehmenden vertreten könnten.
-
-Wenn Ihr Event Sprecher hat, können Sie einige ihrer Argumente als Startaussagen verwenden. Dies hilft, die Interaktion des Publikums direkt mit dem Inhalt des Events zu verknüpfen.
-
-Was macht gute Startaussagen aus?
-
-- Man kann ihnen leicht zustimmen oder widersprechen.
-- Sie sind klar und konkret.
-- Jede Aussage drückt nur eine Meinung aus.
-- Sie sind vielfältig genug, um unterschiedliche Sichtweisen aufzuzeigen.
-- Sie sind als Aussagen formuliert, nicht als Fragen.
-
-Statt zum Beispiel zu fragen:
-
-„Was denken Sie über KI in der Bildung?“
-
-Verwenden Sie lieber Aussagen wie:
-
-- „Schulen sollten es den Schülern erlauben, KI-Tools zu nutzen, wenn sie klar darlegen, wie sie diese verwendet haben.“
-- „KI-Tools sollten von bewerteten Schreibaufgaben ausgeschlossen werden.“
-- „Jeder Schüler sollte lernen, wie man KI-generierte Informationen bewertet.“
-
-Jede Aussage drückt eine Meinung aus, auf die die Teilnehmenden reagieren können.
-
-### Während des Events
-
-Laden Sie die Teilnehmenden ein, über einen Link oder QR-Code an der Agora-Diskussion teilzunehmen. Während die Leute abstimmen und ihre eigenen Meinungen hinzufügen, beginnt Agora, Muster von Zustimmung und Ablehnung abzubilden.
-
-Moderierende können im Reiter „Analyse“ zeigen, wo sich die Teilnehmenden weitgehend einig sind, welche Meinungsgruppen sich bilden, bei welchen Aussagen die Meinungen am stärksten auseinandergehen und welche Ideen eine weitere Diskussion verdienen.
-
-<figure style="margin: 1.5rem auto; max-width: 320px;">
-  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Reiter „Analyse“ in Agora mit Meinungsgruppen und einer Gruppenzusammenfassung" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
-</figure>
-
-Ein wichtiger Tipp für die Moderation: Wenn Sie den Reiter „Analyse“ live präsentieren, ziehen Sie in Betracht, die Diskussion zunächst zu pausieren.
-
-Wenn Teilnehmende weiter abstimmen, während Sie präsentieren, kann sich die Analyse in Echtzeit ändern. Die Anzahl der Meinungsgruppen, Gruppennamen oder Prozentsätze kann sich verschieben, während die Leute auf den Bildschirm schauen, was verwirrend sein kann. Eine Pause der Diskussion gibt allen einen stabilen Schnappschuss zum Diskutieren.
-
-Sie können die Diskussion jederzeit später wieder fortsetzen, wenn Sie eine weitere Runde an Input sammeln möchten.
-
-### Nach dem Event
-
-Agora kann auch nach dem Event geöffnet bleiben. Dies gibt den Teilnehmenden Zeit zur Reflexion, um Meinungen hinzuzufügen, die sie nicht teilen konnten, und um auf andere Perspektiven zu reagieren.
-
-Die Ergebnisse nach dem Event können Organisatoren dabei helfen zu verstehen, was Anklang fand, was die Zuhörerschaft gespalten hat und welche Themen eine Nachverfolgung verdienen.
+Bei Untameable Futures stimmten die Teilnehmenden ab, betrachteten gemeinsam die Meinungskarte und besprachen sie zu zweit. Danach ergänzten sie Aussagen und stimmten erneut ab. [Lesen Sie die Fallstudie zu Untameable Futures](/resources/untameable-futures-opinion-mapping).
 
 <a id="deliberation-projects"></a>
 
-## Die Nutzung von Agora für Deliberationsprojekte
+<h3 id="civic-engagement">Bürgerbeteiligung</h3>
 
-Für ein Deliberationsprojekt kann Agora einen längeren Teilnahmeprozess unterstützen. Es kann auf zwei Hauptarten verwendet werden: Diskussionsmodus und Priorisierungsmodus.
+Für öffentliche Konsultationen, Bürgerversammlungen und soziale Bewegungen.
 
-Als Beispiel für ein Deliberationsprojekt siehe [Frustration in kollektive Kraft verwandeln](https://www.agoracitizen.network/resources/bloquonstout), wo Lyfe Catalyst Agora während der #BloquonsTout-Mobilisierung in Frankreich nutzte, um breite öffentliche Frustration in eine strukturierte Konsultation umzuwandeln und gemeinsame Prioritäten sowie Meinungsverschiedenheiten unter den Teilnehmenden abzubilden.
+- **Vorschläge aus der Bevölkerung einholen.** Starten Sie eine Ideensammlung.
+- **Verstehen, wie die Menschen zu einer offenen Frage stehen.** Erstellen Sie ein Meinungsbild.
+- **Einen größeren Kreis von Menschen einladen, die Vorschläge einer Versammlung nach Wichtigkeit zu ordnen.** Nutzen Sie die Priorisierung.
 
-### Diskussionsmodus
+Während der Mobilisierung unter dem Motto #BloquonsTout in Frankreich gaben 242 Menschen innerhalb von zwei Wochen mehr als 7.500 Stimmen ab, um herauszufinden, welche Forderungen sie gemeinsam vertraten. [Lesen Sie die Fallstudie zu #BloquonsTout](/resources/bloquonstout).
 
-Verwenden Sie den Diskussionsmodus, wenn das Ziel darin besteht, Meinungen zu sammeln, Perspektiven abzubilden und Ideen zu bündeln.
+<h3 id="policy-and-research">Politik und Forschung</h3>
 
-Dies ist nützlich, wenn das Thema noch offen ist und Sie verstehen möchten, was die Leute denken, bevor Sie Vorschläge eingrenzen. Teilnehmende können auf Startaussagen reagieren, ihre eigenen Meinungen einbringen und sehen, wie sich ihre Ansichten zu denen anderer verhalten.
+Für politische Entscheidungsträgerinnen und Entscheidungsträger, Fachleute und Forschungsteams, die mit mehreren Interessengruppen zusammenarbeiten.
 
-Der Diskussionsmodus ist besonders hilfreich für öffentliche Konsultationen, die Einbindung der Gemeinschaft, Bürgerversammlungen, Dialoge mit Interessengruppen, frühe politische Diskussionen und die Identifizierung von Meinungsverschiedenheiten vor einem Treffen.
+- **Vorschläge für politische Maßnahmen oder Forschungsvorhaben sammeln.** Starten Sie eine Ideensammlung.
+- **Die Standpunkte der Beteiligten kennenlernen.** Formulieren Sie die Vorschläge als kurze Aussagen und erstellen Sie ein Meinungsbild.
+- **Forschungs- oder Förderanträge in der engeren Wahl vergleichen.** Nutzen Sie die quadratische Abstimmung, wenn für die Entscheidung zählt, wie stark die Unterstützung ausfällt.
 
-Beispielsweise könnte ein Konsultationsprojekt mit qualitativen Interviews beginnen, die von Soziologen durchgeführt werden. Die Erkenntnisse aus diesen Interviews können dann in Startaussagen für eine offene Agora-Diskussion umgewandelt werden. Dies ermöglicht es Tausenden von Teilnehmenden, zu antworten, Nuancen hinzuzufügen und den Zuhörprozess zu skalieren.
+Für Agridelo wertete AgroToulouse Interviews mit Landwirtinnen und Landwirten sowie mit Vertretern verschiedener Institutionen aus. Daraus formulierte das Team Aussagen, über die die Landwirtinnen und Landwirte abstimmen konnten. Sie konnten auch eigene Aussagen ergänzen. Das Team plant, die Ergebnisse der Wasseragentur Adour-Garonne vorzustellen. [Sehen Sie sich das Projekt auf Agora an](/project/agriculture-eau-grand-sud-ouest) oder [lesen Sie den Bericht in Réussir (auf Französisch)](https://www.reussir.fr/articles/agriculture-et-eau-dans-le-grand-sud-ouest-les-agriculteurs-appeles-donner-leur-avis).
 
-Agora kann auch vor lokalen Versammlungen eingesetzt werden. Teilnehmende tragen ihre Ansichten im Voraus bei, und Moderierende nutzen die Meinungskarte, um die wichtigsten Punkte für die persönliche Diskussion zu identifizieren.
+## Ihre Aktivität einrichten
 
-Für das Meinungsbild nutzt Agora [Red Dwarf](https://github.com/polis-community/red-dwarf), eine freie Bibliothek für maschinelles Lernen, die das ursprüngliche Rechenverfahren von Pol.is neu umsetzt. Wie sich die Meinungsgruppen zusammensetzen, lässt sich nachvollziehen: Entscheidend sind die Muster von Zustimmung und Ablehnung, nicht der Wortlaut der Aussagen. Erst danach fasst ein Sprachmodell die für jede Gruppe charakteristischen Aussagen zusammen. Agora Pro bietet zusätzlich einen Bericht mit [Jigsaw Sensemaker](https://jigsaw-code.github.io/sensemaking-tools/), der die Themen und Unterthemen einer Diskussion sichtbar macht.
+### Ideensammlung
 
-<figure style="margin: 1.75rem auto; max-width: 760px;">
-  <img src="/images/resources/facilitation-guide-conversation-summary.jpg" alt="Bericht im Diskussionsmodus von Agora mit Meinungsgruppen und Gruppenzusammenfassungen" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+Stellen Sie eine oder zwei offene, konkrete Fragen zum selben Thema. Zum Beispiel: „Was müsste sich ändern, damit Sie in Ihrem Viertel leichter von einem Ort zum anderen kommen?“ Erklären Sie den Teilnehmenden, wie Sie ihre Antworten verwenden werden, und geben Sie ihnen Zeit, ihre Gedanken in eigenen Worten aufzuschreiben.
+
+- **Für ein Meinungsbild zu den Antworten** wählen Sie **Meinungsbild erstellen** und legen fest, welche Antworten Sie übernehmen möchten. Wählen Sie **Aussagen entwerfen**, damit Agora die einzelnen Ideen aus den Antworten mithilfe von KI in kurze Aussagen umwandelt, über die die Teilnehmenden abstimmen können. Prüfen Sie die Vorschläge vor der Veröffentlichung. Achten Sie darauf, dass sie den Sinn der Antworten wiedergeben und unterschiedliche Sichtweisen berücksichtigen.
+- **Um die Vorschläge in eine Rangfolge zu bringen**, wählen Sie **Priorisierung erstellen**. Gehen Sie die Liste durch und führen Sie nur eindeutige Duplikate zusammen. Behalten Sie Unterschiede in der Formulierung, der Gewichtung oder den Bedingungen bei, wenn sie beeinflussen könnten, welchen Vorschlag jemand bevorzugt. Halten Sie die Liste bei einer quadratischen Abstimmung so kurz, dass alle sie vollständig lesen können.
+
+### Meinungsbild
+
+Beginnen Sie mit 8 bis 15 kurzen Startaussagen. Als Grundlage eignen sich eine Ideensammlung, Interviews, Workshopnotizen oder anderes Material der Teilnehmenden. Einige Beispiele zeigen, was die Teilnehmenden selbst beitragen können.
+
+- Drücken Sie mit jeder Aussage eine einzige klare, konkrete Meinung aus.
+- Berücksichtigen Sie unterschiedliche Sichtweisen, auch solche, denen die Teilnehmenden möglicherweise widersprechen.
+- Formulieren Sie Aussagen, auf die die Teilnehmenden reagieren können, etwa: „Schulen sollten den Einsatz von KI-Tools bei benoteten Schreibaufgaben verbieten.“
+
+Während der Abstimmung zeigt der Reiter **Analyse**, welche Meinungsgruppen sich bilden, welche Ideen sie spalten und worin sie sich einig sind. Wenn die Schaltfläche **Pause** in der Analyse verfügbar ist, können Sie damit die Ansicht während der Präsentation stabil halten. Bitten Sie Menschen aus unterschiedlichen Meinungsgruppen, ihre Beweggründe zu vergleichen. Laden Sie sie anschließend ein, weitere Aussagen hinzuzufügen oder erneut abzustimmen.
+
+<figure style="margin: 1.5rem auto; max-width: 320px;">
+  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Reiter „Analyse“ in Agora mit Meinungsgruppen und einer Gruppenzusammenfassung" style="width: 100%; border-radius: 12px;">
 </figure>
 
-### Priorisierungsmodus
+### Priorisierung
 
-Verwenden Sie den Priorisierungsmodus, wenn sich ein Konsens gebildet hat oder wenn Sie bereits einen klaren Satz von Vorschlägen haben und eine Rangliste der Prioritäten benötigen.
-
-In diesem Modus vergleichen die Teilnehmenden Vorschläge und äußern, wie stark sie eine Option gegenüber einer anderen bevorzugen. Dies hilft der Gruppe, von einer offenen Diskussion zu klareren kollektiven Prioritäten überzugehen.
+Für ein kurzes Brainstorming eignet sich eine Abstimmungsrunde mit „Paarvergleich“ oder „Beste – schlechteste Option“. Beginnen Sie mit Ihrer eigenen Liste oder lassen Sie die Teilnehmenden während der Abstimmung Ideen hinzufügen. Steht eine Entscheidung an, kann es sinnvoll sein, die Vorschläge zunächst in einer Ideensammlung zusammenzutragen und allen Zeit zu geben, die Optionen zu prüfen. Wählen Sie die Abstimmungsmethode vor der Veröffentlichung.
 
 <!-- prioritization-method-picker -->
 
-<figure style="margin: 1.5rem auto; max-width: 640px;">
-  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Oberfläche im Priorisierungsmodus von Agora zur Auswahl der wichtigsten und unwichtigsten Aussagen" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
-</figure>
+<div class="overflow-x-auto" role="region" aria-label="Vergleich der Abstimmungsmethoden" tabindex="0">
+<table class="min-w-[40rem]">
+  <caption>Die drei Abstimmungsmethoden im Vergleich</caption>
+  <thead>
+    <tr><th scope="col">Merkmal</th><th scope="col">Paarvergleich</th><th scope="col">Beste – schlechteste Option</th><th scope="col">Quadratische Abstimmung</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Was die Teilnehmenden tun</th><td>Zwischen zwei Vorschlägen wählen.</td><td>Aus bis zu vier Optionen die wichtigste und die am wenigsten wichtige auswählen.</td><td>Punkte auf die gesamte Liste verteilen. Jede weitere Stimme für dieselbe Option kostet mehr.</td></tr>
+    <tr><th scope="row">Wann die Teilnehmenden die Ergebnisse sehen</th><td>Je nach Einstellung live, am Ende oder gar nicht.</td><td>Je nach Einstellung live, am Ende oder gar nicht.</td><td>Am Ende.</td></tr>
+    <tr><th scope="row">Während der Abstimmung Vorschläge hinzufügen</th><td>Optional</td><td>Optional</td><td>Nein</td></tr>
+    <tr><th scope="row">Gegen einen Vorschlag stimmen</th><td>Nein</td><td>Nein</td><td>Optional</td></tr>
+  </tbody>
+</table>
+</div>
 
-Für die Rangabstimmung verwendet Agora [Solidago](https://solidago.tournesol.app/). Wir implementieren außerdem [COCM](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507), um Absprachen zu verhindern, wenn die Priorisierung mit einer demografischen Umfrage oder den Meinungsclusterdaten aus einem offenen Diskussionsmodus-Prozess kombiniert wird.
+Bei den Methoden „Paarvergleich“ und „Beste – schlechteste Option“ können die Teilnehmenden abstimmen, ohne alle Vorschläge gesehen zu haben. Aus ihren Entscheidungen erstellt Agora mit [Solidago](https://solidago.tournesol.app/) eine gemeinsame Rangliste. Bei der quadratischen Abstimmung gehen alle die gesamte Liste durch und erhalten jeweils ein Punktebudget. Eine Stimme kostet 1 Punkt, zwei Stimmen für denselben Vorschlag kosten 4 Punkte und drei Stimmen 9 Punkte.
 
-Der Priorisierungsmodus ist besonders nützlich gegen Ende eines Prozesses, wenn Moderierende verstehen möchten, welche Vorschläge die stärkste Unterstützung genießen.
+## Die Aktivität live durchführen
 
-Wenn etwa in Workshops oder Versammlungen eine Vorauswahl getroffen wurde, kann Agora der breiteren Gemeinschaft helfen, diese Vorschläge in eine Rangfolge zu bringen. So wird deutlicher, welchen Vorschlägen die Entscheidungsträger aus Sicht der Teilnehmenden Vorrang geben sollten.
+- Teilen Sie den Link oder QR-Code frühzeitig und geben Sie allen Zeit zum Lesen und Abstimmen.
+- Wenn die Zeit knapp ist, konzentrieren Sie sich auf eine Aktivität, damit die Gruppe sie abschließen kann.
+- Planen Sie Zeit ein, um die Ergebnisse gemeinsam durchzugehen. Sie können eine Aktivität nach der Veranstaltung offen lassen oder anhand der Ergebnisse eine Folgeaktivität planen.
 
-## Kombination von Agora mit anderen Werkzeugen
+## Bevor Sie beginnen
 
-Agora muss nicht das einzige Werkzeug in einem Beteiligungsprozess sein. Es kann mit Interviews, Umfragen, Workshops, lokalen Versammlungen, Abstimmungswerkzeugen, Berichtsmethoden oder anderen Bürgertechnologieplattformen kombiniert werden.
+- In welche Entscheidung oder Diskussion sollen die Ergebnisse einfließen?
+- Wer sollte teilnehmen und wer könnte fehlen?
+- Wer kann die Antworten der Teilnehmenden sehen?
+- Wie werden Sie die Ergebnisse mit den Teilnehmenden teilen?
 
-Der richtige Prozess hängt von Ihrem Kontext ab: der Zielgruppe, der zu treffenden Entscheidung, dem Zeitrahmen, dem Vertrauensniveau und der Art des gewünschten Ergebnisses.
+## Brauchen Sie Hilfe?
 
-Agora arbeitet auch mit anderen Lösungen zusammen und kann somit Teil eines breiteren Werkzeugkastens für Beteiligung und Deliberation sein.
-
-## Checkliste für Moderierende
-
-Bevor Sie Ihre Agora-Diskussion starten, klären Sie bitte:
-
-- In welche Entscheidung oder Diskussion sollen die Ergebnisse dieses Prozesses einfließen?
-- Nutzen Sie Agora für ein Event oder ein längeres Deliberationsprojekt?
-- Sollten Sie den Diskussionsmodus oder den Priorisierungsmodus verwenden?
-- Welche Startaussagen helfen, sinnvolle Unterschiede sichtbar zu machen?
-- Sind die Aussagen leicht zu bejahen oder abzulehnen?
-- Enthält jede Aussage nur eine Meinung?
-- Wann zeigen Sie den Reiter „Analyse“?
-- Soll die Diskussion unterbrochen werden, während Ergebnisse präsentiert werden?
-- Wie werden die Ergebnisse nach der Veranstaltung oder Konsultation verwendet?
-- Wenn Sie eine Veranstaltung planen, lesen Sie die [Tech4Nature Fallstudie](https://www.agoracitizen.network/resources/tech4nature).
-- Wenn Sie ein Deliberations- oder Konsultationsprojekt konzipieren, lesen Sie die [#BloquonsTout Fallstudie](https://www.agoracitizen.network/resources/bloquonstout).
-
-## Bereit zum Start?
-
-Agora funktioniert am besten, wenn es in einen durchdachten Prozess eingebettet ist. Die Gestaltung des Beteiligungsprozesses ist wichtiger als das Werkzeug selbst.
-
-Wenn Sie dedizierte Unterstützung bei der Auswahl des richtigen Formats, der Kuratierung von Startaussagen, der Kombination von Agora mit anderen Tools oder der Gestaltung eines vollständigen Deliberationsprozesses wünschen, kontaktieren Sie uns.
-
-[Kontaktieren Sie uns](mailto:hello@zkorum.com)
+In den [häufig gestellten Fragen](/#faq) erfahren Sie mehr über das Meinungsbild und die Priorisierung. Wenn Sie einen komplexeren Prozess planen, [kontaktieren Sie das Agora-Team](mailto:hello@zkorum.com).

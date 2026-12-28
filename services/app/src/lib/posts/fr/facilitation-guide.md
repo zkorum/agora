@@ -1,6 +1,6 @@
 ---
-title: "Comment faciliter des événements et des projets de délibération avec Agora"
-description: "Un guide pratique pour utiliser Agora lors d'événements, de conférences, d'ateliers et de projets de délibération plus longs."
+title: "Comment utiliser Agora : guide par cas d’usage"
+description: "Préparez une réunion, un atelier ou une consultation avec la Collecte, la Cartographie et la Priorisation. Découvrez quelles activités choisir pour votre projet et comment les animer."
 author: "Équipe Agora"
 date: "2025-09-01"
 type: "guide"
@@ -8,161 +8,133 @@ thumbnail: "/images/facilitation-guide-thumbnail.jpg"
 image: "/images/facilitation-guide-thumbnail.jpg"
 ---
 
-Agora ne remplace pas les réunions en présentiel, les assemblées, les ateliers ou les événements en ligne. Il les complète.
+Agora aide un groupe à faire le point sur les positions de chacun et à décider de ce qui compte le plus. Utilisez-le en complément de vos réunions, ateliers ou assemblées.
 
-La question la plus importante n'est pas seulement "Quel outil devons-nous utiliser ?", mais "Quel type de processus de participation sommes-nous en train de concevoir ?" Agora peut soutenir différents moments de ce processus : l'écoute, la cartographie des désaccords, l'identification d'un terrain commun, la collecte d'idées ou la priorisation de propositions.
-
-Une façon simple de commencer consiste à se demander si vous utilisez Agora pour un événement ou pour un projet de délibération plus long. Chaque cas d'usage appelle une configuration légèrement différente.
-
-## Quelle activité choisir ?
+## Trois types d’activités
 
 <!-- conversation-type-guide -->
 
-Exemple de parcours avec la Cartographie :
+Pour une séance rapide de réflexion collective, commencez directement par la **Cartographie** pour repérer les divergences de vues ou par la **Priorisation** pour obtenir un classement. Si le format de la séance s’y prête, laissez les participants ajouter des idées à mesure qu’ils votent.
 
-- **Préparez la conversation** avec quelques propositions claires sur lesquelles les participants peuvent exprimer leur accord ou leur désaccord.
-- **Recueillez les points de vue** pendant que les participants votent sur les propositions et ajoutent les leurs.
-- **Cartographiez le paysage** en observant les groupes d'opinion et les points de désaccord.
-- **Trouvez un terrain d’entente** en repérant les propositions passerelles entre les groupes.
-- **Transformez les enseignements en action** avec des rapports, des synthèses et la Priorisation lorsque le groupe a besoin d'une liste classée de propositions.
+Choisissez la **Collecte** si les participants ont besoin de temps pour développer leurs idées et que vous souhaitez examiner les réponses avant d’ouvrir l’activité suivante. Vous pouvez ajouter une activité à tout moment pour poursuivre le travail. Si la Cartographie fait ressortir des points d’accord, invitez les participants à classer les propositions qui les rassemblent. Si la Collecte fait émerger plusieurs versions d’une idée, gardez celles qui pourraient susciter des réactions différentes. La Cartographie vous permettra de voir comment les participants réagissent à chaque formulation.
 
-Choisissez votre parcours :
+## Planifiez votre projet avec l’outil de préparation d’Agora
 
-- [Je prépare un événement ou une conférence](#events-and-conferences)
-- [Je conçois un projet de délibération](#deliberation-projects)
+Téléchargez et décompressez l’outil de préparation d’Agora, puis collez les instructions dans votre outil d’IA habituel. Décrivez votre projet avec vos propres mots. L’IA peut vous aider à choisir une activité, à rédiger des propositions à partir de vos documents et à prévoir les étapes avant, pendant et après la séance.
+
+<a href="/downloads/agora-facilitation.zip" download>Télécharger l’outil de préparation d’Agora</a>
+
+## Trouvez votre cas d’usage
+
+- [Organisations](#organizations)
+- [Communautés et événements](#communities-and-events)
+- [Participation citoyenne](#civic-engagement)
+- [Politiques publiques et recherche](#policy-and-research)
+
+<h3 id="organizations">Organisations</h3>
+
+Pour les entreprises, les associations et les établissements scolaires.
+
+- **Faites émerger des idées et classez-les rapidement.** Lancez une Priorisation avec une première liste ou laissez les participants ajouter leurs idées au fil du vote.
+- **Fixez les priorités d’une feuille de route ou d’un plan d’action.** Commencez par une Collecte, puis classez les propositions grâce à la Priorisation.
+- **Faites le point sur les positions de votre équipe sur un sujet.** Utilisez la Cartographie.
+- **Mettez-vous d’accord sur des règles ou des principes communs.** Utilisez la Cartographie pour trouver un terrain d’entente, puis la Priorisation pour repérer ce qui compte le plus.
+
+Chez Leviathan, une start-up de 30 personnes, l’équipe a cartographié les points de vue sur l’utilisation de l’IA, puis classé les idées soutenues par les deux groupes d’opinion. En une journée, elle a rédigé une première version de sa charte sur l’IA. [Lire l’étude de cas Leviathan](/resources/ai-charter-workshop).
 
 <a id="events-and-conferences"></a>
 
-## Utiliser Agora pour des événements et conférences
+<h3 id="communities-and-events">Communautés et événements</h3>
 
-Pour un événement, Agora peut être utilisé comme une couche de cartographie des opinions en temps réel autour d'un sujet. Il aide les participants à voir la diversité des perspectives dans la salle, à comprendre où les personnes sont d'accord et à identifier les points de divergence qui méritent une délibération ou un débat plus approfondi.
+Pour les conférences, les ateliers, les diffusions en direct et les réunions de votre communauté.
 
-Cela fonctionne particulièrement bien pour les tables rondes, conférences, ateliers, diffusions en direct et événements hybrides où beaucoup de personnes écoutent mais où seules quelques-unes peuvent prendre la parole.
+- **Repérez ce qui rassemble et ce qui divise le public.** Utilisez la Cartographie.
+- **Recueillez et classez en direct les questions ou les idées du public.** Lancez une Priorisation avec la comparaison par paires ou la méthode du meilleur et du pire.
+- **Départagez une sélection de propositions.** Recueillez-les lors d’une Collecte, puis utilisez le vote quadratique si vous souhaitez que chacun indique à quel point il tient à chaque option.
 
-Vous pouvez utiliser Agora avant, pendant ou après un événement.
-
-Pour un exemple réel d'événement, consultez [Cartographier le consensus sur la blockchain dans la conservation](https://www.agoracitizen.network/resources/tech4nature), où Agora a été utilisé pendant l'atelier Blockchain Innovation Challenge de Tech4Nature pour cartographier les perspectives des participants en temps réel, faire émerger les zones de consensus et identifier les questions qui méritaient une discussion plus approfondie.
-
-### Avant l'événement
-
-Préparez quelques propositions initiales sur le thème de l’événement. Elles doivent refléter les différents points de vue que les participants pourraient exprimer.
-
-Si votre événement comporte des intervenants, vous pouvez utiliser certains de leurs arguments comme propositions initiales. Cela permet de relier directement l’interaction du public au contenu de l’événement.
-
-De bonnes propositions initiales sont :
-
-- Faciles à approuver ou à désapprouver
-- Claires et spécifiques
-- Centrées chacune sur une seule idée
-- Assez diverses pour faire émerger différents points de vue
-- Rédigées comme des affirmations, et non comme des questions
-
-Par exemple, au lieu de demander :
-
-"Que pensez-vous de l'IA dans l'éducation ?"
-
-Utilisez des propositions comme :
-
-- "Les écoles devraient autoriser les élèves à utiliser des outils d'IA s'ils expliquent clairement comment ils les ont utilisés."
-- "Les outils d'IA devraient être interdits pour les devoirs écrits notés."
-- "Chaque élève devrait apprendre à évaluer les informations générées par l'IA."
-
-Chaque proposition exprime une opinion sur laquelle les participants peuvent se prononcer.
-
-### Pendant l'événement
-
-Invitez les participants à rejoindre la conversation Agora au moyen d’un lien ou d’un code QR. À mesure qu’ils votent et ajoutent leurs propres propositions, Agora commence à cartographier les accords et les désaccords.
-
-Les facilitateurs peuvent utiliser l’onglet Analyse pour montrer sur quels points les participants sont largement d’accord, ce qui distingue les groupes d’opinion, quelles propositions divisent le plus les participants et quelles idées pourraient servir de point de départ à une discussion ultérieure.
-
-<figure style="margin: 1.5rem auto; max-width: 320px;">
-  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Onglet Analyse d'Agora montrant des groupes d'opinion et un résumé de groupe" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
-</figure>
-
-Conseil important de facilitation : si vous présentez l'onglet Analyse en direct, pensez d'abord à mettre la conversation en pause.
-
-Si les participants continuent à voter pendant votre présentation, l’analyse peut évoluer en temps réel. Le nombre de groupes d’opinion, les intitulés des groupes ou les pourcentages peuvent changer pendant que les personnes regardent l’écran, ce qui peut être déroutant. Mettre la conversation en pause permet à tout le monde de discuter des mêmes résultats sans qu’ils changent en cours de route.
-
-Vous pouvez toujours la rouvrir plus tard si vous souhaitez recueillir une nouvelle série de contributions.
-
-### Après l'événement
-
-Agora peut également rester ouvert après l'événement. Cela donne aux participants le temps de réfléchir, d'ajouter les opinions qu'ils n'ont pas eu le temps de partager et de répondre à d'autres perspectives.
-
-Les résultats après l'événement peuvent aider les organisateurs à comprendre ce qui a résonné, ce qui a divisé le public et quels sujets méritent un suivi.
+Lors d’Untameable Futures, les participants ont voté, examiné ensemble la carte des opinions et échangé en binômes avant d’ajouter des propositions et de voter à nouveau. [Lire l’étude de cas Untameable Futures](/resources/untameable-futures-opinion-mapping).
 
 <a id="deliberation-projects"></a>
 
-## Utiliser Agora pour des projets de délibération
+<h3 id="civic-engagement">Participation citoyenne</h3>
 
-Pour un projet de délibération, Agora peut soutenir un processus de participation plus long. Il peut être utilisé de deux façons principales : le Mode Conversation et le Mode Priorisation.
+Pour les consultations publiques, les assemblées citoyennes et les mouvements citoyens.
 
-Pour un exemple de projet de délibération, consultez [Transformer la frustration en pouvoir collectif](https://www.agoracitizen.network/resources/bloquonstout), où Lyfe Catalyst a utilisé Agora pendant la mobilisation #BloquonsTout en France pour transformer une frustration publique large en consultation structurée, en cartographiant les priorités partagées et les points de désaccord entre participants.
+- **Recueillez les propositions du public.** Utilisez la Collecte.
+- **Découvrez les positions de chacun sur une question encore ouverte.** Utilisez la Cartographie.
+- **Invitez l’ensemble de la communauté à classer les propositions de l’assemblée.** Utilisez la Priorisation.
 
-### Mode Conversation
+Lors de la mobilisation #BloquonsTout en France, 242 personnes ont exprimé plus de 7 500 votes en deux semaines pour dégager leurs revendications communes. [Lire l’étude de cas #BloquonsTout](/resources/bloquonstout).
 
-Utilisez le Mode Conversation lorsque l'objectif est de recueillir des opinions, cartographier des perspectives et collecter des idées.
+<h3 id="policy-and-research">Politiques publiques et recherche</h3>
 
-C’est utile lorsque le sujet est encore ouvert et que vous voulez comprendre ce que les personnes pensent avant de réduire le champ des propositions. Les participants peuvent réagir aux propositions initiales, soumettre les leurs et voir où se situent leurs points de vue par rapport à ceux des autres.
+Pour les décideurs publics, les experts et les équipes de recherche qui travaillent avec plusieurs parties prenantes.
 
-Le Mode Conversation est particulièrement utile pour les consultations publiques, l'engagement communautaire, les assemblées citoyennes, les dialogues avec les parties prenantes, les discussions politiques en phase précoce et l'identification des désaccords avant une réunion.
+- **Recueillez des propositions de mesures publiques ou de projets de recherche.** Utilisez la Collecte.
+- **Repérez les positions des parties prenantes.** Reformulez les propositions en énoncés courts et utilisez la Cartographie.
+- **Comparez une sélection de projets de recherche ou de demandes de financement.** Utilisez le vote quadratique si l’intensité du soutien compte dans la décision.
 
-Par exemple, un projet de consultation peut commencer par des entretiens qualitatifs menés par des sociologues. Les enseignements issus de ces entretiens peuvent ensuite être transformés en propositions initiales pour une conversation ouverte sur Agora. Cela permet à des milliers de parties prenantes de répondre, d’apporter des nuances et de faire entendre leur voix à grande échelle.
+Pour le projet Agridelo, AgroToulouse a formulé des propositions à partir d’entretiens avec des agriculteurs et des représentants d’institutions. Les agriculteurs pouvaient voter sur ces propositions et ajouter les leurs. L’équipe prévoit de présenter les résultats à l’agence de l’eau Adour-Garonne. [Voir le projet sur Agora](/project/agriculture-eau-grand-sud-ouest) ou [lire l’article de Réussir (en français)](https://www.reussir.fr/articles/agriculture-et-eau-dans-le-grand-sud-ouest-les-agriculteurs-appeles-donner-leur-avis).
 
-Agora peut aussi être utilisé avant des assemblées locales. Les participants partagent leurs points de vue à l'avance, et les facilitateurs utilisent la carte des opinions pour identifier les points les plus importants à discuter en présentiel.
+## Configurez votre activité
 
-La cartographie des opinions d'Agora repose sur [Red Dwarf](https://github.com/polis-community/red-dwarf), un algorithme d'apprentissage automatique open source et une réimplémentation des mathématiques originales de Pol.is. L'étape de regroupement des opinions est déterministe et auditable : elle repose sur les seuls schémas d'accord et de désaccord, et non sur la langue. Les LLM ne sont utilisés qu'à l'étape suivante, pour résumer les opinions représentatives de chaque groupe. Pour les utilisateurs d'Agora Pro, nous proposons également un rapport [Jigsaw Sensemaker](https://jigsaw-code.github.io/sensemaking-tools/) qui cartographie les thèmes et sous-thèmes d'une conversation.
+### Collecte
 
-<figure style="margin: 1.75rem auto; max-width: 760px;">
-  <img src="/images/resources/facilitation-guide-conversation-summary.jpg" alt="Rapport du Mode Conversation d'Agora montrant les groupes d'opinion et les résumés de groupes" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
+Posez une ou deux questions ouvertes et concrètes sur un même sujet. Par exemple : « Quel changement faciliterait vos déplacements dans votre quartier ? » Expliquez aux participants comment vous utiliserez leurs réponses et laissez-leur le temps de les rédiger avec leurs propres mots.
+
+- **Pour cartographier les réponses**, sélectionnez **Créer une activité de cartographie** et choisissez les réponses à reprendre. Sélectionnez **Générer des brouillons de propositions** pour qu’Agora utilise l’IA afin de distinguer les différentes idées exprimées dans les réponses et d’en faire de courtes propositions soumises au vote. Relisez les suggestions avant de les publier. Vérifiez qu’elles respectent l’intention des participants et reflètent différents points de vue.
+- **Pour classer les propositions**, sélectionnez **Créer une activité de priorisation**. Passez la liste en revue et ne fusionnez que les doublons évidents. Conservez les nuances de formulation, les différences d’accent ou les conditions particulières qui pourraient influer sur les préférences de chacun. Pour un vote quadratique, limitez la longueur de la liste afin que tout le monde puisse la lire en entier.
+
+### Cartographie
+
+Commencez par 8 à 15 propositions initiales courtes, tirées d’une Collecte, d’entretiens, de notes d’atelier ou d’autres contributions des participants. Quelques exemples aident chacun à comprendre ce qu’il peut ajouter.
+
+- Exprimez une seule opinion claire et précise par proposition.
+- Représentez différents points de vue, y compris ceux que les participants pourraient ne pas partager.
+- Formulez une proposition sur laquelle chacun peut se prononcer, par exemple : « Les écoles devraient interdire les outils d’IA pour les devoirs écrits notés. »
+
+Au fil des votes, l’onglet **Analyse** montre les groupes d’opinion, les idées qui les divisent et leurs points d’accord. Si le bouton **Pause** est disponible dans cet onglet, utilisez-le pour figer l’affichage pendant votre présentation. Invitez des participants de différents groupes d’opinion à comparer leurs raisonnements, puis à ajouter des propositions ou à voter de nouveau.
+
+<figure style="margin: 1.5rem auto; max-width: 320px;">
+  <img src="/images/resources/facilitation-guide-analysis-groups.jpeg" alt="Onglet Analyse d’Agora montrant les groupes d’opinion et le résumé des points de vue d’un groupe" style="width: 100%; border-radius: 12px;">
 </figure>
 
-### Mode Priorisation
+### Priorisation
 
-Utilisez le Mode Priorisation lorsque le consensus a plus ou moins émergé, ou lorsque vous disposez déjà d'un ensemble clair de propositions et avez besoin d'une liste de priorités classées.
-
-Dans ce mode, les participants comparent les propositions et expriment à quel point ils préfèrent une option à une autre. Cela aide le groupe à passer d'une discussion ouverte à des priorités collectives plus claires.
+Pour une séance rapide de réflexion collective, organisez un tour de vote avec la comparaison par paires ou la méthode du meilleur et du pire. Partez de votre propre liste ou laissez les participants ajouter des idées au fil du vote. Si vous préparez une décision, envisagez de commencer par une Collecte pour recueillir les propositions et laissez à chacun le temps d’examiner les options. Choisissez la méthode de vote avant de publier l’activité.
 
 <!-- prioritization-method-picker -->
 
-<figure style="margin: 1.5rem auto; max-width: 640px;">
-  <img src="/images/resources/facilitation-guide-prioritization-mode.svg" alt="Interface du Mode Priorisation d’Agora pour sélectionner la proposition la plus importante et la moins importante" style="width: 100%; border-radius: 12px; box-shadow: 0 16px 40px rgba(9, 15, 83, 0.14);">
-</figure>
+<div class="overflow-x-auto" role="region" aria-label="Comparaison des méthodes de vote" tabindex="0">
+<table class="min-w-[40rem]">
+  <caption>Comparez les trois méthodes de vote</caption>
+  <thead>
+    <tr><th scope="col">Critère</th><th scope="col">Comparaison par paires</th><th scope="col">Méthode du meilleur et du pire</th><th scope="col">Vote quadratique</th></tr>
+  </thead>
+  <tbody>
+    <tr><th scope="row">Comment les participants votent</th><td>Ils choisissent entre deux propositions.</td><td>Parmi quatre propositions au maximum, ils désignent la plus importante et la moins importante à leurs yeux.</td><td>Ils répartissent leurs crédits sur l’ensemble de la liste. Chaque vote supplémentaire pour une même option coûte plus cher.</td></tr>
+    <tr><th scope="row">Affichage des résultats pour les participants</th><td>En direct, à la fin ou masqués, selon les réglages.</td><td>En direct, à la fin ou masqués, selon les réglages.</td><td>À la fin.</td></tr>
+    <tr><th scope="row">Ajouter des propositions pendant le vote</th><td>En option</td><td>En option</td><td>Non</td></tr>
+    <tr><th scope="row">Voter contre une proposition</th><td>Non</td><td>Non</td><td>En option</td></tr>
+  </tbody>
+</table>
+</div>
 
-Pour le vote par classement, Agora utilise [Solidago](https://solidago.tournesol.app/). Nous mettons également en œuvre [COCM](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507) pour prévenir la collusion lorsque la priorisation est combinée à un questionnaire démographique ou aux données de groupes d’opinion issues d’un processus ouvert en Mode Conversation.
+La comparaison par paires et la méthode du meilleur et du pire permettent de voter sans avoir vu toutes les propositions. Agora combine ces choix pour établir un classement collectif grâce à [Solidago](https://solidago.tournesol.app/). Avec le vote quadratique, chacun examine la liste complète et dispose d’un budget de crédits. Sur une même proposition, un vote coûte 1 crédit, deux votes coûtent 4 crédits et trois votes coûtent 9 crédits.
 
-Le Mode Priorisation est particulièrement utile vers la fin d'un processus, lorsque les facilitateurs veulent comprendre quelles propositions bénéficient du soutien le plus fort.
+## Animez la séance en direct
 
-Par exemple, après que des ateliers ou assemblées ont produit une liste restreinte de propositions, Agora peut aider la communauté élargie à les classer. Le résultat est une image plus claire de ce que les participants souhaitent voir priorisé par les décideurs.
+- Partagez le lien ou le code QR dès le début et laissez à chacun le temps de lire et de voter.
+- Si le temps est limité, laissez au groupe le temps de mener une seule activité jusqu’au bout.
+- Réservez un moment pour examiner les résultats ensemble. Vous pouvez laisser une activité ouverte après l’événement ou vous appuyer sur les résultats pour préparer la suite.
 
-## Combiner Agora avec d'autres outils
+## Avant de commencer
 
-Agora n'a pas besoin d'être le seul outil d'un processus de participation. Il peut être combiné avec des entretiens, des enquêtes, des ateliers, des assemblées locales, des outils de sondage, des méthodes de restitution ou d'autres plateformes de civic tech.
+- Quelle décision ou discussion les résultats éclaireront-ils ?
+- Qui doit participer et qui risque de manquer à l’appel ?
+- Qui peut voir les réponses des participants ?
+- Comment communiquerez-vous les résultats aux participants ?
 
-Le bon processus dépend de votre contexte : le public, la décision en jeu, le calendrier, le niveau de confiance et le type de résultat dont vous avez besoin.
+## Besoin d’aide ?
 
-Agora travaille également avec d'autres solutions, afin de pouvoir s'inscrire dans une boîte à outils plus large de participation et de délibération.
-
-## Liste de vérification pour la facilitation
-
-Avant de lancer votre conversation Agora, clarifiez :
-
-- Quelle décision ou discussion ce processus doit-il éclairer ?
-- Utilisez-vous Agora pour un événement ou pour un projet de délibération plus long ?
-- Faut-il utiliser le Mode Conversation ou le Mode Priorisation ?
-- Quelles propositions initiales aideront à faire émerger des différences significatives ?
-- Est-il facile de se prononcer pour ou contre chaque proposition ?
-- Chaque proposition exprime-t-elle une seule opinion ?
-- Quand montrerez-vous l'onglet Analyse ?
-- La conversation doit-elle être mise en pause pendant la présentation des résultats ?
-- Comment les résultats seront-ils utilisés après l'événement ou la consultation ?
-- Si vous préparez un événement, consultez l'[étude de cas Tech4Nature](https://www.agoracitizen.network/resources/tech4nature).
-- Si vous concevez un projet de délibération ou de consultation, consultez l'[étude de cas #BloquonsTout](https://www.agoracitizen.network/resources/bloquonstout).
-
-## Prêt à commencer ?
-
-Agora fonctionne mieux lorsqu'il est intégré dans un processus réfléchi. La conception du parcours de participation compte davantage que l'outil lui-même.
-
-Si vous souhaitez un accompagnement dédié pour choisir le bon format, élaborer des propositions initiales, combiner Agora avec d’autres outils ou concevoir un processus complet de délibération, contactez-nous.
-
-[Contactez-nous](mailto:hello@zkorum.com)
+[Consultez la FAQ](/#faq) pour en savoir plus sur la Cartographie et la Priorisation. Si vous préparez une démarche plus complexe, [contactez l’équipe d’Agora](mailto:hello@zkorum.com).

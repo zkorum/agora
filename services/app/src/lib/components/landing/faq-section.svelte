@@ -56,8 +56,7 @@
     return href.startsWith("/") ? localizeHref(href) : href;
   }
 
-  const faqContent = $derived(getFaqContent(getLocale()));
-  const faqGroups = $derived(faqContent.groups);
+  const faqGroups = $derived(getFaqContent(getLocale()).groups);
 </script>
 
 {#snippet linkedText(answer: string)}
@@ -87,6 +86,7 @@
 
     <div>
       {#each faqGroups as group (group.title)}
+        {@const count = formatAmount(group.items.length)}
         <FaqDisclosure level="group" label={group.title}>
           {#snippet heading()}
             <span>
@@ -99,8 +99,9 @@
                 weight="medium"
                 class="mt-1 block text-muted-foreground"
               >
-                {formatAmount(group.items.length)}
-                {faqContent.questionCountLabel}
+                {group.items.length === 1
+                  ? m.project_survey_one_question({ count })
+                  : m.project_survey_many_questions({ count })}
               </Text>
             </span>
           {/snippet}
