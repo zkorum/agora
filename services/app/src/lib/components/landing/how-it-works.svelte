@@ -2,7 +2,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import ConversationTypeHelp from "$components/shared/conversation-type-help.svelte";
-  import GradientText from "$ui/shared/gradient-text.svelte";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import Text from "$ui/shared/text.svelte";
 
   import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
@@ -56,20 +56,12 @@
   ]);
 </script>
 
-<section
-  id="how-it-works"
-  class="
-    scroll-mt-24 px-4 py-12 wrap-anywhere
-    sm:px-8 sm:py-20
-  "
->
+<section id="how-it-works" class="scroll-mt-24 wrap-anywhere">
   <div class="mx-auto max-w-280">
-    <Text element="h2" size="title-sm" weight="bold">
-      <GradientText>{m.landing_how_it_works_heading()}</GradientText>
-    </Text>
-    <Text size="lg" class="mt-2 mb-8 text-secondary-foreground">
-      {m.landing_how_it_works_intro()}
-    </Text>
+    <SectionHeading
+      label={m.landing_how_it_works_heading()}
+      intro={m.landing_how_it_works_intro()}
+    />
     <ul
       class="
         grid list-none gap-6

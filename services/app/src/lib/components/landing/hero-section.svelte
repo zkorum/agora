@@ -28,12 +28,7 @@
   }
 </script>
 
-<section
-  class="
-    px-4 pb-12
-    sm:px-8 sm:pb-16
-  "
->
+<section>
   <div
     class="
       relative isolate mx-auto max-w-344 overflow-hidden rounded-3xl

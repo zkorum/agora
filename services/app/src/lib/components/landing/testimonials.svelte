@@ -23,15 +23,9 @@
   ];
 </script>
 
-<section
-  id="testimonials"
-  class="
-    px-4 py-20
-    sm:px-8
-  "
->
+<section id="testimonials" class="scroll-mt-24">
   <div class="mx-auto max-w-[1376px]">
-    <SectionHeading label={m.testimonials_label()} class="mb-8 text-center" />
+    <SectionHeading label={m.testimonials_label()} />
 
     <div class="relative overflow-hidden rounded-3xl bg-white">
       <div

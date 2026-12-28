@@ -3,7 +3,7 @@
   import LiteYoutube from "$components/shared/lite-youtube.svelte";
 </script>
 
-<section class="px-8 py-20">
+<section>
   <div class="mx-auto max-w-[1120px]">
     <div class="overflow-hidden rounded-2xl">
       <LiteYoutube

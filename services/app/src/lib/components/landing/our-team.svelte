@@ -24,9 +24,9 @@
   ];
 </script>
 
-<section id="team" class="px-8 py-20">
+<section id="team" class="scroll-mt-24">
   <div class="mx-auto max-w-[1120px]">
-    <SectionHeading label={m.team_label()} class="mb-12 text-center" />
+    <SectionHeading label={m.team_label()} />
 
     <div
       class="

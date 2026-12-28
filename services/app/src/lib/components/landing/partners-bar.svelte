@@ -82,12 +82,7 @@
   ];
 </script>
 
-<section
-  class="
-    mx-auto max-w-280 px-4 py-12
-    sm:px-8
-  "
->
+<section class="mx-auto w-full max-w-280">
   <Text size="sm" class="mb-8 text-center text-muted-foreground">
     {m.partners_intro()}
   </Text>

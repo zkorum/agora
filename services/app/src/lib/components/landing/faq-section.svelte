@@ -7,6 +7,7 @@
   import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -80,25 +81,9 @@
   {/each}
 {/snippet}
 
-<section
-  id="faq"
-  class="
-    scroll-mt-24 px-4 py-12
-    sm:px-8
-    md:py-20
-  "
->
+<section id="faq" class="scroll-mt-24">
   <div class="mx-auto max-w-[1120px]">
-    <div
-      class="
-        mb-6
-        md:mb-8
-      "
-    >
-      <Text element="h2" size="title-sm" weight="bold">
-        <GradientText>{m.faq_label()}</GradientText>
-      </Text>
-    </div>
+    <SectionHeading label={m.faq_label()} />
 
     <div class="border-y border-border">
       {#each faqGroups as group (group.title)}

@@ -27,15 +27,9 @@
   ];
 </script>
 
-<section
-  id="resources"
-  class="
-    px-4 py-20
-    sm:px-8
-  "
->
+<section id="resources" class="scroll-mt-24">
   <div class="mx-auto max-w-[1120px]">
-    <SectionHeading label={m.casestudies_label()} class="mb-8 text-center" />
+    <SectionHeading label={m.casestudies_label()} />
 
     <div
       class="

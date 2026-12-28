@@ -26,60 +26,62 @@
   } = $props();
 </script>
 
-<HeroSection />
-<section
+<div
   class="
-    px-4 text-center
-    sm:px-8
+    flex flex-col gap-18 px-4 pb-12
+    sm:gap-24 sm:px-8
+    lg:gap-32
   "
-  aria-labelledby="coordination-heading"
 >
-  <div class="mx-auto grid max-w-344 grid-cols-1">
-    <div class="z-10 col-start-1 row-start-1 pb-[35%]">
-      <div
-        class="
-          mx-auto max-w-205 px-5 pt-14 wrap-anywhere
-          sm:px-12 sm:pt-24
-        "
-      >
-        <h2
-          id="coordination-heading"
+  <HeroSection />
+  <section class="text-center" aria-labelledby="coordination-heading">
+    <div class="mx-auto grid max-w-344 grid-cols-1">
+      <div class="z-10 col-start-1 row-start-1 pb-[35%]">
+        <div
           class="
-            text-[clamp(1.75rem,3vw,2.5rem)] leading-tight font-semibold
-            text-balance text-ink-base
+            mx-auto max-w-205 px-5 wrap-anywhere
+            sm:px-12
           "
         >
-          <span class="block">{m.landing_coordination_heading()}</span>
-          <GradientText>{m.landing_coordination_emphasis()}</GradientText>
-        </h2>
-        <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
-          {m.landing_coordination_description()}
-        </Text>
-        <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
-          {m.landing_coordination_resolution()}
-        </Text>
+          <h2
+            id="coordination-heading"
+            class="
+              text-[clamp(1.75rem,3vw,2.5rem)] leading-tight font-semibold
+              text-balance text-ink-base
+            "
+          >
+            <span class="block">{m.landing_coordination_heading()}</span>
+            <GradientText>{m.landing_coordination_emphasis()}</GradientText>
+          </h2>
+          <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
+            {m.landing_coordination_description()}
+          </Text>
+          <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
+            {m.landing_coordination_resolution()}
+          </Text>
+        </div>
+      </div>
+      <div class="col-start-1 row-start-1 self-end">
+        <enhanced:img
+          src="#lib/assets/citizens-illustration.png"
+          alt=""
+          loading="lazy"
+          sizes="min(1376px, 100vw)"
+          class="
+            h-auto w-full mask-t-from-80% mask-x-from-93% mask-b-from-86%
+            mix-blend-multiply
+          "
+        />
       </div>
     </div>
-    <div class="col-start-1 row-start-1 self-end">
-      <enhanced:img
-        src="#lib/assets/citizens-illustration.png"
-        alt=""
-        loading="lazy"
-        sizes="min(1376px, 100vw)"
-        class="
-          h-auto w-full mask-t-from-80% mask-x-from-93% mask-b-from-86%
-          mix-blend-multiply
-        "
-      />
-    </div>
-  </div>
-</section>
-<HowItWorks {conversationBadge} />
-<PrivacySection />
-<UseCases />
-<Testimonials />
-<OurTeam />
-<CaseStudies />
-<FaqSection {prioritizationExamples} />
-<VideoSection />
-<PartnersBar />
+  </section>
+  <HowItWorks {conversationBadge} />
+  <PrivacySection />
+  <UseCases />
+  <Testimonials />
+  <OurTeam />
+  <CaseStudies />
+  <FaqSection {prioritizationExamples} />
+  <VideoSection />
+  <PartnersBar />
+</div>
