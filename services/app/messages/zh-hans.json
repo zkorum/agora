@@ -2189,6 +2189,5 @@
   "email_update_live_estimate_error": "无法加载预计收件人数。",
   "email_update_live_history_error": "无法加载已发送的动态信息。",
   "email_update_live_stopping": "正在停止发送。",
-  "org_public_edit": "编辑",
   "org_public_clear_search": "清除搜索"
 }

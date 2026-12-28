@@ -2197,6 +2197,5 @@
   "email_update_live_estimate_error": "प्राप्तकर्ताओं की अनुमानित संख्या लोड नहीं हो सकी।",
   "email_update_live_history_error": "भेजे गए अपडेट की जानकारी लोड नहीं हो सकी।",
   "email_update_live_stopping": "ईमेल भेजने की प्रक्रिया रोकी जा रही है।",
-  "org_public_edit": "संपादित करें",
   "org_public_clear_search": "खोज साफ़ करें"
 }

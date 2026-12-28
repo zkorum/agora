@@ -2199,6 +2199,5 @@
   "email_update_live_estimate_error": "Не удалось загрузить примерное число получателей.",
   "email_update_live_history_error": "Не удалось загрузить сведения об отправленных письмах.",
   "email_update_live_stopping": "Останавливаем отправку…",
-  "org_public_edit": "Изменить",
   "org_public_clear_search": "Очистить поиск"
 }

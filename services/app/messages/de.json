@@ -2198,6 +2198,5 @@
   "email_update_live_estimate_error": "Die geschätzte Empfängerzahl konnte nicht geladen werden.",
   "email_update_live_history_error": "Informationen zu gesendeten Updates konnten nicht geladen werden.",
   "email_update_live_stopping": "Versand wird gestoppt …",
-  "org_public_edit": "Bearbeiten",
   "org_public_clear_search": "Suche löschen"
 }

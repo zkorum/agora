@@ -2189,6 +2189,5 @@
   "email_update_live_estimate_error": "無法載入預估收件人數。",
   "email_update_live_history_error": "無法載入已傳送的動態資訊。",
   "email_update_live_stopping": "正在停止傳送。",
-  "org_public_edit": "編輯",
   "org_public_clear_search": "清除搜尋"
 }

@@ -544,7 +544,36 @@ test("project searches keep the profile through failure and restore list view an
   ).toBeVisible();
 });
 
-test("admins can open the admin view or edit directly; a failed membership check hides both links", async ({
+test("managers see Manager view without a direct profile editor link", async ({
+  page,
+  organizationApi,
+}) => {
+  await provisionSignedInDevice(page);
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    route.fulfill({
+      json: {
+        organizations: [{ ...councilMembership, role: "manager" }],
+      } satisfies PostApiV1OrganizationMembershipsListResponse,
+    }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/explore/organizations/river-council",
+  });
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: messages.workspace_manager_view }),
+  ).toHaveAttribute(
+    "href",
+    `/organizations/${riverCouncil.organizationSlugId}`,
+  );
+  await expect(
+    main.getByRole("link", { name: messages.org_profile_edit }),
+  ).toHaveCount(0);
+  expect(organizationApi.requests[0]?.authorization).toBeUndefined();
+});
+
+test("admins see only Admin view for management and lose the link if membership verification fails", async ({
   page,
   organizationApi,
 }) => {
@@ -572,11 +601,7 @@ test("admins can open the admin view or edit directly; a failed membership check
     "href",
     `/organizations/${riverCouncil.organizationSlugId}`,
   );
-  await expect(edit).toHaveAttribute(
-    "href",
-    `/organizations/${riverCouncil.organizationSlugId}/profile`,
-  );
-  await expect(edit).toHaveText(messages.org_public_edit);
+  await expect(edit).toHaveCount(0);
   await page.reload();
   await expect.poll(() => checks).toBe(3);
   await expect(edit).toHaveCount(0);

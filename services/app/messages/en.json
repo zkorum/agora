@@ -2198,6 +2198,5 @@
   "email_update_live_sending_disabled": "Sending updates is unavailable for this selection.",
   "email_update_live_retry_at": "Try again after {time}.",
   "email_update_live_review_expired": "This review is no longer available. Return to editing and prepare a new review.",
-  "org_public_edit": "Edit",
   "org_public_clear_search": "Clear search"
 }
