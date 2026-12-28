@@ -1,5 +1,6 @@
 <script lang="ts">
   import { prefersReducedMotion } from "svelte/motion";
+  import { fade } from "svelte/transition";
 
   import * as m from "#lib/paraglide/messages.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -64,22 +65,38 @@
           {#if prefersReducedMotion.current}
             {m.landing_hero_description()}
           {:else}
+            {@const parts = m.landing_hero_intro.parts()}
             <span class="sr-only">{m.landing_hero_description()}</span>
             <span aria-hidden="true">
-              {m.landing_hero_intro()}
-              <span class="inline-grid max-w-full" {@attach rotateTopics}>
-                {#each topics as topic, index (topic)}
-                  <em
-                    class={[
-                      `
-                        col-start-1 row-start-1 select-none
-                        motion-safe:transition-opacity motion-safe:duration-300
-                      `,
-                      index !== topicIndex && "opacity-0",
-                    ]}>{topic()}</em
-                  >
-                {/each}
-              </span>
+              {#each parts as part, position (part)}
+                {#if part.type === "text"}
+                  {part.value}
+                {:else if part.type === "markup-standalone" && part.name === "topic"}
+                  {#if position < parts.length - 1}
+                    <span class="select-none" {@attach rotateTopics}>
+                      {#key topicIndex}
+                        <em in:fade={{ duration: 300 }}
+                          >{topics[topicIndex]()}</em
+                        >
+                      {/key}
+                    </span>
+                  {:else}
+                    <span class="inline-grid max-w-full" {@attach rotateTopics}>
+                      {#each topics as topic, index (topic)}
+                        <em
+                          class={[
+                            `
+                              col-start-1 row-start-1 select-none
+                              motion-safe:transition-opacity motion-safe:duration-300
+                            `,
+                            index !== topicIndex && "opacity-0",
+                          ]}>{topic()}</em
+                        >
+                      {/each}
+                    </span>
+                  {/if}
+                {/if}
+              {/each}
             </span>
           {/if}
         </Text>

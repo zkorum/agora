@@ -260,17 +260,17 @@ const comparisonCopyByLocale: Record<Locale, ComparisonCopy> = {
   "zh-hans": {
     question: "Agora 与 Pol.is 有何不同？",
     answer:
-      "Agora 专为集体决策而设计，帮助大家找到共识、确定共同的优先事项。Agora 受到 Pol.is 的启发，但并非其分支版本。在“观点映射”活动中，Agora 使用开源 Python 库 [Red Dwarf](https://github.com/polis-community/red-dwarf) 绘制观点地图，找出共同点。接下来，参与者可以在“优先排序”活动中比较提案，决定先做什么。下表比较了 Agora 和标准版 Pol.is 的功能。其他部署版本或分支版本的功能可能有所不同。",
+      "Agora 专为集体决策而设计，帮助大家找到共识、确定共同的优先事项。Agora 受到 Pol.is 的启发，但并非其分支版本。在“观点映射”活动中，Agora 使用开源 Python 库 [Red Dwarf](https://github.com/polis-community/red-dwarf) 绘制观点图谱，找出共同点。接下来，参与者可以在“优先排序”活动中比较提案，决定先做什么。下表比较了 Agora 和标准版 Pol.is 的功能。其他部署版本或分支版本的功能可能有所不同。",
     featureLabel: "功能",
     features: {
       openSource: "开源",
-      opinionMapping: "绘制观点地图，凝聚共识",
-      llmLabels: "使用大语言模型为意见群组命名",
+      opinionMapping: "绘制观点图谱，凝聚共识",
+      llmLabels: "使用大语言模型为观点群体命名",
       wikiSurvey: "每次显示一条陈述（wiki-survey）",
       listView: "论坛式列表视图",
       prioritization: "优先排序：达成共识后为提案排序",
-      clusterCount: "引导者选择意见群组的数量",
-      clusterHistory: "跟踪意见群组随时间的变化",
+      clusterCount: "引导者选择观点群体的数量",
+      clusterHistory: "跟踪观点群体随时间的变化",
       login: "参与者登录",
       projectPage: "自定义品牌项目页面",
       translation: "多语言翻译",

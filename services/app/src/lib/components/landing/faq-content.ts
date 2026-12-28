@@ -1438,25 +1438,25 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
         title: "观点映射如何运作",
         items: [
           {
-            question: "Agora 如何绘制观点地图？",
+            question: "Agora 如何绘制观点图谱？",
             answer:
-              "参与者对陈述投票，选择“同意”“不同意”或“不确定”。Agora 根据投票模式而非陈述的措辞绘制观点地图，展示大家如何形成群组、在哪些方面有分歧，以及哪些陈述得到了不同意见群组的共同支持。Agora 使用开源机器学习库 [Red Dwarf](https://github.com/polis-community/red-dwarf) 绘制地图，而不是使用大语言模型（LLM）。相同的投票数据和设置会生成相同的地图。结果可以复现，因此更容易验证；在这项任务中，这比单独依赖大语言模型更可靠。",
+              "参与者对陈述投票，选择“同意”“不同意”或“不确定”。Agora 根据大家的投票情况绘制观点图谱，陈述的措辞不影响分组。图谱展示了哪些人的投票选择相似、大家在哪些问题上有分歧，以及哪些陈述能得到不同群体的支持。Agora 使用开源机器学习库 [Red Dwarf](https://github.com/polis-community/red-dwarf) 绘制图谱，不依赖大语言模型（LLM）。只要投票数据和设置相同，生成的图谱就相同。这样的结果容易验证，绘制图谱时也比单靠大语言模型更可靠。",
           },
           {
-            question: "共识和多数有什么区别？",
+            question: "共识和多数支持有什么区别？",
             answer:
-              "看多数，关注的是一条陈述是否得到全体参与者中大多数人的支持。看共识，关注的是这条陈述能否得到不同意见群组的共同支持，这样人数较少的群组就不会仅仅因为人少而被忽视。在 Agora 中，共识并不意味着所有人都同意，而是说，即使在主要问题上存在分歧，各方仍认可这条陈述。",
+              "多数支持看的是一项提案在所有参与者中获得了多少支持。共识看的是，即使大家在其他问题上有分歧，哪些提案仍能得到不同群体的支持。达成共识并不意味着每个人都同意。",
           },
           {
-            question: "什么是意见群组和桥接陈述？",
+            question: "什么是观点群体和桥接陈述？",
             answer:
-              "意见群组由投票模式相似的参与者组成。分组依据是参与者的投票行为，而非人口统计数据或 AI 标签。桥接陈述是不同群组都支持的陈述，即使这些群组在许多其他问题上存在分歧。",
+              "观点群体由投票模式相似的参与者组成。分组依据是参与者的投票行为，而非人口统计数据或 AI 标签。桥接陈述是不同群体都支持的陈述，即使这些群体在许多其他问题上存在分歧。",
           },
           getComparisonFaq("zh-hans"),
           {
             question: "结果是由 AI 决定的吗？",
             answer:
-              "不是。Agora 通过对投票模式的确定性分析来识别意见群组、找出共同点，而不是依赖生成式 AI。分组完成后，Agora 才使用 Mistral Large，根据最能代表各群组的陈述，为每个群组命名并概括其观点。这些名称和总结只是为了帮助理解结果，并不决定结果。原始陈述仍会显示在各群组下方，活动所有者也可以关闭 AI 总结。",
+              "不是。Agora 通过对投票模式的确定性分析来识别观点群体、找出共同点，而不是依赖生成式 AI。分组完成后，Agora 才使用 Mistral Large，根据最能代表各群体的陈述，为每个群体命名并概括其观点。这些名称和总结只是为了帮助理解结果，并不决定结果。原始陈述仍会显示在各群体下方，活动所有者也可以关闭 AI 总结。",
           },
           {
             question: "我们已经达成共识了，接下来呢？",
@@ -1472,8 +1472,8 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           {
             question: "什么是多元投票？",
             answer: [
-              "多元投票是平方投票中一种可选的实验性排名方式。它赋予不同群组共同支持的提案更高的权重。这样，即使某个群组人数众多，单靠这个群组的支持也不会让一个想法自动排在第一位。",
-              "可以根据参与者对某道问卷题的回答（如年龄或所在地区）来分组，也可以沿用观点映射活动中的意见群组。大家照常投票，原始排名仍然可见，组织者可以将多元投票排名与原始排名进行比较。",
+              "多元投票是平方投票中一种可选的实验性排名方式。它赋予不同群体共同支持的提案更高的权重。这样，即使某个群体人数众多，单靠这个群体的支持也不会让一个想法自动排在第一位。",
+              "可以根据参与者对某道问卷题的回答（如年龄或所在地区）来分组，也可以沿用观点映射活动中的观点群体。大家照常投票，原始排名仍然可见，组织者可以将多元投票排名与原始排名进行比较。",
               "多元投票采用 [COCM（Connection-Oriented Cluster Match）](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4311507) 算法。",
             ].join("\n\n"),
           },
@@ -1513,7 +1513,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             question: "Agora 是开源的吗？",
             answer: [
               "是的。Agora 的代码以开源许可证发布在 [GitHub](https://github.com/zkorum/agora) 上。我们欢迎大家审计代码、提供反馈和参与贡献。",
-              "Agora 也使用了其他开源项目。“观点映射”使用了我们参与开发的观点映射库 [Red Dwarf](https://github.com/polis-community/red-dwarf)。它的灵感直接来自按 AGPL 许可证开源的 [Pol.is](https://github.com/compdemocracy/polis)。“优先排序”中的成对比较和最佳与最差比较使用的是 Tournesol（[https://tournesol.app/](https://tournesol.app/)）开发的 [Solidago](https://solidago.tournesol.app/)。",
+              "Agora 也使用了其他开源项目。“观点映射”使用我们参与开发的 [Red Dwarf](https://github.com/polis-community/red-dwarf) 库来绘制观点图谱。这个库的灵感直接来自按 AGPL 许可证开源的 [Pol.is](https://github.com/compdemocracy/polis)。“优先排序”中的“成对比较”和“最佳与最差”都使用 [Tournesol](https://tournesol.app/) 开发的 [Solidago](https://solidago.tournesol.app/)。",
               "我们相信，民主需要任何人都能使用、修改和改进的数字基础设施。我们的产品路线图同样是开放的。[参与塑造 Agora 的下一步发展](/activity/nRAynpw)。",
             ].join("\n\n"),
           },
