@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getLocale } from "#lib/paraglide/runtime.js";
+  import ConversationTypeGuide from "$components/shared/conversation-type-guide.svelte";
   import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
@@ -9,7 +10,9 @@
 
   let { data }: { data: PageData } = $props();
   const sections = $derived(
-    data.post.content.split("<!-- prioritization-method-picker -->"),
+    data.post.content.split(
+      /<!-- (conversation-type-guide|prioritization-method-picker) -->/,
+    ),
   );
 </script>
 
@@ -38,11 +41,17 @@
     </Text>
   </header>
 
-  {@render articleContent(sections[0])}
-  {#if sections.length > 1}
-    <PrioritizationMethodPicker />
-    {@render articleContent(sections[1])}
-  {/if}
+  {#each sections as section, index (index)}
+    {#if section === "conversation-type-guide"}
+      <div class="my-6">
+        <ConversationTypeGuide />
+      </div>
+    {:else if section === "prioritization-method-picker"}
+      <PrioritizationMethodPicker />
+    {:else}
+      {@render articleContent(section)}
+    {/if}
+  {/each}
 </article>
 
 {#snippet articleContent(html: string)}

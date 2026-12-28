@@ -3,6 +3,7 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import ConversationTypeGuide from "$components/shared/conversation-type-guide.svelte";
   import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
@@ -157,6 +158,11 @@
                       </li>
                     {/each}
                   </ul>
+                {/if}
+                {#if item.conversationGuide}
+                  <div class="mt-4 max-w-[820px]">
+                    <ConversationTypeGuide />
+                  </div>
                 {/if}
                 {#if item.closing}
                   {#each item.closing.split("\n\n") as paragraph, index (index)}

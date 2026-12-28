@@ -4,6 +4,40 @@ import messages from "../messages/en.json" with { type: "json" };
 
 import { locales } from "../src/lib/paraglide/runtime.js";
 
+test("activity advice opens from How it works and follows the FAQ link into the guide", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  const trigger = page.locator("#how-it-works").getByRole("button", {
+    name: messages.project_workspace_help_choose,
+  });
+  await trigger.click();
+  const guide = page.getByRole("dialog", {
+    name: messages.conversation_guide_title,
+  });
+  await expect(
+    guide.getByText(messages.conversation_guide_intro),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const group = page.locator("#faq > div > div > details").filter({
+    hasText: messages.conversation_guide_title,
+  });
+  await group.locator(":scope > summary").click();
+  await group.getByText(messages.conversation_guide_title).click();
+  await expect(
+    group.getByText(messages.conversation_guide_intro),
+  ).toBeVisible();
+  await group
+    .locator('a[href="/resources/facilitation-guide"]')
+    .first()
+    .click();
+  await expect(
+    page.locator("article").getByText(messages.conversation_guide_intro),
+  ).toBeVisible();
+});
+
 for (const locale of locales) {
   test(`${locale}: localized FAQ and case study work on mobile`, async ({
     page,

@@ -15,6 +15,7 @@ export interface FaqItem {
   closingLead?: string;
   closing?: string;
   comparison?: FaqComparison;
+  conversationGuide?: true;
   prioritizationGuide?: "examples" | "picker";
 }
 
@@ -40,6 +41,15 @@ interface FaqContent {
 }
 
 type Locale = (typeof locales)[number];
+
+function conversationQuestion(locale: Locale, closing: string): FaqItem {
+  return {
+    question: m.conversation_guide_title({}, { locale }),
+    answer: "",
+    conversationGuide: true,
+    closing,
+  };
+}
 
 function methodQuestions(locale: Locale): FaqItem[] {
   return [
@@ -90,30 +100,10 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
               },
             ],
           },
-          {
-            question:
-              "How do I choose between Gathering, Mapping and Prioritizing?",
-            answer:
-              "Most questions can work in any of the three. The difference is what you get back. Say you're asking residents how to improve their neighborhood:",
-            bullets: [
-              {
-                lead: "Prioritizing gives you a ranked list.",
-                description:
-                  "Residents add ideas and rank them, for example by comparing them in pairs. You end up with a clear list of what people want most.",
-              },
-              {
-                lead: "Mapping gives you a map of opinions.",
-                description:
-                  "Residents write short statements and respond agree, disagree or unsure to each other's. You see where views split and where there's common ground across groups.",
-              },
-              {
-                lead: "Gathering gives you a pool of proposals.",
-                description:
-                  "It works like a classic call for proposals: residents submit ideas without reacting to each other's yet. You can review them and merge duplicates before moving on to mapping, prioritizing or quadratic voting. It's less engaging, though, because participants can't react right away.",
-              },
-            ],
-            closing: `Each step works on its own, and you can also combine them. [Download the AI skill](${facilitationSkillHref}) or [read the facilitation guide](/resources/facilitation-guide).`,
-          },
+          conversationQuestion(
+            "en",
+            `You can use each activity on its own or combine activities. [Download the AI skill](${facilitationSkillHref}) or [read the facilitation guide](/resources/facilitation-guide).`,
+          ),
           {
             question: "How does moderation work?",
             answer: [
@@ -235,12 +225,10 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora richtet sich an Menschen, die Veranstaltungen moderieren, Gemeinschaften organisieren oder Beteiligungsprozesse begleiten. Auch Unternehmen, DAOs, NGOs und öffentliche Einrichtungen können Agora nutzen, wenn sie unterschiedliche Sichtweisen besser verstehen möchten.",
           },
-          {
-            question:
-              "Wann nutze ich den Diskussionsmodus und wann den Priorisierungsmodus?",
-            answer:
-              "Ist die Frage noch offen? Im Diskussionsmodus sammeln Sie Sichtweisen und finden heraus, worüber Uneinigkeit herrscht und worauf sich die Gruppe verständigen kann. Liegen bereits Vorschläge vor, hilft der Priorisierungsmodus, sie nach Wichtigkeit zu ordnen. [Zum Moderationsleitfaden](/resources/facilitation-guide).",
-          },
+          conversationQuestion(
+            "de",
+            "[Zum Moderationsleitfaden](/resources/facilitation-guide)",
+          ),
           {
             question: "Wir haben einen Konsens gefunden. Wie geht es weiter?",
             answer:
@@ -329,11 +317,10 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora उन सभी समूहों के लिए है जो मतभेदों के बावजूद एक-दूसरे का नज़रिया समझना चाहते हैं। इनमें संचालक, कार्यक्रम आयोजक, नागरिक भागीदारी पर काम करने वाली टीमें, समुदाय प्रबंधक, कंपनियाँ, DAO, गैर-सरकारी संगठन और सार्वजनिक संस्थाएँ शामिल हैं।",
           },
-          {
-            question: "चर्चा मोड और प्राथमिकता निर्धारण मोड में से किसे चुनें?",
-            answer:
-              "अगर सवाल अभी खुला है, तो चर्चा मोड चुनें। इसमें आप अलग-अलग नज़रिए जान सकते हैं और देख सकते हैं कि सहमति और असहमति कहाँ है। अगर प्रस्ताव पहले से तैयार हैं और आप उनका महत्व तय करना चाहते हैं, तो प्राथमिकता निर्धारण मोड चुनें। [संचालन मार्गदर्शिका पढ़ें](/resources/facilitation-guide)।",
-          },
+          conversationQuestion(
+            "hi",
+            "[संचालन मार्गदर्शिका पढ़ें](/resources/facilitation-guide)",
+          ),
           {
             question: "सहमति बन गई है। अब आगे क्या करें?",
             answer:
@@ -421,16 +408,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora s'adresse aux facilitateurs, organisateurs d'événements, équipes de participation citoyenne, responsables de communautés, entreprises, DAO, ONG, institutions publiques et à tout groupe qui doit comprendre des personnes aux points de vue différents.",
           },
+          conversationQuestion(
+            "fr",
+            "[Lire le guide de facilitation](/resources/facilitation-guide)",
+          ),
           {
-            question:
-              "Comment choisir entre le mode Conversation et le mode Priorisation ?",
+            question: "Puis-je combiner plusieurs activités ?",
             answer:
-              "Utilisez le mode Conversation lorsque la question reste ouverte et que vous voulez recueillir des perspectives, cartographier les désaccords et trouver un terrain d'entente. Utilisez le mode Priorisation lorsque vous avez déjà des propositions et que vous avez besoin d'une liste classée de ce qui compte le plus. [Lire le guide de facilitation](/resources/facilitation-guide).",
-          },
-          {
-            question: "Puis-je utiliser les deux modes ensemble ?",
-            answer:
-              "Oui. Commencez par le mode Conversation pour identifier les propositions consensuelles ou passerelles, puis transférez-les dans le mode Priorisation. Celui-ci utilise [Solidago](https://solidago.tournesol.app/) pour produire une liste de priorités partagées. [Découvrez comment une équipe de 30 personnes a rédigé sa charte d'IA avec ce processus](/resources/ai-charter-workshop).",
+              "Oui. Commencez par la Cartographie pour identifier les propositions consensuelles ou passerelles, puis transférez-les dans la Priorisation. Celle-ci utilise [Solidago](https://solidago.tournesol.app/) pour produire une liste de priorités partagées. [Découvrez comment une équipe de 30 personnes a rédigé sa charte d'IA avec ce processus](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -516,16 +501,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora es para facilitadores, organizadores de eventos, equipos de participación cívica, responsables de comunidades, empresas, DAO, ONG, instituciones públicas y cualquier grupo que necesite entender a personas con puntos de vista diferentes.",
           },
+          conversationQuestion(
+            "es",
+            "[Lee la guía de facilitación](/resources/facilitation-guide)",
+          ),
           {
-            question:
-              "¿Cómo elijo entre el modo Conversación y el modo Priorización?",
+            question: "¿Puedo combinar distintas actividades?",
             answer:
-              "Usa el modo Conversación cuando la pregunta sigue abierta y quieres recoger perspectivas, mapear desacuerdos y encontrar puntos en común. Usa el modo Priorización cuando ya tienes propuestas y necesitas una lista ordenada de lo que más importa. [Lee la guía de facilitación](/resources/facilitation-guide).",
-          },
-          {
-            question: "¿Puedo usar ambos modos juntos?",
-            answer:
-              "Sí. Empieza con el modo Conversación para identificar propuestas de consenso o propuestas puente y luego pásalas al modo Priorización. Este utiliza [Solidago](https://solidago.tournesol.app/) para generar una lista de prioridades compartidas. [Descubre cómo un equipo de 30 personas redactó su carta de uso de la IA con este proceso](/resources/ai-charter-workshop).",
+              "Sí. Empieza con Mapeo para identificar propuestas de consenso o propuestas puente y luego pásalas a Priorización. Esta utiliza [Solidago](https://solidago.tournesol.app/) para generar una lista de prioridades compartidas. [Descubre cómo un equipo de 30 personas redactó su carta de uso de la IA con este proceso](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -611,15 +594,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora موجهة للميسرين، ومنظمي الفعاليات، وفرق المشاركة المدنية، ومديري المجتمعات، والشركات، والـ DAOs، والمنظمات غير الحكومية، والمؤسسات العامة، وأي مجموعة تحتاج إلى فهم الناس عبر اختلافاتهم.",
           },
+          conversationQuestion(
+            "ar",
+            "[اقرأ دليل التيسير](/resources/facilitation-guide)",
+          ),
           {
-            question: "كيف أختار بين وضع المحادثة ووضع تحديد الأولويات؟",
+            question: "هل يمكنني الجمع بين رسم خريطة الآراء وتحديد الأولويات؟",
             answer:
-              "استخدم وضع المحادثة عندما يكون السؤال ما زال مفتوحا وتريد جمع وجهات النظر، ورسم خريطة الخلاف، وإيجاد أرضية مشتركة. استخدم وضع تحديد الأولويات عندما تكون لديك مقترحات بالفعل وتحتاج إلى قائمة مرتبة بما هو الأهم. [اقرأ دليل التيسير](/resources/facilitation-guide).",
-          },
-          {
-            question: "هل يمكنني استخدام الوضعين معا؟",
-            answer:
-              "نعم. ابدأ بوضع المحادثة لتحديد المقترحات المتوافق عليها أو الجسرية، ثم انقلها إلى وضع تحديد الأولويات الذي يستخدم [Solidago](https://solidago.tournesol.app/) لإنتاج قائمة أولويات مشتركة. [اكتشف كيف استخدم فريق من 30 شخصًا هذه العملية لكتابة ميثاقه للذكاء الاصطناعي](/resources/ai-charter-workshop).",
+              "نعم. ابدأ برسم خريطة الآراء لتحديد المقترحات المتوافق عليها أو الجسرية، ثم انقلها إلى تحديد الأولويات الذي يستخدم [Solidago](https://solidago.tournesol.app/) لإنتاج قائمة أولويات مشتركة. [اكتشف كيف استخدم فريق من 30 شخصًا هذه العملية لكتابة ميثاقه للذكاء الاصطناعي](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -704,15 +686,15 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora برای تسهیلگران، برگزارکنندگان رویداد، تیم‌های مشارکت مدنی، مدیران جامعه، شرکت‌ها، DAOها، سازمان‌های مردم‌نهاد، نهادهای عمومی و هر گروهی است که نیاز دارد افراد را در میان تفاوت‌ها بهتر درک کند.",
           },
+          conversationQuestion(
+            "fa",
+            "[راهنمای تسهیلگری را بخوانید](/resources/facilitation-guide)",
+          ),
           {
-            question: "چطور بین حالت گفت‌وگو و حالت اولویت‌بندی انتخاب کنم؟",
+            question:
+              "آیا می‌توانم نقشه‌برداری و اولویت‌بندی را با هم ترکیب کنم؟",
             answer:
-              "وقتی پرسش هنوز باز است و می‌خواهید دیدگاه‌ها را جمع‌آوری کنید، اختلاف‌ها را نقشه‌برداری کنید و زمینه مشترک پیدا کنید، از حالت گفت‌وگو استفاده کنید. وقتی از قبل پیشنهادهایی دارید و به فهرستی رتبه‌بندی‌شده از مهم‌ترین موارد نیاز دارید، از حالت اولویت‌بندی استفاده کنید. [راهنمای تسهیلگری را بخوانید](/resources/facilitation-guide).",
-          },
-          {
-            question: "آیا می‌توانم هر دو حالت را با هم استفاده کنم؟",
-            answer:
-              "بله. با حالت گفت‌وگو شروع کنید و پیشنهادهای اجماعی یا پل‌ساز را شناسایی کنید، سپس آن‌ها را به حالت اولویت‌بندی ببرید. این حالت با [Solidago](https://solidago.tournesol.app/) فهرستی از اولویت‌های مشترک می‌سازد. [ببینید چگونه یک تیم ۳۰ نفره با این فرایند منشور هوش مصنوعی خود را نوشت](/resources/ai-charter-workshop).",
+              "بله. با نقشه‌برداری شروع کنید و پیشنهادهای اجماعی یا پل‌ساز را شناسایی کنید، سپس آن‌ها را به اولویت‌بندی ببرید. این حالت با [Solidago](https://solidago.tournesol.app/) فهرستی از اولویت‌های مشترک می‌سازد. [ببینید چگونه یک تیم ۳۰ نفره با این فرایند منشور هوش مصنوعی خود را نوشت](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -797,15 +779,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora מיועדת למנחים, מארגני אירועים, צוותי מעורבות אזרחית, מנהלי קהילות, חברות, DAO, עמותות, מוסדות ציבוריים וכל קבוצה שצריכה להבין אנשים מעבר להבדלים ביניהם.",
           },
+          conversationQuestion(
+            "he",
+            "[קראו את מדריך ההנחיה](/resources/facilitation-guide)",
+          ),
           {
-            question: "איך בוחרים בין מצב שיחה למצב תעדוף?",
+            question: "אפשר לשלב בין מיפוי לתעדוף?",
             answer:
-              "השתמשו במצב שיחה כאשר השאלה עדיין פתוחה ואתם רוצים לאסוף נקודות מבט, למפות אי-הסכמה ולמצוא בסיס משותף. השתמשו במצב תעדוף כאשר כבר יש לכם הצעות ואתם צריכים רשימה מדורגת של הדברים החשובים ביותר. [קראו את מדריך ההנחיה](/resources/facilitation-guide).",
-          },
-          {
-            question: "אפשר להשתמש בשני המצבים יחד?",
-            answer:
-              "כן. התחילו במצב שיחה כדי לזהות הצעות שיש עליהן קונצנזוס או הצעות מגשרות, ואז העבירו אותן למצב תעדוף. הוא משתמש ב-[Solidago](https://solidago.tournesol.app/) כדי ליצור רשימת עדיפויות משותפת. [ראו כיצד צוות של 30 אנשים השתמש בתהליך כדי לכתוב אמנה לשימוש בבינה מלאכותית](/resources/ai-charter-workshop).",
+              "כן. התחילו במיפוי כדי לזהות הצעות שיש עליהן קונצנזוס או הצעות מגשרות, ואז העבירו אותן לתעדוף. הוא משתמש ב-[Solidago](https://solidago.tournesol.app/) כדי ליצור רשימת עדיפויות משותפת. [ראו כיצד צוות של 30 אנשים השתמש בתהליך כדי לכתוב אמנה לשימוש בבינה מלאכותית](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -889,16 +870,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agoraは、ファシリテーター、イベント主催者、市民参加チーム、コミュニティマネージャー、企業、DAO、NGO、公共機関、そして違いを越えて人々を理解する必要があるあらゆるグループのためのものです。",
           },
+          conversationQuestion(
+            "ja",
+            "[ファシリテーションガイドを読む](/resources/facilitation-guide)",
+          ),
           {
-            question:
-              "Conversation ModeとPrioritization Modeはどう選べばよいですか？",
+            question: "マッピングと優先順位付けを組み合わせて使えますか？",
             answer:
-              "問いがまだ開かれており、視点を集め、意見の相違を可視化し、共通点を見つけたい場合はConversation Modeを使います。すでに提案があり、何が最も重要かを順位づけしたい場合はPrioritization Modeを使います。[ファシリテーションガイドを読む](/resources/facilitation-guide)。",
-          },
-          {
-            question: "両方のモードを一緒に使えますか？",
-            answer:
-              "はい。会話モードで合意を得た提案や橋渡しになる提案を見つけ、優先順位付けモードに移します。このモードは[Solidago](https://solidago.tournesol.app/)で共有の優先順位リストを作ります。[30人のチームがこのプロセスでAI憲章を作った事例をご覧ください](/resources/ai-charter-workshop)。",
+              "はい。マッピングで合意を得た提案や橋渡しになる提案を見つけ、優先順位付けに移します。このモードは[Solidago](https://solidago.tournesol.app/)で共有の優先順位リストを作ります。[30人のチームがこのプロセスでAI憲章を作った事例をご覧ください](/resources/ai-charter-workshop)。",
           },
         ],
       },
@@ -983,15 +962,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora 面向引导者、活动组织者、公民参与团队、社区经理、公司、DAO、NGO、公共机构，以及任何需要理解不同人群观点的组织。",
           },
+          conversationQuestion(
+            "zh-hans",
+            "[阅读引导指南](/resources/facilitation-guide)",
+          ),
           {
-            question: "如何在对话模式和优先级模式之间选择？",
+            question: "观点映射和优先排序可以一起使用吗？",
             answer:
-              "当问题仍然开放，你想收集不同视角、绘制分歧并找到共同点时，请使用对话模式。当你已经有若干提案，并需要按重要性排序时，请使用优先级模式。[阅读引导指南](/resources/facilitation-guide)。",
-          },
-          {
-            question: "两个模式可以一起使用吗？",
-            answer:
-              "可以。先用对话模式识别共识提案或桥接提案，再将其转入优先级排序模式。该模式使用 [Solidago](https://solidago.tournesol.app/) 生成共同的优先事项列表。[看看一个30人团队如何通过这一流程共同撰写AI章程](/resources/ai-charter-workshop)。",
+              "可以。先用观点映射识别共识提案或桥接提案，再将其转入优先排序。该模式使用 [Solidago](https://solidago.tournesol.app/) 生成共同的优先事项列表。[看看一个30人团队如何通过这一流程共同撰写AI章程](/resources/ai-charter-workshop)。",
           },
         ],
       },
@@ -1075,15 +1053,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora 面向引導者、活動組織者、公民參與團隊、社群經理、公司、DAO、NGO、公共機構，以及任何需要理解不同人群觀點的組織。",
           },
+          conversationQuestion(
+            "zh-hant",
+            "[閱讀引導指南](/resources/facilitation-guide)",
+          ),
           {
-            question: "如何在對話模式和優先級模式之間選擇？",
+            question: "觀點映射和優先排序可以一起使用嗎？",
             answer:
-              "當問題仍然開放，你想收集不同視角、繪製分歧並找到共同點時，請使用對話模式。當你已經有若干提案，並需要按重要性排序時，請使用優先級模式。[閱讀引導指南](/resources/facilitation-guide)。",
-          },
-          {
-            question: "兩個模式可以一起使用嗎？",
-            answer:
-              "可以。先用對話模式識別共識提案或橋接提案，再將其轉入優先順序排序模式。該模式使用 [Solidago](https://solidago.tournesol.app/) 產生共同的優先事項清單。[看看一個30人團隊如何透過這一流程共同撰寫AI章程](/resources/ai-charter-workshop)。",
+              "可以。先用觀點映射識別共識提案或橋接提案，再將其轉入優先排序。該模式使用 [Solidago](https://solidago.tournesol.app/) 產生共同的優先事項清單。[看看一個30人團隊如何透過這一流程共同撰寫AI章程](/resources/ai-charter-workshop)。",
           },
         ],
       },
@@ -1167,16 +1144,15 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora фасилитаторлор, иш-чара уюштуруучулары, жарандык катышуу командалары, коомчулук менеджерлери, компаниялар, DAOлор, бейөкмөт уюмдар, мамлекеттик мекемелер жана айырмачылыктары бар адамдарды түшүнүшү керек болгон бардык топтор үчүн.",
           },
+          conversationQuestion(
+            "ky",
+            "[Фасилитация боюнча колдонмону окуңуз](/resources/facilitation-guide)",
+          ),
           {
             question:
-              "Талкуу режими менен Артыкчылык берүү режиминин ортосунда кантип тандайм?",
+              "Картага түшүрүү менен артыкчылыктарды аныктоону айкалыштырса болобу?",
             answer:
-              "Суроо дагы эле ачык болуп, ар түрдүү көз караштарды чогултуп, пикир келишпестиктерди картага түшүрүп жана жалпы негиз табууну кааласаңыз, Талкуу режимин колдонуңуз. Эгер сунуштар даяр болуп, эң маанилүү нерселердин рейтингин түзүү керек болсо, Артыкчылык берүү режимин колдонуңуз. [Фасилитация боюнча колдонмону окуңуз](/resources/facilitation-guide).",
-          },
-          {
-            question: "Эки режимди чогуу колдонсо болобу?",
-            answer:
-              "Ооба. Талкуу режиминде консенсус же көпүрө сунуштарды аныктап, аларды Артыкчылык берүү режимине өткөрүңүз. Ал [Solidago](https://solidago.tournesol.app/) аркылуу жалпы артыкчылыктардын тизмесин түзөт. [30 адамдан турган команда бул жараян менен AI хартиясын кантип жазганын көрүңүз](/resources/ai-charter-workshop).",
+              "Ооба. Картага түшүрүүдө консенсус же көпүрө сунуштарды аныктап, аларды Артыкчылыктарды аныктоого өткөрүңүз. Ал [Solidago](https://solidago.tournesol.app/) аркылуу жалпы артыкчылыктардын тизмесин түзөт. [30 адамдан турган команда бул жараян менен AI хартиясын кантип жазганын көрүңүз](/resources/ai-charter-workshop).",
           },
         ],
       },
@@ -1262,16 +1238,14 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
             answer:
               "Agora предназначена для фасилитаторов, организаторов мероприятий, команд гражданского участия, менеджеров сообществ, компаний, DAO, НКО, государственных учреждений и любых групп, которым нужно понимать людей с разными взглядами.",
           },
+          conversationQuestion(
+            "ru",
+            "[Прочитайте руководство по фасилитации](/resources/facilitation-guide)",
+          ),
           {
-            question:
-              "Как выбрать между режимом обсуждения и режимом приоритизации?",
+            question: "Можно ли сочетать картирование и приоритизацию?",
             answer:
-              "Используйте режим обсуждения, когда вопрос все еще открыт и вы хотите собрать точки зрения, нанести разногласия на карту и найти общую основу. Используйте режим приоритизации, когда у вас уже есть предложения и нужен ранжированный список того, что важнее всего. [Прочитайте руководство по фасилитации](/resources/facilitation-guide).",
-          },
-          {
-            question: "Можно ли использовать оба режима вместе?",
-            answer:
-              "Да. Начните с режима обсуждения, найдите консенсусные или мостовые предложения и перенесите их в режим приоритизации. Он использует [Solidago](https://solidago.tournesol.app/) для формирования общих приоритетов. [Посмотрите, как команда из 30 человек использовала этот процесс для совместного создания хартии ИИ](/resources/ai-charter-workshop).",
+              "Да. Начните с картирования, найдите консенсусные или мостовые предложения и перенесите их в приоритизацию. С помощью [Solidago](https://solidago.tournesol.app/) Agora составляет общий список приоритетов. [Посмотрите, как команда из 30 человек использовала этот процесс для совместного создания хартии ИИ](/resources/ai-charter-workshop).",
           },
         ],
       },

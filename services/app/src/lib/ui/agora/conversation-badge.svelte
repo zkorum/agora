@@ -8,10 +8,6 @@
       badge: "gap-1.5 rounded-md px-1.75 py-0.75 text-xs",
       tile: "-ms-1 rounded-sm p-1",
     },
-    guidance: {
-      badge: "rounded-lg p-0.5 text-sm leading-none font-medium",
-      tile: "rounded-md p-1.5",
-    },
     icon: {
       badge: "rounded-md",
       tile: "rounded-md p-(--conversation-icon-padding,6px)",
@@ -29,17 +25,20 @@
 
 <script lang="ts">
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
+  import ConversationGuidanceBadge from "$ui/shared/conversation-guidance-badge.svelte";
+  import {
+    conversationKinds,
+    type ConversationViewKind,
+  } from "$ui/shared/conversation-kinds.js";
   import Icon from "$ui/shared/icon.svelte";
 
-  import { conversationKinds } from "./conversation-kinds.js";
   import { prioritizationMethodLabel } from "./prioritization-method.js";
-  import type { ConversationViewKind } from "./view-types.js";
 
   type Props =
     | {
         kind: ConversationViewKind;
         method?: PrioritizationMethod;
-        variant?: keyof typeof styles | "inline";
+        variant?: keyof typeof styles | "inline" | "guidance";
         status?: never;
       }
     | {
@@ -70,6 +69,12 @@
       : methodLabel}
   {#if variant === "inline"}
     <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
+  {:else if variant === "guidance"}
+    <ConversationGuidanceBadge
+      kind={props.kind}
+      icon={badgeMethod}
+      {iconLabel}
+    />
   {:else}
     <span class={[base, styles[variant].badge]}>
       <span
@@ -82,7 +87,7 @@
         <Icon name={badgeMethod ?? props.kind} size={14} label={iconLabel} />
       </span>
       {#if variant !== "icon"}
-        <span class={{ "p-1.5": variant === "guidance" }}>{kindLabel}</span>
+        <span>{kindLabel}</span>
       {/if}
     </span>
   {/if}

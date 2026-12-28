@@ -5,14 +5,12 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import Chip from "$ui/shared/chip.svelte";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
   import EditableSummaryField from "$ui/shared/editable-summary-field.svelte";
   import Panel from "$ui/shared/panel.svelte";
 
   import ConversationBadge from "./conversation-badge.svelte";
-  import type {
-    ConversationViewKind,
-    ConversationViewStatus,
-  } from "./view-types.js";
+  import type { ConversationViewStatus } from "./view-types.js";
 
   let {
     kind,

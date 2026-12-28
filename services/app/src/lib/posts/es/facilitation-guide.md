@@ -14,7 +14,11 @@ La pregunta más importante no es solo «¿Qué herramienta debemos usar?», sin
 
 Una forma sencilla de empezar es preguntarse si se está usando Agora para un evento o para un proyecto de deliberación más largo. Cada caso requiere una configuración ligeramente distinta.
 
-La versión breve:
+## ¿Qué actividad elijo?
+
+<!-- conversation-type-guide -->
+
+Por ejemplo, si empiezas con Mapeo:
 
 - **Prepara la conversación** con algunas afirmaciones claras con las que los participantes puedan estar de acuerdo o en desacuerdo.
 - **Recoge perspectivas** mientras los participantes votan sobre las afirmaciones y añaden las suyas.

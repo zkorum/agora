@@ -6,12 +6,10 @@
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
   import LinkedConversationCredit from "$ui/agora/linked-conversation-credit.svelte";
   import RichTextDisplay from "$ui/agora/rich-text-display.svelte";
-  import type {
-    ConversationViewKind,
-    ConversationViewStatus,
-  } from "$ui/agora/view-types.js";
+  import type { ConversationViewStatus } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
   import Chip from "$ui/shared/chip.svelte";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";

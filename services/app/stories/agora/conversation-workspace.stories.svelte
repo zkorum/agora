@@ -3,10 +3,8 @@
   import type { Snippet } from "svelte";
   import ConversationWorkspace from "$ui/agora/conversation-workspace.svelte";
   import ConversationSummaryPanel from "$ui/agora/conversation-summary-panel.svelte";
-  import type {
-    ConversationViewKind,
-    ConversationViewStatus,
-  } from "$ui/agora/view-types.js";
+  import type { ConversationViewStatus } from "$ui/agora/view-types.js";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
   import FixtureState from "../fixture-state.svelte";
   import type { FixtureStateView } from "../view-types.js";
 

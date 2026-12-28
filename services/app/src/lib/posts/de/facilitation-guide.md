@@ -14,7 +14,11 @@ Fragen Sie zuerst: „Wie sollen die Menschen hier mitentscheiden?“ Die Wahl d
 
 Für den Einstieg macht es einen Unterschied, ob Sie eine einzelne Veranstaltung planen oder einen längeren Beteiligungsprozess begleiten. Beides lässt sich mit Agora gestalten.
 
-Die Kurzfassung:
+## Welche Aktivität soll ich wählen?
+
+<!-- conversation-type-guide -->
+
+So starten Sie mit einem Meinungsbild:
 
 - **Beginnen Sie mit Startaussagen.** Formulieren Sie einige klare Aussagen, denen die Teilnehmenden zustimmen oder widersprechen können.
 - **Sammeln Sie Sichtweisen.** Die Teilnehmenden stimmen über die Aussagen ab und können eigene hinzufügen.

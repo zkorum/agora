@@ -10,6 +10,7 @@ import type {
 import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
 import type { SpokenLanguagePreferences } from "$logic/agora/spoken-languages.js";
 import type { StatementIdentity } from "$logic/agora/statement-identity.js";
+import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 import type { IconName } from "$ui/shared/view-types.js";
 
 import type { ProjectBannerGradient } from "./project-banner.js";
@@ -35,7 +36,6 @@ export interface ConversationMethodPanelProps<Value extends string> {
   onselect?: (value: NoInfer<Value>) => void;
 }
 
-export type ConversationViewKind = "gathering" | "polis" | "prioritizing";
 export type ConversationViewStatus = "draft" | "open" | "closed";
 export type OpinionVoteChoice = "disagree" | "pass" | "agree";
 

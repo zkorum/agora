@@ -14,13 +14,17 @@ La question la plus importante n'est pas seulement "Quel outil devons-nous utili
 
 Une façon simple de commencer consiste à se demander si vous utilisez Agora pour un événement ou pour un projet de délibération plus long. Chaque cas d'usage appelle une configuration légèrement différente.
 
-Version courte :
+## Quelle activité choisir ?
+
+<!-- conversation-type-guide -->
+
+Exemple de parcours avec la Cartographie :
 
 - **Préparez la conversation** avec quelques propositions claires sur lesquelles les participants peuvent exprimer leur accord ou leur désaccord.
 - **Recueillez les points de vue** pendant que les participants votent sur les propositions et ajoutent les leurs.
 - **Cartographiez le paysage** en observant les groupes d'opinion et les points de désaccord.
 - **Trouvez un terrain d’entente** en repérant les propositions passerelles entre les groupes.
-- **Transformez les enseignements en action** avec des rapports, des synthèses et le Mode Priorisation lorsque le groupe a besoin d'une liste classée de propositions.
+- **Transformez les enseignements en action** avec des rapports, des synthèses et la Priorisation lorsque le groupe a besoin d'une liste classée de propositions.
 
 Choisissez votre parcours :
 

@@ -198,6 +198,15 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
   ];
   for (const name of families)
     await expect(main.getByRole("button", { name, exact: true })).toBeVisible();
+  const help = { name: messages.project_workspace_help_choose };
+  const guide = page.getByRole("dialog", {
+    name: messages.conversation_guide_title,
+  });
+  const shortcutHelp = main.getByRole("button", help);
+  await shortcutHelp.click();
+  await expect(guide).toBeVisible();
+  await guide.getByRole("button", { name: messages.help_dialog_done }).click();
+  await expect(shortcutHelp).toBeFocused();
   const newActivity = main.getByRole("button", {
     name: messages.project_detail_new_conversation,
   });
@@ -217,6 +226,16 @@ test("list and grid retain the three creation shortcuts on a nonempty project", 
     await expect(
       picker.getByRole("radio", { name, exact: true }),
     ).toBeEnabled();
+  const mapping = picker.getByRole("radio", {
+    name: messages.project_detail_polis,
+  });
+  await mapping.press("Space");
+  const pickerHelp = picker.getByRole("button", help);
+  await pickerHelp.click();
+  await expect(guide).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pickerHelp).toBeFocused();
+  await expect(mapping).toBeChecked();
 });
 
 test("mobile activity creation brings an unconfirmed draft into view for a read-only retry", async ({

@@ -1,10 +1,10 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
   import Icon from "$ui/shared/icon.svelte";
 
   import ConversationBadge from "./conversation-badge.svelte";
-  import type { ConversationViewKind } from "./view-types.js";
 
   let {
     kind,
