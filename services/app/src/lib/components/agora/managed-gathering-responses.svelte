@@ -10,7 +10,10 @@
     hasHttpStatus,
     isUncertainWrite,
   } from "#lib/api/api-request-error.js";
-  import { publicGatheringResponsesKey } from "#lib/api/gathering-participant-read.js";
+  import {
+    publicGatheringFormatKey,
+    publicGatheringResponsesKey,
+  } from "#lib/api/gathering-participant-read.js";
   import {
     managedGatheringHistoryOptions,
     type ManagedGatheringResponse as Response,
@@ -295,6 +298,13 @@
       });
       void cache.invalidateQueries({
         queryKey: [publicGatheringResponsesKey, conversationSlugId],
+      });
+      void cache.invalidateQueries({
+        queryKey: [publicGatheringFormatKey, conversationSlugId],
+      });
+      void cache.invalidateQueries({
+        queryKey: ["participant-project-page"],
+        refetchType: "none",
       });
     } catch (error) {
       if (!active()) return;

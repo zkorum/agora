@@ -173,6 +173,10 @@
   async function refresh(withdrawn = false) {
     const slug = conversationSlugId;
     const userId = viewerId;
+    void cache.invalidateQueries({
+      queryKey: ["participant-project-page"],
+      refetchType: "none",
+    });
     if (withdrawn) {
       // Do not fall back to a withdrawn response if the next read fails.
       await cache.resetQueries({
