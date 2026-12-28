@@ -143,7 +143,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     const alice = randomUUID();
     const bob = randomUUID();
     const carol = randomUUID();
-    const rosterOrganizationSlugId = "test-organization-slug";
+    const rosterOrganizationSlugId = "testOrg";
 
     beforeAll(async () => {
         const { client, connection } = await pg.start({

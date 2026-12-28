@@ -52,7 +52,7 @@ async function setupProject(page: Page) {
             access: "managing",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
           },
         ],

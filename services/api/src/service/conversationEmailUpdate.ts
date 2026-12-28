@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { generateRandomSlugId } from "@/shared/slugId.js";
 import {
     reviewedEmailOrigin,
     type EmailSites,
@@ -5800,9 +5801,8 @@ export function createConversationEmailUpdateService({
                     const updateRows = await tx
                         .insert(conversationEmailUpdateTable)
                         .values({
+                            slugId: generateRandomSlugId(),
                             projectId: resolved.value.project.project_id,
-                            // Keep the historical database value for ordinary
-                            // projects, regardless of directory visibility.
                             scopeKind: "listed_project",
                             createdByUserId: userId,
                             authorizingOrganizationId:

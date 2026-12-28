@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { generateRandomSlugId } from "@/shared/slugId.js";
 import { activeManagementAccount } from "./authUtil.js";
 import { httpErrors } from "@fastify/sensible";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
@@ -171,6 +172,7 @@ export async function getOrCreatePersonalOrganization({
         const insertedRows = await tx
             .insert(organizationTable)
             .values({
+                slugId: generateRandomSlugId(),
                 slug: personalOrganizationSlug(userId),
                 displayName,
                 defaultLanguageCode: autoProvisionedDefaultLanguage,

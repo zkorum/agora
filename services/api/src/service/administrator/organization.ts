@@ -1,3 +1,4 @@
+import { generateRandomSlugId } from "@/shared/slugId.js";
 import { legacyTranslationAccess } from "../legacyFeatureAccess.js";
 import { closedInvitationDelivery } from "../organizationInvitationEmail.js";
 import { endLockedMembership } from "../organizationMemberRoster.js";
@@ -544,6 +545,7 @@ export async function createOrganization({
             const insertedOrganizations = await tx
                 .insert(organizationTable)
                 .values({
+                    slugId: generateRandomSlugId(),
                     slug: organizationSlug,
                     displayName: organizationName,
                     defaultLanguageCode,

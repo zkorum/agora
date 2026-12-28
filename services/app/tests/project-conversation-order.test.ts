@@ -27,7 +27,7 @@ async function setupProject({ page, read }: { page: Page; read: () => Order }) {
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
             access: "managing",
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: read().conversations.length,
           },
         ],

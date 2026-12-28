@@ -21,7 +21,7 @@ const emailInvitation = {
   invitationSlugId: "ownerInviteFixture000A",
   projectTitle: "River Access Project",
   sender: {
-    organizationSlugId: "senderOrganization000A",
+    organizationSlugId: "senderA",
     name: "River Council",
     organizationHandle: "river_council",
   },
@@ -31,7 +31,7 @@ const emailInvitation = {
 const invitation = {
   ...emailInvitation,
   recipient: {
-    organizationSlugId: "targetOrganization000A",
+    organizationSlugId: "targetA",
     name: "Access Association",
     organizationHandle: "access_association",
   },
@@ -344,7 +344,7 @@ test("the searchable picker prevents choosing an owner and a decline never sends
     { ...invitation.sender, alreadyOwner: true },
     { ...invitation.recipient, alreadyOwner: false },
     ...Array.from({ length: 6 }, (_, index) => ({
-      organizationSlugId: String(index).padStart(22, "a"),
+      organizationSlugId: String(index).padStart(7, "a"),
       name: `District ${String(index)}`,
       alreadyOwner: false,
     })),

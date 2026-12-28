@@ -13,7 +13,7 @@ import {
   signedInSession,
 } from "./scenarios/workspace-session.js";
 
-const organizationSlugId = "test-organization-slug";
+const organizationSlugId = "testOrg";
 const membersPath = `/organizations/${organizationSlugId}/members`;
 
 test.beforeEach(async ({ page }) => {

@@ -15,7 +15,7 @@ import {
 test("localized Organization Settings recovers one deletion after reload without another confirmation", async ({
   page,
 }) => {
-  const organizationSlugId = "settingsFixture000001A";
+  const organizationSlugId = "setting";
   const name = "River Access Association";
   const list = `/fr/organizations/${organizationSlugId}`;
   const path = `${list}/settings`;

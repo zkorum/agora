@@ -258,6 +258,21 @@ WHERE c.is_closed AND c.closed_finalized_at = x.finalized_at
   AND x.minimum_closing_result_revision > coalesce(x.served_result_revision, 0);
 ```
 
+## Short organization and email update links
+
+V0151 shortens `slug_id` to its first seven characters in `organization`
+and `conversation_email_update`. Old management links stop working. Stop
+writers and check each table for duplicate prefixes before migrating:
+
+```sql
+SELECT left(slug_id, 7), count(*) FROM organization GROUP BY 1 HAVING count(*) > 1;
+SELECT left(slug_id, 7), count(*) FROM conversation_email_update GROUP BY 1 HAVING count(*) > 1;
+```
+
+If either query returns rows, resolve the collisions before upgrading.
+Allow time for both table rewrites. Deploy the matching API, web app,
+import worker and export worker before resuming traffic.
+
 ## Verify the upgrade
 
 V0143 permits cleanup of newly merged guest accounts. Before reopening sign-in,

@@ -21,7 +21,7 @@ it("a denied continuation clears the project's cards and sidebar title even if a
     directoryVisibility: "unlisted",
     managingOrganizationNames: [],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 2,
   };
   const other = {
@@ -114,7 +114,7 @@ it.each([200, 401, 403])(
       directoryVisibility: "unlisted",
       managingOrganizationNames: [],
       access: "managing",
-      managementOrganizationSlugIds: ["test-organization-slug"],
+      managementOrganizationSlugIds: ["testOrg"],
       conversationCount: 1,
     };
     const otherProject = {

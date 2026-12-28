@@ -15,7 +15,7 @@ import {
 } from "./scenarios/workspace-session.js";
 
 const createOwner = {
-  organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+  organizationSlugId: "qB-lWum",
   canManageOwners: false,
   name: "Town council",
 };
@@ -143,12 +143,12 @@ test("only administered organizations can be added as equal co-owners", async ({
 }) => {
   const attempts = await fixtureProjectCreation(page);
   const first = {
-    organizationSlugId: "senderOrganization000A",
+    organizationSlugId: "senderA",
     name: "Library",
     canManageOwners: true,
   };
   const second = {
-    organizationSlugId: "senderOrganization000B",
+    organizationSlugId: "senderB",
     name: "Parks",
     canManageOwners: true,
   };
@@ -498,7 +498,7 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const organizationData = z.object({
-    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     displayName: z.string(),
     organizationHandle: z.literal("town-council"),
     defaultLanguageCode: z.string(),
@@ -700,7 +700,7 @@ test("a new organization that loses eligibility is not replaced by the default o
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const otherOwner = {
-    organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+    organizationSlugId: "qB-lWum",
     name: "Other owner",
     canManageOwners: false,
   };
@@ -762,7 +762,7 @@ test("the default owner survives a failed refresh but not a confirmed denial", a
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const organization = {
-    organizationSlugId: "test-organization-slug",
+    organizationSlugId: "testOrg",
     name: "Town council",
   };
   await page.route("**/api/v1/organization/memberships/list", (route) =>

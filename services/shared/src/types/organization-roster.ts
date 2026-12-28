@@ -1,10 +1,10 @@
 import { z } from "zod";
+import { shortSlugIdSchema as organizationSlugId } from "./zod-slug-id.js";
 import { zodOrganizationRole } from "../organizationAccess.js";
 import { organizationHandle } from "./organization-handles.js";
 import { zodEmail, normalizeEmail } from "./zod-email.js";
 
 const slugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
-const organizationSlugId = slugId;
 export const organizationInvitationSlugId = slugId;
 
 export const organizationInvitationReviewRequest = z.strictObject({

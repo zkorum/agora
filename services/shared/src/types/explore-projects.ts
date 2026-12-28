@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortSlugIdSchema } from "./zod-slug-id.js";
 import { readingTranslation } from "./reading-translation.js";
 import { organizationHandle } from "./organization-handles.js";
 import { projectAddressSchema } from "./project-links.js";
@@ -49,7 +50,7 @@ const card = z.strictObject({
             role: z.enum(["project_owner", "partner", "sponsor"]),
             displayName: z.string(),
             organizationHandle: organizationHandle.optional(),
-            organizationSlugId: z.string().optional(),
+            organizationSlugId: shortSlugIdSchema.optional(),
             websiteUrl: zodHttpsUrl.optional(),
             imageUrl: z.string().optional(),
         }),

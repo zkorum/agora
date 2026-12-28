@@ -1,19 +1,20 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { shortSlugIdSchema } from "./zod-slug-id.js";
 import { projectSlugIdSchema } from "./project-links.js";
 import { normalizeEmail, zodEmail } from "./zod-email.js";
 
 const slugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 const invitationReference = z.union([slugId, z.uuid()]);
 const organization = z.strictObject({
-    organizationSlugId: slugId,
+    organizationSlugId: shortSlugIdSchema,
     organizationHandle: z.string().optional(),
     imageUrl: z.url().optional(),
     name: z.string(),
 });
 const project = z.strictObject({ projectSlugId: projectSlugIdSchema });
-const sendingOrganization = project.extend({ senderSlugId: slugId });
-const target = sendingOrganization.extend({ targetSlugId: slugId });
+const sendingOrganization = project.extend({ senderSlugId: shortSlugIdSchema });
+const target = sendingOrganization.extend({ targetSlugId: shortSlugIdSchema });
 const dates = {
     createdAt: z.iso.datetime(),
     expiresAt: z.iso.datetime(),
@@ -31,7 +32,7 @@ const invitation = z.strictObject({
 export const projectOwnershipReadRequest = project;
 export const projectOwnershipReadResponse = z.strictObject({
     owners: z.array(organization),
-    senderSlugIds: z.array(slugId),
+    senderSlugIds: z.array(shortSlugIdSchema),
     invitations: z.array(
         invitation
             .extend({ recipientEmail: zodEmail.optional() })
@@ -97,7 +98,7 @@ export const projectOwnershipReviewResponse = z.discriminatedUnion("status", [
     project.extend({
         status: z.literal("accepted"),
         invitationSlugId: slugId,
-        targetSlugId: slugId.optional(),
+        targetSlugId: shortSlugIdSchema.optional(),
     }),
     z.strictObject({ status: z.literal("declined"), invitationSlugId: slugId }),
     z.strictObject({ status: z.literal("unavailable") }),
@@ -105,7 +106,7 @@ export const projectOwnershipReviewResponse = z.discriminatedUnion("status", [
 export const projectOwnershipDecisionRequest = projectOwnershipReviewRequest
     .extend({
         decision: z.enum(["accept", "decline", "cancel"]),
-        targetSlugId: slugId.optional(),
+        targetSlugId: shortSlugIdSchema.optional(),
     })
     .refine(
         (row) => row.targetSlugId === undefined || row.decision === "accept",

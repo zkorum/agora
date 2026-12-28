@@ -132,7 +132,7 @@ test.beforeEach(async ({ page }) => {
             title: project.title,
             directoryVisibility: "listed",
             managingOrganizationNames: ["Planning team"],
-            managementOrganizationSlugIds: ["tR4eeOTjts8T-Yin-MockQ"],
+            managementOrganizationSlugIds: ["tR4eeOT"],
             conversationCount: 1,
           },
         ],
@@ -484,7 +484,7 @@ test("Mapping retries generation and loads the new draft revision before publica
             draft: { ...mapping.draft, revision: revision() },
             publicationOwners: [
               {
-                organizationSlugId: "tR4eeOTjts8T-Yin-MockQ",
+                organizationSlugId: "tR4eeOT",
                 name: "Planning team",
               },
             ],
@@ -558,7 +558,7 @@ test("an empty Mapping blocks publication unless participants can contribute", a
     ...mapping,
     draft: { ...mapping.draft, seedOpinions: [] },
     publicationOwners: [
-      { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Planning team" },
+      { organizationSlugId: "tR4eeOT", name: "Planning team" },
     ],
   };
   const { save } = await openMappingEditor({ page, current: () => current });
@@ -974,9 +974,7 @@ test("a newer saved draft requires another publication review even if its title 
     current: () => ({
       ...mapping,
       draft: { ...mapping.draft, revision },
-      publicationOwners: [
-        { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
-      ],
+      publicationOwners: [{ organizationSlugId: "tR4eeOT", name: "Parks" }],
     }),
   });
   const publish = page.getByRole("banner").getByRole("button", {
@@ -1068,9 +1066,7 @@ test("Gathering replaces an unavailable source, then recovers an unconfirmed unl
       return route.fulfill({
         json: {
           ...gathering,
-          publicationOwners: [
-            { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
-          ],
+          publicationOwners: [{ organizationSlugId: "tR4eeOT", name: "Parks" }],
           amendmentSource: writes.length === 1 ? source : undefined,
           draft: {
             ...draft,

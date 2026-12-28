@@ -73,7 +73,7 @@ const test = base.extend<{ exploreApi: ExploreApi }>({
             JSON.stringify({
               found: true,
               profile: {
-                organizationSlugId: "abcdefghijklmnopqrstuv",
+                organizationSlugId: "abcdefg",
                 organizationHandle: "river-council",
                 displayName: "River Council",
                 projectCount: 0,

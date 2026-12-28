@@ -15,7 +15,7 @@ for (const outcome of ["published", "unavailable"] as const) {
     const draftSlugId = "qB-lWum";
     const projectSlugId = "mEiwYH9";
     await mockManagedProject({ page, projectSlugId });
-    const organizationSlugId = "5hk2ZroB9RbCGEW09023SA";
+    const organizationSlugId = "5hk2Zro";
     const conversationSlugId = "mapSaved";
     const conversationTitle = "Where should we plant trees?";
     const draftUrl = `/manage/draft/${draftSlugId}`;
@@ -106,7 +106,7 @@ for (const outcome of ["published", "unavailable"] as const) {
             },
             publicationOwners: [
               {
-                organizationSlugId: "tR4eeOTjts8T-Yin-MockQ",
+                organizationSlugId: "tR4eeOT",
                 name: "Parks group",
               },
               { organizationSlugId, name: "Town council" },

@@ -56,7 +56,7 @@ async function setup(page: Page) {
             access: "managing",
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Association"],
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 3,
           },
         ],
@@ -124,9 +124,7 @@ async function setup(page: Page) {
   await page.route("**/api/v1/project/management/ownership/read", (route) =>
     route.fulfill({
       json: {
-        owners: [
-          { organizationSlugId: "test-organization-slug", name: "Association" },
-        ],
+        owners: [{ organizationSlugId: "testOrg", name: "Association" }],
         senderSlugIds: [],
         invitations: [],
       },
@@ -142,7 +140,7 @@ async function setup(page: Page) {
             attributionSlugId: "bB-lWumbf9JzvJwk8sdBgQ",
             role: "partner",
             source: "organization",
-            organizationSlugId: "test-organization-slug",
+            organizationSlugId: "testOrg",
             displayName: "Local collective",
           },
         ],

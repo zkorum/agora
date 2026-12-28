@@ -226,6 +226,12 @@ duplication or owns a substantial persistence concern.
 
 ### HTTP and OpenAPI
 
+For new resource URLs use a stable, independent `slugId` from
+`generateRandomSlugId()` with `shortSlugIdSchema` and `publicSlugIdColumn()`.
+Keep primary keys and internal UUIDs out of links. Preserve human-readable
+public addresses. Keep high-entropy invitation references
+and security tokens separate, and authorize access independently of the URL.
+
 Use POST for API endpoints and put request data in the body. Do not use URL path parameters or query strings for request data. SSE requires GET, for example `/api/v1/notification/stream`. Deletion endpoints follow the soft-deletion policy above.
 
 Define Zod request/response schemas, register the route with its Swagger metadata in its controller, and have its handler call the service layer. Fastify emits `services/api/openapi-zkorum.json`. Run `make generate` (or `make dev-generate` to watch) for the Vue and load-testing Axios clients and the [Svelte Fetch SDK](services/app/README.md#openapi-client). Use `make generate-svelte` for Svelte alone. Keep generated output with the spec change; never edit it by hand. Vue's typed wrappers live in `services/agora/src/utils/api/`.

@@ -253,7 +253,7 @@ test("Back restores the project opener while activity search is still pending", 
     directoryVisibility: "unlisted",
     managingOrganizationNames: ["Town council"],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   await mockSession({ page, session: signedIn });
@@ -305,7 +305,7 @@ test("Your Projects searches across projects and activities and recovers without
     directoryVisibility: "unlisted",
     managingOrganizationNames: ["Town council"],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   await page.route("**/api/v1/project/management/list", (route) =>
@@ -487,7 +487,7 @@ test("losing access to the only cached project does not confirm an empty list", 
     directoryVisibility: "unlisted",
     managingOrganizationNames: [],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   const refresh = Promise.withResolvers<undefined>();
@@ -1218,7 +1218,7 @@ test("a lost logout reply protects another open tab until a fresh session check"
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
             access: "managing",
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
           },
         ],

@@ -57,7 +57,7 @@ test("the project list checks a lost translation reply on its own list; the over
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Town council"],
             access: "managing",
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
             translation: writes.length
               ? {

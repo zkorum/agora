@@ -1,0 +1,171 @@
+{
+  "type": "diff",
+  "version": "9",
+  "dialect": "postgres",
+  "id": "53f1a40e-e9d9-42e2-be49-1fcd7a06412d",
+  "prevIds": [
+    "6f6d8714-f700-4151-bf30-41918633edf8"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_email_update"
+      ],
+      "writes": [
+        "s|ck|public.conversation_email_update.conversation_email_update_slug_id_format",
+        "n|ck|public.conversation_email_update.conversation_email_update_slug_id_format",
+        "e|ck|public.conversation_email_update.conversation_email_update_slug_id_format",
+        "n|con|public.conversation_email_update.conversation_email_update_slug_id_format"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_email_update",
+        "n|sch|public",
+        "e|col|public.conversation_email_update.slug_id"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization"
+      ],
+      "writes": [
+        "s|ck|public.organization.organization_slug_id_format",
+        "n|ck|public.organization.organization_slug_id_format",
+        "e|ck|public.organization.organization_slug_id_format",
+        "n|con|public.organization.organization_slug_id_format"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "e|col|public.organization.slug_id"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "conversation_email_update",
+        "slug_id"
+      ],
+      "writes": [
+        "s|colprop|public.conversation_email_update.slug_id.default",
+        "s|colprop|public.conversation_email_update.slug_id.type"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_email_update",
+        "n|sch|public",
+        "n|col|public.conversation_email_update.slug_id"
+      ],
+      "sqlHash": "8bebd5437be283e5"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization",
+        "slug_id"
+      ],
+      "writes": [
+        "s|colprop|public.organization.slug_id.default",
+        "s|colprop|public.organization.slug_id.type"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.organization.slug_id"
+      ],
+      "sqlHash": "5e2b5d27b5bf78ac"
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "conversation_email_update"
+      ],
+      "writes": [
+        "s|ck|public.conversation_email_update.conversation_email_update_short_slug_id_format",
+        "n|ck|public.conversation_email_update.conversation_email_update_short_slug_id_format",
+        "e|ck|public.conversation_email_update.conversation_email_update_short_slug_id_format",
+        "n|con|public.conversation_email_update.conversation_email_update_short_slug_id_format"
+      ],
+      "reads": [
+        "n|tbl|public.conversation_email_update",
+        "n|sch|public",
+        "n|col|public.conversation_email_update.slug_id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "organization"
+      ],
+      "writes": [
+        "s|ck|public.organization.organization_short_slug_id_format",
+        "n|ck|public.organization.organization_short_slug_id_format",
+        "e|ck|public.organization.organization_short_slug_id_format",
+        "n|con|public.organization.organization_short_slug_id_format"
+      ],
+      "reads": [
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.organization.slug_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "conversation_email_update",
+        "name": "conversation_email_update_short_slug_id_format",
+        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{7}$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization",
+        "name": "organization_short_slug_id_format",
+        "value": "\"slug_id\" ~ '^[A-Za-z0-9_-]{7}$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"conversation_email_update\",\"conversation_email_update_slug_id_format\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"organization\",\"organization_slug_id_format\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"conversation_email_update\",\"slug_id\"]",
+      "set": {
+        "type": "varchar(7)",
+        "default": "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"organization\",\"slug_id\"]",
+      "set": {
+        "type": "varchar(7)",
+        "default": "rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')"
+      }
+    }
+  ]
+}

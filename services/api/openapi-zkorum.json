@@ -3408,7 +3408,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "name": {
                                                         "type": "string"
@@ -22891,7 +22891,8 @@
                                                                             ]
                                                                         },
                                                                         "organizationSlugId": {
-                                                                            "type": "string"
+                                                                            "type": "string",
+                                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                         },
                                                                         "websiteUrl": {
                                                                             "type": "string",
@@ -23090,7 +23091,8 @@
                                                                             ]
                                                                         },
                                                                         "organizationSlugId": {
-                                                                            "type": "string"
+                                                                            "type": "string",
+                                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                         },
                                                                         "websiteUrl": {
                                                                             "type": "string",
@@ -23419,7 +23421,8 @@
                                                                     ]
                                                                 },
                                                                 "organizationSlugId": {
-                                                                    "type": "string"
+                                                                    "type": "string",
+                                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                 },
                                                                 "websiteUrl": {
                                                                     "type": "string",
@@ -24208,7 +24211,8 @@
                                                                 ]
                                                             },
                                                             "organizationSlugId": {
-                                                                "type": "string"
+                                                                "type": "string",
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             }
                                                         },
                                                         "required": [
@@ -47042,7 +47046,7 @@
                                                     },
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "field": {
                                                         "type": "string",
@@ -88493,7 +88497,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "name": {
                                                                 "type": "string"
@@ -89098,7 +89102,7 @@
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "closeSourceConversationSlugId": {
                                         "type": "string",
@@ -91160,7 +91164,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "name": {
                                                                 "type": "string"
@@ -91421,7 +91425,7 @@
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "closeSourceConversationSlugId": {
                                         "type": "string",
@@ -92867,7 +92871,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "name": {
                                                                 "type": "string"
@@ -94215,7 +94219,7 @@
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "closeSourceConversationSlugId": {
                                         "type": "string",
@@ -95010,7 +95014,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "name": {
                                                                 "type": "string"
@@ -95901,7 +95905,7 @@
                                     },
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "closeSourceConversationSlugId": {
                                         "type": "string",
@@ -120080,7 +120084,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "displayName": {
                                         "type": "string",
@@ -120140,7 +120144,7 @@
                                     "properties": {
                                         "organizationSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "organizationHandle": {
                                             "type": "string",
@@ -123491,14 +123495,14 @@
                                                         "type": "array",
                                                         "items": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         }
                                                     },
                                                     "moderationOrganizationSlugIds": {
                                                         "type": "array",
                                                         "items": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         }
                                                     },
                                                     "conversationCount": {
@@ -123665,7 +123669,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "canManageOwners": {
                                                         "type": "boolean"
@@ -123691,7 +123695,7 @@
                                         },
                                         "defaultOwnerOrganizationSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -123732,7 +123736,7 @@
                                     "properties": {
                                         "preferredOrganizationSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "additionalProperties": false
@@ -123757,7 +123761,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -123778,7 +123782,7 @@
                                     "properties": {
                                         "preferredOrganizationSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -123813,7 +123817,7 @@
                                         "type": "array",
                                         "items": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "projectTitle": {
@@ -130927,7 +130931,7 @@
                                                             },
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "displayName": {
                                                                 "type": "string",
@@ -131106,7 +131110,7 @@
                                     },
                                     "after": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -131133,7 +131137,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "displayName": {
                                                         "type": "string",
@@ -131164,7 +131168,7 @@
                                         },
                                         "next": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         }
                                     },
                                     "required": [
@@ -131225,7 +131229,7 @@
                                                         },
                                                         "organizationSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         }
                                                     },
                                                     "required": [
@@ -131431,7 +131435,7 @@
                                                             },
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "displayName": {
                                                                 "type": "string",
@@ -131947,7 +131951,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "organizationHandle": {
                                                         "type": "string"
@@ -131971,7 +131975,7 @@
                                             "type": "array",
                                             "items": {
                                                 "type": "string",
-                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                             }
                                         },
                                         "invitations": {
@@ -131991,7 +131995,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "organizationHandle": {
                                                                 "type": "string"
@@ -132015,7 +132019,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "organizationHandle": {
                                                                 "type": "string"
@@ -132093,7 +132097,7 @@
                                     },
                                     "senderSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "query": {
                                         "type": "string",
@@ -132123,7 +132127,7 @@
                                         "properties": {
                                             "organizationSlugId": {
                                                 "type": "string",
-                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                             },
                                             "organizationHandle": {
                                                 "type": "string"
@@ -132181,11 +132185,11 @@
                                     },
                                     "senderSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "targetSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "action": {
                                         "type": "string",
@@ -132259,7 +132263,7 @@
                                     },
                                     "senderSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "email": {
                                         "type": "string"
@@ -132368,7 +132372,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "organizationHandle": {
                                                         "type": "string"
@@ -132392,7 +132396,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "organizationHandle": {
                                                         "type": "string"
@@ -132494,7 +132498,7 @@
                                                     "properties": {
                                                         "organizationSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "organizationHandle": {
                                                             "type": "string"
@@ -132518,7 +132522,7 @@
                                                     "properties": {
                                                         "organizationSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "organizationHandle": {
                                                             "type": "string"
@@ -132560,7 +132564,7 @@
                                                         "properties": {
                                                             "organizationSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "organizationHandle": {
                                                                 "type": "string"
@@ -132614,7 +132618,7 @@
                                                 },
                                                 "targetSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 }
                                             },
                                             "required": [
@@ -132759,7 +132763,7 @@
                                     },
                                     "targetSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -132851,7 +132855,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "organizationHandle": {
                                                         "type": "string",
@@ -133141,7 +133145,8 @@
                                                                             ]
                                                                         },
                                                                         "organizationSlugId": {
-                                                                            "type": "string"
+                                                                            "type": "string",
+                                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                                         },
                                                                         "websiteUrl": {
                                                                             "type": "string",
@@ -133186,7 +133191,7 @@
                                                     "properties": {
                                                         "organizationSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "organizationHandle": {
                                                             "type": "string",
@@ -133330,7 +133335,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -133389,7 +133394,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedHandle": {
                                         "type": "string",
@@ -133478,7 +133483,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -133662,7 +133667,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "expectedRevision": {
                                         "type": "string",
@@ -134004,7 +134009,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "assetSlugId": {
                                         "type": "string",
@@ -134230,7 +134235,7 @@
                                                 },
                                                 "organizationSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 }
                                             },
                                             "required": [
@@ -134355,7 +134360,7 @@
                                                 "properties": {
                                                     "organizationSlugId": {
                                                         "type": "string",
-                                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                                     },
                                                     "name": {
                                                         "type": "string"
@@ -134447,7 +134452,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -134556,7 +134561,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -134577,7 +134582,7 @@
                                     "properties": {
                                         "organizationSlugId": {
                                             "type": "string",
-                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                         },
                                         "name": {
                                             "type": "string"
@@ -134669,7 +134674,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -134751,7 +134756,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "email": {
                                         "type": "string"
@@ -134808,7 +134813,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "email": {
                                         "type": "string"
@@ -134914,7 +134919,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationMembershipSlugId": {
                                         "type": "string",
@@ -135019,7 +135024,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "organizationMembershipSlugId": {
                                         "type": "string",
@@ -135106,7 +135111,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "invitationSlugId": {
                                         "type": "string",
@@ -135167,7 +135172,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "invitationSlugId": {
                                         "type": "string",
@@ -135228,7 +135233,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -135313,7 +135318,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "reviewProof": {
                                         "type": "string",
@@ -135394,7 +135399,7 @@
                                 "properties": {
                                     "organizationSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "reviewProof": {
                                         "type": "string",
@@ -146961,7 +146966,7 @@
                                                         },
                                                         "updateSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         }
                                                     },
                                                     "required": [
@@ -147075,7 +147080,7 @@
                                     },
                                     "updateSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "requestId": {
                                         "type": "string",
@@ -147222,7 +147227,7 @@
                                     },
                                     "updateSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -147306,7 +147311,7 @@
                                     },
                                     "updateSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "testAttemptId": {
                                         "type": "string",
@@ -147355,7 +147360,7 @@
                                                 },
                                                 "updateSlugId": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 }
                                             },
                                             "required": [
@@ -147423,7 +147428,7 @@
                                     },
                                     "cursor": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "limit": {
                                         "type": "integer",
@@ -147504,7 +147509,7 @@
                                                             },
                                                             "updateSlugId": {
                                                                 "type": "string",
-                                                                "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                                "pattern": "^[A-Za-z0-9_-]{7}$"
                                                             },
                                                             "status": {
                                                                 "type": "string",
@@ -147534,7 +147539,7 @@
                                                 },
                                                 "nextCursor": {
                                                     "type": "string",
-                                                    "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                    "pattern": "^[A-Za-z0-9_-]{7}$"
                                                 }
                                             },
                                             "required": [
@@ -147603,7 +147608,7 @@
                                     },
                                     "updateSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     }
                                 },
                                 "required": [
@@ -147678,7 +147683,7 @@
                                                         },
                                                         "updateSlugId": {
                                                             "type": "string",
-                                                            "pattern": "^[A-Za-z0-9_-]{22}$"
+                                                            "pattern": "^[A-Za-z0-9_-]{7}$"
                                                         },
                                                         "status": {
                                                             "type": "string",
@@ -147763,7 +147768,7 @@
                                     },
                                     "updateSlugId": {
                                         "type": "string",
-                                        "pattern": "^[A-Za-z0-9_-]{22}$"
+                                        "pattern": "^[A-Za-z0-9_-]{7}$"
                                     },
                                     "language": {
                                         "type": "string",

@@ -31,7 +31,7 @@ const directory = "/api/v1/organization/directory";
 const profilePath = "/api/v1/organization/profile";
 const riverCover = "https://example.invalid/river-cover.webp";
 const river = {
-  organizationSlugId: "abcdefghijklmnopqrstuv",
+  organizationSlugId: "abcdefg",
   organizationHandle: "river_trust",
   displayName: "River Trust",
   description: "We care for our local waterways.",
@@ -40,7 +40,7 @@ const river = {
   projectCount: 0,
 };
 const riverCouncil = {
-  organizationSlugId: "zyxwvutsrqponmlkjihgfe",
+  organizationSlugId: "zyxwvut",
   organizationHandle: "river-council",
   displayName: "River Council",
   projectCount: 2,

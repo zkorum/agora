@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { shortSlugIdSchema } from "./zod-slug-id.js";
 import { projectSlugIdSchema } from "./project-links.js";
 import { ZodSupportedDisplayLanguageCodes } from "../languages.js";
 import { MAX_LENGTH_DESCRIPTION_CREATOR, MAX_LENGTH_NAME_CREATOR } from "../shared.js";
@@ -24,13 +25,13 @@ const externalDetails = z.strictObject({
 const creditIdentity = z.strictObject({ attributionSlugId: slugId, role });
 const organizationCredit = creditIdentity.extend({
     source: z.literal("organization"),
-    organizationSlugId: slugId,
+    organizationSlugId: shortSlugIdSchema,
 });
 const externalCredit = creditIdentity.extend(externalDetails.shape).extend({
     source: z.literal("external"),
 });
 const organizationChoice = z.strictObject({
-    organizationSlugId: slugId,
+    organizationSlugId: shortSlugIdSchema,
     displayName: name,
     organizationHandle: organizationHandle.optional(),
 });
@@ -50,11 +51,11 @@ export const readProjectAttributionsRequest = z.strictObject({
 export const searchProjectAttributionOrganizationsRequest =
     readProjectAttributionsRequest.extend({
         query: z.string().trim().max(200),
-        after: slugId.optional(),
+        after: shortSlugIdSchema.optional(),
     });
 export const searchProjectAttributionOrganizationsResponse = z.strictObject({
     organizations: z.array(organizationChoice),
-    next: slugId.optional(),
+    next: shortSlugIdSchema.optional(),
 });
 export const saveProjectAttributionsRequest = readProjectAttributionsRequest.extend({
     expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),

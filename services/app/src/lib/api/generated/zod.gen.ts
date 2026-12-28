@@ -1018,7 +1018,7 @@ export const zPostApiV1AccountGenerateUnusedRandomUsernameResponse = z.string();
  */
 export const zPostApiV1UserDeleteReviewResponse = z.object({
     blockingOrganizations: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         name: z.string()
     }))
 });
@@ -10519,7 +10519,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 ]),
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
-                organizationSlugId: z.string().optional(),
+                organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
                 websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
@@ -10576,7 +10576,7 @@ export const zPostApiV1ExploreProjectsShelvesResponse = z.object({
                 ]),
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
-                organizationSlugId: z.string().optional(),
+                organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
                 websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
@@ -10638,7 +10638,7 @@ export const zPostApiV1ExploreProjectsPageResponse = z.object({
             ]),
             displayName: z.string(),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
-            organizationSlugId: z.string().optional(),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
             websiteUrl: z.url().optional(),
             imageUrl: z.string().optional()
         }))
@@ -10826,7 +10826,7 @@ export const zPostApiV1ProjectParticipantPageFetchResponse = z.object({
                 'partner'
             ]),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
-            organizationSlugId: z.string().optional()
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
         })),
         conversationCount: z.int().gte(0).lte(9007199254740991),
         participationCount: z.int().gte(0).lte(9007199254740991),
@@ -28132,7 +28132,7 @@ export const zPostApiV1ConversationDraftQvResolveResponse = z.union([
             }).nullable()
         }),
         publicationOwners: z.array(z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             name: z.string()
         })),
         project: z.object({
@@ -28584,7 +28584,7 @@ export const zPostApiV1ConversationDraftComparisonsResolveResponse = z.union([
         }),
         emailUpdatesEnabled: z.boolean(),
         publicationOwners: z.array(z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             name: z.string()
         }))
     }),
@@ -28839,7 +28839,7 @@ export const zPostApiV1ConversationDraftGatheringResolveResponse = z.union([
             responseVisibility: z.enum(['everyone', 'facilitators'])
         }).optional(),
         publicationOwners: z.array(z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             name: z.string()
         })).optional(),
         project: z.object({
@@ -29211,7 +29211,7 @@ export const zPostApiV1ConversationDraftMappingResolveResponse = z.union([
         }),
         canRequestSeedSuggestions: z.literal(true).optional(),
         publicationOwners: z.array(z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             name: z.string()
         })).optional()
     }),
@@ -32874,7 +32874,7 @@ export const zPostApiV1ConversationSeedGenerateResponse = z.union([
  * Default Response
  */
 export const zPostApiV1OrganizationManagementCreateResponse = z.object({
-    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/))
 });
 
@@ -33705,8 +33705,8 @@ export const zPostApiV1ProjectManagementListResponse = z.object({
         ]).optional(),
         directoryVisibility: z.enum(['listed', 'unlisted']),
         managingOrganizationNames: z.array(z.string()),
-        managementOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
-        moderationOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)).optional(),
+        managementOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{7}$/)),
+        moderationOrganizationSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{7}$/)).optional(),
         conversationCount: z.int().gte(0).lte(9007199254740991)
     }))
 });
@@ -33733,27 +33733,27 @@ export const zPostApiV1ProjectManagementSearchResponse = z.object({
  */
 export const zPostApiV1ProjectManagementCreateOptionsResponse = z.object({
     organizations: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         canManageOwners: z.boolean(),
         name: z.string(),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional()
     })),
-    defaultOwnerOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+    defaultOwnerOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
 });
 
 /**
  * Default Response
  */
 export const zPostApiV1ProjectManagementOwnerPreferenceGetResponse = z.object({
-    preferredOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+    preferredOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
 });
 
 /**
  * Default Response
  */
 export const zPostApiV1ProjectManagementOwnerPreferenceSetResponse = z.object({
-    preferredOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+    preferredOrganizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
 });
 
 /**
@@ -35207,7 +35207,7 @@ export const zPostApiV1ProjectManagementAttributionsReadResponse = z.object({
                 'partner'
             ]),
             source: z.enum(['organization']),
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             displayName: z.string().min(1).max(65),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional()
         }), z.object({
@@ -35264,11 +35264,11 @@ export const zPostApiV1ProjectManagementAttributionsReadResponse = z.object({
  */
 export const zPostApiV1ProjectManagementAttributionsOrganizationsResponse = z.object({
     organizations: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         displayName: z.string().min(1).max(65),
         organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional()
     })),
-    next: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+    next: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
 });
 
 /**
@@ -35285,7 +35285,7 @@ export const zPostApiV1ProjectManagementAttributionsSaveResponse = z.object({
                 'partner'
             ]),
             source: z.enum(['organization']),
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             displayName: z.string().min(1).max(65),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional()
         }), z.object({
@@ -35405,23 +35405,23 @@ export const zPostApiV1ProjectManagementBannerSaveResponse = z.object({
  */
 export const zPostApiV1ProjectManagementOwnershipReadResponse = z.object({
     owners: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional(),
         name: z.string()
     })),
-    senderSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)),
+    senderSlugIds: z.array(z.string().regex(/^[A-Za-z0-9_-]{7}$/)),
     invitations: z.array(z.object({
         invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
         projectTitle: z.string(),
         sender: z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.string().optional(),
             imageUrl: z.url().optional(),
             name: z.string()
         }),
         recipient: z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.string().optional(),
             imageUrl: z.url().optional(),
             name: z.string()
@@ -35436,7 +35436,7 @@ export const zPostApiV1ProjectManagementOwnershipReadResponse = z.object({
  * Default Response
  */
 export const zPostApiV1ProjectManagementOwnershipSearchResponse = z.array(z.object({
-    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     organizationHandle: z.string().optional(),
     imageUrl: z.url().optional(),
     name: z.string(),
@@ -35478,13 +35478,13 @@ export const zPostApiV1ProjectManagementOwnershipIncomingResponse = z.array(z.ob
     invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
     projectTitle: z.string(),
     sender: z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional(),
         name: z.string()
     }),
     recipient: z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         organizationHandle: z.string().optional(),
         imageUrl: z.url().optional(),
         name: z.string()
@@ -35501,13 +35501,13 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
         invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
         projectTitle: z.string(),
         sender: z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.string().optional(),
             imageUrl: z.url().optional(),
             name: z.string()
         }),
         recipient: z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.string().optional(),
             imageUrl: z.url().optional(),
             name: z.string()
@@ -35516,7 +35516,7 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
         expiresAt: z.iso.datetime({ offset: true }).regex(/^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z))$/),
         status: z.enum(['pending']),
         organizations: z.array(z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.string().optional(),
             imageUrl: z.url().optional(),
             name: z.string(),
@@ -35527,7 +35527,7 @@ export const zPostApiV1ProjectManagementOwnershipReviewResponse = z.union([
         projectSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         status: z.enum(['accepted']),
         invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-        targetSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+        targetSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
     }),
     z.object({
         status: z.enum(['declined']),
@@ -35561,7 +35561,7 @@ export const zPostApiV1ProjectManagementOwnershipDecideResponse = z.object({
  */
 export const zPostApiV1OrganizationDirectoryResponse = z.object({
     organizations: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)),
         displayName: z.string(),
         description: z.string().optional(),
@@ -35628,7 +35628,7 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
                 ]),
                 displayName: z.string(),
                 organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)).optional(),
-                organizationSlugId: z.string().optional(),
+                organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional(),
                 websiteUrl: z.url().optional(),
                 imageUrl: z.string().optional()
             }))
@@ -35636,7 +35636,7 @@ export const zPostApiV1OrganizationProfileResponse = z.union([
         next: z.string().max(4096).regex(/^[A-Za-z0-9_-]+$/).optional(),
         found: z.literal(true),
         profile: z.object({
-            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             organizationHandle: z.intersection(z.string().regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/), z.string().regex(/[a-z0-9]/)),
             displayName: z.string(),
             description: z.string().optional(),
@@ -35824,7 +35824,7 @@ export const zPostApiV1OrganizationInvitationsReviewResponse = z.union([
     z.object({
         status: z.enum(['accepted']),
         invitationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
     }),
     z.object({
         status: z.enum(['unavailable'])
@@ -35843,7 +35843,7 @@ export const zPostApiV1OrganizationInvitationsRespondResponse = z.object({
  */
 export const zPostApiV1OrganizationMembershipsListResponse = z.object({
     organizations: z.array(z.object({
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
         name: z.string(),
         role: z.enum([
             'admin',
@@ -35886,7 +35886,7 @@ export const zPostApiV1OrganizationMembershipsStatusResponse = z.union([
  * Default Response
  */
 export const zPostApiV1OrganizationMembersGetResponse = z.object({
-    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     name: z.string(),
     viewerRole: z.enum([
         'admin',
@@ -37977,7 +37977,7 @@ export const zPostApiV1ProjectManageEmailUpdatePrepareResponse = z.union([
             requiredOwnerCopyCount: z.int().gte(0).lte(9007199254740991),
             testDestinationEmail: z.email().regex(/^(?!\.)(?!.*\.\.)([A-Za-z0-9_'+\-\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$/),
             expiresAt: z.iso.datetime({ offset: true }),
-            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
         })
     }),
     z.object({
@@ -38058,7 +38058,7 @@ export const zPostApiV1ProjectManageEmailUpdateCancelResponse = z.union([
 export const zPostApiV1ProjectManageEmailUpdateSendResponse = z.union([
     z.object({
         success: z.literal(true),
-        updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/)
+        updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/)
     }),
     z.object({
         success: z.literal(false),
@@ -38093,7 +38093,7 @@ export const zPostApiV1ProjectManageEmailUpdateHistoryListResponse = z.union([
                 conversationSlugId: z.string().max(10),
                 title: z.string().min(1).max(150)
             })).min(1),
-            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             status: z.enum([
                 'preparing',
                 'queued',
@@ -38105,7 +38105,7 @@ export const zPostApiV1ProjectManageEmailUpdateHistoryListResponse = z.union([
                 'failed'
             ])
         })),
-        nextCursor: z.string().regex(/^[A-Za-z0-9_-]{22}$/).optional()
+        nextCursor: z.string().regex(/^[A-Za-z0-9_-]{7}$/).optional()
     }),
     z.object({
         success: z.literal(false),
@@ -38131,7 +38131,7 @@ export const zPostApiV1ProjectManageEmailUpdateHistoryDetailResponse = z.union([
                 conversationSlugId: z.string().max(10),
                 title: z.string().min(1).max(150)
             })).min(1),
-            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+            updateSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
             status: z.enum([
                 'preparing',
                 'queued',

@@ -1126,7 +1126,7 @@ const zodConversationEmailUpdateHistorySummaryBase = z
             .min(1),
     })
     .strict();
-const managementEmailUpdateSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+const managementEmailUpdateSlugId = shortSlugIdSchema;
 const managementEmailScope = z
     .object({
         projectSlugId: projectSlugIdSchema,
@@ -4771,8 +4771,7 @@ export class Dto {
             })
             .strict(),
     ]);
-    private static managementSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
-    static draftSeedSlugId = Dto.managementSlugId;
+    static draftSeedSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
     static workspaceDeletionTarget = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("project"),
@@ -5125,7 +5124,7 @@ export class Dto {
     });
     private static publicationOwners = z.array(
         z.strictObject({
-            organizationSlugId: Dto.managementSlugId,
+            organizationSlugId: shortSlugIdSchema,
             name: z.string(),
         }),
     );
@@ -5405,7 +5404,7 @@ export class Dto {
         z.strictObject({ kind: z.literal("unavailable") }),
     ]);
     static publishMappingDraftRequest = Dto.draftRevision.extend({
-        organizationSlugId: Dto.managementSlugId.optional(),
+        organizationSlugId: shortSlugIdSchema.optional(),
         closeSourceConversationSlugId: zodSlugId.optional(),
     });
     static publishGatheringDraftRequest = Dto.publishMappingDraftRequest;
@@ -5842,27 +5841,27 @@ export class Dto {
     static projectManagementCreationOptionsResponse = z.strictObject({
         organizations: z.array(
             z.strictObject({
-                organizationSlugId: Dto.managementSlugId,
+                organizationSlugId: shortSlugIdSchema,
                 canManageOwners: z.boolean(),
                 name: z.string(),
                 organizationHandle: z.string().optional(),
                 imageUrl: z.url().optional(),
             }),
         ),
-        defaultOwnerOrganizationSlugId: Dto.managementSlugId.optional(),
+        defaultOwnerOrganizationSlugId: shortSlugIdSchema.optional(),
     });
     static setManagedProjectOwnerPreferenceRequest = z.strictObject({
-        organizationSlugId: Dto.managementSlugId,
+        organizationSlugId: shortSlugIdSchema,
     });
     static setManagedProjectOwnerPreferenceResponse = z.strictObject({
-        preferredOrganizationSlugId: Dto.managementSlugId,
+        preferredOrganizationSlugId: shortSlugIdSchema,
     });
     static getManagedProjectOwnerPreferenceResponse =
         Dto.setManagedProjectOwnerPreferenceResponse.partial();
     static createManagedProjectRequest = z.strictObject({
         projectSlugId: projectSlugIdSchema,
         ownerOrganizationSlugIds: z
-            .array(Dto.managementSlugId)
+            .array(shortSlugIdSchema)
             .min(1)
             .refine(
                 (ids) => new Set(ids).size === ids.length,
@@ -5916,9 +5915,9 @@ export class Dto {
                 bannerGradient: zodProjectPageProject.shape.bannerGradient,
                 directoryVisibility: zodProjectDirectoryVisibility,
                 managingOrganizationNames: z.array(z.string()),
-                managementOrganizationSlugIds: z.array(Dto.managementSlugId),
+                managementOrganizationSlugIds: z.array(shortSlugIdSchema),
                 moderationOrganizationSlugIds: z
-                    .array(Dto.managementSlugId)
+                    .array(shortSlugIdSchema)
                     .optional(),
                 conversationCount: z.int().nonnegative(),
             }),
@@ -6249,7 +6248,7 @@ export class Dto {
                             .extend({
                                 organizationHandle:
                                     organizationHandle.optional(),
-                                organizationSlugId: z.string().optional(),
+                                organizationSlugId: shortSlugIdSchema.optional(),
                             }),
                     ),
                     conversationCount: z.number().int().nonnegative(),
