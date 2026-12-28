@@ -850,7 +850,7 @@
   "linked_open_copy_count": "このアクティビティの開始時にコピーされる投稿：{count}件。その後の投稿は自動では追加されません。",
   "linked_create_close_source": "「{title}」も終了する",
   "moderation_submissions_closed": "このアクティビティは終了したため、新しい投稿は受け付けていません。",
-  "comparison_checkpoint_participants": "{count} 人の参加者",
+  "comparison_checkpoint_participants": "{count}人の参加者",
   "conversation_export_title": "アクティビティのデータをエクスポート",
   "conversation_export_description": "「{title}」のデータをエクスポートします。選択したチェックポイントやグループにかかわらず、アクティビティの現在のデータが対象です。",
   "conversation_export_format": "ファイル形式",
