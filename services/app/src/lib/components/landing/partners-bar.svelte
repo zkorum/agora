@@ -1,14 +1,13 @@
 <script lang="ts">
-  import imgBlockchainHR from "#lib/assets/partners/blockchain-for-human-rights.png?enhanced";
   import imgBpifrance from "#lib/assets/partners/bpifrance.png?enhanced";
   import imgDevconnect from "#lib/assets/partners/devconnect.jpg?enhanced";
   import imgEu from "#lib/assets/partners/eu.png?enhanced";
   import imgFrance2030 from "#lib/assets/partners/france2030.png?enhanced";
   import imgFrenchTech from "#lib/assets/partners/ft_blanc.png?enhanced";
   import imgGcc from "#lib/assets/partners/gcc.png?enhanced";
+  import imgLyfeCatalyst from "#lib/assets/partners/lyfe-catalyst.png?enhanced";
   import imgNgi from "#lib/assets/partners/ngi.png?enhanced";
   import imgRarimo from "#lib/assets/partners/rarimo.png?enhanced";
-  import imgSaveMyIdentity from "#lib/assets/partners/save-my-identity.png?enhanced";
   import imgStationf from "#lib/assets/partners/stationf.png?enhanced";
   import imgTechSocialCohesion from "#lib/assets/partners/techandsocialcohesion.png?enhanced";
   import imgTournesol from "#lib/assets/partners/tournesol.png?enhanced";
@@ -21,21 +20,6 @@
       src: imgEu,
       alt: "European Union",
       href: "https://research-and-innovation.ec.europa.eu/funding/funding-opportunities/funding-programmes-and-open-calls/horizon-europe_en",
-    },
-    {
-      src: imgSaveMyIdentity,
-      alt: "Save My Identity",
-      href: "https://savemyidentity.org/",
-    },
-    {
-      src: imgRarimo,
-      alt: "Rarimo",
-      href: "https://rarimo.com/",
-    },
-    {
-      src: imgBlockchainHR,
-      alt: "Blockchain for Human Rights",
-      href: "https://bchain4hr.com/",
     },
     { src: imgNgi, alt: "NGI", href: "https://ngi.eu/" },
     {
@@ -79,6 +63,12 @@
       href: "https://www.techandsocialcohesion.org/",
     },
     { src: imgTournesol, alt: "Tournesol", href: "https://tournesol.app/" },
+    {
+      src: imgLyfeCatalyst,
+      alt: "Lyfe Catalyst",
+      href: "https://lyfe-catalyst.org/",
+    },
+    { src: imgRarimo, alt: "Rarimo", href: "https://rarimo.com/" },
   ];
 </script>
 

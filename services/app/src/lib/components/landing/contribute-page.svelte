@@ -26,7 +26,21 @@
   };
   const featured = [jeanLou, puja];
   const people = [
-    { name: "Christophe Gautier", label: m.contribute_people_community },
+    {
+      name: "Bestian Tang",
+      label: m.contribute_people_translation,
+      href: "https://github.com/bestian",
+    },
+    {
+      name: "Christophe Bruchansky",
+      label: m.contribute_people_ai_integration,
+      href: "https://github.com/bruchansky",
+    },
+    {
+      name: "Christophe Gauthier",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/christophe1gauthier/",
+    },
     {
       name: "François Taddei",
       label: m.contribute_people_community,
@@ -44,26 +58,31 @@
     },
     {
       name: "hanaan",
-      label: m.contribute_people_design,
+      label: m.contribute_people_ml,
       href: "https://github.com/zkorum/agora/commit/57eb7b960b109d43c76490ed9a5c0e7338a71953",
     },
     jeanLou,
     {
-      name: "Lê Nguyên Hoang",
-      label: m.contribute_people_research,
-      href: "https://arxiv.org/abs/2211.01179",
-    },
-    {
-      name: "Lena Slachmuijlder",
+      name: "Michael Bäcklund",
       label: m.contribute_people_community,
-      href: "https://www.techandsocialcohesion.org/",
+      href: "https://www.linkedin.com/in/michael-b%C3%A4cklund/",
     },
     {
       name: "patcon",
-      label: m.contribute_people_design,
+      label: m.contribute_people_ml,
       href: "https://github.com/patcon",
     },
+    {
+      name: "Phoebe Choudy-Lartisant",
+      label: m.contribute_people_ml,
+      href: "https://github.com/veratek",
+    },
     puja,
+    {
+      name: "Takeru Fukushima",
+      label: m.contribute_people_development_translation,
+      href: "https://github.com/takeruhukushima",
+    },
     {
       name: "Tony Elkington",
       label: m.contribute_people_community,
@@ -225,28 +244,24 @@
       >
         {#each people as person (person.name)}
           <li class="text-lg font-medium text-ink-darkest">
-            {#if "href" in person}
-              <a
-                href={person.href}
-                target={newTabTarget()}
-                rel="noopener noreferrer"
-                class="
-                  inline-flex items-center gap-1.5
-                  hover:underline
-                "
-              >
-                <bdi>{person.name}</bdi>
-                <span
-                  class="
-                    icon-[lucide--arrow-up-right] size-4 shrink-0
-                    text-secondary-foreground
-                  "
-                  aria-hidden="true"
-                ></span>
-              </a>
-            {:else}
+            <a
+              href={person.href}
+              target={newTabTarget()}
+              rel="noopener noreferrer"
+              class="
+                inline-flex items-center gap-1.5
+                hover:underline
+              "
+            >
               <bdi>{person.name}</bdi>
-            {/if}
+              <span
+                class="
+                  icon-[lucide--arrow-up-right] size-4 shrink-0
+                  text-secondary-foreground
+                "
+                aria-hidden="true"
+              ></span>
+            </a>
             <p class="mt-1 text-base font-normal text-secondary-foreground">
               {person.label()}
             </p>
