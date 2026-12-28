@@ -102,7 +102,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "en",
-            `You can use each activity on its own or combine activities. [Download the AI skill](${facilitationSkillHref}) or [read the facilitation guide](/resources/facilitation-guide).`,
+            `[Download the AI skill](${facilitationSkillHref}) or [read the facilitation guide](/resources/facilitation-guide).`,
           ),
           {
             question: "How does moderation work?",
@@ -227,7 +227,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "de",
-            "[Zum Moderationsleitfaden](/resources/facilitation-guide)",
+            `[Laden Sie den KI-Skill herunter](${facilitationSkillHref}) oder [lesen Sie den Moderationsleitfaden](/resources/facilitation-guide).`,
           ),
           {
             question: "Wir haben einen Konsens gefunden. Wie geht es weiter?",
@@ -319,7 +319,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "hi",
-            "[संचालन मार्गदर्शिका पढ़ें](/resources/facilitation-guide)",
+            `[एआई स्किल डाउनलोड करें](${facilitationSkillHref}) या [संचालन मार्गदर्शिका पढ़ें](/resources/facilitation-guide)।`,
           ),
           {
             question: "सहमति बन गई है। अब आगे क्या करें?",
@@ -410,7 +410,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "fr",
-            "[Lire le guide de facilitation](/resources/facilitation-guide)",
+            `[Téléchargez la compétence pour l’IA](${facilitationSkillHref}) ou [lisez le guide de facilitation](/resources/facilitation-guide).`,
           ),
           {
             question: "Puis-je combiner plusieurs activités ?",
@@ -503,7 +503,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "es",
-            "[Lee la guía de facilitación](/resources/facilitation-guide)",
+            `[Descarga la habilidad de IA](${facilitationSkillHref}) o [lee la guía de facilitación](/resources/facilitation-guide).`,
           ),
           {
             question: "¿Puedo combinar distintas actividades?",
@@ -596,7 +596,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "ar",
-            "[اقرأ دليل التيسير](/resources/facilitation-guide)",
+            `[نزّل مهارة الذكاء الاصطناعي](${facilitationSkillHref}) أو [اقرأ دليل التيسير](/resources/facilitation-guide).`,
           ),
           {
             question: "هل يمكنني الجمع بين رسم خريطة الآراء وتحديد الأولويات؟",
@@ -688,7 +688,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "fa",
-            "[راهنمای تسهیلگری را بخوانید](/resources/facilitation-guide)",
+            `[مهارت هوش مصنوعی را دانلود کنید](${facilitationSkillHref}) یا [راهنمای تسهیل‌گری را بخوانید](/resources/facilitation-guide).`,
           ),
           {
             question:
@@ -781,7 +781,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "he",
-            "[קראו את מדריך ההנחיה](/resources/facilitation-guide)",
+            `[להורדת המיומנות לבינה מלאכותית](${facilitationSkillHref}) או [לקריאת מדריך ההנחיה](/resources/facilitation-guide).`,
           ),
           {
             question: "אפשר לשלב בין מיפוי לתעדוף?",
@@ -872,7 +872,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "ja",
-            "[ファシリテーションガイドを読む](/resources/facilitation-guide)",
+            `[AIスキルをダウンロード](${facilitationSkillHref})するか、[ファシリテーションガイドをお読みください](/resources/facilitation-guide)。`,
           ),
           {
             question: "マッピングと優先順位付けを組み合わせて使えますか？",
@@ -964,7 +964,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "zh-hans",
-            "[阅读引导指南](/resources/facilitation-guide)",
+            `[下载 AI 技能](${facilitationSkillHref})或[阅读引导指南](/resources/facilitation-guide)。`,
           ),
           {
             question: "观点映射和优先排序可以一起使用吗？",
@@ -1055,7 +1055,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "zh-hant",
-            "[閱讀引導指南](/resources/facilitation-guide)",
+            `[下載 AI 技能](${facilitationSkillHref})或[閱讀引導指南](/resources/facilitation-guide)。`,
           ),
           {
             question: "觀點映射和優先排序可以一起使用嗎？",
@@ -1146,7 +1146,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "ky",
-            "[Фасилитация боюнча колдонмону окуңуз](/resources/facilitation-guide)",
+            `[ЖИ көндүмүн жүктөп алыңыз](${facilitationSkillHref}) же [фасилитация боюнча колдонмону окуңуз](/resources/facilitation-guide).`,
           ),
           {
             question:
@@ -1240,7 +1240,7 @@ export const faqContentByLocale: Record<Locale, FaqContent> = {
           },
           conversationQuestion(
             "ru",
-            "[Прочитайте руководство по фасилитации](/resources/facilitation-guide)",
+            `[Скачайте навык для ИИ](${facilitationSkillHref}) или [прочитайте руководство по фасилитации](/resources/facilitation-guide).`,
           ),
           {
             question: "Можно ли сочетать картирование и приоритизацию?",

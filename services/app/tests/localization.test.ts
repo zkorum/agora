@@ -9,6 +9,7 @@ test("activity advice opens from How it works and follows the FAQ link into the 
 }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
   const trigger = page.locator("#how-it-works").getByRole("button", {
     name: messages.project_workspace_help_choose,
   });
@@ -29,9 +30,14 @@ test("activity advice opens from How it works and follows the FAQ link into the 
   await expect(
     group.getByText(messages.conversation_guide_intro),
   ).toBeVisible();
-  await group
-    .locator('a[href="/resources/facilitation-guide"]')
-    .first()
+  const answer = group.locator("details").filter({
+    hasText: messages.conversation_guide_closing,
+  });
+  const download = page.waitForEvent("download");
+  await answer.getByRole("link", { name: "Download the AI skill" }).click();
+  expect((await download).suggestedFilename()).toBe("agora-facilitation.zip");
+  await answer
+    .getByRole("link", { name: "read the facilitation guide" })
     .click();
   await expect(
     page.locator("article").getByText(messages.conversation_guide_intro),

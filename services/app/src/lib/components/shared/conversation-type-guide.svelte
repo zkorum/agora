@@ -46,4 +46,5 @@
       </li>
     {/each}
   </ul>
+  <p class="text-base/relaxed">{m.conversation_guide_closing()}</p>
 </div>

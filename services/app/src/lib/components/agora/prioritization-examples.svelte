@@ -3,16 +3,15 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
+  import { isDynamicImportError } from "$logic/shared/dynamic-import-error.js";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
-  import Icon from "$ui/shared/icon.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
-  import Spinner from "$ui/shared/spinner.svelte";
+
+  import PrioritizationMethodChoices from "./prioritization-method-choices.svelte";
 
   const id = $props.id();
-  const methods = $derived(prioritizationMethodChoices());
   let selected = $state<PrioritizationMethod>();
   let opening = $state(false);
   let failed = $state(false);
@@ -28,7 +27,7 @@
     return state;
   });
 
-  async function preview(method: PrioritizationMethod) {
+  async function preview({ method }: { method: PrioritizationMethod }) {
     if (opening || open) return;
     selected = method;
     failed = false;
@@ -51,6 +50,24 @@
     history.back();
   }
 
+  async function loadPracticeBallot() {
+    const currentVisit = visit;
+    try {
+      return await import("./prioritization-practice-ballot.svelte");
+    } catch (error) {
+      if (
+        !currentVisit ||
+        currentVisit !== visit ||
+        currentVisit.closing ||
+        !isDynamicImportError(error) ||
+        !navigator.onLine
+      ) {
+        throw error;
+      }
+      return import("./prioritization-practice-ballot.svelte");
+    }
+  }
+
   function retry() {
     backButton?.focus();
     attempt++;
@@ -58,52 +75,14 @@
 </script>
 
 <p class="mb-3 text-sm text-ink-light">{m.authoring_demo_help()}</p>
-<ul
-  aria-label={m.authoring_methods()}
-  class="
-    grid gap-2
-    sm:grid-cols-3 sm:gap-3
-  "
->
-  {#each methods as method (method.value)}
-    {@const labelId = `${id}-${method.value}-label`}
-    {@const loading = opening && selected === method.value}
-    <li class="min-w-0">
-      <Button
-        id={`${id}-${method.value}`}
-        variant="unstyled"
-        aria-haspopup="dialog"
-        aria-labelledby={labelId}
-        aria-describedby={`${labelId}-description`}
-        {loading}
-        onclick={() => preview(method.value)}
-        class="
-          flex size-full cursor-pointer items-center gap-3 rounded-xl border
-          border-sky-lighter bg-sky-white p-3 text-start
-          hover:border-primary-base
-          focus-visible:outline-2 focus-visible:outline-primary-base
-          sm:flex-col sm:items-start sm:p-4
-        "
-      >
-        <Icon name={method.icon} size={20} />
-        <span class="min-w-0 flex-1 wrap-anywhere">
-          <span id={labelId} class="font-semibold text-ink-dark"
-            >{method.label}</span
-          >
-          <span
-            id={`${labelId}-description`}
-            class="mt-1 block text-sm text-ink-light">{method.description}</span
-          >
-        </span>
-        {#if loading}
-          <Spinner />
-        {:else}
-          <Icon name="chevronForward" size={16} />
-        {/if}
-      </Button>
-    </li>
-  {/each}
-</ul>
+<div class="@container/methods">
+  <PrioritizationMethodChoices
+    {id}
+    variant="examples"
+    loadingMethod={opening ? selected : undefined}
+    onpreview={preview}
+  />
+</div>
 {#if failed}
   <p role="alert" class="mt-2 text-sm text-red-darkest"
     >{m.authoring_action_failed()}</p
@@ -140,17 +119,21 @@
   {#if open && selected}
     {@const method = selected}
     {#key attempt}
-      {#await import("./prioritization-practice-ballot.svelte")}
+      {#await loadPracticeBallot()}
         <LoadingStatus label={m.project_document_loading()} />
       {:then { default: PracticeBallot }}
         <div class="@container min-w-0">
           <PracticeBallot {method} paused={false} onback={close} />
         </div>
       {:catch}
-        <p role="alert">{m.authoring_action_failed()}</p>
-        <Button variant="neutral" size="control" onclick={retry}
-          >{m.project_create_retry()}</Button
-        >
+        <div class="grid justify-items-center gap-3 py-6 text-center">
+          <p role="alert" class="text-sm text-red-darkest">
+            {m.authoring_action_failed()}
+          </p>
+          <Button variant="neutral" size="control" onclick={retry}
+            >{m.project_create_retry()}</Button
+          >
+        </div>
       {/await}
     {/key}
   {/if}
