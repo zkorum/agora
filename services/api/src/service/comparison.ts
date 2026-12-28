@@ -148,11 +148,6 @@ function prepareComparisonSave({
                 request,
                 previous,
             }),
-            operation: {
-                position: request.position,
-                operationId: request.operationId,
-                cancel: request.answer === null,
-            },
             result: catalog,
         };
     }

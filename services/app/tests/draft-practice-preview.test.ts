@@ -2253,14 +2253,43 @@ for (const scenario of [
           practice.getByText(messages.participant_comparison_pairwise_prompt),
         ).toBeVisible();
         break;
-      case "Best–worst":
+      case "Best–worst": {
         await expect(
           practice.getByRole("heading", {
             name: messages.participant_comparison_bws_prompt,
             exact: true,
           }),
         ).toBeVisible();
+        const schools = practice.getByRole("radio", {
+          name: /Most: Plant trees near schools/,
+        });
+        const park = practice.getByRole("radio", {
+          name: /Most: Restore the park canopy/,
+        });
+        await schools.click();
+        await practice
+          .getByRole("radio", { name: /Least:/ })
+          .last()
+          .click();
+        await expect(schools).toBeHidden();
+        await practice
+          .getByRole("button", {
+            name: messages.authoring_previous,
+            exact: true,
+          })
+          .click();
+        await expect(schools).toBeChecked();
+        await park.click();
+        await practice
+          .getByRole("button", { name: messages.conversation_settings_save })
+          .click();
+        await expect(park).toBeHidden();
+        await expect(schools).toBeVisible();
+        await expect(
+          practice.getByRole("radio", { checked: true }),
+        ).toHaveCount(0);
         break;
+      }
       case "Quadratic voting":
         await expect(
           practice.getByRole("button", {

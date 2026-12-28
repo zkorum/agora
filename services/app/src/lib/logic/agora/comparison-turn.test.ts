@@ -14,7 +14,7 @@ test("a late save cannot turn the page over a replacement or a cancellation", ()
   const change = comparisonChange({
     selection: revised,
     saved: initial,
-    laterAnswers: 0,
+    conflicts: 0,
   });
   expect(comparisonTurn({ ...turn, change, phase: "sending" })).toBe("sending");
   expect(comparisonTurn({ ...turn, change })).toBe("save");
@@ -24,7 +24,7 @@ test("a late save cannot turn the page over a replacement or a cancellation", ()
   const cleared = comparisonChange({
     selection: { best: "parking" },
     saved: revised,
-    laterAnswers: 0,
+    conflicts: 0,
   });
   expect(comparisonTurn({ ...turn, change: cleared })).toBe("cancel");
 });
@@ -34,7 +34,7 @@ test("returning to the original choice during a save needs no correction", () =>
     change: comparisonChange({
       saved: initial,
       selection: initial,
-      laterAnswers: 0,
+      conflicts: 0,
     }),
     active: true,
     phase: "idle",
@@ -46,7 +46,7 @@ test("returning to the original choice during a save needs no correction", () =>
   expect(comparisonTurn({ ...turn, phase: "interrupted" })).toBe("stay");
 });
 
-test("an incomplete set cannot advance or silently truncate history", () => {
+test("an incomplete new set stays local", () => {
   for (const selection of [{}, { worst: "a" }, { best: "a", worst: "a" }]) {
     const turn = {
       active: true,
@@ -59,19 +59,24 @@ test("an incomplete set cannot advance or silently truncate history", () => {
         change: comparisonChange({
           selection,
           saved: undefined,
-          laterAnswers: 0,
+          conflicts: 0,
         }),
       }),
     ).toBe("stay");
-    expect(
-      comparisonTurn({
-        ...turn,
-        change: comparisonChange({
-          selection,
-          saved: initial,
-          laterAnswers: 3,
-        }),
-      }),
-    ).toBe("confirm-removal");
   }
+});
+
+test("a replacement that removes conflicting answers needs approval", () => {
+  expect(
+    comparisonTurn({
+      active: true,
+      phase: "idle",
+      advanceRequested: true,
+      change: comparisonChange({
+        selection: revised,
+        saved: initial,
+        conflicts: 1,
+      }),
+    }),
+  ).toBe("confirm-removal");
 });

@@ -95,7 +95,7 @@ export const iconClasses = {
   forward: "icon-[lucide--arrow-right]",
   chevronForward: "icon-[lucide--chevron-right]",
   chevron: "icon-[lucide--chevron-down]",
-  check: "icon-[lucide--check]",
+  check: "icon-[lucide--check] [forced-color-adjust:preserve-parent-color]",
   "circle-check": "icon-[lucide--circle-check]",
   shield: "icon-[lucide--shield-check]",
   mail: "icon-[lucide--mail]",

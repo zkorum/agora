@@ -32,6 +32,7 @@ import {
 } from "@/shared-backend/schema.js";
 import type { ComparisonAnswer } from "@/shared/types/zod.js";
 import { saveComparisonHistory } from "./comparisonHistory.js";
+import { applyComparisonChange } from "./comparisonBallot.js";
 import {
     lockProjectSurveyActivities,
     refreshProjectSurveyAnalysis,
@@ -245,6 +246,46 @@ describe("incremental comparison history with revision triggers", () => {
             .where(eq(comparisonAnswerTable.comparisonResponseId, resultId))
             .orderBy(comparisonAnswerTable.id);
     }
+
+    it("preserves surviving answer IDs and records the edit at its compacted position", async () => {
+        const { resultId, userId, conversationId } = await fixture();
+        const middle = { best: "b", worst: "c", set: ["b", "c"] };
+        const tail = { best: "d", worst: "e", set: ["d", "e"] };
+        const edited = { ...first, best: "c" };
+        const operationId = randomUUID();
+        await save({ resultId, comparisons: [first, middle, tail] });
+        const original = await rows(resultId);
+        await db.transaction(async (tx) => {
+            await saveComparisonHistory({
+                tx,
+                conversationId,
+                participantId: userId,
+                now: new Date(),
+                prepare: ({ previous }) =>
+                    Promise.resolve({
+                        ...applyComparisonChange({
+                            items: ["a", "b", "c", "d", "e"],
+                            previous,
+                            request: {
+                                conversationSlugId: "activity",
+                                revision: "a".repeat(64),
+                                comparisonMethod: "bws",
+                                position: 0,
+                                discardCount: 1,
+                                answer: edited,
+                                operationId,
+                            },
+                        }),
+                        result: undefined,
+                    }),
+            });
+        });
+        const active = (await rows(resultId)).filter((row) => !row.deletedAt);
+        expect(active).toMatchObject([
+            { id: original[2].id, position: 1 },
+            { position: 0, createdByOperationId: operationId },
+        ]);
+    });
 
     async function revision(configId: number) {
         const [config] = await db

@@ -12,6 +12,7 @@ import {
     type RankingMode,
 } from "@/shared/types/zod.js";
 import { restoreComparisonEngine } from "@/shared/utils/comparisonEngine.js";
+import { planComparisonEdit } from "@/shared/utils/comparisonRevision.js";
 import {
     getComparisonCandidateSetSize,
     getComparisonProgressPercent,
@@ -513,14 +514,8 @@ export function applyComparisonChange({
 }) {
     const { position, answer, comparisonMethod: method } = request;
     const old = previous.at(position);
-    if (
-        position > previous.length ||
-        request.discardCount !== Math.max(0, previous.length - position - 1) ||
-        (!old && !answer)
-    )
+    if (position > previous.length || (!old && !answer))
         throw httpErrors.conflict();
-    const comparisons = previous.slice(0, position);
-    const engine = restoreComparisonEngine({ items, comparisons });
     if (answer) {
         const prior = old?.set.filter((id) => items.includes(id));
         if (
@@ -529,22 +524,45 @@ export function applyComparisonChange({
                 (JSON.stringify(prior) !== JSON.stringify(answer.set) ||
                     (answer.best === old.best &&
                         answer.worst === old.worst))) ||
-            answer.set.some(
-                (first, i) =>
-                    !items.includes(first) ||
-                    answer.set
-                        .slice(i + 1)
-                        .some(
-                            (second) =>
-                                !engine.isPairUnordered({ first, second }),
-                        ),
+            answer.set.some((id) => !items.includes(id))
+        )
+            throw httpErrors.conflict();
+    }
+    const plan = planComparisonEdit({
+        items,
+        history: previous.map((answer, position) => ({ answer, position })),
+        position,
+        answer,
+    });
+    if (plan.discardedPositions.length !== request.discardCount)
+        throw httpErrors.conflict();
+    const removed = new Set(plan.discardedPositions);
+    const comparisons = previous.filter(
+        (_, index) => index !== position && !removed.has(index),
+    );
+    const engine = restoreComparisonEngine({ items, comparisons });
+    if (answer) {
+        if (
+            !old &&
+            answer.set.some((first, i) =>
+                answer.set
+                    .slice(i + 1)
+                    .some(
+                        (second) => !engine.isPairUnordered({ first, second }),
+                    ),
             )
         )
             throw httpErrors.conflict();
         engine.recordAnswer(answer);
-        comparisons.push(answer);
+        comparisons.splice(plan.position, 0, answer);
     }
     return {
+        operation: {
+            operationId: request.operationId,
+            position: plan.position,
+            removedPositions: answer ? plan.discardedPositions : [position],
+            cancel: answer === null,
+        },
         comparisons,
         ranking: engine.result ?? null,
         isComplete: engine.complete,

@@ -49,7 +49,7 @@
       group col-start-1 row-start-1 flex min-h-11 cursor-pointer items-start
       justify-end rounded-xl border border-sky-lighter bg-sky-white p-2
       focus-visible:outline-3 focus-visible:outline-offset-2
-      focus-visible:outline-primary-light
+      focus-visible:outline-primary-base
       enabled:not-aria-checked:hover:border-sky-base
       disabled:cursor-not-allowed
       aria-checked:border-primary-light aria-checked:bg-primary-lightest/25
@@ -70,7 +70,7 @@
           `,
           checked
             ? "border-primary-base bg-primary-base text-sky-white"
-            : "border-sky-dark bg-sky-white",
+            : "border-ink-light bg-sky-white",
         ]}
         aria-hidden="true"
       >

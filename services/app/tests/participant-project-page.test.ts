@@ -2042,18 +2042,14 @@ for (const closed of [false, true]) {
     const dialog = page.getByRole("dialog", {
       name: en.participant_mapping_withdraw_title,
     });
-    if (closed) {
-      await dialog
-        .getByRole("button", { name: en.project_create_cancel })
-        .click();
-      await expect(agree).toBeChecked();
-      await expect(agree).toBeFocused();
-      expect(writes).toHaveLength(0);
-      await agree.click();
-      await dialog.getByRole("button", { name: en.auth_confirm }).click();
-    } else {
-      await expect(dialog).toHaveCount(0);
-    }
+    await dialog
+      .getByRole("button", { name: en.project_create_cancel })
+      .click();
+    await expect(agree).toBeChecked();
+    await expect(agree).toBeFocused();
+    expect(writes).toHaveLength(0);
+    await agree.click();
+    await dialog.getByRole("button", { name: en.auth_confirm }).click();
     await expect(agree).toBeDisabled();
     await expect(agree).not.toBeChecked();
     await expect(disagree).toBeChecked();
@@ -2376,6 +2372,16 @@ test("an edit retry never restores retired wording or an unlinked author", async
   await expect(page.getByText(/gardener/)).toHaveCount(0);
 });
 
+async function confirmMappingVote(page: Page, choice?: string) {
+  const name = choice
+    ? en.participant_mapping_change_title.replace("{choice}", choice)
+    : en.participant_mapping_withdraw_title;
+  await page
+    .getByRole("dialog", { name })
+    .getByRole("button", { name: en.auth_confirm })
+    .click();
+}
+
 test("a first Mapping vote updates public counts through rapid corrections and keeps restricted counts hidden", async ({
   page,
   projectApi,
@@ -2423,11 +2429,13 @@ test("a first Mapping vote updates public counts through rapid corrections and k
       .getByRole("radio", { name: en.authoring_disagree, exact: true })
       .first()
       .click();
+    await confirmMappingVote(page, en.authoring_disagree);
     await expect(tally).toHaveAccessibleName(/Disagree: 100%/);
     const unsure = page
       .getByRole("radio", { name: en.authoring_unsure, exact: true })
       .first();
     await unsure.click();
+    await confirmMappingVote(page, en.authoring_unsure);
     await expect(tally).toHaveAccessibleName(/Unsure: 100%/);
     await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
     for (const stream of getActivityStreams(projectApi))
@@ -2448,6 +2456,7 @@ test("a first Mapping vote updates public counts through rapid corrections and k
       );
     await expect(tally).toHaveAccessibleName(/Disagree: 50%, Unsure: 50%/);
     await unsure.click();
+    await confirmMappingVote(page);
     await expect(tally).toHaveCount(0);
     expect(writes).toEqual(["agree"]);
   } finally {
@@ -2762,7 +2771,7 @@ test("removing a linked statement announces it and keeps the current turn", asyn
   await expect(page.getByText(en.mapping_preview_complete)).toBeVisible();
 });
 
-test("Mapping allows quick corrections after a slow guest handoff and on review", async ({
+test("Mapping allows quick corrections after a slow guest handoff and confirms on review", async ({
   page,
   projectApi,
 }) => {
@@ -2839,6 +2848,7 @@ test("Mapping allows quick corrections after a slow guest handoff and on review"
     .click();
   await expect(disagree).toBeChecked();
   await agree.click();
+  await confirmMappingVote(page, en.authoring_agree);
   await expect(agree).toBeChecked();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => choices).toEqual(["agree", "disagree", "agree"]);
@@ -3023,7 +3033,7 @@ test("the first guest vote keeps its breakdown through a slow history read and r
     exact: true,
   });
   await disagree.click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await confirmMappingVote(page, en.authoring_disagree);
   await expect(
     page.getByText(en.participant_mapping_vote_failed),
   ).toBeVisible();
@@ -3321,6 +3331,7 @@ test("onboarding preserves an account's existing vote until the participant choo
   );
   expect(casts).toBe(0);
   await agree.click();
+  await confirmMappingVote(page, en.authoring_agree);
   await expect(agree).toBeChecked();
   await expect.poll(() => casts).toBe(1);
 });
@@ -5054,11 +5065,16 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       .click();
     await expect(replacement).toBeChecked();
     await first.click();
-    await expect(
-      page.getByRole("dialog", {
-        name: en.participant_comparison_change_title,
-      }),
-    ).toBeVisible();
+    if (comparisonMethod === "bws")
+      await expect(
+        page.getByRole("button", { name: en.conversation_settings_save }),
+      ).toBeEnabled();
+    else
+      await expect(
+        page.getByRole("dialog", {
+          name: en.participant_comparison_change_title,
+        }),
+      ).toBeVisible();
     expect(writes).toHaveLength(2);
   });
 
@@ -5096,7 +5112,7 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     await expect(dialog).toBeHidden();
   });
 
-  test(`open ${comparisonMethod} asks before changing or withdrawing a saved answer`, async ({
+  test(`open ${comparisonMethod} preserves independent answers and confirms withdrawals`, async ({
     page,
     projectApi,
   }) => {
@@ -5117,16 +5133,29 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     const replacement = page.getByRole("radio", {
       name: comparisonMethod === "bws" ? /Most: Gardens/ : /Buses/,
     });
-    await replacement.click();
+    await replacement.press("Space");
     const change = page.getByRole("dialog", {
       name: en.participant_comparison_change_title,
     });
-    await expect(change).toContainText(
-      en.participant_comparison_discard.replace("{count}", "1"),
-    );
-    await change
-      .getByRole("button", { name: en.project_create_cancel })
-      .click();
+    if (comparisonMethod === "bws") {
+      await expect(change).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: en.authoring_next, exact: true }),
+      ).toBeDisabled();
+      await page
+        .getByRole("button", { name: en.project_create_cancel, exact: true })
+        .press("Enter");
+      await expect(
+        page.getByRole("group").filter({ has: replacement }),
+      ).toBeFocused();
+    } else {
+      await expect(change).not.toContainText(
+        en.participant_comparison_conflicts.replace("{count}", "1"),
+      );
+      await change
+        .getByRole("button", { name: en.project_create_cancel })
+        .click();
+    }
     await expect(replacement).not.toBeChecked();
     await expect(
       page.getByRole("radio", { name: /Trees/, checked: true }),
@@ -5135,11 +5164,21 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
       .getByRole("button", { name: en.authoring_next, exact: true })
       .click();
     await expect(page.getByText("Parks", { exact: true })).toBeVisible();
-    await page.getByRole("radio", { checked: true }).first().press("Space");
+    if (comparisonMethod === "bws")
+      await page
+        .getByRole("button", {
+          name: en.participant_comparison_withdraw,
+          exact: true,
+        })
+        .click();
+    else
+      await page.getByRole("radio", { checked: true }).first().press("Space");
     const withdraw = page.getByRole("dialog", {
       name: en.participant_comparison_withdraw_title,
     });
-    await expect(withdraw).toBeVisible();
+    await expect(withdraw).toContainText(
+      en.participant_comparison_withdraw_help,
+    );
     expect(writes).toHaveLength(0);
     await withdraw.getByRole("button", { name: en.auth_confirm }).click();
     await expect
@@ -5148,11 +5187,11 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
     await expect(withdraw).toBeHidden();
     await previous.click();
     await replacement.click();
-    await expect(change).toBeVisible();
-    await expect(change).not.toContainText(
-      en.participant_comparison_discard.replace("{count}", "1"),
-    );
-    await change.getByRole("button", { name: en.auth_confirm }).click();
+    if (comparisonMethod === "bws")
+      await page
+        .getByRole("button", { name: en.conversation_settings_save })
+        .click();
+    else await change.getByRole("button", { name: en.auth_confirm }).click();
     await expect
       .poll(() => writes.at(1))
       .toMatchObject({
@@ -5160,6 +5199,201 @@ for (const comparisonMethod of ["pairwise", "bws"] as const) {
         answer: revised,
         discardCount: 0,
       });
+    await expect(page.getByText("Parks", { exact: true })).toBeVisible();
+  });
+
+  if (comparisonMethod === "bws") {
+    test("BWS keeps incomplete edits local and restores navigation on mobile", async ({
+      page,
+      projectApi,
+    }) => {
+      await page.setViewportSize({ width: 360, height: 720 });
+      const writes = await prepareOpenComparisons({
+        page,
+        projectApi,
+        initial: comparisonBallot([later, earlier]),
+      });
+      await openInteractivePage({ page, path: "/ar/activity/activity" });
+      const previous = page.getByRole("button", {
+        name: ar.authoring_previous,
+        exact: true,
+      });
+      const next = page.getByRole("button", {
+        name: ar.authoring_next,
+        exact: true,
+      });
+      await previous.click();
+      const most = page.getByRole("radio", {
+        name: ar.authoring_most_choice.replace("{text}", "Trees"),
+      });
+      await expect(most).toBeChecked();
+      await most.press("Space");
+      const save = page.getByRole("button", {
+        name: ar.conversation_settings_save,
+      });
+      await expect(save).toBeDisabled();
+      await expect(previous).toBeDisabled();
+      await expect(next).toBeDisabled();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(360);
+      await most.click();
+      await expect(save).toHaveCount(0);
+      await expect(previous).toBeEnabled();
+      await expect(next).toBeEnabled();
+      await next.click();
+      await expect(
+        page.getByText(ar.participant_comparison_complete),
+      ).toBeVisible();
+      expect(writes).toHaveLength(0);
+    });
+  } else {
+    test("a recovered pairwise edit can remove an earlier conflict and finish the ranking", async ({
+      page,
+      projectApi,
+    }) => {
+      const treesOverParks = {
+        best: "item0",
+        worst: "item2",
+        set: ["item0", "item2"],
+      };
+      const busesOverParks = {
+        best: "item1",
+        worst: "item2",
+        set: ["item1", "item2"],
+      };
+      const parksOverBuses = {
+        ...busesOverParks,
+        best: "item2",
+        worst: "item1",
+      };
+      const initial = comparisonBallot([
+        revised,
+        treesOverParks,
+        busesOverParks,
+      ]);
+      const writes = await prepareOpenComparisons({
+        page,
+        projectApi,
+        initial,
+      });
+      await page.route("**/participant/comparisons/change", (route) => {
+        writes.push(route.request().postDataJSON());
+        return route.abort();
+      });
+      await page.route("**/participant/comparisons/read", (route) =>
+        route.fulfill({
+          json: writes.length
+            ? {
+                ...comparisonBallot([revised, parksOverBuses]),
+                operationConfirmed: true,
+                ranking: ["item2", "item1", "item0"],
+              }
+            : initial,
+        }),
+      );
+      await openInteractivePage({ page, path: "/activity/activity" });
+      const previous = page.getByRole("button", {
+        name: en.authoring_previous,
+        exact: true,
+      });
+      await previous.click();
+      await page.getByRole("radio", { name: /Parks/ }).click();
+      const dialog = page.getByRole("dialog", {
+        name: en.participant_comparison_change_title,
+      });
+      await expect(dialog).toContainText(
+        en.participant_comparison_conflicts.replace("{count}", "1"),
+      );
+      await dialog.getByRole("button", { name: en.auth_confirm }).click();
+      await expect(
+        page.getByText(en.participant_comparison_complete),
+      ).toBeVisible();
+      await previous.click();
+      await expect(page.getByRole("radio", { name: /Parks/ })).toBeChecked();
+      expect(writes).toMatchObject([
+        { position: 2, answer: parksOverBuses, discardCount: 1 },
+      ]);
+    });
+  }
+
+  test(`${comparisonMethod} confirms only conflicts and advances to the preserved answer`, async ({
+    page,
+    projectApi,
+  }) => {
+    const bws = comparisonMethod === "bws";
+    const first = bws
+      ? { ...earlier, set: [...earlier.set, "item2"] }
+      : earlier;
+    const edited = { ...revised, set: first.set };
+    const kept = bws
+      ? later
+      : { best: "item0", worst: "item2", set: ["item0", "item2"] };
+    const other = bws ? "item4" : "item1";
+    const conflict = { best: "item2", worst: other, set: ["item2", other] };
+    const initial = comparisonBallot([first, kept, conflict]);
+    const writes = await prepareOpenComparisons({ page, projectApi, initial });
+    await page.route("**/participant/comparisons/read", (route) =>
+      route.fulfill({
+        json: writes.length
+          ? {
+              ...comparisonBallot([edited, kept]),
+              operationConfirmed: true,
+              next: ["item1", "item3"],
+              progress: 80,
+            }
+          : initial,
+      }),
+    );
+    await openInteractivePage({ page, path: "/activity/activity" });
+    const previous = page.getByRole("button", {
+      name: en.authoring_previous,
+      exact: true,
+    });
+    await previous.click();
+    await expect(
+      page.getByRole("radio", { name: /Parks/, checked: true }),
+    ).toBeVisible();
+    await previous.click();
+    await expect(
+      page.getByRole("radio", {
+        name: bws ? /Least: Libraries/ : /Trees/,
+        checked: true,
+      }),
+    ).toBeVisible();
+    await previous.click();
+    await page
+      .getByRole("radio", { name: bws ? /Most: Gardens/ : /Buses/ })
+      .click();
+    if (bws) {
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await page
+        .getByRole("button", { name: en.conversation_settings_save })
+        .click();
+    }
+    const dialog = page.getByRole("dialog", {
+      name: en.participant_comparison_change_title,
+    });
+    await expect(dialog).toContainText(
+      en.participant_comparison_conflicts.replace("{count}", "1"),
+    );
+    expect(writes).toHaveLength(0);
+    await dialog.getByRole("button", { name: en.auth_confirm }).click();
+    await expect(
+      page.getByRole("radio", {
+        name: bws ? /Least: Libraries/ : /Trees/,
+        checked: true,
+      }),
+    ).toBeVisible();
+    expect(writes).toMatchObject([
+      { position: 0, answer: edited, discardCount: 1 },
+    ]);
+    await page
+      .getByRole("button", { name: en.authoring_next, exact: true })
+      .click();
+    await expect(page.getByText("Buses", { exact: true })).toBeVisible();
+    await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
   });
 
   test(`closed ${comparisonMethod} withdrawal preserves the next answer after a lost reply`, async ({

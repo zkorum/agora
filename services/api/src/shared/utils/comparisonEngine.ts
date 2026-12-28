@@ -137,6 +137,7 @@ export interface ComparisonEngine {
     readonly result: string[] | undefined;
     getCandidates: (limit?: number) => string[];
     isPairUnordered: (pair: { first: string; second: string }) => boolean;
+    conflictsWith: (answer: ComparisonAnswer) => boolean;
     getUnorderedPairs: () => [string, string][];
     getOrderedPairs: () => [string, string][];
     exportState: () => ComparisonEngineState;
@@ -375,6 +376,15 @@ export function createComparisonEngine(
         getCandidates,
         isPairUnordered: ({ first, second }) =>
             getComparison(first, second) === undefined,
+        conflictsWith: ({ best, worst, set }) =>
+            itemIndex.has(best) &&
+            itemIndex.has(worst) &&
+            set.some(
+                (item) =>
+                    itemIndex.has(item) &&
+                    (getComparison(best, item) === 1 ||
+                        getComparison(item, worst) === 1),
+            ),
         getUnorderedPairs,
         getOrderedPairs,
         exportState,
