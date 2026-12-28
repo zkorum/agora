@@ -46,28 +46,33 @@
       class="
         mx-auto flex max-w-xl flex-col gap-6 px-5 pt-10 text-center
         wrap-anywhere
-        sm:px-12 sm:pt-16
-        lg:ms-0 lg:w-[56%] lg:max-w-160 lg:gap-8 lg:py-20 lg:pe-0 lg:text-start
-        xl:py-24 xl:ps-20
+        sm:max-lg:px-12 sm:max-lg:pt-16
+        lg:max-w-none lg:gap-8 lg:px-8 lg:pb-20 lg:text-start
+        xl:px-20 xl:pb-24
       "
     >
       <div>
         <h1
           class="
             text-[clamp(2rem,3vw,2.25rem)] leading-tight font-bold text-balance
-            lg:max-w-97.5
           "
         >
           <GradientText>{m.landing_hero_heading()}</GradientText>
         </h1>
-        <Text size="lg" class="mt-4 text-pretty">
+        <Text
+          size="lg"
+          class="
+            mt-4
+            lg:max-xl:text-base
+          "
+        >
           {#if prefersReducedMotion.current}
             {m.landing_hero_description()}
           {:else}
             <span class="sr-only">{m.landing_hero_description()}</span>
             <span aria-hidden="true">
               {m.landing_hero_intro()}
-              <span class="grid" {@attach rotateTopics}>
+              <span class="inline-grid max-w-full" {@attach rotateTopics}>
                 {#each topics as topic, index (topic)}
                   <em
                     class={[
@@ -93,8 +98,8 @@
       fetchpriority="high"
       class="
         relative -z-10 h-auto w-full -scale-x-100 mask-t-from-85%
-        lg:absolute lg:inset-s-0 lg:top-0 lg:w-[136vw] lg:max-w-none
-        lg:mask-none
+        lg:absolute lg:inset-s-0 lg:top-16 lg:w-[136vw] lg:max-w-none
+        lg:mask-t-from-95%
         xl:h-289.75 xl:w-434.75 xl:object-cover
         rtl:scale-x-100
       "
