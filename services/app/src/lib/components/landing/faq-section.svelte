@@ -85,7 +85,7 @@
   <div class="mx-auto max-w-[1120px]">
     <SectionHeading label={m.faq_label()} />
 
-    <div class="border-y border-border">
+    <div>
       {#each faqGroups as group (group.title)}
         <FaqDisclosure level="group" label={group.title}>
           {#snippet heading()}
@@ -96,7 +96,7 @@
               <Text
                 element="span"
                 size="xs"
-                weight="bold"
+                weight="medium"
                 class="mt-1 block text-muted-foreground"
               >
                 {formatAmount(group.items.length)}
@@ -107,7 +107,7 @@
 
           <div
             class="
-              px-2 pb-2
+              px-5 pb-2
               sm:px-6
             "
           >
@@ -123,7 +123,7 @@
                   .filter(Boolean) as paragraph, index (index)}
                   <Text
                     size="base"
-                    class="mt-4 max-w-[820px] text-secondary-foreground"
+                    class="mt-3 max-w-[820px] text-secondary-foreground"
                   >
                     {@render linkedText(paragraph)}
                   </Text>

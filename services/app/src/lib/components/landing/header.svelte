@@ -9,6 +9,7 @@
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
   import Button from "$ui/shared/button.svelte";
   import Chip from "$ui/shared/chip.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
   import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
   import TopBar from "$ui/shared/top-bar.svelte";
 
@@ -34,7 +35,6 @@
     },
     {
       label: m.nav_usecases(),
-      href: page.route.id === "/" ? localizeHref("/#usecases") : undefined,
       submenu: useCases.map((useCase) => ({
         label: useCase.label(),
         href: localizeHref(`/use-cases/${useCase.slug}`),
@@ -116,59 +116,46 @@
           {#each navLinks as link, index (link.href ?? link.label)}
             {#if link.submenu}
               <div>
-                <div
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  aria-expanded={expandedIndex === index}
+                  aria-controls={`mobile-nav-submenu-${index}`}
+                  onclick={() =>
+                    (expandedIndex =
+                      expandedIndex === index ? undefined : index)}
                   class="
-                    flex w-full rounded-chip text-base font-medium
-                    text-primary-dark gradient-chip
+                    group flex w-full cursor-pointer rounded-chip text-start
+                    focus-visible:outline-2 focus-visible:outline-primary-base
+                    motion-safe:transition-transform motion-safe:duration-150
+                    motion-safe:ease-out
+                    motion-safe:active:scale-[0.98]
                   "
                 >
-                  {#if link.href}
-                    <a
-                      href={link.href}
-                      onclick={() => (mobileMenuOpen = false)}
-                      class="
-                        flex-1 rounded-chip py-3 ps-5
-                        focus-visible:outline-2
-                        focus-visible:outline-primary-base
-                      "
-                    >
-                      {link.label}
-                    </a>
-                  {/if}
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    aria-label={link.href ? link.label : undefined}
-                    aria-expanded={expandedIndex === index}
-                    aria-controls={`mobile-nav-submenu-${index}`}
-                    onclick={() =>
-                      (expandedIndex =
-                        expandedIndex === index ? undefined : index)}
-                    class={[
-                      `
-                        group flex cursor-pointer items-center justify-between
-                        rounded-chip px-4 py-3 text-start
-                        focus-visible:outline-2
-                        focus-visible:outline-primary-base
-                      `,
-                      !link.href && "w-full",
-                    ]}
+                  <Chip
+                    variant="nav"
+                    gradient={false}
+                    class="
+                      min-h-11 min-w-full justify-between gap-3 px-5 py-3
+                      text-base/snug
+                    "
                   >
-                    {#if !link.href}{link.label}{/if}
+                    <GradientText angle={134}>{link.label}</GradientText>
                     <span
                       class="
                         icon-[lucide--chevron-down] size-4 shrink-0
+                        gradient-primary
                         group-aria-expanded:rotate-180
                         motion-safe:transition-transform
                       "
                       aria-hidden="true"
                     ></span>
-                  </Button>
-                </div>
+                  </Chip>
+                </Button>
                 <ul
                   id={`mobile-nav-submenu-${index}`}
                   hidden={expandedIndex !== index}
-                  class="mt-2 border-s border-border ps-3"
+                  class="ms-5 mt-2 border-s-2 border-primary-base/20 ps-2"
                 >
                   {#each link.submenu as child (child.href)}
                     <li>
@@ -176,10 +163,16 @@
                         href={child.href}
                         onclick={() => (mobileMenuOpen = false)}
                         class="
-                          block min-h-11 rounded-md px-3 py-2 text-foreground
-                          hover:bg-sky-lightest
-                          focus-visible:bg-sky-lightest focus-visible:outline-2
+                          flex min-h-11 items-center rounded-lg px-3 py-2
+                          text-sm/snug text-foreground
+                          hover:bg-primary-lightest hover:text-primary-dark
+                          focus-visible:bg-primary-lightest
+                          focus-visible:text-primary-dark
+                          focus-visible:outline-2
                           focus-visible:outline-primary-base
+                          motion-safe:transition motion-safe:duration-150
+                          motion-safe:ease-out
+                          motion-safe:active:scale-[0.98]
                         "
                       >
                         {child.label}
