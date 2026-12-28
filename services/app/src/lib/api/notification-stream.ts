@@ -1,4 +1,7 @@
-import { zodSSEConnectedData } from "../../../../shared/src/types/sse.js";
+import {
+  zodSSEConnectedData,
+  zodSSEEventDataByType,
+} from "../../../../shared/src/types/sse.js";
 import {
   getExponentialBackoffDelayMs,
   parseRetryAfterMs,
@@ -18,7 +21,7 @@ export function watchNotificationStream({
   client: Client;
   userId: string;
   signal: AbortSignal;
-  refresh: () => Promise<void>;
+  refresh: (scope: { management: boolean }) => Promise<void>;
   connectionChanged: (connected: boolean) => void;
 }) {
   let retry: number | undefined;
@@ -26,7 +29,12 @@ export function watchNotificationStream({
   let failures = 0;
   let retryAt = 0;
   const request = client.getConfig().fetch;
-  const reads = createLiveRead(refresh);
+  let management = false;
+  const reads = createLiveRead(async () => {
+    const scope = { management };
+    management = false;
+    await refresh(scope);
+  });
   let releaseFirstRead: (() => void) | undefined;
   const ready = new Promise<void>((resolve) => {
     const deadline = setTimeout(() => releaseFirstRead?.(), 150);
@@ -108,8 +116,13 @@ export function watchNotificationStream({
             event === "connected" ||
             event === "inbox_changed" ||
             event === "resync_required"
-          )
+          ) {
+            management ||=
+              event !== "inbox_changed" ||
+              zodSSEEventDataByType.inbox_changed.safeParse(data).data
+                ?.management !== false;
             reads.wake();
+          }
         },
       });
       for await (const _ of stream) {

@@ -158,7 +158,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             .where(eq(realtimeEventOutboxTable.eventType, "inbox_changed"))
             .orderBy(desc(realtimeEventOutboxTable.id))
             .limit(1);
-        return await inboxRefreshRecipients({ db, rows });
+        return (await inboxRefreshRecipients({ db, rows })).recipients;
     }
 
     beforeAll(async () => {

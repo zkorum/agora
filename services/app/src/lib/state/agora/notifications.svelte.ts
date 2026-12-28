@@ -1,6 +1,7 @@
 import {
   hashKey,
   type QueryClient,
+  type QueryFilters,
   QueryObserver,
   type QueryObserverResult,
   queryOptions,
@@ -644,6 +645,36 @@ function createInbox({
       await head.refetch({ cancelRefetch: false });
   }
 
+  async function refreshManagement() {
+    const filters: QueryFilters = {
+      predicate: ({ queryKey: [key, userId, , section] }) =>
+        userId === owner.userId &&
+        (key === projectManagementOverviewKey ||
+          key === "gathering-review" ||
+          (key === "contribution-submissions" && section === "counts") ||
+          (key === "moderation-feed" &&
+            (section === "pending-count" || section === "updates"))),
+    };
+    const cache = queryClient.getQueryCache();
+    const pending = cache.findAll({ ...filters, fetchStatus: "fetching" });
+    await Promise.all([
+      queryClient.invalidateQueries(filters, { cancelRefetch: false }),
+      ...pending.map(async (query) => {
+        await Promise.allSettled([query.promise]);
+        if (
+          retired() ||
+          query.state.isInvalidated ||
+          cache.get(query.queryHash) !== query
+        )
+          return;
+        await queryClient.invalidateQueries(
+          { queryKey: query.queryKey, exact: true },
+          { cancelRefetch: false },
+        );
+      }),
+    ]);
+  }
+
   function start() {
     function visibilityChanged() {
       clearTimeout(resumeTimer);
@@ -664,24 +695,10 @@ function createInbox({
         streamConnected = connected;
         head.setOptions(headOptions());
       },
-      async refresh() {
+      async refresh({ management }) {
         if (retired()) return;
-        await Promise.all([
-          refresh(),
-          queryClient.invalidateQueries(
-            {
-              predicate: ({ queryKey: [key, userId, , section] }) =>
-                userId === owner.userId &&
-                (key === projectManagementOverviewKey ||
-                  key === "gathering-review" ||
-                  (key === "contribution-submissions" &&
-                    section === "counts") ||
-                  (key === "moderation-feed" &&
-                    (section === "pending-count" || section === "updates"))),
-            },
-            { cancelRefetch: false },
-          ),
-        ]);
+        if (!management) return refresh();
+        await Promise.all([refresh(), refreshManagement()]);
       },
     });
     const unsubscribe = head.subscribe((result) => {

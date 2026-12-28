@@ -61,6 +61,8 @@ import { getCommunityResultsRestriction } from "./communityResultsRestriction.js
 import { readWithinRealtimeReplayWindow } from "./realtimeReplayWindow.js";
 import { fetchExportNotificationEvents } from "./conversationExport/notifications.js";
 import { inboxRefreshRecipients } from "./inboxRealtime.js";
+import { createProjectRealtime } from "./projectRealtime.js";
+import { logApiError } from "@/logging/privacy.js";
 import {
     fetchRealtimeDispatchProgress,
     initializeRealtimeDispatch,
@@ -1387,6 +1389,18 @@ export function createRealtimeEventOutboxBridge({
     let dispatchRetry: NodeJS.Timeout | undefined;
     let lastCaughtUpOutboxId = 0;
     const primaryDb = getPrimaryDatabase(db);
+    const projects = createProjectRealtime({
+        db: primaryDb,
+        streams: realtimeSSEManager,
+        onError: (error) => {
+            logApiError({
+                logger: log,
+                level: "error",
+                event: { event: "application_error", failure: "projectStats" },
+                error,
+            });
+        },
+    });
 
     const broadcastOutboxEvent = (
         realtimeEvent: ParsedRealtimeOutboxEvent,
@@ -1539,6 +1553,7 @@ export function createRealtimeEventOutboxBridge({
                 return;
             }
 
+            projects.receive(rows);
             const notificationIds = new Map<number, number>();
             for (const row of rows) {
                 if (
@@ -1555,13 +1570,15 @@ export function createRealtimeEventOutboxBridge({
                 notificationIds: [...notificationIds.values()],
             });
             if (realtimeSSEManager.hasInboxConnections) {
-                const recipients = await inboxRefreshRecipients({
-                    db: primaryDb,
-                    rows,
-                });
+                const { recipients, management } = await inboxRefreshRecipients(
+                    {
+                        db: primaryDb,
+                        rows,
+                    },
+                );
                 for (const event of exportEvents.values())
                     recipients.add(event.userId);
-                realtimeSSEManager.refreshInboxes(recipients);
+                realtimeSSEManager.refreshInboxes({ recipients, management });
             }
             const events = rows.map(parseRealtimeEventOutboxRow);
             await redactRestrictedVoteCounts({ db: primaryDb, events });
@@ -1582,7 +1599,10 @@ export function createRealtimeEventOutboxBridge({
                             );
                     } else if (event !== undefined) {
                         broadcastOutboxEvent(event);
-                    } else if (row.eventType !== "inbox_changed") {
+                    } else if (
+                        row.eventType !== "inbox_changed" &&
+                        row.eventType !== "project_changed"
+                    ) {
                         realtimeSSEManager.closeAllForResync();
                         log.warn(
                             "[RealtimeOutbox] Ignoring unsupported event type",
@@ -1696,6 +1716,7 @@ export function createRealtimeEventOutboxBridge({
             }
 
             await catchupRequestQueue.waitForIdle();
+            await projects.shutdown();
 
             const client = listenerClient;
             try {

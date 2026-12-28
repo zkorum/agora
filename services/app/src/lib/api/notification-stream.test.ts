@@ -56,10 +56,23 @@ it("keeps a live inbox quiet through heartbeats and catches up after a silent st
     expect(connections).toHaveLength(2);
     expect(refresh).toHaveBeenCalledTimes(1);
     connections[1].enqueue(
-      encoder.encode("event: inbox_changed\ndata: {}\n\n".repeat(20)),
+      encoder.encode(
+        'event: inbox_changed\ndata: {"timestamp":1,"management":false}\n\n'.repeat(
+          20,
+        ),
+      ),
     );
     await vi.advanceTimersByTimeAsync(500);
     expect(refresh).toHaveBeenCalledTimes(2);
+    expect(refresh).toHaveBeenLastCalledWith({ management: false });
+    connections[1].enqueue(
+      encoder.encode(
+        'event: inbox_changed\ndata: {"timestamp":2,"management":true}\n\n' +
+          'event: inbox_changed\ndata: {"timestamp":3,"management":false}\n\n',
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(500);
+    expect(refresh).toHaveBeenLastCalledWith({ management: true });
     document.hidden = true;
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(90_000);
@@ -67,7 +80,7 @@ it("keeps a live inbox quiet through heartbeats and catches up after a silent st
     document.hidden = false;
     document.dispatchEvent(new Event("visibilitychange"));
     await vi.advanceTimersByTimeAsync(500);
-    expect(refresh).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(4);
     expect(connections).toHaveLength(3);
   } finally {
     lifetime.abort();

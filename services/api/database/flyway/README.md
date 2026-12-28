@@ -59,7 +59,7 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. From `services/api`, run `pnpm db:info`. Expect successful history through
    V0136 and only V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0148.3 pending. Run
+   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0148.4 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -79,7 +79,7 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-    Keep them offline through [V0148.3](#activity-inbox). Old writers are incompatible.
+    Keep them offline through [V0148.4](#activity-inbox). Old writers are incompatible.
     Run the [collision checks](#short-organization-and-email-update-links) before migrating.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
@@ -211,7 +211,7 @@ load on demand. Resume workers from the matching release before accepting import
 
 Verify a restorable backup and drain and stop the services and jobs in step 4
 of [Upgrade from V0136](#upgrade-from-v0136). From `services/api`, apply
-V0144.1 through [V0148.3](#activity-inbox) together with `pnpm db:migrate`. Keep services offline if
+V0144.1 through [V0148.4](#activity-inbox) together with `pnpm db:migrate`. Keep services offline if
 any phase fails. Resolve the failure and retry before deploying matching
 API, worker and client builds. V0145 permanently drops Live selections and
 defaults. For rollback, follow the restore procedure below.
@@ -263,7 +263,7 @@ WHERE c.is_closed AND c.closed_finalized_at = x.finalized_at
 
 For upgrades from V0147.4, drain pending calculations, stop the API and workers
 and run the [collision checks](#short-organization-and-email-update-links) before
-`pnpm db:migrate` in `services/api`. Keep writers stopped through V0148.3,
+`pnpm db:migrate` in `services/api`. Keep writers stopped through V0148.4,
 including during retries. Set a session lock timeout for the V0148 rewrites.
 V0148.1 counts eligible Gathering responses once and seeds milestone thresholds
 from current counts without creating historical notifications. Check that
@@ -276,6 +276,9 @@ Verify the deletion worker can remove `inbox_receipt` and `inbox_event` rows,
 and all writers publishing participation counts can read `conversation` and
 read and upsert `conversation_inbox` through the triggers.
 V0148.3 queues inbox refreshes through the realtime outbox.
+For V0148.4, verify that writers changing project content, addresses, contacts,
+attributions, document publication, published order or activity publication can read `project` and `project_content`
+and insert into `realtime_event_outbox`.
 Stop older API instances before enabling the triggers: older dispatchers
 disconnect clients on unknown events. Verify writers of notifications, email
 credentials, invitations, submissions, inbox receipts and participation milestones

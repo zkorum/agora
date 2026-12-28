@@ -4,6 +4,7 @@ import {
     eq,
     inArray,
     isNotNull,
+    isNull,
     ne,
     or,
     sql,
@@ -34,6 +35,7 @@ import {
 import { currentAnalysisCloseCondition } from "./closedAnalysisQueries.js";
 import { servedPolisViewQueries } from "./opinionGroupAnalysis.js";
 import { projectListedForDiscovery } from "./conversationDiscovery.js";
+import { anyIdIn } from "./moderationBatches.js";
 import { discoverableProjectConversation } from "./explore/activity.js";
 import { servedComparisonStatsSnapshot } from "./comparisonSnapshots.js";
 import type { z } from "zod";
@@ -133,13 +135,18 @@ function buildConversationDisplayCountsQuery({
     scope,
 }: {
     db: ReplicaDatabase;
-    scope: "directory" | { conversationIds: readonly number[] };
+    scope:
+        | "directory"
+        | { conversationIds: readonly number[] }
+        | { projectIds: readonly number[] };
 }) {
     const latestSnapshot = latestConversationDisplaySnapshot(db);
     const ranking = servedComparisonStatsSnapshot(db);
     const source = db
         .select({
-            conversationId: conversationTable.id,
+            conversationId: sql<number>`${conversationTable.id}`.as(
+                "display_conversation_id",
+            ),
             projectId: conversationTable.projectId,
             conversationType: conversationTable.conversationType,
             isClosed: conversationTable.isClosed,
@@ -157,11 +164,11 @@ function buildConversationDisplayCountsQuery({
                 rankingCount: sql<number>`coalesce(${ranking.itemCount}, ${rankingConversationConfigTable.itemCount})`,
                 snapshotCount: latestSnapshot.opinionCount,
                 qvCount: qvConfigTable.itemCount,
-            }),
+            }).as("display_opinion_count"),
             voteCount: conversationDisplayCount({
                 rankingCount: sql<number>`coalesce(${ranking.voteCount}, ${rankingConversationConfigTable.voteCount})`,
                 snapshotCount: latestSnapshot.voteCount,
-            }),
+            }).as("display_vote_count"),
             participantCount: conversationDisplayCount({
                 rankingCount: sql<number>`coalesce(${ranking.participantCount}, ${rankingConversationConfigTable.participantCount})`,
                 snapshotCount: latestSnapshot.participantCount,
@@ -197,7 +204,6 @@ function buildConversationDisplayCountsQuery({
                 ),
         })
         .from(conversationTable);
-    // Restrict the directory to listed projects before looking up each snapshot.
     const conversations =
         scope === "directory"
             ? source.innerJoin(
@@ -267,7 +273,18 @@ function buildConversationDisplayCountsQuery({
                           discoverableProjectConversation(db),
                           ne(conversationTable.conversationType, "gathering"),
                       )
-                    : inArray(conversationTable.id, scope.conversationIds),
+                    : "projectIds" in scope
+                      ? and(
+                            eq(
+                                conversationTable.projectId,
+                                anyIdIn(scope.projectIds),
+                            ),
+                            ne(conversationTable.conversationType, "gathering"),
+                            isNull(conversationTable.deletedAt),
+                            isNotNull(conversationTable.currentContentId),
+                            eq(conversationTable.isImporting, false),
+                        )
+                      : inArray(conversationTable.id, scope.conversationIds),
                 or(
                     eq(conversationTable.conversationType, "gathering"),
                     isNotNull(latestSnapshot.conversationViewSnapshotId),
@@ -276,7 +293,42 @@ function buildConversationDisplayCountsQuery({
         );
 }
 
-/** Sum the same public activity counts as the project page, once per activity. */
+export function projectActivityCounts({
+    db,
+    projectIds,
+}: {
+    db: ReplicaDatabase;
+    projectIds: number[];
+}) {
+    const published = buildConversationDisplayCountsQuery({
+        db,
+        scope: { projectIds },
+    }).as("published");
+    const gathering = gatheringDisplayCountsQuery({
+        reader: db,
+        scope: eq(conversationTable.projectId, anyIdIn(projectIds)),
+        userId: undefined,
+    }).as("gathering");
+    return db
+        .select({
+            id: published.conversationId,
+            participants: published.participantCount,
+            votes: published.voteCount,
+            opinions: published.opinionCount,
+        })
+        .from(published)
+        .unionAll(
+            db
+                .select({
+                    id: gathering.conversationId,
+                    participants: gathering.participantCount,
+                    votes: sql<number>`0`.as("display_vote_count"),
+                    opinions: sql<number>`0`.as("display_opinion_count"),
+                })
+                .from(gathering),
+        );
+}
+
 export function publicProjectParticipation(db: ReplicaDatabase) {
     const published = buildConversationDisplayCountsQuery({
         db,

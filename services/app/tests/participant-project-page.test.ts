@@ -677,6 +677,36 @@ test("project documents load on demand and return from fullscreen to the same se
   await expect(chip).toBeFocused();
 });
 
+test("publishing a document refreshes the open list and its project count", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.documentCount = 1;
+  const documents = [report];
+  await page.route(documentsPath, (route) =>
+    route.fulfill({ json: { projectSlug: "internal-slug", documents } }),
+  );
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  await page.getByRole("button", { name: "Documents 1" }).click();
+  const list = page.getByRole("dialog", { name: en.project_documents_title });
+  await expect(list.getByRole("article")).toHaveCount(1);
+  const sourceVersion = "0581fb22-f0a0-4790-9722-28a77c118851";
+  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const [stream] = projectApi.streams.keys();
+  documents.push({
+    ...report,
+    documentId: crypto.randomUUID(),
+    name: "Minutes",
+  });
+  projectApi.documentCount = 2;
+  stream.write(
+    `event: project_changed\ndata: ${JSON.stringify({ sourceVersion })}\n\n`,
+  );
+  await expect(list.getByRole("article")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Documents 2" })).toBeVisible();
+});
+
 test("project documents retry failed reads, invalid download origins and storage errors in place", async ({
   page,
   projectApi,
@@ -1178,7 +1208,7 @@ test("pending activity and project translations recover without a local write", 
   await expect
     .poll(() => [...projectApi.streams.values()].flat().sort())
     .toEqual([
-      "conversation:activity",
+      "project:0581fb22-f0a0-4790-9722-28a77c118851",
       "translation:conversation:activity:target:fr",
     ]);
   projectApi.projectTranslation = {
@@ -8561,20 +8591,47 @@ test("public activities stay visible and search waits for the signed overview to
   await expect(search.getByRole("button")).toBeEnabled();
 });
 
-test("an indexed Gathering update refreshes the project participation total", async ({
+test("project totals update without refetching cards and recover on a structural change", async ({
   page,
   projectApi,
 }) => {
   projectApi.singleCard = true;
   await openInteractivePage({ page, path: `/project/${listedAddress}` });
   await expect(page.getByTitle("Participations: 1,234")).toBeVisible();
-  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
-  projectApi.participationCount = 1235;
-  for (const stream of getActivityStreams(projectApi))
-    stream.write(
-      'event: gathering_responses_updated\ndata: {"conversationSlugId":"activity","timestamp":1}\n\n',
-    );
+  const sourceVersion = "0581fb22-f0a0-4790-9722-28a77c118851";
+  await expect
+    .poll(() => [...projectApi.streams.values()])
+    .toEqual([[`project:${sourceVersion}`]]);
+  const [stream] = projectApi.streams.keys();
+  const stats = {
+    sourceVersion,
+    participationCount: 1235,
+    voteCount: 5679,
+    conversationCount: 1,
+    cards: [],
+  };
+  stream.write(
+    `event: project_stats_updated\ndata: ${JSON.stringify(stats)}\n\n`,
+  );
   await expect(page.getByTitle("Participations: 1,235")).toBeVisible();
+  await expect(page.getByTitle("Votes: 5,679")).toBeVisible();
+  expect(projectApi.requests).toHaveLength(1);
+  projectApi.participationCount = 1236;
+  stream.write(
+    `event: project_changed\ndata: ${JSON.stringify({ sourceVersion })}\n\n`,
+  );
+  await expect(page.getByTitle("Participations: 1,236")).toBeVisible();
+  projectApi.participationCount = 1237;
+  stream.end();
+  await expect(page.getByTitle("Participations: 1,237")).toBeVisible();
+  expect(projectApi.streamConnections).toBe(2);
+  projectApi.singleCard = false;
+  projectApi.participationCount = 1238;
+  const [reconnected] = projectApi.streams.keys();
+  reconnected.write(
+    `event: project_stats_updated\ndata: ${JSON.stringify({ ...stats, conversationCount: 2 })}\n\n`,
+  );
+  await expect(page.getByTitle("Participations: 1,238")).toBeVisible();
 });
 
 test("a project search recovers from a reused address with the new overview and the same input", async ({

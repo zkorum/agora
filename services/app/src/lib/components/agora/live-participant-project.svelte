@@ -2,6 +2,8 @@
   import {
     createInfiniteQuery,
     createQuery,
+    type Query,
+    type QueryFilters,
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { type Snippet, tick, untrack } from "svelte";
@@ -12,6 +14,7 @@
   import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
   import { participantProjectNavigationOptions } from "#lib/api/participant-project-navigation.js";
   import {
+    applyProjectStats,
     type InitialParticipantProject,
     participantProjectPageOptions,
   } from "#lib/api/participant-project-page.js";
@@ -43,7 +46,7 @@
   import SearchForm from "$ui/shared/search-form.svelte";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
-  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
+  import type { SSEEventDataByType } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import AccountVisit from "./account-visit.svelte";
   import { getLiveRefresh } from "./live-refresh.js";
@@ -281,49 +284,99 @@
       ) ?? [];
     return [...new Map(rows.map((row) => [row.contentVersion, row])).values()];
   });
-  const indexedSlugs = $derived(
-    cards
-      .flatMap((card) => (card.isIndexed ? [card.conversationSlugId] : []))
-      .join(","),
+  const liveVersion = $derived(
+    publicFallback || project?.directoryVisibility === "unlisted"
+      ? undefined
+      : project?.sourceVersion,
   );
-  function observeProjectCounts() {
-    if (!liveRefresh || !indexedSlugs || publicFallback) return;
+  function observeProject() {
+    const sourceVersion = liveVersion;
+    if (!liveRefresh || !sourceVersion) return;
     const reader = userId;
+    let disposed = false;
+    const current = () =>
+      !disposed && reader === userId && sourceVersion === liveVersion;
     const filters = {
       queryKey: ["participant-project-page", projectAddress, reader, locale],
     };
-    const reads = createLiveRead(async () => {
-      if (reader !== userId) return;
-      if (cache.isFetching(filters)) {
+    const documentFilters: QueryFilters = {
+      type: "active",
+      queryKey: [
+        "participant-project-documents",
+        projectAddress,
+        sourceVersion,
+        reader,
+        locale,
+      ],
+    };
+    async function refresh(scope: QueryFilters) {
+      if (!current()) return;
+      if (cache.isFetching(scope)) {
         await cache.refetchQueries(
-          { ...filters, type: "active", fetchStatus: "fetching" },
+          { ...scope, type: "active", fetchStatus: "fetching" },
           { cancelRefetch: false },
         );
       }
-      if (reader === userId)
-        await cache.invalidateQueries(filters, { cancelRefetch: false });
-    });
-    function wake() {
-      reads.wake();
+      if (current())
+        await cache.invalidateQueries(scope, { cancelRefetch: false });
     }
-    const subscriptions = indexedSlugs.split(",").map((conversationSlugId) =>
-      liveRefresh.subscribe({
-        topic: buildRealtimeConversationTopic({ conversationSlugId }),
-        conversationSlugId,
-        onReconnect: wake,
-        onOpinionStats: wake,
-        onNewOpinion: wake,
-        onAnalysis: wake,
-        onSettings: wake,
-        onReport: wake,
-      }),
+    const reads = createLiveRead(() =>
+      Promise.all([refresh(filters), refresh(documentFilters)]),
     );
+    const queries = cache.getQueryCache();
+    const pending = new WeakMap<
+      object,
+      { query: Query; stats: SSEEventDataByType["project_stats_updated"] }
+    >();
+    const stopWatching = queries.subscribe(({ type, query }) => {
+      if (type !== "updated" || query.state.fetchStatus !== "idle") return;
+      const update = pending.get(query);
+      if (!update) return;
+      pending.delete(query);
+      if (current()) applyProjectStats({ cache, ...update });
+    });
+    let mismatchedCount: number | undefined;
+    const unsubscribe = liveRefresh.subscribeProject({
+      sourceVersion,
+      onRefresh() {
+        reads.wake();
+      },
+      onStats(stats) {
+        if (!current() || stats.sourceVersion !== sourceVersion) return;
+        if (stats.conversationCount === project?.conversationCount) {
+          mismatchedCount = undefined;
+        } else if (stats.conversationCount !== mismatchedCount) {
+          mismatchedCount = stats.conversationCount;
+          reads.wake();
+        }
+        for (const query of queries.findAll(filters)) {
+          if (query.state.fetchStatus !== "idle") {
+            const previous = pending.get(query)?.stats;
+            const cards = [...(previous?.cards ?? []), ...stats.cards];
+            pending.set(query, {
+              query,
+              stats: {
+                ...stats,
+                cards: [
+                  ...new Map(
+                    cards.map((card) => [card.contentVersion, card]),
+                  ).values(),
+                ],
+              },
+            });
+          }
+          applyProjectStats({ cache, query, stats });
+        }
+      },
+    });
     return () => {
+      disposed = true;
       reads.dispose();
-      for (const unsubscribe of subscriptions) unsubscribe();
+      stopWatching();
+      unsubscribe();
     };
   }
-  $effect(observeProjectCounts);
+  $effect(observeProject);
   const history = $derived(context.participationHistory);
   const knownActivities = $derived(
     history.matchScope === undefined

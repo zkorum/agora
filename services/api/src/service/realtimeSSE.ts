@@ -2,6 +2,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { DeviceLoginStatusInternal } from "@/service/authUtil.js";
 import type { RegularNotificationItem } from "@/shared/types/zod.js";
 import { zodSlugId } from "@/shared/types/zod.js";
+import { projectTopicPrefix } from "@/shared/types/sse.js";
 import type {
     SSEConnectedData,
     SSEShutdownData,
@@ -97,6 +98,12 @@ export function parseRealtimeSubscriptionRequest(
               ? query.topic
               : [query.topic];
     const topics = new Set(explicitTopics);
+    for (const topic of topics) {
+        if (!topic.startsWith(projectTopicPrefix)) continue;
+        if (topics.size !== 1 || query.conversationSlugId !== undefined)
+            throw new Error("Expected one project topic");
+        z.uuid().parse(topic.slice(projectTopicPrefix.length));
+    }
     if (query.conversationSlugId !== undefined) {
         topics.add(
             buildRealtimeConversationTopic({
@@ -221,6 +228,17 @@ export class RealtimeSSEManager {
         NodeJS.Timeout
     >;
     private readonly topicSubscribers = new Map<string, Set<FastifyReply>>();
+    private readonly projects = new Set<string>();
+    private readonly awaitingProjectStats = new WeakSet<FastifyReply>();
+    public onProjectSubscribe: ((sourceVersion: string) => void) | undefined;
+
+    public get hasProjectConnections() {
+        return this.projects.size > 0;
+    }
+
+    public projectVersions() {
+        return [...this.projects];
+    }
     private readonly writers = new Map<
         FastifyReply,
         {
@@ -392,7 +410,13 @@ export class RealtimeSSEManager {
         for (const topic of connection.topics) {
             const subscribers = this.topicSubscribers.get(topic);
             subscribers?.delete(reply);
-            if (subscribers?.size === 0) this.topicSubscribers.delete(topic);
+            if (subscribers?.size === 0) {
+                this.topicSubscribers.delete(topic);
+                if (topic.startsWith(projectTopicPrefix))
+                    this.projects.delete(
+                        topic.slice(projectTopicPrefix.length),
+                    );
+            }
         }
     }
 
@@ -433,13 +457,19 @@ export class RealtimeSSEManager {
         id,
         event,
         data,
+        initialOnly,
     }: {
         topic: string;
         id: number | undefined;
         event: TEvent;
         data: SSEEventDataByType[TEvent];
+        initialOnly?: boolean;
     }): void {
-        this.broadcast({ topic, frame: realtimeFrame({ id, event, data }) });
+        this.broadcast({
+            topic,
+            initialOnly,
+            frame: realtimeFrame({ id, event, data }),
+        });
     }
 
     public broadcastToConversationSubscribersExcept({
@@ -477,14 +507,29 @@ export class RealtimeSSEManager {
         return this.inboxStreams.size > 0;
     }
 
-    public refreshInboxes(userIds: ReadonlySet<string>): void {
-        if (!userIds.size) return;
-        const frame = realtimeFrame({
+    public refreshInboxes({
+        recipients,
+        management,
+    }: {
+        recipients: ReadonlySet<string>;
+        management: ReadonlySet<string>;
+    }): void {
+        if (!recipients.size) return;
+        const timestamp = Date.now();
+        const personal = realtimeFrame({
             event: "inbox_changed",
-            data: { timestamp: Date.now() },
+            data: { timestamp, management: false },
         });
-        for (const userId of userIds)
-            this.sendUserFrame({ userId, frame, inbox: true });
+        const review = realtimeFrame({
+            event: "inbox_changed",
+            data: { timestamp, management: true },
+        });
+        for (const userId of recipients)
+            this.sendUserFrame({
+                userId,
+                frame: management.has(userId) ? review : personal,
+                inbox: true,
+            });
     }
 
     private sendUserFrame({
@@ -539,10 +584,12 @@ export class RealtimeSSEManager {
         frame,
         topic,
         excludeUserId,
+        initialOnly,
     }: {
         frame: ReturnType<typeof realtimeFrame>;
         topic?: string;
         excludeUserId?: string;
+        initialOnly?: boolean;
     }): void {
         const subscribers =
             topic === undefined
@@ -550,6 +597,13 @@ export class RealtimeSSEManager {
                 : this.topicSubscribers.get(topic);
         if (subscribers === undefined) return;
         for (const reply of subscribers) {
+            if (
+                frame.event === "project_stats_updated" ||
+                frame.event === "project_changed"
+            ) {
+                if (!this.awaitingProjectStats.delete(reply) && initialOnly)
+                    continue;
+            }
             if (
                 excludeUserId !== undefined &&
                 this.authenticatedConnectionUserIds.get(reply) === excludeUserId
@@ -641,6 +695,12 @@ export class RealtimeSSEManager {
                 this.topicSubscribers.get(topic) ?? new Set<FastifyReply>();
             subscribers.add(reply);
             this.topicSubscribers.set(topic, subscribers);
+            if (topic.startsWith(projectTopicPrefix)) {
+                const sourceVersion = topic.slice(projectTopicPrefix.length);
+                this.projects.add(sourceVersion);
+                this.awaitingProjectStats.add(reply);
+                this.onProjectSubscribe?.(sourceVersion);
+            }
         }
         const connectedData: SSEConnectedData = {
             timestamp: connectedAt,

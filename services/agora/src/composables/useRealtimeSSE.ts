@@ -148,6 +148,8 @@ interface ParsedRealtimeSSEEvent {
     {
       event:
         | "inbox_changed"
+        | "project_stats_updated"
+        | "project_changed"
         | "gathering_responses_updated"
         | "conversation_qv_calculation_updated"
         | "conversation_qv_stats_updated";
@@ -877,6 +879,8 @@ export function useRealtimeSSE({
         };
       }
       case "inbox_changed":
+      case "project_stats_updated":
+      case "project_changed":
       case "gathering_responses_updated":
       case "conversation_qv_calculation_updated":
       case "conversation_qv_stats_updated":

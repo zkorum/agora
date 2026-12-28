@@ -14,6 +14,7 @@ import {
     buildRealtimeConversationTopic,
     createRealtimeRequestClosePromise,
     getRealtimeStreamAccess,
+    parseRealtimeSubscriptionRequest,
     RealtimeSSEManager,
     type RealtimeStreamAccess,
 } from "./realtimeSSE.js";
@@ -204,6 +205,52 @@ describe("realtime SSE delivery", () => {
         },
     );
 
+    it("sends catch-up totals only to newly subscribed project viewers", async () => {
+        const manager = new RealtimeSSEManager();
+        const sourceVersion = "0581fb22-f0a0-4790-9722-28a77c118851";
+        const topic = `project:${sourceVersion}`;
+        const { topics } = parseRealtimeSubscriptionRequest({ topic });
+        expect(() =>
+            parseRealtimeSubscriptionRequest({
+                topic,
+                conversationSlugId: "activity",
+            }),
+        ).toThrow();
+        const snapshot = {
+            topic,
+            id: undefined,
+            event: "project_stats_updated" as const,
+            data: {
+                sourceVersion,
+                participationCount: 2,
+                voteCount: 10,
+                conversationCount: 1,
+                cards: [],
+            },
+        };
+        const first = createReply();
+        const second = createReply();
+        await manager.connectAnonymous({
+            reply: first.reply,
+            subscribedTopics: topics,
+        });
+        manager.broadcastToTopicSubscribers({ ...snapshot, initialOnly: true });
+        await manager.connectAnonymous({
+            reply: second.reply,
+            subscribedTopics: topics,
+        });
+        manager.broadcastToTopicSubscribers({ ...snapshot, initialOnly: true });
+        expect(first.events.slice(2)).toEqual(["project_stats_updated"]);
+        expect(second.events.slice(2)).toEqual(["project_stats_updated"]);
+        manager.broadcastToTopicSubscribers(snapshot);
+        await vi.waitFor(() => {
+            expect(second.events.slice(2)).toHaveLength(2);
+        });
+        expect(first.events.slice(2)).toHaveLength(2);
+        manager.closeAllForResync();
+        expect(manager.hasProjectConnections).toBe(false);
+    });
+
     it("holds personal notifications during reauthorization and scopes excluded broadcasts to the right recipients", async () => {
         const manager = new RealtimeSSEManager();
         const conversationSlugId = "abcdefgh";
@@ -241,7 +288,10 @@ describe("realtime SSE delivery", () => {
             isRead: false,
             createdAt: new Date(),
         });
-        manager.refreshInboxes(new Set(["guest-a"]));
+        manager.refreshInboxes({
+            recipients: new Set(["guest-a"]),
+            management: new Set(),
+        });
         manager.broadcastToConversationSubscribersExcept({
             conversationSlugId,
             excludeUserId: "guest-a",

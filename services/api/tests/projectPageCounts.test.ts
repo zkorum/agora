@@ -36,6 +36,8 @@ import {
     conversationContentTranslationTable,
     conversationTable,
     conversationViewSnapshotTable,
+    gatheringConfigTable,
+    gatheringStatsTable,
     mediaAssetTable,
     organizationHandleTable,
     organizationLocalizationTable,
@@ -57,6 +59,11 @@ import {
 } from "../src/shared-backend/schema.js";
 import { Dto } from "../src/shared/types/dto.js";
 import { fetchConversationDisplayCountsByConversationId } from "../src/service/conversationDisplayCounts.js";
+import {
+    createProjectRealtime,
+    readProjectUpdates,
+} from "../src/service/projectRealtime.js";
+import { RealtimeSSEManager } from "../src/service/realtimeSSE.js";
 import { isProjectIndexable } from "../src/service/conversationIndexing.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
@@ -1120,6 +1127,150 @@ describe("project published participation counts", () => {
         });
     });
 
+    it("coalesces a burst of activity events with project subscriptions", async () => {
+        const conversationId = await addConversation({ slugId: "1" });
+        await addSnapshot({
+            conversationId,
+            participantCount: 7,
+            voteCount: 21,
+        });
+        const [{ sourceVersion }] = await db
+            .select({ sourceVersion: projectContentTable.publicId })
+            .from(projectContentTable)
+            .where(eq(projectContentTable.projectId, 1));
+        const streams = new RealtimeSSEManager();
+        vi.spyOn(streams, "projectVersions").mockReturnValue([sourceVersion]);
+        vi.spyOn(streams, "hasProjectConnections", "get").mockReturnValue(true);
+        const send = vi.spyOn(streams, "broadcastToTopicSubscribers");
+        const onError = vi.fn();
+        const projects = createProjectRealtime({ db, streams, onError });
+        try {
+            streams.onProjectSubscribe?.(sourceVersion);
+            projects.receive(
+                Array.from({ length: 1000 }, () => ({
+                    eventType: "conversation_analysis_updated",
+                    payload: { conversationSlugId: "1" },
+                })),
+            );
+            await vi.waitFor(
+                () => {
+                    expect(send).toHaveBeenCalledTimes(1);
+                },
+                { timeout: 4000 },
+            );
+            expect(onError).not.toHaveBeenCalled();
+            expect(send).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    topic: `project:${sourceVersion}`,
+                    event: "project_stats_updated",
+                    initialOnly: false,
+                    data: expect.objectContaining({
+                        participationCount: 7,
+                        voteCount: 21,
+                        cards: [
+                            expect.objectContaining({ participantCount: 7 }),
+                        ],
+                    }),
+                }),
+            );
+        } finally {
+            await projects.shutdown();
+            await streams.shutdown();
+        }
+    });
+
+    it("publishes only public Gathering counts alongside Mapping totals", async () => {
+        const mapping = await addConversation({ slugId: "1" });
+        await addSnapshot({
+            conversationId: mapping,
+            participantCount: 3,
+            voteCount: 12,
+        });
+        const gathering = await addConversation({ slugId: "2" });
+        const [config] = await db
+            .insert(gatheringConfigTable)
+            .values({
+                gatheringMode: "new",
+                allowNewResponses: true,
+                responseVisibility: "facilitators",
+            })
+            .returning();
+        await db
+            .update(conversationTable)
+            .set({
+                conversationType: "gathering",
+                gatheringConfigId: config.id,
+                polisConfigId: null,
+            })
+            .where(eq(conversationTable.id, gathering));
+        await db
+            .insert(gatheringStatsTable)
+            .values({ conversationId: gathering, participantCount: 9 });
+        const [{ sourceVersion }] = await db
+            .select({ sourceVersion: projectContentTable.publicId })
+            .from(projectContentTable)
+            .where(eq(projectContentTable.projectId, 1));
+        const read = () =>
+            readProjectUpdates({
+                db,
+                subscribed: [sourceVersion],
+                initial: new Set([sourceVersion]),
+                changed: new Set(),
+            });
+        expect(await read()).toMatchObject([
+            {
+                initialOnly: true,
+                participationCount: 3,
+                voteCount: 12,
+                cards: [],
+            },
+        ]);
+        await db
+            .update(gatheringConfigTable)
+            .set({ responseVisibility: "everyone" })
+            .where(eq(gatheringConfigTable.id, config.id));
+        expect(await read()).toMatchObject([
+            { participationCount: 12, voteCount: 12, conversationCount: 2 },
+        ]);
+    });
+
+    it("keeps hidden activity changes silent and stops project updates when unlisted", async () => {
+        const hidden = await addConversation({ slugId: "1", isIndexed: false });
+        await addSnapshot({
+            conversationId: hidden,
+            participantCount: 7,
+            voteCount: 21,
+        });
+        const [{ sourceVersion }] = await db
+            .select({ sourceVersion: projectContentTable.publicId })
+            .from(projectContentTable)
+            .where(eq(projectContentTable.projectId, 1));
+        const read = () =>
+            readProjectUpdates({
+                db,
+                subscribed: [sourceVersion],
+                initial: new Set(),
+                changed: new Set(["1"]),
+            });
+        expect(await read()).toEqual([]);
+        await db
+            .update(conversationTable)
+            .set({ isIndexed: true })
+            .where(eq(conversationTable.id, hidden));
+        expect(await read()).toMatchObject([
+            {
+                participationCount: 7,
+                voteCount: 21,
+                cards: [{ participantCount: 7 }],
+            },
+        ]);
+        await db
+            .update(projectTable)
+            .set({ directoryVisibility: "unlisted" })
+            .where(eq(projectTable.id, 1));
+        expect(await read()).toEqual([]);
+    });
+
     it("sums published counts and switches only when a pending snapshot activates", async () => {
         const first = await addConversation({ slugId: "1" });
         const second = await addConversation({ slugId: "2" });
@@ -1331,6 +1482,25 @@ describe("project published participation counts", () => {
 
         expect(page.project).not.toHaveProperty("participantCount");
         expect(page.project.participationCount).toBe(57 * 99);
+        const [{ sourceVersion }] = await db
+            .select({ sourceVersion: projectContentTable.publicId })
+            .from(projectContentTable)
+            .where(eq(projectContentTable.projectId, 1));
+        expect(
+            await readProjectUpdates({
+                db,
+                subscribed: [sourceVersion],
+                initial: new Set(),
+                changed: new Set(["57"]),
+            }),
+        ).toMatchObject([
+            {
+                conversationCount: 57,
+                participationCount: page.project.participationCount,
+                voteCount: page.project.voteCount,
+                cards: [{ participantCount: 99 }],
+            },
+        ]);
         expect(page.project.voteCount).toBe(57 * 990);
         expect(page.activities).toHaveLength(12);
         expect(

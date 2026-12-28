@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { z } from "zod";
 import { organizationRolesWithCapability } from "@/shared/organizationAccess.js";
@@ -35,6 +35,7 @@ export async function inboxRefreshRecipients({
     rows: readonly { eventType: string; payload: unknown }[];
 }) {
     const recipients = new Set<string>();
+    const management = new Set<string>();
     const events = new Set<string>();
     const notifications = new Set<number>();
     const emails = new Set<number>();
@@ -62,21 +63,33 @@ export async function inboxRefreshRecipients({
         !conversations.size &&
         !organizations.size
     )
-        return recipients;
+        return { recipients, management };
     const primary = getPrimaryDatabase(db);
     const personal = primary
-        .select({ userId: inboxEventTable.userId })
+        .select({
+            userId: inboxEventTable.userId,
+            management:
+                sql<boolean>`${notInArray(inboxEventTable.kind, ["invitation_accepted", "invitation_declined"])}`.as(
+                    "management",
+                ),
+        })
         .from(inboxEventTable)
         .where(inArray(inboxEventTable.id, [...events]))
         .unionAll(
             primary
-                .select({ userId: notificationTable.userId })
+                .select({
+                    userId: notificationTable.userId,
+                    management: sql<boolean>`false`.as("management"),
+                })
                 .from(notificationTable)
                 .where(inArray(notificationTable.id, [...notifications])),
         )
         .unionAll(
             primary
-                .select({ userId: emailTable.userId })
+                .select({
+                    userId: emailTable.userId,
+                    management: sql<boolean>`false`.as("management"),
+                })
                 .from(emailTable)
                 .where(
                     and(
@@ -121,7 +134,12 @@ export async function inboxRefreshRecipients({
             ? await personal
             : await personal.unionAll(
                   primary
-                      .select({ userId: member.userId })
+                      .select({
+                          userId: member.userId,
+                          management: sql<boolean>`${moderators}`.as(
+                              "management",
+                          ),
+                      })
                       .from(member)
                       .innerJoin(userTable, eq(userTable.id, member.userId))
                       .innerJoin(
@@ -137,6 +155,9 @@ export async function inboxRefreshRecipients({
                           ),
                       ),
               );
-    for (const row of users) recipients.add(row.userId);
-    return recipients;
+    for (const row of users) {
+        recipients.add(row.userId);
+        if (row.management) management.add(row.userId);
+    }
+    return { recipients, management };
 }

@@ -581,7 +581,7 @@ describe("participant statement policy", () => {
         ]);
         const rows = (await changes()).slice(before);
         expect(rows).toHaveLength(1);
-        expect(await inboxRefreshRecipients({ db, rows })).toEqual(
+        expect((await inboxRefreshRecipients({ db, rows })).recipients).toEqual(
             new Set([userId]),
         );
         expect((await badge()).stickyNotificationList).toEqual([]);
@@ -620,18 +620,21 @@ describe("participant statement policy", () => {
         const rows = (await changes()).slice(before);
         expect(rows.length).toBeLessThan(10);
         const initialStatements = statements;
-        const recipients = await inboxRefreshRecipients({
+        const { recipients, management } = await inboxRefreshRecipients({
             db,
             rows: [...rows, ...rows],
         });
         expect(statements - initialStatements).toBe(1);
         expect(recipients).toEqual(new Set([f.userId, moderator.userId]));
+        expect(management.has(moderator.userId)).toBe(true);
         await db
             .update(member)
             .set({ deletedAt: new Date() })
             .where(eq(member.userId, moderator.userId));
         expect(
-            (await inboxRefreshRecipients({ db, rows })).has(moderator.userId),
+            (await inboxRefreshRecipients({ db, rows })).recipients.has(
+                moderator.userId,
+            ),
         ).toBe(false);
     });
 
@@ -689,7 +692,7 @@ describe("participant statement policy", () => {
         });
         const rows = (await changes()).slice(before);
         expect(rows).toHaveLength(1);
-        expect(await inboxRefreshRecipients({ db, rows })).toEqual(
+        expect((await inboxRefreshRecipients({ db, rows })).recipients).toEqual(
             new Set([f.userId]),
         );
         expect(
