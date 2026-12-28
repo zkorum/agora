@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
 
   let {
     organization,
@@ -13,8 +13,9 @@
 </script>
 
 <span class="flex min-w-0 items-center gap-2 text-start">
-  <ParticipantCreditMark
-    credit={{ name: organization.name, image: organization.imageUrl }}
+  <OrganizationLogo
+    name={organization.name}
+    image={organization.imageUrl}
     size="compact"
   />
   <span class="grid min-w-0 justify-items-start gap-0.5 wrap-anywhere">

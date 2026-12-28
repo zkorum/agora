@@ -16,7 +16,7 @@
   import AbuseMenu from "./abuse-menu.svelte";
   import { organizationImageFallback } from "./organization-image.js";
   import { membershipHref, profileHref } from "./organization-links.js";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -88,14 +88,15 @@
       />
     {/key}
   {/if}
-  <div class="flex w-full items-start gap-1">
-    <ParticipantCreditMark
-      credit={{ name: profile.displayName, image: profile.imageUrl }}
-      size="tile"
+  <div class="flex w-full flex-wrap items-start gap-2">
+    <OrganizationLogo
+      name={profile.displayName}
+      image={profile.imageUrl}
+      size="large"
     />
     <div
       class="
-        flex min-w-0 flex-1 flex-wrap items-center justify-end
+        flex min-w-0 grow basis-24 flex-wrap items-center justify-end
         md:gap-1
       "
     >

@@ -6,7 +6,7 @@
   import { shouldShowSelectionSearch } from "$ui/shared/selection.js";
 
   import OrganizationIdentity from "./organization-identity.svelte";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
 
   interface Organization {
     organizationSlugId: string;
@@ -78,11 +78,9 @@
   >
     {#snippet leading(item: (typeof items)[number] | undefined)}
       {#if item}
-        <ParticipantCreditMark
-          credit={{
-            name: item.organization.name,
-            image: item.organization.imageUrl,
-          }}
+        <OrganizationLogo
+          name={item.organization.name}
+          image={item.organization.imageUrl}
           size="compact"
         />
       {/if}

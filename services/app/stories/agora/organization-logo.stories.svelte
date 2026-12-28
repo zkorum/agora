@@ -1,17 +1,17 @@
 <script module lang="ts">
   import { defineMeta } from "@storybook/addon-svelte-csf";
 
-  import ParticipantCreditMark from "$components/agora/participant-credit-mark.svelte";
+  import OrganizationLogo from "$components/agora/organization-logo.svelte";
 
   import sheeosLogo from "../../static/images/partners/sheeos.png";
   import agoraLogo from "../../static/images/small_logo_agora.png";
 
   const { Story } = defineMeta({
-    title: "Agora/Participant credit mark",
-    component: ParticipantCreditMark,
+    title: "Agora/Organization logo",
+    component: OrganizationLogo,
     parameters: { controls: { disable: true } },
   });
-  const sizes = ["compact", "summary", "default", "detail", "tile"] as const;
+  const sizes = ["compact", "summary", "default", "detail", "large"] as const;
   const examples = [
     { label: "Wide", credit: { name: "SheEOs", image: sheeosLogo } },
     { label: "Square", credit: { name: "Agora", image: agoraLogo } },
@@ -35,7 +35,7 @@
           <tr>
             <th scope="row" class="text-start">{size}</th>
             {#each examples as { label, credit } (label)}
-              <td><ParticipantCreditMark {credit} {size} /></td>
+              <td><OrganizationLogo {...credit} {size} /></td>
             {/each}
           </tr>
         {/each}

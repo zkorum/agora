@@ -67,15 +67,7 @@
 >
   {#if name !== undefined}
     <span class="flex min-w-0 flex-wrap items-center gap-x-[inherit] gap-y-1">
-      <span
-        class="
-          isolate flex min-w-0 flex-wrap
-          *:not-first:-ms-0.25
-          *:first:z-2
-          *:not-first:has-[img]:-ms-1
-          *:nth-2:z-1
-        "
-      >
+      <span class="flex min-w-0 flex-wrap items-center gap-2">
         {@render children()}
       </span>
       <span

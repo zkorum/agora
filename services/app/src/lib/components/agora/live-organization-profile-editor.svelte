@@ -49,6 +49,7 @@
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
   import OrganizationHandleEditor from "./organization-handle-editor.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import {
     type OrganizationProfileDraft,
     type ProfileChoices,
@@ -57,7 +58,6 @@
     reviewOrganizationProfile,
   } from "./organization-profile-review.js";
   import OrganizationUnavailable from "./organization-unavailable.svelte";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -873,10 +873,7 @@
   {@const savedImage = (draft?.base ?? profile)[field]}
   {@const file = change?.kind === "replace" ? change.file : undefined}
   {@const disabled = frozen || !profile.uploadsEnabled}
-  {@const previewClass =
-    field === "logo"
-      ? "size-20 shrink-0 rounded-lg border border-sky-lighter object-contain"
-      : "aspect-3/1 w-full rounded-lg object-cover"}
+  {@const savedUrl = !change ? savedImage?.url : undefined}
   <ImagePicker
     {label}
     {disabled}
@@ -897,27 +894,27 @@
     }}
   >
     {#snippet renderPreview(attachment)}
-      {#if attachment}
+      {#if field === "logo"}
+        <OrganizationLogo
+          name={original?.displayName.trim()
+            ? original.displayName
+            : profile.original.displayName}
+          image={attachment ?? savedUrl}
+          alt={m.image_picker_preview({ label })}
+          size="large"
+        />
+      {:else if attachment}
         <img
           {@attach attachment}
           alt={m.image_picker_preview({ label })}
-          class={previewClass}
+          class="aspect-3/1 w-full rounded-lg object-cover"
         />
-      {:else if !change && savedImage}
+      {:else if savedUrl}
         <img
-          src={savedImage.url}
+          src={savedUrl}
           alt={m.image_picker_preview({ label })}
           referrerpolicy="no-referrer"
-          class={previewClass}
-        />
-      {:else if field === "logo"}
-        <ParticipantCreditMark
-          credit={{
-            name: original?.displayName.trim()
-              ? original.displayName
-              : profile.original.displayName,
-          }}
-          size="tile"
+          class="aspect-3/1 w-full rounded-lg object-cover"
         />
       {/if}
     {/snippet}
@@ -960,13 +957,20 @@
   </ImagePicker>
 {/snippet}
 
-{#snippet reviewValue(value: ProfileValue)}
+{#snippet reviewValue(value: ProfileValue, key?: string)}
   {#if !value}
     <span class="italic">{m.editor_conflict_empty()}</span>
   {:else if typeof value === "string"}
     <span dir="auto" class="block wrap-anywhere whitespace-pre-wrap"
       >{value}</span
     >
+  {:else if key === "logo"}
+    <OrganizationLogo
+      name={original?.displayName ?? ""}
+      image={value instanceof File ? value : value.url}
+      alt={value instanceof File ? value.name : ""}
+      size="large"
+    />
   {:else if value instanceof File}
     <img
       {@attach fileImagePreview(value)}
