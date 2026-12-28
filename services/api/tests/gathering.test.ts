@@ -94,7 +94,16 @@ describe("Gathering backend", () => {
             await client.unsafe(
                 readFileSync(
                     new URL(
-                        "../database/flyway/V0149.1__activity_participation_milestones.sql",
+                        "../database/flyway/V0148.1__initialize_participation.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0148.2__activity_participation_milestones.sql",
                         import.meta.url,
                     ),
                     "utf8",
@@ -1653,6 +1662,43 @@ describe("Gathering backend", () => {
                 },
             }),
         ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("keeps Gathering counts correct across overlapping author restrictions and moderation", async () => {
+        const f = await fixture({ visibility: "facilitators" });
+        const { id } = await conversationRow(f);
+        const actors = await Promise.all([identity(), identity()]);
+        await Promise.all(
+            actors.map(async (actor) =>
+                await save({
+                    f,
+                    actor,
+                    change: { action: "submit", answers: f.answer("Collected") },
+                }),
+            ),
+        );
+        const counts = async (userId: string) =>
+            (await fetchGatheringDisplayCounts({ db, conversationIds: [id], userId }))
+                .get(id)?.participantCount;
+        const author = actors[0].userId;
+        expect(await counts(f.actor.userId)).toBe(2);
+        expect(await counts(author)).toBe(1);
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "restricted" })
+            .where(eq(schema.userTable.id, author));
+        expect(await counts(f.actor.userId)).toBe(1);
+        expect(await counts(author)).toBe(0);
+        await db.update(schema.gatheringResponseTable)
+            .set({ moderation: "hide" })
+            .where(eq(schema.gatheringResponseTable.authorId, author));
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: null, authRestrictionReason: null })
+            .where(eq(schema.userTable.id, author));
+        expect(await counts(f.actor.userId)).toBe(1);
+        await db.update(schema.gatheringResponseTable)
+            .set({ moderation: null })
+            .where(eq(schema.gatheringResponseTable.authorId, author));
+        expect(await counts(f.actor.userId)).toBe(2);
     });
 
     it("protects private lists and history and hides counts when a facilitator is restricted", async () => {

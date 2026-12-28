@@ -68,7 +68,7 @@ export function watchNotificationStream({
       const { stream } = await client.sse.get({
         url: "/api/v1/realtime/stream" satisfies GetApiV1RealtimeStreamData["url"],
         security: [{ scheme: "bearer", type: "http" }],
-        headers: { Accept: "text/event-stream" },
+        headers: { Accept: "text/event-stream", "X-Agora-Inbox": "1" },
         signal: attempt.signal,
         fetch: request
           ? async (input, init) => {

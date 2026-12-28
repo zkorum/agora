@@ -1554,7 +1554,7 @@ export function createRealtimeEventOutboxBridge({
                 db: primaryDb,
                 notificationIds: [...notificationIds.values()],
             });
-            if (realtimeSSEManager.hasAuthenticatedConnections) {
+            if (realtimeSSEManager.hasInboxConnections) {
                 const recipients = await inboxRefreshRecipients({
                     db: primaryDb,
                     rows,

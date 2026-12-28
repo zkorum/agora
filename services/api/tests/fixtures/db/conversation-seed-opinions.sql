@@ -370,10 +370,10 @@ CREATE TABLE "conversation_export_disclosure" (
 CREATE TABLE "conversation_inbox" (
 	"conversation_id" integer PRIMARY KEY,
 	"revision" bigint DEFAULT 0 NOT NULL,
-	"participant_peak" integer DEFAULT 0 NOT NULL,
-	"gathering_participants" integer DEFAULT 0 NOT NULL,
+	"reached_milestone" integer DEFAULT 0 NOT NULL,
 	"milestone" integer DEFAULT 0 NOT NULL,
-	"milestone_at" timestamp(3)
+	"milestone_at" timestamp(3),
+	CONSTRAINT "conversation_inbox_milestone_check" CHECK ("reached_milestone" >= "milestone" AND "milestone" >= 0 AND ("milestone" = 0) = ("milestone_at" IS NULL))
 );
 
 CREATE TABLE "conversation_link" (

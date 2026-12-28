@@ -69,6 +69,7 @@ import {
     inboxInvitations,
     matchingSummaries,
     selectInboxCategories,
+    unreadUpdates,
 } from "./inboxCategories.js";
 import { getProjectIdsWithCapability } from "./projectAccess.js";
 import {
@@ -601,7 +602,19 @@ export async function getInbox({
                     cursor,
                 });
             const events = category
-                ? await readInboxEvents({ tx, userId, projectIds })
+                ? await readInboxEvents({
+                      tx,
+                      userId,
+                      projectIds,
+                      page: search
+                          ? undefined
+                          : {
+                                projectSlugId,
+                                conversationSlugId,
+                                lastSlugId,
+                                cursor,
+                            },
+                  })
                 : [];
             const matching = matchingSummaries({ summaries, selection });
             const categories = category
@@ -963,7 +976,7 @@ export async function getInbox({
                     : {}),
                 unreadCount:
                     unreadCount +
-                    events.filter((e) => !e.item.isRead).length +
+                    unreadUpdates(events) +
                     (categories
                         ? categories.invitationCount +
                           new Set(

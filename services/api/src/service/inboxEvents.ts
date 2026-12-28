@@ -4,7 +4,9 @@ import {
     eq,
     inArray,
     isNull,
+    lte,
     ne,
+    not,
     notExists,
     notInArray,
     or,
@@ -55,6 +57,8 @@ const personal: ReadonlySet<Entry["kind"]> = new Set<Personal>([
     "access_gained",
     "access_lost",
 ]);
+
+export const inboxPageSize = 20;
 
 async function write({
     tx,
@@ -304,17 +308,25 @@ function visibleEvents({
     );
 }
 
-export async function unreadEventCount({
-    tx,
-    userId,
-    projectIds,
-}: {
+interface EventScope {
     tx: PostgresTransaction;
     userId: string;
     projectIds: number[];
+}
+
+function unreadEventIds({
+    tx,
+    userId,
+    projectIds,
+    selection,
+    eventId,
+}: EventScope & {
+    selection?: z.infer<typeof Dto.inboxSelection>;
+    eventId?: string;
 }) {
-    const [row] = await tx
-        .select({ total: count() })
+    const isPersonal = inArray(event.kind, [...personal]);
+    return tx
+        .select({ id: event.id })
         .from(event)
         .leftJoin(project, eq(project.id, event.projectId))
         .leftJoin(projectContent, activeProjectContent)
@@ -326,8 +338,31 @@ export async function unreadEventCount({
             ),
         )
         .where(
-            and(eq(event.isRead, false), visibleEvents({ userId, projectIds })),
+            and(
+                not(event.isRead),
+                visibleEvents({ userId, projectIds }),
+                eventId ? eq(event.id, eventId) : undefined,
+                selection?.category === "personal" ? isPersonal : undefined,
+                selection?.category === "projects"
+                    ? not(isPersonal)
+                    : undefined,
+                selection?.projectSlugId || selection?.conversationSlugId
+                    ? ne(event.kind, "access_lost")
+                    : undefined,
+                selection?.projectSlugId
+                    ? eq(project.slugId, selection.projectSlugId)
+                    : undefined,
+                selection?.conversationSlugId
+                    ? eq(activity.slugId, selection.conversationSlugId)
+                    : undefined,
+            ),
         );
+}
+
+export async function unreadEventCount(scope: EventScope) {
+    const [row] = await scope.tx
+        .select({ total: count() })
+        .from(unreadEventIds(scope).as("unread_events"));
     return row.total;
 }
 
@@ -335,15 +370,64 @@ export async function readInboxEvents({
     tx,
     userId,
     projectIds,
-    eventId,
-}: {
-    tx: PostgresTransaction;
-    userId: string;
-    projectIds: number[];
-    eventId?: string;
+    page,
+}: EventScope & {
+    page?: {
+        conversationSlugId?: string;
+        projectSlugId?: string;
+        lastSlugId?: string;
+        cursor?: { time: number; id: number; slug: string };
+    };
 }) {
+    const isPersonal = inArray(event.kind, [...personal]);
+    const projectGroup = page?.projectSlugId
+        ? event.projectId
+        : sql`case when not ${isPersonal} then ${event.projectId} end`;
+    const cursor = page?.cursor;
+    const projectCursor = page?.lastSlugId?.startsWith("u:")
+        ? page.lastSlugId
+        : undefined;
+    const cursorSide = cursor
+        ? sql`(${event.createdAt} < ${new Date(cursor.time).toISOString()}::timestamp or
+            (${event.createdAt} = ${new Date(cursor.time).toISOString()}::timestamp and
+            (${cursor.id > 0} or ('event:' || ${event.id}) collate "C" < ${cursor.slug})))`
+        : projectCursor
+          ? sql`('u:' || to_char(${event.createdAt}, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') || ':event:' || ${event.id}) collate "C" < ${projectCursor}`
+          : sql`true`;
+    const partition = sql`partition by ${isPersonal}, ${projectGroup},
+        ${page?.conversationSlugId ? event.conversationId : sql`null`}, ${cursorSide}`;
+    const visible = tx
+        .select({
+            id: event.id,
+            position: (page
+                ? sql<number>`row_number() over (${partition} order by ${event.createdAt} desc, ${event.id} desc)`
+                : sql<number>`1`
+            )
+                .mapWith(Number)
+                .as("position"),
+            unread: (page
+                ? sql<number>`count(*) filter (where not ${event.isRead}) over (${partition})`
+                : sql<number>`(not ${event.isRead})::integer`
+            )
+                .mapWith(Number)
+                .as("unread"),
+        })
+        .from(event)
+        .leftJoin(project, eq(project.id, event.projectId))
+        .leftJoin(projectContent, activeProjectContent)
+        .leftJoin(
+            activity,
+            and(
+                eq(activity.id, event.conversationId),
+                eq(activity.projectId, project.id),
+            ),
+        )
+        .where(visibleEvents({ userId, projectIds }))
+        .as("visible_inbox_events");
     const rows = await tx
         .select({
+            position: visible.position,
+            unread: visible.unread,
             id: event.id,
             kind: event.kind,
             isRead: event.isRead,
@@ -359,6 +443,7 @@ export async function readInboxEvents({
             prioritizationType: activity.prioritizationType,
         })
         .from(event)
+        .innerJoin(visible, eq(visible.id, event.id))
         .leftJoin(
             org,
             and(eq(org.id, event.organizationId), isNull(org.deletedAt)),
@@ -373,12 +458,7 @@ export async function readInboxEvents({
             ),
         )
         .leftJoin(content, eq(content.id, activity.currentContentId))
-        .where(
-            and(
-                visibleEvents({ userId, projectIds }),
-                eventId ? eq(event.id, eventId) : undefined,
-            ),
-        );
+        .where(lte(visible.position, inboxPageSize + 1));
     return rows.map((r) => {
         const lost = r.kind === "access_lost";
         const item: Notice = {
@@ -404,7 +484,7 @@ export async function readInboxEvents({
                       prioritizationType: r.prioritizationType ?? undefined,
                   }
                 : undefined;
-        return { item, source, id: r.id };
+        return { item, source, unreadInGroup: r.position === 1 ? r.unread : 0 };
     });
 }
 
@@ -427,26 +507,17 @@ export async function acknowledgeInboxEvents({
     const eventId = slugId
         ? z.uuid().safeParse(slugId.slice("event:".length)).data
         : undefined;
-    if (slugId && !eventId) return;
-    const events = await readInboxEvents({ tx, userId, projectIds, eventId });
-    const ids = events
-        .filter(
-            ({ item, source }) =>
-                !item.isRead &&
-                (!slugId || item.slugId === slugId) &&
-                (!selection ||
-                    selection.category === "all" ||
-                    selection.category === item.category) &&
-                (!selection?.projectSlugId ||
-                    selection.projectSlugId === source?.projectSlugId) &&
-                (!selection?.conversationSlugId ||
-                    selection.conversationSlugId ===
-                        source?.conversationSlugId),
-        )
-        .map((e) => e.id);
-    if (ids.length)
-        await tx
-            .update(event)
-            .set({ isRead: true })
-            .where(and(eq(event.userId, userId), inArray(event.id, ids)));
+    if (slugId && (!eventId || slugId !== `event:${eventId}`)) return;
+    if (selection?.category === "action") return;
+    const ids = unreadEventIds({ tx, userId, projectIds, selection, eventId });
+    await tx
+        .update(event)
+        .set({ isRead: true })
+        .where(
+            and(
+                eq(event.userId, userId),
+                not(event.isRead),
+                inArray(event.id, ids),
+            ),
+        );
 }

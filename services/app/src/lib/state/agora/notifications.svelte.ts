@@ -21,6 +21,7 @@ import type {
   PostApiV1NotificationInboxResponse as NotificationPage,
 } from "#lib/api/generated/types.gen.js";
 import { watchNotificationStream } from "#lib/api/notification-stream.js";
+import { projectManagementOverviewKey } from "#lib/api/project-management-overview.js";
 import {
   isTransientReadFailure,
   readUncachedOutcome,
@@ -663,7 +664,25 @@ function createInbox({
         streamConnected = connected;
         head.setOptions(headOptions());
       },
-      refresh,
+      async refresh() {
+        if (retired()) return;
+        await Promise.all([
+          refresh(),
+          queryClient.invalidateQueries(
+            {
+              predicate: ({ queryKey: [key, userId, , section] }) =>
+                userId === owner.userId &&
+                (key === projectManagementOverviewKey ||
+                  key === "gathering-review" ||
+                  (key === "contribution-submissions" &&
+                    section === "counts") ||
+                  (key === "moderation-feed" &&
+                    (section === "pending-count" || section === "updates"))),
+            },
+            { cancelRefetch: false },
+          ),
+        ]);
+      },
     });
     const unsubscribe = head.subscribe((result) => {
       if (retired()) return;

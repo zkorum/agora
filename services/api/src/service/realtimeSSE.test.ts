@@ -209,6 +209,7 @@ describe("realtime SSE delivery", () => {
         const conversationSlugId = "abcdefgh";
         const topic = buildRealtimeConversationTopic({ conversationSlugId });
         const guest = createReply();
+        const inbox = createReply();
         const subscriber = createReply();
         const other = createReply();
         manager.beginReplay(guest.reply);
@@ -217,6 +218,14 @@ describe("realtime SSE delivery", () => {
             reply: guest.reply,
             subscribedTopics: [topic],
         });
+        expect(manager.hasInboxConnections).toBe(false);
+        await manager.connect({
+            access: { kind: "guest", userId: "guest-a" },
+            reply: inbox.reply,
+            subscribedTopics: [],
+            inbox: true,
+        });
+        expect(manager.hasInboxConnections).toBe(true);
         await manager.connectAnonymous({
             reply: subscriber.reply,
             subscribedTopics: [topic],
@@ -244,16 +253,15 @@ describe("realtime SSE delivery", () => {
         });
         expect(guest.events).toEqual(["connected", "subscription_ready"]);
         await manager.finishReplay(guest.reply);
-        expect(guest.events.slice(2)).toEqual([
-            "notification",
-            "inbox_changed",
-        ]);
+        expect(guest.events.slice(2)).toEqual(["notification"]);
+        expect(inbox.events.slice(2)).toEqual(["inbox_changed"]);
         expect(subscriber.frames.slice(2).map(({ id }) => id)).toEqual([
             "delivery:3",
             undefined,
         ]);
         expect(other.events.slice(2)).toEqual(["conversation_survey_updated"]);
         manager.closeAllForResync();
+        expect(manager.hasInboxConnections).toBe(false);
         expect(manager.getStats().totalConnections).toBe(0);
     });
 

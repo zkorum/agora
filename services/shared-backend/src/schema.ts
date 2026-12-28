@@ -6882,14 +6882,24 @@ export const opinionModerationTable = pgTable(
     ],
 );
 
+export const gatheringStatsTable = pgTable("gathering_stats", {
+    conversationId: integer("conversation_id").primaryKey().references(() => conversationTable.id),
+    participantCount: integer("participant_count").notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull().default(1),
+}, (t) => [
+    check("gathering_stats_count_check", gte(t.participantCount, sql`0`)),
+    check("gathering_stats_revision_check", gt(t.revision, sql`0`)),
+]);
+
 export const conversationInboxTable = pgTable("conversation_inbox", {
     conversationId: integer("conversation_id").primaryKey().references(() => conversationTable.id),
     revision: bigint("revision", { mode: "number" }).notNull().default(0),
-    participantPeak: integer("participant_peak").notNull().default(0),
-    gatheringParticipants: integer("gathering_participants").notNull().default(0),
+    reachedMilestone: integer("reached_milestone").notNull().default(0),
     milestone: integer("milestone").notNull().default(0),
     milestoneAt: timestamp("milestone_at", { mode: "date", precision: 3 }),
-});
+}, (t) => [
+    check("conversation_inbox_milestone_check", sql`${t.reachedMilestone} >= ${t.milestone} AND ${t.milestone} >= 0 AND (${t.milestone} = 0) = (${t.milestoneAt} IS NULL)`),
+]);
 
 export const inboxContributionTable = pgTable("inbox_contribution", {
     conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
@@ -6932,6 +6942,7 @@ export const inboxEventTable = pgTable("inbox_event", {
 }, (t) => [
     unique("inbox_event_recipient_source").on(t.userId, t.sourceKey),
     index("inbox_event_recipient_time").on(t.userId, t.createdAt),
+    index("inbox_event_unread_idx").on(t.userId).where(sql`NOT ${t.isRead}`),
 ]);
 
 export const notificationTypeEnum = pgEnum("notification_type_enum", [

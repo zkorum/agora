@@ -176,7 +176,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         await client.unsafe(
             await readFile(
                 new URL(
-                    "../database/flyway/V0151.1__inbox_realtime.sql",
+                    "../database/flyway/V0148.3__inbox_realtime.sql",
                     import.meta.url,
                 ),
                 "utf8",

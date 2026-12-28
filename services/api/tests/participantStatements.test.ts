@@ -113,7 +113,7 @@ describe("participant statement policy", () => {
             await client.unsafe(
                 readFileSync(
                     new URL(
-                        "../database/flyway/V0151.1__inbox_realtime.sql",
+                        "../database/flyway/V0148.1__initialize_participation.sql",
                         import.meta.url,
                     ),
                     "utf8",
@@ -122,7 +122,16 @@ describe("participant statement policy", () => {
             await client.unsafe(
                 readFileSync(
                     new URL(
-                        "../database/flyway/V0149.1__activity_participation_milestones.sql",
+                        "../database/flyway/V0148.2__activity_participation_milestones.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0148.3__inbox_realtime.sql",
                         import.meta.url,
                     ),
                     "utf8",
@@ -634,7 +643,7 @@ describe("participant statement policy", () => {
             role: "manager",
         });
         await db.insert(schema.inboxEventTable).values(
-            Array.from({ length: 25 }, (_, i) => ({
+            Array.from({ length: 65 }, (_, i) => ({
                 userId: f.userId,
                 projectId: f.conversation.projectId,
                 sourceKey: `settings:${String(i)}`,
@@ -644,11 +653,11 @@ describe("participant statement policy", () => {
         const owner = { db, userId: f.userId };
         const overview = await getInbox({ ...owner, category: "all" });
         expect(await getInbox({ ...owner, badgeOnly: true })).toMatchObject({
-            unreadCount: 25,
+            unreadCount: 65,
             notificationList: [],
         });
         const preview = first(overview.projectPreviews ?? []);
-        expect(preview.unreadCount).toBe(25);
+        expect(preview.unreadCount).toBe(65);
         expect(preview.nextCursor).toBeDefined();
         expect(overview.notificationList).toHaveLength(20);
         const scope = {
@@ -658,19 +667,20 @@ describe("participant statement policy", () => {
         };
         const head = await getInbox(scope);
         expect(head.nextCursor).toEqual(preview.nextCursor);
-        const tail = await getInbox({
-            ...scope,
-            lastSlugId: preview.nextCursor,
-        });
-        expect(tail.nextCursor).toBeUndefined();
-        expect(tail.notificationList).toHaveLength(5);
-        expect(
-            new Set(
-                [...overview.notificationList, ...tail.notificationList].map(
-                    (row) => row.slugId,
-                ),
-            ).size,
-        ).toBe(25);
+        const seen = new Set(
+            overview.notificationList.map((row) => row.slugId),
+        );
+        let cursor = head.nextCursor;
+        for (const size of [20, 20, 5]) {
+            expect(cursor).toBeDefined();
+            const page = await getInbox({ ...scope, lastSlugId: cursor });
+            expect(page.notificationList).toHaveLength(size);
+            expect(page.unreadCount).toBe(65);
+            for (const row of page.notificationList) seen.add(row.slugId);
+            cursor = page.nextCursor;
+        }
+        expect(cursor).toBeUndefined();
+        expect(seen.size).toBe(65);
         const before = (await changes()).length;
         await markNotificationsAsRead({
             ...owner,
@@ -685,6 +695,44 @@ describe("participant statement policy", () => {
         expect(
             (await getInbox({ ...owner, badgeOnly: true })).unreadCount,
         ).toBe(0);
+    });
+
+    it("keeps unread totals across personal event pages and scoped acknowledgements", async () => {
+        const f = await fixture("polis");
+        const owner = { db, userId: f.userId };
+        await db.insert(schema.inboxEventTable).values(
+            Array.from({ length: 51 }, (_, i) => ({
+                userId: f.userId,
+                sourceKey: `role:${String(i)}`,
+                kind: "role_changed" as const,
+                isRead: i % 2 === 1,
+            })),
+        );
+        const scope = { ...owner, category: "personal" as const };
+        let cursor: string | undefined;
+        const seen = new Set<string>();
+        for (const size of [20, 20, 11]) {
+            const page = await getInbox({ ...scope, lastSlugId: cursor });
+            expect(page.notificationList).toHaveLength(size);
+            expect(page.counts?.personal).toBe(26);
+            expect(page.unreadCount).toBe(26);
+            for (const row of page.notificationList) seen.add(row.slugId);
+            cursor = page.nextCursor;
+        }
+        expect(cursor).toBeUndefined();
+        expect(seen.size).toBe(51);
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            selection: { category: "projects" },
+        });
+        expect((await getInbox(scope)).unreadCount).toBe(26);
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            selection: { category: "personal" },
+        });
+        expect((await getInbox(scope)).unreadCount).toBe(0);
     });
 
     it("pages and counts jobs after consolidation, including ties and acknowledgements", async () => {

@@ -1,3 +1,5 @@
+SET LOCAL lock_timeout = '5s';
+
 CREATE FUNCTION enqueue_inbox_refresh() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -83,14 +85,36 @@ CREATE TRIGGER conversation_inbox_changed AFTER UPDATE ON conversation_inbox
 FOR EACH ROW WHEN (NEW.revision <> OLD.revision OR NEW.milestone <> OLD.milestone)
 EXECUTE FUNCTION enqueue_inbox_refresh();
 
-CREATE TRIGGER opinion_review_refresh AFTER INSERT OR UPDATE OF status ON opinion_submission
-FOR EACH ROW EXECUTE FUNCTION enqueue_inbox_refresh();
+CREATE FUNCTION enqueue_review_refresh() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        INSERT INTO realtime_event_outbox (event_type, payload)
+        SELECT 'inbox_changed', jsonb_build_object('conversationId', conversation_id)
+        FROM changed GROUP BY conversation_id;
+    ELSE
+        INSERT INTO realtime_event_outbox (event_type, payload)
+        SELECT 'inbox_changed', jsonb_build_object('conversationId', changed.conversation_id)
+        FROM changed JOIN previous USING (id)
+        WHERE changed.status IS DISTINCT FROM previous.status
+        GROUP BY changed.conversation_id;
+    END IF;
+    RETURN NULL;
+END;
+$$;
 
-CREATE TRIGGER prioritization_review_refresh AFTER INSERT OR UPDATE OF status ON prioritization_item_submission
-FOR EACH ROW EXECUTE FUNCTION enqueue_inbox_refresh();
-
-CREATE TRIGGER gathering_review_refresh AFTER INSERT OR UPDATE OF status ON gathering_response_submission
-FOR EACH ROW EXECUTE FUNCTION enqueue_inbox_refresh();
+CREATE TRIGGER opinion_review_insert AFTER INSERT ON opinion_submission
+REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
+CREATE TRIGGER opinion_review_update AFTER UPDATE ON opinion_submission
+REFERENCING OLD TABLE AS previous NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
+CREATE TRIGGER prioritization_review_insert AFTER INSERT ON prioritization_item_submission
+REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
+CREATE TRIGGER prioritization_review_update AFTER UPDATE ON prioritization_item_submission
+REFERENCING OLD TABLE AS previous NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
+CREATE TRIGGER gathering_review_insert AFTER INSERT ON gathering_response_submission
+REFERENCING NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
+CREATE TRIGGER gathering_review_update AFTER UPDATE ON gathering_response_submission
+REFERENCING OLD TABLE AS previous NEW TABLE AS changed FOR EACH STATEMENT EXECUTE FUNCTION enqueue_review_refresh();
 
 CREATE FUNCTION enqueue_inbox_read_refresh() RETURNS trigger
 LANGUAGE plpgsql AS $$

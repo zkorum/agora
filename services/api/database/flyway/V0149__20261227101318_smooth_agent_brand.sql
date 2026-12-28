@@ -1,1 +1,0 @@
-ALTER TABLE "conversation_inbox" ADD COLUMN "gathering_participants" integer DEFAULT 0 NOT NULL;

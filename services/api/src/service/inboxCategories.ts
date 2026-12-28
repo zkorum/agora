@@ -2,7 +2,10 @@ import type { z } from "zod";
 import type { Dto } from "@/shared/types/dto.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import type { readInboxSummaries } from "./inboxSummary.js";
-import type { readInboxEvents } from "./inboxEvents.js";
+import {
+    inboxPageSize as pageSize,
+    type readInboxEvents,
+} from "./inboxEvents.js";
 import { listRecipientOrganizationInvitations } from "./organizationInvitations.js";
 import { listIncomingProjectOwnershipInvitations } from "./projectOwnershipInvitations.js";
 import { emailOwnershipOffers } from "./projectOwnershipEmail.js";
@@ -59,7 +62,14 @@ export async function inboxInvitations({
     ];
 }
 
-const pageSize = 20;
+export function unreadUpdates(
+    rows: readonly { item: { isRead: boolean }; unreadInGroup?: number }[],
+) {
+    return rows.reduce(
+        (total, row) => total + (row.unreadInGroup ?? Number(!row.item.isRead)),
+        0,
+    );
+}
 
 function updateCursor({
     item,
@@ -213,10 +223,8 @@ export function selectInboxCategories({
     const projects = summaryGroups(updatesForProjects);
     const counts = {
         action: pending.length + reviews.length,
-        personal:
-            personalUnread +
-            personalEvents.filter((e) => !e.item.isRead).length,
-        projects: updatesForProjects.filter((s) => !s.item.isRead).length,
+        personal: personalUnread + unreadUpdates(personalEvents),
+        projects: unreadUpdates(updatesForProjects),
     };
     const moreCategories: NonNullable<Page["moreCategories"]> = [];
     if (counts.action > 3) moreCategories.push("action");
@@ -281,7 +289,7 @@ export function selectInboxCategories({
     }
     const cards = projectRows.map(({ group }) => ({
         projectSlugId: group[0].projectSlugId,
-        unreadCount: group.filter(({ item }) => !item.isRead).length,
+        unreadCount: unreadUpdates(group),
         ...projectUpdates(group),
     }));
     const selectedProjects = cards.flatMap(({ entries }) =>

@@ -211,9 +211,9 @@ type InitialConnection =
  * (e.g. new_conversation) to all connected clients.
  */
 export class RealtimeSSEManager {
-    // Authenticated connections: userId → Set of reply streams
     private connections: Map<string, Set<FastifyReply>>;
     private authenticatedConnectionUserIds: Map<FastifyReply, string>;
+    private readonly inboxStreams = new Set<FastifyReply>();
     // Anonymous connections (no userId)
     private anonymousConnections: Set<FastifyReply>;
     private authenticatedConnectionExpiryTimers: Map<
@@ -271,9 +271,11 @@ export class RealtimeSSEManager {
         access,
         reply,
         subscribedTopics,
+        inbox = false,
     }: {
         access: AuthenticatedRealtimeStreamAccess;
         reply: FastifyReply;
+        inbox?: boolean;
     } & RealtimeConnectionOptions): Promise<void> {
         if (this.isShuttingDown) {
             reply.code(503).send({ error: "Server is shutting down" });
@@ -283,6 +285,7 @@ export class RealtimeSSEManager {
         const userConnections =
             this.connections.get(access.userId) ?? new Set();
         userConnections.add(reply);
+        if (inbox) this.inboxStreams.add(reply);
         this.connections.set(access.userId, userConnections);
         this.authenticatedConnectionUserIds.set(reply, access.userId);
         if (access.kind === "registered") {
@@ -353,6 +356,7 @@ export class RealtimeSSEManager {
             }
         }
         this.authenticatedConnectionUserIds.delete(reply);
+        this.inboxStreams.delete(reply);
         const expiryTimer = this.authenticatedConnectionExpiryTimers.get(reply);
         if (expiryTimer !== undefined) {
             clearTimeout(expiryTimer);
@@ -461,6 +465,7 @@ export class RealtimeSSEManager {
     ): void {
         this.sendUserFrame({
             userId,
+            inbox: false,
             frame: realtimeFrame({
                 event: "notification",
                 data: { notification },
@@ -468,8 +473,8 @@ export class RealtimeSSEManager {
         });
     }
 
-    public get hasAuthenticatedConnections(): boolean {
-        return this.connections.size > 0;
+    public get hasInboxConnections(): boolean {
+        return this.inboxStreams.size > 0;
     }
 
     public refreshInboxes(userIds: ReadonlySet<string>): void {
@@ -478,17 +483,21 @@ export class RealtimeSSEManager {
             event: "inbox_changed",
             data: { timestamp: Date.now() },
         });
-        for (const userId of userIds) this.sendUserFrame({ userId, frame });
+        for (const userId of userIds)
+            this.sendUserFrame({ userId, frame, inbox: true });
     }
 
     private sendUserFrame({
         userId,
         frame,
+        inbox,
     }: {
         userId: string;
         frame: ReturnType<typeof realtimeFrame>;
+        inbox: boolean;
     }): void {
         for (const reply of this.connections.get(userId) ?? []) {
+            if (this.inboxStreams.has(reply) !== inbox) continue;
             this.writers.get(reply)?.writer.broadcast(frame);
         }
     }

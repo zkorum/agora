@@ -86,6 +86,7 @@ interface ProjectApi {
   }[];
   nextAttempts: number;
   singleCard?: boolean;
+  participationCount?: number;
   invitationPublicSlug?: string;
   cardDescription?: string;
   documentCount?: number;
@@ -523,7 +524,7 @@ const test = base.extend<{ projectApi: ProjectApi }>({
           bodyHtml: french ? "<p>Notre place.</p>" : "<p>Our square.</p>",
           translation: api.projectTranslation,
           conversationCount: api.singleCard ? 1 : 2,
-          participationCount: 1234,
+          participationCount: api.participationCount ?? 1234,
           voteCount: 5678,
           documentCount: api.documentCount,
           attributions: [],
@@ -1175,8 +1176,11 @@ test("pending activity and project translations recover without a local write", 
   });
   await page.goto(`/fr/project/${listedAddress}`);
   await expect
-    .poll(() => [...projectApi.streams.values()])
-    .toEqual([["translation:conversation:activity:target:fr"]]);
+    .poll(() => [...projectApi.streams.values()].flat().sort())
+    .toEqual([
+      "conversation:activity",
+      "translation:conversation:activity:target:fr",
+    ]);
   projectApi.projectTranslation = {
     ...pending,
     mode: "translated",
@@ -8555,6 +8559,22 @@ test("public activities stay visible and search waits for the signed overview to
   await retry.click();
   await expect(search.getByRole("searchbox")).toBeEnabled();
   await expect(search.getByRole("button")).toBeEnabled();
+});
+
+test("an indexed Gathering update refreshes the project participation total", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.singleCard = true;
+  await openInteractivePage({ page, path: `/project/${listedAddress}` });
+  await expect(page.getByTitle("Participations: 1,234")).toBeVisible();
+  await expect.poll(() => getActivityStreams(projectApi)).toHaveLength(1);
+  projectApi.participationCount = 1235;
+  for (const stream of getActivityStreams(projectApi))
+    stream.write(
+      'event: gathering_responses_updated\ndata: {"conversationSlugId":"activity","timestamp":1}\n\n',
+    );
+  await expect(page.getByTitle("Participations: 1,235")).toBeVisible();
 });
 
 test("a project search recovers from a reused address with the new overview and the same input", async ({

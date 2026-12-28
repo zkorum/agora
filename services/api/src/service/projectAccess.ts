@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { generateRandomSlugId } from "@/shared/slugId.js";
+import { insertWithShortPublicId } from "./shortPublicId.js";
 import { activeManagementAccount } from "./authUtil.js";
 import { httpErrors } from "@fastify/sensible";
 import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
@@ -169,25 +169,22 @@ export async function getOrCreatePersonalOrganization({
         const { organizationName } =
             initialWorkspaceNames[autoProvisionedDefaultLanguage];
         const displayName = organizationName(user.username);
-        const insertedRows = await tx
-            .insert(organizationTable)
-            .values({
-                slugId: generateRandomSlugId(),
-                slug: personalOrganizationSlug(userId),
-                displayName,
-                defaultLanguageCode: autoProvisionedDefaultLanguage,
-                directoryVisibility: "unlisted",
-                autoProvisionedForUserId: userId,
-                imagePath: null,
-                isFullImagePath: false,
-            })
-            .returning({ organizationId: organizationTable.id });
-        const inserted = insertedRows.at(0);
-        if (inserted === undefined) {
-            throw httpErrors.internalServerError(
-                "Failed to create personal organization",
-            );
-        }
+        const inserted = await insertWithShortPublicId((slugId) =>
+            tx
+                .insert(organizationTable)
+                .values({
+                    slugId,
+                    slug: personalOrganizationSlug(userId),
+                    displayName,
+                    defaultLanguageCode: autoProvisionedDefaultLanguage,
+                    directoryVisibility: "unlisted",
+                    autoProvisionedForUserId: userId,
+                    imagePath: null,
+                    isFullImagePath: false,
+                })
+                .onConflictDoNothing({ target: organizationTable.slugId })
+                .returning({ organizationId: organizationTable.id }),
+        );
 
         await tx.insert(organizationLocalizationTable).values({
             organizationId: inserted.organizationId,

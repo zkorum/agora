@@ -1,11 +1,12 @@
 import {
     and,
-    count,
     eq,
+    exists,
     inArray,
     isNotNull,
     isNull,
     or,
+    sql,
     type SQL,
 } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -17,6 +18,7 @@ import {
     conversationTable,
     gatheringConfigTable,
     gatheringResponseTable,
+    gatheringStatsTable,
     projectTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -30,7 +32,20 @@ interface GatheringDisplayCounts {
     participantCount: number;
 }
 
-/** Parent visibility, project authorization and response counts share one primary snapshot. */
+export async function gatheringParticipantCount({
+    reader,
+    conversationId,
+}: {
+    reader: ReplicaDatabase;
+    conversationId: number;
+}) {
+    const stats = await reader
+        .select({ count: gatheringStatsTable.participantCount })
+        .from(gatheringStatsTable)
+        .where(eq(gatheringStatsTable.conversationId, conversationId));
+    return stats.at(0)?.count ?? 0;
+}
+
 export async function fetchGatheringDisplayCounts({
     db,
     conversationIds,
@@ -50,7 +65,7 @@ export async function fetchGatheringDisplayCounts({
         rows.map((row) => [
             row.conversationId,
             {
-                responseCount: row.responseCount,
+                responseCount: row.participantCount,
                 participantCount: row.participantCount,
             },
         ]),
@@ -66,14 +81,43 @@ export function gatheringDisplayCountsQuery({
     scope: SQL | undefined;
     userId: string | undefined;
 }) {
+    const canSeeAll = or(
+        eq(gatheringConfigTable.responseVisibility, "everyone"),
+        gatheringProjectCapabilityCondition({
+            db: reader,
+            userId,
+            projectId: conversationTable.projectId,
+            capabilities: ["conversation_edit", "conversation_moderate"],
+        }),
+    );
+    const hasOwn =
+        userId === undefined
+            ? sql`false`
+            : exists(
+                  reader
+                      .select({ id: gatheringResponseTable.id })
+                      .from(gatheringResponseTable)
+                      .where(
+                          and(
+                              eq(
+                                  gatheringResponseTable.conversationId,
+                                  conversationTable.id,
+                              ),
+                              gatheringOwnResponseCondition(userId),
+                              gatheringResponseEligibility(reader),
+                              isNull(gatheringResponseTable.moderation),
+                          ),
+                      ),
+              );
     return reader
         .select({
             conversationId: conversationTable.id,
             projectId: conversationTable.projectId,
-            responseCount: count(gatheringResponseTable.id),
-            participantCount: count(gatheringResponseTable.authorId).as(
-                "participant_count",
-            ),
+            participantCount: sql<number>`case when ${canSeeAll}
+                then coalesce(${gatheringStatsTable.participantCount}, 0)
+                when ${hasOwn} then 1 else 0 end`
+                .mapWith(Number)
+                .as("participant_count"),
         })
         .from(conversationTable)
         .innerJoin(
@@ -88,26 +132,8 @@ export function gatheringDisplayCountsQuery({
             ),
         )
         .leftJoin(
-            gatheringResponseTable,
-            and(
-                eq(gatheringResponseTable.configId, gatheringConfigTable.id),
-                eq(gatheringResponseTable.conversationId, conversationTable.id),
-                gatheringResponseEligibility(reader),
-                isNull(gatheringResponseTable.moderation),
-                or(
-                    eq(gatheringConfigTable.responseVisibility, "everyone"),
-                    gatheringOwnResponseCondition(userId),
-                    gatheringProjectCapabilityCondition({
-                        db: reader,
-                        userId,
-                        projectId: conversationTable.projectId,
-                        capabilities: [
-                            "conversation_edit",
-                            "conversation_moderate",
-                        ],
-                    }),
-                ),
-            ),
+            gatheringStatsTable,
+            eq(gatheringStatsTable.conversationId, conversationTable.id),
         )
         .where(
             and(
@@ -117,6 +143,5 @@ export function gatheringDisplayCountsQuery({
                 isNull(conversationTable.deletedAt),
                 eq(conversationTable.isImporting, false),
             ),
-        )
-        .groupBy(conversationTable.id);
+        );
 }

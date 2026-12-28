@@ -301,6 +301,14 @@ CREATE TABLE "gathering_response" (
 	CONSTRAINT "gathering_response_provenance_check" CHECK (((((("source_conversation_slug_id" is null)) and (("source_conversation_type" is null)) and (("baseline_content_id" is null)) and (("source_conversation_id" is null)) and (("source_response_content_id" is null)))) or (((("source_conversation_slug_id" is not null)) and (("source_conversation_type" is not null)) and ("source_conversation_type" = 'gathering') and (("baseline_content_id" is not null))))))
 );
 
+CREATE TABLE "gathering_stats" (
+	"conversation_id" integer PRIMARY KEY,
+	"participant_count" integer NOT NULL,
+	"revision" bigint DEFAULT 1 NOT NULL,
+	CONSTRAINT "gathering_stats_count_check" CHECK ("participant_count" >= 0),
+	CONSTRAINT "gathering_stats_revision_check" CHECK ("revision" > 0)
+);
+
 CREATE TABLE "media_asset" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "media_asset_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"slug_id" varchar(22) NOT NULL UNIQUE,

@@ -58,9 +58,9 @@ import {
 } from "./realtimeEventOutbox.js";
 import {
     gatheringOwnResponseCondition,
-    gatheringResponseEligibility,
     selectedForAmendment,
 } from "./gatheringEligibility.js";
+import { gatheringParticipantCount } from "./gatheringDisplayCounts.js";
 import {
     insertGatheringResponse,
     type KnownGatheringVersion,
@@ -76,6 +76,7 @@ import {
     readGatheringFormat,
     loadGatheringContext,
     gatheringPublicCollectionRestriction,
+    gatheringPublicCollectionVisible,
     gatheringListCondition,
     gatheringResponseVisibilityCondition,
 } from "./gatheringAccess.js";
@@ -356,37 +357,14 @@ async function readGatheringFormatReport({
                 isClosed: conversation.isClosed,
             } satisfies z.infer<typeof Dto.gatheringLoadResponse>;
             if (!report) return format;
-            const totals = (
-                await tx
-                    .select({
-                        responseCount: count(),
-                        participantCount: count(
-                            gatheringResponseTable.authorId,
-                        ),
-                    })
-                    .from(gatheringResponseTable)
-                    .where(
-                        and(
-                            eq(
-                                gatheringResponseTable.configId,
-                                conversation.config.id,
-                            ),
-                            eq(
-                                gatheringResponseTable.conversationId,
-                                conversation.id,
-                            ),
-                            gatheringResponseEligibility(tx),
-                            isNull(gatheringResponseTable.moderation),
-                        ),
-                    )
-            ).at(0);
-            if (totals === undefined)
-                throw httpErrors.internalServerError(
-                    "Gathering counts unavailable",
-                );
+            const participantCount = await gatheringParticipantCount({
+                reader: tx,
+                conversationId: conversation.id,
+            });
             return {
                 ...format,
-                ...totals,
+                participantCount,
+                responseCount: participantCount,
                 collectionRestriction,
                 hasConfiguredSurvey: await hasConfiguredSurvey({
                     db: tx,
@@ -546,38 +524,25 @@ export async function listGatheringResponses({
                 )
                 .orderBy(desc(gatheringResponseTable.id))
                 .limit(request.limit + 1);
-            // Only a complete first page proves totals for the whole authorized
-            // view. Later pages (even empty ones) still need the full count.
-            const counts =
+            const accessibleCount =
                 request.beforeResponseId === undefined &&
                 rows.length <= request.limit
-                    ? {
-                          accessibleCount: rows.length,
-                          participantResponseCount: rows.length,
-                      }
-                    : (
-                          await tx
-                              .select({
-                                  accessibleCount: count(),
-                                  participantResponseCount: count(
-                                      gatheringResponseTable.authorId,
-                                  ),
-                              })
-                              .from(gatheringResponseTable)
-                              .where(conditions)
-                      ).at(0);
-            if (!counts)
-                throw httpErrors.internalServerError(
-                    "Gathering counts unavailable",
-                );
+                    ? rows.length
+                    : request.view === "active" &&
+                        gatheringPublicCollectionVisible(conversation)
+                      ? await gatheringParticipantCount({
+                            reader: tx,
+                            conversationId: conversation.id,
+                        })
+                      : await tx.$count(gatheringResponseTable, conditions);
             const page = rows.slice(0, request.limit);
             const displayed = await readResponsePage({
                 tx,
                 publicCount:
                     request.view === "public" &&
                     request.limit === GATHERING_RESPONSE_PAGE_SIZE &&
-                    counts.accessibleCount > GATHERING_RESPONSE_PAGE_SIZE
-                        ? counts.accessibleCount
+                    accessibleCount > GATHERING_RESPONSE_PAGE_SIZE
+                        ? accessibleCount
                         : undefined,
                 conversationSlugId: request.conversationSlugId,
                 userId,
@@ -592,7 +557,8 @@ export async function listGatheringResponses({
             });
             return {
                 ...displayed,
-                ...counts,
+                accessibleCount,
+                participantResponseCount: accessibleCount,
                 nextCursor:
                     rows.length > request.limit ? page.at(-1)?.id : undefined,
             };
@@ -892,19 +858,16 @@ export async function listManagedGatheringResponses({
             if (collect)
                 matchedIds = groups.flatMap((group) => group.ids ?? []);
         }
-        const counts = snapshot
-            ? undefined
-            : (
-                  await tx
-                      .select({
-                          responseCount: count(),
-                          participantCount: count(
-                              gatheringResponseTable.authorId,
-                          ),
-                      })
-                      .from(gatheringResponseTable)
-                      .where(condition)
-              ).at(0);
+        const participantCount = snapshot
+            ? totals
+                ? totals.visible + totals.moderated
+                : 0
+            : request.view === "all" || request.view === "moderated"
+              ? await tx.$count(gatheringResponseTable, condition)
+              : await gatheringParticipantCount({
+                    reader: tx,
+                    conversationId: conversation.id,
+                });
         const rows = await tx
             .select()
             .from(gatheringResponseTable)
@@ -941,12 +904,8 @@ export async function listManagedGatheringResponses({
                     db: tx,
                     conversationId: conversation.id,
                 })),
-            responseCount:
-                counts?.responseCount ??
-                (totals ? totals.visible + totals.moderated : 0),
-            participantCount:
-                counts?.participantCount ??
-                (totals ? totals.visible + totals.moderated : 0),
+            responseCount: participantCount,
+            participantCount,
             responses: await displayResponses({
                 tx,
                 conversationSlugId: request.conversationSlugId,

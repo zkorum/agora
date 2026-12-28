@@ -706,6 +706,7 @@ test("a burst of inbox changes refreshes only the badge until the inbox opens", 
   let available = false;
   await page.route("**/api/v1/realtime/stream", async (route) => {
     expectBearerToken(route.request());
+    expect(route.request().headers()["x-agora-inbox"]).toBe("1");
     await route.fulfill({
       contentType: "text/event-stream",
       body: await delivery.promise,
@@ -758,8 +759,11 @@ test("a burst of inbox changes refreshes only the badge until the inbox opens", 
   );
   await expect(link).toHaveAccessibleName("Notifications (1)");
   expect(requests).toEqual([true, true]);
-  await link.click();
   await page.setViewportSize({ width: 360, height: 650 });
+  const menu = page.getByRole("button", { name: messages.nav_open_menu });
+  await expect(menu).toHaveAccessibleDescription("Notifications (1)");
+  await menu.click();
+  await link.click();
   const row = page.getByRole("article").filter({ hasText: notice.message });
   await expect(
     row.getByRole("img", { name: messages.project_detail_polis }),

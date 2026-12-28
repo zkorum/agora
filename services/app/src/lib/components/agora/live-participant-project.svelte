@@ -8,6 +8,7 @@
 
   import { hasHttpStatus } from "#lib/api/api-request-error.js";
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
+  import { createLiveRead } from "#lib/api/live-read.js";
   import { projectDocumentsConfigured } from "#lib/api/participant-project-documents.js";
   import { participantProjectNavigationOptions } from "#lib/api/participant-project-navigation.js";
   import {
@@ -42,8 +43,10 @@
   import SearchForm from "$ui/shared/search-form.svelte";
 
   import { publicProjectSlugSchema } from "../../../../../shared/src/types/project-links.js";
+  import { buildRealtimeConversationTopic } from "../../../../../shared/src/types/sse.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import AccountVisit from "./account-visit.svelte";
+  import { getLiveRefresh } from "./live-refresh.js";
   import { managementProjectSlugHref } from "./management-navigation.js";
   import ParticipantProjectConversation from "./participant-project-conversation.svelte";
   import ParticipantProjectCredits from "./participant-project-credits.svelte";
@@ -73,6 +76,7 @@
     : undefined;
   const observeTitle = getWorkspaceTitleObserver();
   const cache = useQueryClient();
+  const liveRefresh = getLiveRefresh();
   const session = getProjectManagementSession();
   const projectManagement = getProjectManagementList();
   const context = getWorkspaceProjects();
@@ -277,6 +281,49 @@
       ) ?? [];
     return [...new Map(rows.map((row) => [row.contentVersion, row])).values()];
   });
+  const indexedSlugs = $derived(
+    cards
+      .flatMap((card) => (card.isIndexed ? [card.conversationSlugId] : []))
+      .join(","),
+  );
+  function observeProjectCounts() {
+    if (!liveRefresh || !indexedSlugs || publicFallback) return;
+    const reader = userId;
+    const filters = {
+      queryKey: ["participant-project-page", projectAddress, reader, locale],
+    };
+    const reads = createLiveRead(async () => {
+      if (reader !== userId) return;
+      if (cache.isFetching(filters)) {
+        await cache.refetchQueries(
+          { ...filters, type: "active", fetchStatus: "fetching" },
+          { cancelRefetch: false },
+        );
+      }
+      if (reader === userId)
+        await cache.invalidateQueries(filters, { cancelRefetch: false });
+    });
+    function wake() {
+      reads.wake();
+    }
+    const subscriptions = indexedSlugs.split(",").map((conversationSlugId) =>
+      liveRefresh.subscribe({
+        topic: buildRealtimeConversationTopic({ conversationSlugId }),
+        conversationSlugId,
+        onReconnect: wake,
+        onOpinionStats: wake,
+        onNewOpinion: wake,
+        onAnalysis: wake,
+        onSettings: wake,
+        onReport: wake,
+      }),
+    );
+    return () => {
+      reads.dispose();
+      for (const unsubscribe of subscriptions) unsubscribe();
+    };
+  }
+  $effect(observeProjectCounts);
   const history = $derived(context.participationHistory);
   const knownActivities = $derived(
     history.matchScope === undefined

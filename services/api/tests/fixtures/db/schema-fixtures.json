@@ -395,6 +395,7 @@
         "analysis_snapshot_result",
         "user",
         "gathering_config",
+        "gathering_stats",
         "gathering_response",
         "project_organization_ownership",
         "media_asset",

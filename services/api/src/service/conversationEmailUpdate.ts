@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { generateRandomSlugId } from "@/shared/slugId.js";
+import { insertWithShortPublicId } from "./shortPublicId.js";
 import {
     reviewedEmailOrigin,
     type EmailSites,
@@ -5798,42 +5798,43 @@ export function createConversationEmailUpdateService({
                     const expiresAt = new Date(
                         now.getTime() + 24 * 60 * 60 * 1000,
                     );
-                    const updateRows = await tx
-                        .insert(conversationEmailUpdateTable)
-                        .values({
-                            slugId: generateRandomSlugId(),
-                            projectId: resolved.value.project.project_id,
-                            scopeKind: "listed_project",
-                            createdByUserId: userId,
-                            authorizingOrganizationId:
-                                resolved.value.project
-                                    .authorizing_organization_id,
-                            projectTitleSnapshot:
-                                resolved.value.project.project_title,
-                            replyToNameSnapshot: rendered.replyToName,
-                            replyToEmailSnapshot: rendered.replyToEmail,
-                            subject: request.subject.trim(),
-                            bodyHtml: normalized.content.html,
-                            bodyPlainText: normalized.content.plainText,
-                            createdAt: now,
-                            reviewExpiresAt: expiresAt,
-                            templateVersion: EMAIL_TEMPLATE_VERSION,
-                            participantPreferenceScopeSnapshot:
-                                unsubscribeScope,
-                            brandingSnapshot: branding,
-                            reviewTestEmailCredentialId:
-                                requesterEmail.credential_id,
-                            reviewTestEmailSnapshot: requesterEmail.email,
-                        })
-                        .returning({
-                            id: conversationEmailUpdateTable.id,
-                            publicId: conversationEmailUpdateTable.publicId,
-                            slugId: conversationEmailUpdateTable.slugId,
-                        });
-                    const update = updateRows.at(0);
-                    if (update === undefined) {
-                        throw new Error("Test update insert returned no row");
-                    }
+                    const update = await insertWithShortPublicId((slugId) =>
+                        tx
+                            .insert(conversationEmailUpdateTable)
+                            .values({
+                                slugId,
+                                projectId: resolved.value.project.project_id,
+                                scopeKind: "listed_project",
+                                createdByUserId: userId,
+                                authorizingOrganizationId:
+                                    resolved.value.project
+                                        .authorizing_organization_id,
+                                projectTitleSnapshot:
+                                    resolved.value.project.project_title,
+                                replyToNameSnapshot: rendered.replyToName,
+                                replyToEmailSnapshot: rendered.replyToEmail,
+                                subject: request.subject.trim(),
+                                bodyHtml: normalized.content.html,
+                                bodyPlainText: normalized.content.plainText,
+                                createdAt: now,
+                                reviewExpiresAt: expiresAt,
+                                templateVersion: EMAIL_TEMPLATE_VERSION,
+                                participantPreferenceScopeSnapshot:
+                                    unsubscribeScope,
+                                brandingSnapshot: branding,
+                                reviewTestEmailCredentialId:
+                                    requesterEmail.credential_id,
+                                reviewTestEmailSnapshot: requesterEmail.email,
+                            })
+                            .onConflictDoNothing({
+                                target: conversationEmailUpdateTable.slugId,
+                            })
+                            .returning({
+                                id: conversationEmailUpdateTable.id,
+                                publicId: conversationEmailUpdateTable.publicId,
+                                slugId: conversationEmailUpdateTable.slugId,
+                            }),
+                    );
                     await tx
                         .insert(conversationEmailUpdateConversationTable)
                         .values(
