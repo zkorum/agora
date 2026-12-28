@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
-    createQuery,
-    skipToken,
+    type CreateQueryResult,
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { onDestroy, tick } from "svelte";
@@ -11,6 +10,7 @@
   import {
     type GatheringDraft,
     type GatheringOutcome as Outcome,
+    type GatheringReview,
     ownGatheringResponseOptions,
   } from "#lib/api/gathering-participant-read.js";
   import {
@@ -26,11 +26,6 @@
     forgetParticipationStatus,
     type ParticipationEntry,
   } from "#lib/api/participation-onboarding.js";
-  import {
-    isTransientReadFailure,
-    safeReadRetry,
-    showReadRetry,
-  } from "#lib/api/safe-read-retry.js";
   import {
     boundedBallotRequest,
     confirmWrite,
@@ -60,10 +55,8 @@
   import Icon from "$ui/shared/icon.svelte";
   import Panel from "$ui/shared/panel.svelte";
   import Popover from "$ui/shared/popover.svelte";
-  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
-  import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
   import { createGatheringAnswerParser } from "../../../../../shared/src/gathering.js";
   import { MAX_GATHERING_TEXT_LENGTH } from "../../../../../shared/src/gatheringLimits.js";
   import {
@@ -86,7 +79,8 @@
     format,
     personal,
     awaitPersonal,
-    retryPersonal,
+    reviews,
+    showRecovery,
     allowNewResponses,
     isAmendment,
     browseHref,
@@ -102,7 +96,8 @@
     format: GatheringResponseFormat;
     personal: State | undefined;
     awaitPersonal: () => Promise<boolean>;
-    retryPersonal: boolean;
+    reviews: CreateQueryResult<GatheringReview | null>;
+    showRecovery: boolean;
     allowNewResponses: boolean;
     isAmendment: boolean;
     browseHref: string;
@@ -117,47 +112,6 @@
     lifetime.abort();
   });
   const id = $props.id();
-  const reviews = createQuery(() => {
-    const client = session.client;
-    const slug = conversationSlugId;
-    return {
-      queryKey: ["gathering-review", viewerId, slug],
-      enabled: formActive && !!client && !!viewerId,
-      // The review can finish while the form is still waiting for the
-      // personal response and has only observed the review's status.
-      notifyOnChangeProps: "all",
-      queryFn:
-        client && viewerId
-          ? async ({ signal, queryKey }) => {
-              try {
-                const { data } = await postApiV1ConversationSubmissionRead({
-                  client,
-                  signal,
-                  cache: "no-store",
-                  throwOnError: true,
-                  body: { conversationSlugId: slug, audience: "author" },
-                });
-                throwIfAborted(signal);
-                return {
-                  latest: data.submissions.at(0),
-                  approvalRequired: data.approvalRequired,
-                };
-              } catch (error) {
-                if (!signal.aborted) {
-                  session.reportSessionError(error);
-                  // A failed retry must not bring a denied receipt back.
-                  if (!isTransientReadFailure(error))
-                    cache.setQueryData(queryKey, null);
-                }
-                throw error;
-              }
-            }
-          : skipToken,
-      refetchInterval: (query) =>
-        client && viewerId && query.state.status === "success" ? 15000 : false,
-      ...safeReadRetry,
-    };
-  });
   const own = $derived(personal?.response);
   const review = $derived(reviews.data?.latest);
   const pending = $derived(review?.status === "pending" ? review : undefined);
@@ -757,17 +711,8 @@
   </Popover>
 {/snippet}
 
-{#if viewerId && showReadRetry(reviews)}
-  <ReadRetry
-    message={m.participant_conversation_load_error()}
-    loading={reviews.isFetching}
-    retry={() => void reviews.refetch()}
-  />
-{/if}
 {#if session.identityStatus === "checking" || (viewerId && (!personal || !reviews.data))}
-  {#if !retryPersonal && !showReadRetry(reviews)}<ActivitySkeleton
-      view="form"
-    />{/if}
+  {#if !showRecovery}<ActivitySkeleton view="form" />{/if}
 {:else if session.identityStatus === "unavailable" && !form.uncertain}
   <!-- A first guest save can still need its signed outcome check. -->
   <p role="status">{m.auth_session_error()}</p>

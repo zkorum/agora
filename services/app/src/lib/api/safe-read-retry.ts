@@ -16,6 +16,26 @@ export function showReadRetry(
   return query.isError || (query.isPending && query.errorUpdateCount > 0);
 }
 
+type RetryableRead = Pick<
+  CreateQueryResult,
+  "isError" | "isPending" | "errorUpdateCount" | "isFetching" | "refetch"
+>;
+
+export function groupedReadRetry(
+  reads: readonly (RetryableRead | undefined)[],
+) {
+  const failed = reads
+    .filter((read) => read !== undefined)
+    .filter(showReadRetry);
+  if (!failed.length) return undefined;
+  return {
+    loading: failed.some((read) => read.isFetching),
+    retry() {
+      for (const read of failed) void read.refetch({ cancelRefetch: false });
+    },
+  };
+}
+
 export function isTransientReadFailure(error: unknown): boolean {
   return (
     error instanceof ApiRequestError &&

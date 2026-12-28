@@ -2120,9 +2120,24 @@ for (const scenario of [
       const retry = preview.getByRole("button", {
         name: messages.auth_retry,
       });
-      await expect(retry).toBeVisible();
+      await expect(retry).toHaveAccessibleDescription(
+        messages.activity_preview_load_failed,
+      );
+      await page.route(
+        "**/activity-preview",
+        (route) => route.fulfill({ status: 503, body: "" }),
+        { times: 1 },
+      );
       allowMappingPreview = true;
       await retry.click();
+      const reconnect = preview.getByRole("button", {
+        name: messages.activity_preview_reconnect,
+      });
+      await expect(reconnect).toHaveAccessibleDescription(
+        messages.activity_preview_connection_failed,
+      );
+      allowMappingPreview = false;
+      await reconnect.press("Enter");
     }
     const practice = preview.frameLocator("iframe");
     const vote = practice

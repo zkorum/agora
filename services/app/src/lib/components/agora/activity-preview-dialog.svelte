@@ -44,13 +44,9 @@
   const desktopViewport = new MediaQuery(desktopMediaQueries.md);
   let preferMobile = $state(false);
   const mobile = $derived(!desktopViewport.current || preferMobile);
-  // Editors re-project ordinary objects after background reads. Only a
-  // participant-visible change should remount the isolated practice session.
   let previous: ActivityPreviewInput | undefined;
   function snapshot(next: ActivityPreviewInput | undefined) {
     const shared = replaceEqualDeep(previous, next);
-    // Wait for all reads before starting practice, including on re-entry.
-    // During a refresh only an unchanged, already admitted frame can remain.
     previous =
       preparation?.kind === "refreshing" && shared !== previous
         ? undefined
@@ -70,19 +66,46 @@
   const failure = $derived(
     preparation?.kind === "unavailable"
       ? preparation
-      : !preparation &&
-          (connection === "unavailable" || connection === "retrying")
+      : input && (connection === "unavailable" || connection === "retrying")
         ? {
-            message: m.authoring_action_failed(),
+            message: m.activity_preview_connection_failed(),
             recovery: {
+              label: m.activity_preview_reconnect(),
               loading: connection === "retrying",
               retry: (): void => {
                 connection = "retrying";
               },
             },
           }
-        : undefined,
+        : !input && retryRefresh
+          ? {
+              message: m.activity_preview_load_failed(),
+              recovery: retryRefresh,
+            }
+          : undefined,
   );
+  const refresh = $derived(
+    input && connection === "ready" ? retryRefresh : undefined,
+  );
+  const id = $props.id();
+  const exitId = `${id}-exit`;
+  const refreshId = `${id}-refresh`;
+  const retryId = `${id}-retry`;
+
+  function preserveRetryFocus() {
+    if (!open) return;
+    if (
+      (!refresh &&
+        document.getElementById(refreshId)?.contains(document.activeElement)) ||
+      (!failure?.recovery &&
+        document.getElementById(retryId)?.contains(document.activeElement))
+    )
+      document
+        .getElementById(exitId)
+        ?.closest("button")
+        ?.focus({ preventScroll: true });
+  }
+  $effect.pre(preserveRetryFocus);
 
   function connectFrame(frame: HTMLIFrameElement) {
     // Ready must not re-run the attachment and restart the handshake.
@@ -120,7 +143,7 @@
 {/snippet}
 
 {#snippet exit()}
-  <Icon name="eye" />{m.activity_preview_exit()}
+  <Icon name="eye" /><span id={exitId}>{m.activity_preview_exit()}</span>
 {/snippet}
 
 <EditorDialog
@@ -142,9 +165,9 @@
   }}
 >
   {#if open}
-    {#if retryRefresh}
-      <div class="flex items-center justify-center gap-2 p-2">
-        <ReadRetry message={m.authoring_action_failed()} {...retryRefresh} />
+    {#if refresh}
+      <div id={refreshId} class="flex items-center justify-center gap-2 p-2">
+        <ReadRetry message={m.activity_preview_refresh_failed()} {...refresh} />
       </div>
     {/if}
     <div
@@ -168,7 +191,7 @@
       {#if !input || connection !== "ready"}
         <div class="absolute inset-0 bg-sky-off-white">
           {#if failure}
-            <div class="grid justify-items-center gap-2 p-4">
+            <div id={retryId} class="grid justify-items-center gap-2 p-4">
               {#if failure.recovery}
                 <ReadRetry message={failure.message} {...failure.recovery} />
               {:else}

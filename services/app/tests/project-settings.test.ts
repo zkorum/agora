@@ -312,8 +312,22 @@ test("project deletion shares the Settings dialog and returns focus before confi
     confirmations++;
     return route.fulfill({ json: { kind: "removed" } });
   });
+  let reviewAvailable = false;
+  await page.route("**/project/management/deletion/read", (route) =>
+    reviewAvailable ? route.fallback() : route.fulfill({ status: 503 }),
+  );
   await page.goto(`${projectPath}/settings`);
   const dialog = page.getByRole("dialog");
+  const retry = dialog.getByRole("button", {
+    name: messages.project_create_retry,
+  });
+  await expect(retry).toHaveAccessibleDescription(
+    messages.deletion_review_load_failed,
+  );
+  reviewAvailable = true;
+  await retry.press("Enter");
+  await expect(retry).toHaveCount(0);
+  expect(confirmations).toBe(0);
   const remove = dialog.getByRole("button", {
     name: messages.project_delete_action,
     exact: true,
@@ -810,6 +824,52 @@ async function openSurvey(page: Page) {
     },
   };
 }
+
+test("geography retries failed reads together and keeps recovered settings", async ({
+  page,
+}) => {
+  await openSurvey(page);
+  const calls = { settings: 0, lookup: 0 };
+  await page.route("**/survey/geography/search", (route) => {
+    const lookup = "search" in route.request().postDataJSON();
+    const attempt = ++calls[lookup ? "lookup" : "settings"];
+    if (attempt < (lookup ? 3 : 2)) return route.fulfill({ status: 400 });
+    return route.fulfill({
+      json: {
+        edition: initialToken,
+        coverage: [],
+        levels: ["country"],
+        areas: [],
+        defaultLevel: "country",
+        mappings: [],
+      },
+    });
+  });
+  await page
+    .getByRole("combobox", { name: messages.gathering_format_preset })
+    .click();
+  await page.getByRole("option", { name: messages.survey_geography }).click();
+  await page
+    .getByRole("button", {
+      name: m.project_summary_edit({ field: messages.survey_geography }),
+    })
+    .click();
+  const dialog = page.getByRole("dialog", { name: messages.survey_geography });
+  const retry = dialog.getByRole("button", { name: messages.auth_retry });
+  await expect.poll(() => calls).toEqual({ settings: 1, lookup: 1 });
+  await expect(retry).toHaveAccessibleDescription(
+    messages.survey_geo_unavailable,
+  );
+  await retry.press("Enter");
+  await expect(
+    dialog.getByRole("combobox", { name: messages.survey_geo_level }),
+  ).toBeVisible();
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect(retry).toHaveCount(0);
+  expect(calls).toEqual({ settings: 2, lookup: 3 });
+});
 
 test("survey preview requires an answer before Next and keeps it on Previous", async ({
   page,

@@ -7,6 +7,7 @@
   import type { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import {
     gatheringFormatOptions,
+    gatheringReviewOptions,
     ownGatheringResponseKey,
     ownGatheringResponseOptions,
     publicGatheringFormatKey,
@@ -14,8 +15,8 @@
   } from "#lib/api/gathering-participant-read.js";
   import type { ParticipationEntry } from "#lib/api/participation-onboarding.js";
   import {
+    groupedReadRetry,
     isTransientReadFailure,
-    showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import type { Locale } from "#lib/paraglide/runtime.js";
@@ -75,8 +76,6 @@
       getUserId: () => viewerId,
     }),
   );
-  // Keep the editor mounted across a login or first guest save, including a
-  // transient failure of the new reader's report. Only reuse the public format.
   function publicFormat() {
     if (!viewerId) return;
     const { queryKey } = gatheringFormatOptions({
@@ -86,10 +85,7 @@
     });
     return cache.getQueryData(queryKey);
   }
-  const query = createQuery(() => ({
-    ...gatheringFormatOptions(scope),
-    placeholderData: publicFormat,
-  }));
+  const query = createQuery(() => gatheringFormatOptions(scope));
   const report = $derived(
     !query.isError || isTransientReadFailure(query.error)
       ? (query.data ?? publicFormat())
@@ -155,13 +151,24 @@
       ? own.data
       : undefined,
   );
-  const retryPersonal = $derived(!!viewerId && showReadRetry(own));
+  const reviews = createQuery(() => ({
+    ...gatheringReviewOptions({
+      client: session.client,
+      getUserId: () => viewerId,
+      onSessionError: session.reportSessionError,
+      conversationSlugId,
+    }),
+    enabled: formActive && !!report && !!viewerId && !!session.client,
+  }));
+  const recovery = $derived(
+    groupedReadRetry([query, own, reviews].filter((read) => read.isEnabled)),
+  );
   async function awaitPersonal() {
     await Promise.all([
       own.isFetching && own.refetch({ cancelRefetch: false }),
-      query.isPlaceholderData && query.refetch({ cancelRefetch: false }),
+      query.isPending && query.refetch({ cancelRefetch: false }),
     ]);
-    return own.isSuccess && query.isSuccess && !query.isPlaceholderData;
+    return own.isSuccess && query.isSuccess;
   }
   async function refresh(withdrawn = false) {
     const slug = conversationSlugId;
@@ -228,21 +235,13 @@
     [&_:is(input,textarea,button)]:scroll-mt-[calc(var(--analysis-sticky-top)+0.5rem)]
   "
 >
-  {#if showReadRetry(query)}
+  {#if recovery}
     <ReadRetry
       message={m.participant_conversation_load_error()}
-      loading={query.isFetching}
-      retry={() => void query.refetch()}
+      {...recovery}
     />
   {/if}
   {#if report}
-    {#if retryPersonal && showPersonal}
-      <ReadRetry
-        message={m.participant_conversation_load_error()}
-        loading={own.isFetching}
-        retry={() => void own.refetch()}
-      />
-    {/if}
     <div hidden={!formActive}>
       {#key conversationSlugId}
         <LiveGatheringParticipation
@@ -254,7 +253,8 @@
           {approvalRequired}
           {personal}
           {awaitPersonal}
-          {retryPersonal}
+          {reviews}
+          showRecovery={!!recovery}
           closed={closed || report.isClosed}
           format={fields}
           allowNewResponses={report.allowNewResponses}
@@ -297,7 +297,7 @@
               <p role="status">{m.auth_session_error()}</p>
             {:else if personal !== undefined || (!viewerId && session.identityStatus === "ready")}
               <p>{m.participant_gather_no_response()}</p>
-            {:else if !retryPersonal}
+            {:else if !recovery}
               <span role="status" class="sr-only"
                 >{m.participant_conversation_loading()}</span
               >
@@ -334,7 +334,7 @@
         {/if}
       </AnalysisReportLayout>
     {/if}
-  {:else if !showReadRetry(query)}
+  {:else if !recovery}
     <ActivitySkeleton view={activeSection ? "analysis" : "form"} />
   {/if}
 </div>

@@ -4572,8 +4572,11 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
     })),
     response: { revision: 0 },
   };
+  let ballotAvailable = false;
   await page.route("**/participant/qv/read", (route) =>
-    route.fulfill({ json: ballot }),
+    ballotAvailable
+      ? route.fulfill({ json: ballot })
+      : route.fulfill({ status: 503 }),
   );
   await page.route("**/participant/qv/results", (route) =>
     route.fulfill({
@@ -4606,6 +4609,14 @@ test("QV keeps unavailable ballot slots separate from erased results and their t
     }),
   );
   await page.goto("/activity/activity");
+  const ballotRetry = page
+    .getByRole("main")
+    .getByRole("button", { name: en.auth_retry, exact: true });
+  await expect(ballotRetry).toHaveAccessibleDescription(
+    en.participant_ballot_load_failed,
+  );
+  ballotAvailable = true;
+  await ballotRetry.press("Enter");
   const rows = page
     .getByRole("region", { name: en.draft_preview_qv })
     .getByRole("listitem");
@@ -8271,16 +8282,9 @@ async function mockGatheringForm(page: Page) {
   );
 }
 
-test("Gathering onboarding submits the original answers once when the account can start", async ({
-  page,
-  projectApi,
-}) => {
-  projectApi.allowSignedRead = true;
-  await requireParticipantLogin(page);
-  await mockGatheringForm(page);
+function gatheringResponse() {
   const answers = [{ fieldId: firstVersion, value: "More shade" }];
-  const writes: unknown[] = [];
-  const response = {
+  return {
     responseSlugId: "shade",
     sourceVersion: firstVersion,
     savedAt: "2026-01-08T12:00:00Z",
@@ -8294,6 +8298,111 @@ test("Gathering onboarding submits the original answers once when the account ca
       translationControl: null,
     },
   } satisfies PostApiV1ConversationParticipantGatheringReadResponse["response"];
+}
+
+test("Gathering keeps a response through an outage but never restores it after denial", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  await mockGatheringForm(page);
+  let status = 200;
+  await page.route("**/participant/gathering/read", (route) =>
+    status === 200
+      ? route.fulfill({
+          json: {
+            canStart: false,
+            confirmed: true,
+            response: gatheringResponse(),
+          } satisfies PostApiV1ConversationParticipantGatheringReadResponse,
+        })
+      : route.fulfill({ status, headers: { "Retry-After": "30" } }),
+  );
+  await openInteractivePage({
+    page,
+    path: `${brandedActivity}?tab=analysis&view=own`,
+  });
+  const answer = page.getByText("More shade", { exact: true });
+  const retry = page
+    .getByRole("main")
+    .getByRole("button", { name: en.auth_retry });
+  await expect(answer).toBeVisible();
+  status = 503;
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await expect(retry).toBeEnabled();
+  await expect(answer).toBeVisible();
+  status = 403;
+  await retry.click();
+  await expect(answer).toBeHidden();
+  status = 503;
+  const failed = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/participant/gathering/read") &&
+      response.status() === 503,
+  );
+  await retry.click();
+  await failed;
+  await expect(retry).toBeEnabled();
+  await expect(answer).toBeHidden();
+});
+
+test("Gathering retries the personal response and review together until one recovers", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  await provisionSignedInDevice(page);
+  await mockGatheringForm(page);
+  let responses = 0;
+  let reviews = 0;
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/participant/gathering/read", async (route) => {
+    if (++responses === 1) return route.fulfill({ status: 400 });
+    await release.promise;
+    return route.fulfill({ json: { canStart: true, confirmed: false } });
+  });
+  await page.route("**/conversation/submission/read", (route) =>
+    ++reviews < 3
+      ? route.fulfill({ status: 400 })
+      : route.fulfill({ json: { approvalRequired: false, submissions: [] } }),
+  );
+  await openInteractivePage({ page, path: brandedActivity });
+  const retry = page
+    .getByRole("main")
+    .getByRole("button", { name: en.auth_retry });
+  try {
+    await expect.poll(() => [responses, reviews]).toEqual([1, 1]);
+    await expect(retry).toHaveAccessibleDescription(
+      en.participant_conversation_load_error,
+    );
+    await retry.press("Enter");
+    await expect.poll(() => [responses, reviews]).toEqual([2, 2]);
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(retry).toBeEnabled();
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Idea" })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(responses).toBe(2);
+});
+
+test("Gathering onboarding submits the original answers once when the account can start", async ({
+  page,
+  projectApi,
+}) => {
+  projectApi.allowSignedRead = true;
+  await requireParticipantLogin(page);
+  await mockGatheringForm(page);
+  const response = gatheringResponse();
+  const { answers } = response;
+  const writes: unknown[] = [];
   await page.route("**/conversation/submission/read", (route) =>
     route.fulfill({ json: { approvalRequired: false, submissions: [] } }),
   );

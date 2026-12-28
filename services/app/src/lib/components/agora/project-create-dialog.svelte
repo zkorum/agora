@@ -313,7 +313,7 @@
 
 <svelte:window
   ononline={() => {
-    if (optionsStatus === "error") void loadOptions();
+    if (optionsStatus === "error") retryOptions();
   }}
 />
 

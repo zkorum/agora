@@ -1,17 +1,13 @@
 <script lang="ts">
-  import { tick } from "svelte";
-
   import * as m from "#lib/paraglide/messages.js";
-  import { navigating } from "$app/state";
   import { isSameTabClick } from "$components/agora/organization-navigation.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Icon from "$ui/shared/icon.svelte";
-  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import ReadRetry from "$ui/shared/read-retry.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import CollectionReading from "./collection-reading.svelte";
+  import ExploreControls from "./explore-controls.svelte";
   import type { exploreProjectRows } from "./explore-project-rows.js";
   import ParticipantProjectCollection from "./participant-project-collection.svelte";
 
@@ -24,7 +20,7 @@
     busy,
     loadingMore = false,
     interactive,
-    retry,
+    pagingFailed = false,
     refresh,
     readScope,
     loadMore,
@@ -42,40 +38,24 @@
     busy: boolean;
     loadingMore?: boolean;
     interactive: boolean;
-    retry: () => Promise<string | undefined>;
+    pagingFailed?: boolean;
     refresh: () => Promise<{ isError: boolean }>;
     readScope: string;
-    loadMore?: () => Promise<string | undefined>;
+    loadMore?: () => Promise<{ isError: boolean }>;
     viewAll?: { href: string; follow: (main: HTMLElement | null) => void };
     showWeekly?: boolean;
     showHeading?: boolean;
     showEmpty?: boolean;
     autoLoad?: boolean;
   } = $props();
-
-  let section: HTMLElement | undefined;
-
-  async function loadWithFocus(load: () => Promise<string | undefined>) {
-    const button = document.activeElement;
-    const href = await load();
-    if (!href) return;
-    await tick();
-    if (
-      document.activeElement !== button &&
-      document.activeElement !== document.body
-    )
-      return;
-    section
-      ?.querySelector<HTMLAnchorElement>(`a[href="${CSS.escape(href)}"]`)
-      ?.focus();
-  }
 </script>
 
 <section
-  bind:this={section}
+  data-explore-results
+  tabindex="-1"
   class="grid min-w-0 gap-3"
   aria-label={title}
-  aria-busy={pending || loadingMore}
+  aria-busy={pending || busy}
 >
   {#if showHeading}
     <h2 class="text-lg font-semibold">
@@ -136,22 +116,17 @@
     <p role="status" class="text-ink-light">{m.project_create_search_empty()}</p
     >
   {/if}
-  {#if failed}
-    <ReadRetry
-      message={m.authoring_action_failed()}
-      loading={busy}
-      disabled={!interactive}
-      retry={() => void loadWithFocus(retry)}
-    />
-  {:else if interactive && loadMore}
-    <InfiniteScroll
-      more
-      {busy}
-      {loadingMore}
-      {failed}
-      auto={autoLoad && !navigating.to}
-      loadMore={() => void loadMore()}
-      onmanual={() => void loadWithFocus(loadMore)}
-    />
-  {/if}
+  <ExploreControls
+    hrefs={rows.map(({ href }) => href)}
+    failure={failed && !pagingFailed
+      ? m.explore_projects_load_failed()
+      : undefined}
+    pagingFailure={pagingFailed ? m.explore_more_projects_failed() : undefined}
+    {busy}
+    {loadingMore}
+    {interactive}
+    {refresh}
+    {loadMore}
+    auto={autoLoad}
+  />
 </section>

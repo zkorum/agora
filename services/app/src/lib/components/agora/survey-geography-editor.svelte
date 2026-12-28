@@ -2,7 +2,7 @@
   import { createQuery } from "@tanstack/svelte-query";
   import { SvelteMap } from "svelte/reactivity";
 
-  import { showReadRetry } from "#lib/api/safe-read-retry.js";
+  import { groupedReadRetry, showReadRetry } from "#lib/api/safe-read-retry.js";
   import { surveyGeographyOptions } from "#lib/api/survey-geography.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
@@ -94,8 +94,10 @@
     }),
     enabled: open,
   }));
-  const retrySearch = $derived(
-    (!!page.search || page.offset !== undefined) && showReadRetry(lookup),
+  const searching = $derived(!!page.search || page.offset !== undefined);
+  const retrySearch = $derived(searching && showReadRetry(lookup));
+  const recovery = $derived(
+    groupedReadRetry([query, searching ? undefined : lookup]),
   );
   const matches = $derived.by(() => {
     const results = new SvelteMap<string, GeographicArea>();
@@ -265,7 +267,9 @@
             search = event.currentTarget.value;
         },
       }}
-      status={lookup.isPending && !page.previous.length && !retrySearch
+      status={lookup.isPending &&
+      !page.previous.length &&
+      !showReadRetry(lookup)
         ? { kind: "loading" }
         : undefined}
       paging={retrySearch ||
@@ -278,23 +282,8 @@
           }
         : undefined}
     />
-    {#if showReadRetry(lookup) && !retrySearch}
-      <ReadRetry
-        message={m.survey_geo_unavailable()}
-        loading={lookup.isFetching}
-        retry={() => {
-          void lookup.refetch();
-        }}
-      />
-    {/if}
-    {#if showReadRetry(query)}
-      <ReadRetry
-        message={m.survey_geo_unavailable()}
-        loading={query.isFetching}
-        retry={() => {
-          void query.refetch();
-        }}
-      />
+    {#if recovery}
+      <ReadRetry message={m.survey_geo_unavailable()} {...recovery} />
     {:else if !data}
       <p role="status">{m.selector_loading()}</p>
     {/if}
@@ -315,9 +304,9 @@
         value={custom ? "custom" : preset}
         onValueChange={chooseLevel}
       />
-      {#if query.isPlaceholderData}
+      {#if query.isPlaceholderData && !recovery}
         <p role="status">{m.selector_loading()}</p>
-      {:else if !data.configuration}
+      {:else if !query.isPlaceholderData && !data.configuration}
         <p role="status">{m.survey_geo_narrow()}</p>
       {/if}
       {#if !singleArea && data.configuration && data.mappings.length}

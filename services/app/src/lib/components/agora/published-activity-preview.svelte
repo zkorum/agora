@@ -18,7 +18,10 @@
     resultsVisibilityOptions,
     type VisibilityMethod,
   } from "#lib/api/results-visibility.js";
-  import { showReadRetry } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
@@ -212,26 +215,6 @@
     survey,
     ...(needsVisibility ? [visibility] : []),
   ]);
-  // The failed read can recover before its siblings. Keep its Retry target
-  // until the complete preview is ready to replace the message.
-  let retryMessage = $state<string>();
-  async function retry() {
-    if (retryMessage) return;
-    retryMessage = conflict
-      ? m.mapping_draft_conflict()
-      : m.authoring_action_failed();
-    try {
-      await Promise.all(
-        reads.map((read) => read.refetch({ cancelRefetch: false })),
-      );
-    } finally {
-      retryMessage = undefined;
-    }
-  }
-  const recovery = $derived({
-    loading: !!retryMessage || reads.some((read) => read.isFetching),
-    retry,
-  });
   const projected = $derived(
     participant.data
       ? projectPreviewContent({
@@ -242,32 +225,52 @@
         })
       : undefined,
   );
-  const conflict = $derived.by(() => {
+  const participationConflict = $derived.by(() => {
     const saved = context.data?.participation;
     const edit = kept.participation.current;
     const expected =
       edit?.preferences && withSharingDefault(edit.preferences.expected);
-    return (
-      !!(participant.data && !projected) ||
-      !!(
-        saved &&
-        edit &&
-        (replaceEqualDeep(edit.expected, saved.choice) !== edit.expected ||
-          (expected !== undefined &&
-            replaceEqualDeep(
-              expected,
-              withSharingDefault(saved.preferences),
-            ) !== expected) ||
-          (edit.preModeration &&
-            edit.preModeration.expected !== saved.preModeration?.override))
-      ) ||
-      !!(
-        kept.survey.current &&
-        survey.data &&
-        survey.data !== "unavailable" &&
-        survey.data.version !== kept.survey.current.version
-      )
+    return !!(
+      saved &&
+      edit &&
+      (replaceEqualDeep(edit.expected, saved.choice) !== edit.expected ||
+        (expected !== undefined &&
+          replaceEqualDeep(expected, withSharingDefault(saved.preferences)) !==
+            expected) ||
+        (edit.preModeration &&
+          edit.preModeration.expected !== saved.preModeration?.override))
     );
+  });
+  const surveyConflict = $derived(
+    !!(
+      kept.survey.current &&
+      survey.data &&
+      survey.data !== "unavailable" &&
+      survey.data.version !== kept.survey.current.version
+    ),
+  );
+  const contentConflict = $derived(!!participant.data && !projected);
+  const conflict = $derived(
+    contentConflict || participationConflict || surveyConflict,
+  );
+  const retryReads = $derived(
+    reads.filter(
+      (read) =>
+        showReadRetry(read) ||
+        read.data === null ||
+        read.data === "unavailable" ||
+        (read === context && participationConflict) ||
+        (read === participant && contentConflict) ||
+        (read === survey && surveyConflict),
+    ),
+  );
+  const refreshing = $derived(reads.some((read) => read.isFetching));
+  const recovery = $derived({
+    loading: retryReads.some((read) => read.isFetching),
+    retry() {
+      for (const read of retryReads)
+        void read.refetch({ cancelRefetch: false });
+    },
   });
   // Only QV has the whole set in Setup. Other methods need a complete
   // participant Preview to warn; the server decides whether a save is valid.
@@ -315,7 +318,7 @@
       !publicClient ||
       (needsVisibility && !visibility.data) ||
       conflict ||
-      reads.some((read) => read.isError)
+      reads.some((read) => read.isError && !isTransientReadFailure(read.error))
     )
       return;
     const { project, participation: mode, emailUpdatesEnabled } = context.data;
@@ -408,30 +411,22 @@
       },
       getInput: () => input,
       connectAnalysis,
+      getRetryRefresh: () =>
+        input && retryReads.length ? recovery : undefined,
       getPreparation: () =>
         input
-          ? reads.some((read) => read.isFetching)
+          ? refreshing || retryReads.length
             ? { kind: "refreshing" }
             : undefined
-          : retryMessage || conflict
+          : !publicClient || retryReads.length
             ? {
                 kind: "unavailable",
-                message: retryMessage ?? m.mapping_draft_conflict(),
-                recovery,
+                message: conflict
+                  ? m.mapping_draft_conflict()
+                  : m.activity_preview_load_failed(),
+                recovery: publicClient ? recovery : undefined,
               }
-            : !publicClient ||
-                reads.some(
-                  (query) =>
-                    showReadRetry(query) ||
-                    query.data === null ||
-                    query.data === "unavailable",
-                )
-              ? {
-                  kind: "unavailable",
-                  message: m.authoring_action_failed(),
-                  recovery,
-                }
-              : { kind: "loading" },
+            : { kind: "loading" },
     }),
   );
 </script>

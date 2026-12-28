@@ -508,7 +508,9 @@ test("project searches keep the profile through failure and restore list view an
     name: messages.auth_retry,
     exact: true,
   });
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.explore_projects_load_failed,
+  );
   await expect(
     main.getByRole("heading", { name: riverCouncil.displayName }),
   ).toBeVisible();
@@ -516,6 +518,7 @@ test("project searches keep the profile through failure and restore list view an
   await retry.press("Enter");
   const project = page.getByRole("link", { name: "River restoration" });
   await expect(main.getByRole("row").filter({ has: project })).toBeVisible();
+  await expect(project).toBeFocused();
   await expect(main.getByRole("link", { name: "Bridge repairs" })).toHaveCount(
     0,
   );

@@ -360,7 +360,9 @@ test("Your Projects searches across projects and activities and recovers without
   const retry = main.getByRole("button", {
     name: messages.project_create_retry,
   });
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.project_activity_search_failed,
+  );
   await expect(projectLink).toBeVisible();
   await retry.click();
   const activity = main.getByRole("link", { name: "Bike parking" });
@@ -534,6 +536,58 @@ test("losing access to the only cached project does not confirm an empty list", 
   } finally {
     reply.resolve(undefined);
   }
+});
+
+test("account settings retry failed reads together and keep focus after partial recovery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockEmptyProjectList(page);
+  await provisionSignedInDevice(page);
+  const release = Promise.withResolvers<undefined>();
+  let usernameRetries = 0;
+  let contactRetries = 0;
+  let retrying = false;
+  await page.route("**/api/v1/user/profile/get", async (route) => {
+    if (!retrying) return route.fulfill({ status: 503 });
+    usernameRetries++;
+    await release.promise;
+    await route.fallback();
+  });
+  await page.route("**/api/v1/auth/check-login-status", async (route) => {
+    if (retrying) {
+      contactRetries++;
+      await release.promise;
+    }
+    await route.fulfill({ status: 400 });
+  });
+  await page.route("**/api/v1/auth/phone/policy", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goto("/manage?settings=account");
+  const dialog = page.getByRole("dialog");
+  const retry = dialog.getByRole("button", { name: messages.auth_retry });
+  try {
+    await expect(retry).toHaveAccessibleDescription(
+      messages.account_details_load_failed,
+    );
+    retrying = true;
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(retry).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => [usernameRetries, contactRetries]).toEqual([1, 1]);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(dialog.getByText("town_reader")).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.account_contacts_load_failed,
+  );
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect.poll(() => contactRetries).toBe(2);
+  expect(usernameRetries).toBe(1);
 });
 
 test("account details recover on reconnect without closing settings", async ({

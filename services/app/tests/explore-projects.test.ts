@@ -206,7 +206,28 @@ test("Explore SSR shows distinct shelves and retries locally after an outage", a
   expect(await response?.text()).toContain(messages.auth_retry);
   const active = page.getByRole("region", { name: messages.explore_active });
   const newest = page.getByRole("region", { name: messages.explore_new });
-  await newest.getByRole("button", { name: messages.auth_retry }).click();
+  const retry = page
+    .getByRole("region", { name: messages.app_nav_projects, exact: true })
+    .getByRole("button", { name: messages.auth_retry });
+  await expect(active).toHaveCount(0);
+  await expect(newest).toHaveCount(0);
+  await expect(retry).toBeEnabled();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.explore_projects_load_failed,
+  );
+  const release = Promise.withResolvers<undefined>();
+  await page.route("**/api/v1/explore/projects/shelves", async (route) => {
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(retry).toBeFocused();
+    await page.keyboard.press("Enter");
+  } finally {
+    release.resolve(undefined);
+  }
   await expect(active.locator('a[href^="/project/"]')).toHaveText([
     "River project 0",
     "River project 1: a long title about making safer routes to the market and library",
@@ -219,6 +240,9 @@ test("Explore SSR shows distinct shelves and retries locally after an outage", a
     "River project 6",
     "River project 7",
   ]);
+  await expect(
+    newest.getByRole("link", { name: "River project 4" }),
+  ).toBeFocused();
   expect(exploreApi.shelfRequests).toEqual([
     { size: 4, authorization: undefined },
     { size: 4, authorization: undefined },
