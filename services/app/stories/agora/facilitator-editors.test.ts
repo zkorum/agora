@@ -258,9 +258,7 @@ test("format edits save only the ordered backend fields; presets and manual limi
       }),
     })
     .click();
-  await page
-    .getByRole("button", { name: messages.gathering_format_save })
-    .click();
+  await page.getByRole("button", { name: messages.authoring_done }).click();
   const saved: unknown = JSON.parse(
     await page.getByLabel("Saved format").innerText(),
   );
@@ -288,9 +286,7 @@ test("format edits save only the ordered backend fields; presets and manual limi
       exact: true,
     })
     .click();
-  await page
-    .getByRole("button", { name: messages.gathering_format_save })
-    .click();
+  await page.getByRole("button", { name: messages.authoring_done }).click();
   await expect(page.getByRole("alert")).toBeVisible();
   const invalidName = page
     .getByRole("region", { name: m.gathering_format_field({ number: 3 }) })
@@ -332,7 +328,7 @@ test("the format editor keeps at least one field and rejects empty or out-of-ran
   ).toBeDisabled();
   const limit = page.getByRole("spinbutton");
   const save = page.getByRole("button", {
-    name: messages.gathering_format_save,
+    name: messages.authoring_done,
   });
   for (const invalid of [
     "",

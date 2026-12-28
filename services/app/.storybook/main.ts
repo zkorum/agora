@@ -1,4 +1,4 @@
-import type { StorybookConfig } from "@storybook/svelte-vite";
+import type { StorybookConfig } from "@storybook/sveltekit";
 
 const config: StorybookConfig = {
   stories: ["../stories/**/*.stories.svelte"],
@@ -11,7 +11,7 @@ const config: StorybookConfig = {
     },
   ],
   framework: {
-    name: "@storybook/svelte-vite",
+    name: "@storybook/sveltekit",
     options: {
       builder: { viteConfigPath: ".storybook/vite.config.ts" },
     },
