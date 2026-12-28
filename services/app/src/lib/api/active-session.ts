@@ -1,5 +1,4 @@
 import { type QueryClient, queryOptions } from "@tanstack/svelte-query";
-import { createContext } from "svelte";
 import { z } from "zod";
 
 import { boundedRead } from "./create-api-client.js";
@@ -14,6 +13,11 @@ import {
 } from "./generated/sdk.gen.js";
 import type { PostApiV1AuthSessionResponse } from "./generated/types.gen.js";
 import { safeReadRetry } from "./safe-read-retry.js";
+import {
+  deviceLogoutStorageKey,
+  getSessionClient,
+  sessionKey,
+} from "./session-context.js";
 
 const configuration = z.object({
   origin: z.url({ protocol: /^https?$/ }),
@@ -77,11 +81,10 @@ export function createConfiguredSessionClient({
   return client;
 }
 
-export const [getSessionClientFactory, provideSessionClientFactory] =
-  createContext<() => ReturnType<typeof createConfiguredSessionClient>>();
-
-export const sessionKey = ["active-session"] as const;
-export const deviceLogoutStorageKey = "agora:device-logout";
+export function getSessionClientFactory() {
+  const clientFor = getSessionClient();
+  return () => clientFor(createConfiguredSessionClient);
+}
 
 export function activeSessionOptions({ client }: { client: Client }) {
   return queryOptions({

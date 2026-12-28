@@ -1,6 +1,7 @@
 import type { createBrowserDevice } from "./browser-ucan.js";
 import { createApiClient } from "./create-api-client.js";
 import type {
+  PostApiV1AuthGuestOutcomeData,
   PostApiV1AuthSessionData,
   PostApiV1AuthSessionsLogoutAllOutcomeData,
 } from "./generated/types.gen.js";
@@ -9,6 +10,8 @@ export const activeSessionPath =
   "/api/v1/auth/session" satisfies PostApiV1AuthSessionData["url"];
 const logoutOutcomePath =
   "/api/v1/auth/sessions/logout-all/outcome" satisfies PostApiV1AuthSessionsLogoutAllOutcomeData["url"];
+const guestOutcomePath =
+  "/api/v1/auth/guest/outcome" satisfies PostApiV1AuthGuestOutcomeData["url"];
 
 export function createBrowserSessionClient({
   apiOrigin,
@@ -40,7 +43,7 @@ export function createBrowserSessionClient({
       const actor =
         path === activeSessionPath ||
         path === logoutOutcomePath ||
-        path === "/api/v1/auth/guest/outcome"
+        path === guestOutcomePath
           ? undefined
           : expectedUserId?.();
       return (await getDevice()).authorizationFor({

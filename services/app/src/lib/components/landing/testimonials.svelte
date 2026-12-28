@@ -36,6 +36,7 @@
       >
         <enhanced:img
           alt=""
+          loading="lazy"
           class="
             absolute top-[-0.04%] left-0 h-[100.08%] w-[105.25%] max-w-none
           "

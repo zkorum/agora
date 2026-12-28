@@ -1,18 +1,11 @@
 <script lang="ts">
-  import { createQuery, skipToken } from "@tanstack/svelte-query";
-  import { onMount } from "svelte";
-
-  import {
-    activeSessionOptions,
-    getSessionClientFactory,
-    sessionKey,
-  } from "#lib/api/active-session.js";
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
 
   import { getAppEntry } from "./app-entry.svelte.js";
+  import { getLandingSession } from "./landing-session-context.js";
 
   let {
     placement = "hero",
@@ -21,44 +14,43 @@
   } = $props();
 
   const entry = getAppEntry();
-  const getSessionClient = getSessionClientFactory();
-  let client = $state.raw<ReturnType<typeof getSessionClient>>();
-  onMount(() => {
-    client = getSessionClient();
-  });
-  const session = createQuery(() =>
-    client
-      ? activeSessionOptions({ client })
-      : { queryKey: sessionKey, queryFn: skipToken },
-  );
-  const registered = $derived(
-    entry.registered ?? session.data?.kind === "signed-in",
-  );
+  const session = getLandingSession();
+  const registered = $derived(entry.registered ?? session.registered);
 
   function track(event: MouseEvent) {
-    entry.track({ event, registered });
+    entry.track({ event, registered: registered === true });
   }
   let primary = $state<HTMLElement | null>(null);
   let login = $state<HTMLElement | null>(null);
+  function preserveLoginFocus() {
+    if (registered && login && document.activeElement === login)
+      primary?.focus({ preventScroll: true });
+  }
+  $effect.pre(preserveLoginFocus);
   const compact = $derived(placement === "header" || placement === "drawer");
   const size = $derived(compact ? "sm" : "md");
-  const buttonClass = $derived(
-    placement === "header"
-      ? ""
-      : [
-          "max-w-full text-center wrap-anywhere [&&]:h-auto [&&]:py-2 [&&]:whitespace-normal",
-          placement === "drawer"
-            ? "[&&]:min-h-11"
-            : "max-sm:w-full [&&]:min-h-10",
-        ],
-  );
+  const buttonClass = $derived([
+    registered === undefined && [
+      "relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] [@media(scripting:enabled)]:not-focus-visible:after:bg-sky-lighter",
+      !primary && "after:animate-[fade-out_0s_4s_forwards]",
+    ],
+    placement !== "header" && [
+      "max-w-full text-center wrap-anywhere [&&]:h-auto [&&]:py-2 [&&]:whitespace-normal",
+      placement === "drawer" ? "[&&]:min-h-11" : "max-sm:w-full [&&]:min-h-10",
+    ],
+  ]);
 </script>
 
 <div
   class={[
     placement !== "use-case" && "flex gap-3",
     placement === "drawer" && "flex-col",
-    placement === "hero" && ["flex-wrap justify-center", "lg:justify-start"],
+    placement === "hero" &&
+      `
+        flex-wrap justify-center
+        max-sm:min-h-23 max-sm:content-center
+        lg:justify-start
+      `,
     placement === "use-case" && "contents",
   ]}
 >

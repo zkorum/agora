@@ -14,6 +14,9 @@
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ExampleCounts from "./example-counts.svelte";
+  import { caseStudySource } from "./example-source.js";
+
   type ResourceFilter = ResourceType | "all";
 
   interface Props {
@@ -211,6 +214,7 @@
 
     <div class="flex flex-col gap-16">
       {#each filteredPosts as post (post.slug)}
+        {@const source = caseStudySource(post.slug)}
         <article
           class="
             grid items-center gap-8
@@ -262,6 +266,11 @@
               <Text size="lg" leading="none" class="text-ink-base">
                 {post.description}
               </Text>
+              {#if source}
+                <div class="text-primary-dark">
+                  <ExampleCounts {source} />
+                </div>
+              {/if}
             </div>
 
             <div

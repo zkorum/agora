@@ -86,14 +86,15 @@ for (const locale of locales) {
       ),
     ).toBe(true);
 
-    const card = page.locator(
-      `#resources a[href="${prefix}/resources/ai-charter-workshop"]`,
+    const link = page.locator(
+      `a[href="${prefix}/resources/ai-charter-workshop"]`,
     );
+    const card = page.locator("#resources article").filter({ has: link });
     await expect(card.locator("picture source").first()).toHaveAttribute(
       "srcset",
       /.+/,
     );
-    await card.click();
+    await card.getByRole("link").click();
     await expect(page).toHaveURL(
       new RegExp(`${prefix}/resources/ai-charter-workshop/?$`),
     );

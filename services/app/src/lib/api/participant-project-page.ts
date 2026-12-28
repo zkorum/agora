@@ -9,7 +9,7 @@ import { browser } from "$app/env";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
 import { hasHttpStatus } from "./api-request-error.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import { apiLanguageHeaders, boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ProjectParticipantPageConversationsFetch,
@@ -113,12 +113,15 @@ export async function fetchParticipantProjectFirstPage({
   // Appending activity cards updates the query timestamp, but not the banner.
   const readStartedAt = browser ? performance.now() : 0;
   try {
-    const { data } = await postApiV1ProjectParticipantPageFetch({
+    const { data } = await boundedRead({
       client,
-      headers: apiLanguageHeaders(locale),
-      body: { projectAddress },
       signal,
-      throwOnError: true,
+      read: (options) =>
+        postApiV1ProjectParticipantPageFetch({
+          ...options,
+          headers: apiLanguageHeaders(locale),
+          body: { projectAddress },
+        }),
     });
     return { kind: "overview", data, readStartedAt };
   } catch (cause) {

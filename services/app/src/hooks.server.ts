@@ -28,10 +28,19 @@ export const handle: Handle = ({ event, resolve }) =>
       const response = await resolve(
         { ...event, request: localizedRequest },
         {
-          preload: (asset) =>
-            asset.type !== "font" ||
-            asset.filename ===
-              "src/lib/assets/fonts/albert-sans/AlbertSans-Variable.woff2",
+          preload: (asset) => {
+            if (asset.type === "font")
+              return (
+                asset.filename ===
+                "src/lib/assets/fonts/albert-sans/AlbertSans-Variable.woff2"
+              );
+            if (
+              asset.type === "js" &&
+              (marketing || event.route.id === "/(agora)/manage")
+            )
+              return !asset.path.includes("/immutable/chunks/");
+            return true;
+          },
           transformPageChunk: ({ html }) =>
             html
               .replace("%lang%", locale)

@@ -108,6 +108,7 @@
         <enhanced:img
           src={partner.src}
           alt=""
+          loading="lazy"
           class="
             h-10 w-auto max-w-32 object-contain opacity-70 grayscale
             group-hover:opacity-100 group-hover:grayscale-0

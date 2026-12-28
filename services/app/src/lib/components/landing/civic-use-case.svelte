@@ -10,10 +10,10 @@
   import OpinionMapFigure from "$ui/landing/opinion-map-figure.svelte";
   import PlanningSection from "$ui/landing/planning-section.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
-  import ReadRetry from "$ui/shared/read-retry.svelte";
-  import Skeleton from "$ui/shared/skeleton.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ExampleCounts from "./example-counts.svelte";
+  import { bloquonsTout } from "./example-source.js";
   import {
     facilitationSkillFilename,
     facilitationSkillHref,
@@ -22,32 +22,8 @@
   import UseCasePrivacy from "./use-case-privacy.svelte";
   import WatercolorOpinionMap from "./watercolor-opinion-map.svelte";
 
-  const amplifyAddress = "sfcg-amplify-kg";
-  const importCounts = () => import("./amplify-counts.svelte");
-  let countsModule = $state.raw<ReturnType<typeof importCounts>>();
-
-  function loadCounts() {
-    countsModule = importCounts();
-  }
-
-  function loadCountsNearViewport(element: HTMLElement) {
-    if (typeof IntersectionObserver !== "function") {
-      loadCounts();
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        observer.disconnect();
-        loadCounts();
-      },
-      { rootMargin: "400px" },
-    );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }
+  const agridelo = { projectAddress: "agriculture-eau-grand-sud-ouest" };
+  const amplify = { projectAddress: "sfcg-amplify-kg" };
 
   const waterProjectPartners = [
     { name: "AgroToulouse", logo: agroToulouseLogo },
@@ -389,8 +365,11 @@
       <Text size="base" class="mb-4 text-secondary-foreground">
         {m.landing_civic_water_description()}
       </Text>
+      <div class="mb-4 text-primary-dark">
+        <ExampleCounts source={agridelo} />
+      </div>
       <GradientLink
-        href={localizeHref("/project/agriculture-eau-grand-sud-ouest")}
+        href={localizeHref(`/project/${agridelo.projectAddress}`)}
         underline
       >
         {m.landing_view_agora_project()}
@@ -454,29 +433,12 @@
         <Text size="base" class="text-secondary-foreground">
           {m.landing_civic_kyrgyzstan_description()}
         </Text>
-        <div class="mt-3" {@attach loadCountsNearViewport}>
-          {#snippet pending()}
-            <Skeleton class="h-5 w-64 max-w-full" />
-          {/snippet}
-          {#if countsModule}
-            {#await countsModule}
-              {@render pending()}
-            {:then { default: AmplifyCounts }}
-              <AmplifyCounts projectAddress={amplifyAddress} {pending} />
-            {:catch}
-              <ReadRetry
-                message={m.project_load_error()}
-                loading={false}
-                retry={loadCounts}
-              />
-            {/await}
-          {:else}
-            {@render pending()}
-          {/if}
+        <div class="mt-3 text-primary-dark">
+          <ExampleCounts source={amplify} />
         </div>
         <div class="mt-auto pt-4">
           <GradientLink
-            href={localizeHref(`/project/${amplifyAddress}`)}
+            href={localizeHref(`/project/${amplify.projectAddress}`)}
             underline
           >
             {m.landing_view_agora_project()}
@@ -499,9 +461,9 @@
         <Text size="base" class="text-secondary-foreground">
           {m.landing_civic_france_description()}
         </Text>
-        <Text size="sm" weight="semibold" class="mt-3 text-primary-dark">
-          {m.landing_civic_france_stats()}
-        </Text>
+        <div class="mt-3 text-primary-dark">
+          <ExampleCounts source={bloquonsTout} />
+        </div>
         <div class="mt-auto pt-4">
           <GradientLink
             href={localizeHref("/resources/bloquonstout")}

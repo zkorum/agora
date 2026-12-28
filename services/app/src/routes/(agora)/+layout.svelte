@@ -6,7 +6,7 @@
   } from "@tanstack/svelte-query";
   import { onDestroy, type Snippet } from "svelte";
 
-  import { sessionKey } from "#lib/api/active-session.js";
+  import { sessionKey } from "#lib/api/session-context.js";
   import { page } from "$app/state";
   import EmbedLayout from "$components/agora/embed-layout.svelte";
   import WorkspaceLayout from "$components/agora/workspace-layout.svelte";

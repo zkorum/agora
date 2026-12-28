@@ -3,12 +3,12 @@
 
   import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
 
+  import type { createConfiguredSessionClient } from "#lib/api/active-session.js";
   import {
-    createConfiguredSessionClient,
     deviceLogoutStorageKey,
-    provideSessionClientFactory,
+    provideSessionClient,
     sessionKey,
-  } from "#lib/api/active-session.js";
+  } from "#lib/api/session-context.js";
   import agoraIcon from "#lib/assets/agora-icon.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { baseLocale, getLocale, locales } from "#lib/paraglide/runtime.js";
@@ -21,6 +21,7 @@
   } from "$components/landing/app-entry.svelte.js";
   import Footer from "$components/landing/footer.svelte";
   import Header from "$components/landing/header.svelte";
+  import LandingSession from "$components/landing/landing-session.svelte";
   import { publicPageviewUrl } from "$logic/shared/public-pageview.js";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
 
@@ -30,8 +31,8 @@
 
   const client = new QueryClient();
   let sessionClient: ReturnType<typeof createConfiguredSessionClient>;
-  provideSessionClientFactory(() => {
-    sessionClient ??= createConfiguredSessionClient({ queryClient: client });
+  provideSessionClient((configure) => {
+    sessionClient ??= configure({ queryClient: client });
     return sessionClient;
   });
   const appEntry = createAppEntry();
@@ -241,20 +242,22 @@
   {#if isAgora || isActivityPreview || isLegal}
     {@render children()}
   {:else}
-    <div
-      class="
-        flex min-h-screen flex-col font-sans text-foreground
-        {isResources ? 'bg-resource-surface' : 'bg-background'}
-      "
-    >
-      <Header
-        hideOnScroll={true}
-        variant={isResources ? "resources" : "default"}
-      />
-      <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
-        {@render children()}
-      </main>
-      <Footer showFunding={!isResources} />
-    </div>
+    <LandingSession>
+      <div
+        class="
+          flex min-h-screen flex-col font-sans text-foreground
+          {isResources ? 'bg-resource-surface' : 'bg-background'}
+        "
+      >
+        <Header
+          hideOnScroll={true}
+          variant={isResources ? "resources" : "default"}
+        />
+        <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
+          {@render children()}
+        </main>
+        <Footer showFunding={!isResources} />
+      </div>
+    </LandingSession>
   {/if}
 </QueryClientProvider>

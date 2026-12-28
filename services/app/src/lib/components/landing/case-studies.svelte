@@ -5,6 +5,9 @@
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ExampleCounts from "./example-counts.svelte";
+  import { caseStudySource } from "./example-source.js";
+
   const caseStudies = [
     {
       slug: "bloquonstout",
@@ -38,13 +41,13 @@
       "
     >
       {#each caseStudies as { slug, title, date, month } (slug)}
-        <a
-          href={localizeHref(`/resources/${slug}`)}
+        {@const source = caseStudySource(slug)}
+        <article
           class="
             group relative flex min-h-64 min-w-0 flex-col justify-end
             overflow-hidden rounded-2xl bg-black
-            focus-visible:outline-2 focus-visible:outline-offset-4
-            focus-visible:outline-primary-base
+            focus-within:outline-2 focus-within:outline-offset-4
+            focus-within:outline-primary-base
           "
         >
           {#if slug === "bloquonstout"}
@@ -88,7 +91,7 @@
           {/if}
           <div
             class="
-              relative z-10 flex flex-col gap-2 bg-linear-to-b from-transparent
+              z-10 flex flex-col gap-2 bg-linear-to-b from-transparent
               via-black/65 via-[5rem] to-overlay-dark px-5 pt-24 pb-5
               wrap-anywhere
               lg:px-6 lg:pb-6
@@ -103,8 +106,16 @@
                 lg:text-xl
               "
             >
-              {title()}
+              <a
+                href={localizeHref(`/resources/${slug}`)}
+                class="after:absolute after:inset-0">{title()}</a
+              >
             </Text>
+            {#if source}
+              <div class="text-white">
+                <ExampleCounts {source} />
+              </div>
+            {/if}
             <div class="flex items-center justify-between gap-2">
               <Text size="base" element="span" class="text-white">
                 <time datetime={month}>{date()}</time>
@@ -118,7 +129,7 @@
               ></span>
             </div>
           </div>
-        </a>
+        </article>
       {/each}
     </div>
 

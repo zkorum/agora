@@ -1,6 +1,8 @@
 import type { ClientCaughtError, HandleClientError } from "@sveltejs/kit/hooks";
 import { config } from "zod/v4/core";
 
+import { mayHaveBrowserDevice } from "#lib/api/browser-device-presence.js";
+import { deLocalizeUrl } from "#lib/paraglide/runtime.js";
 import { sentryEnabled } from "#lib/sentry-enabled.js";
 import { type ErrorRoute, sentryOptions } from "#lib/sentry-options.js";
 import { isMarketingPage } from "#lib/seo.js";
@@ -8,10 +10,25 @@ import { page } from "$app/state";
 import { recoverFromDynamicImportError } from "$logic/shared/dynamic-import-error";
 import { initializeGraphemeSegmentation } from "$logic/shared/grapheme-compatibility.js";
 
-// Disable Zod's dynamic-code probe before route modules construct schemas.
 config({ jitless: true });
 
-export const init = initializeGraphemeSegmentation;
+async function preloadSessionModules() {
+  const { pathname } = deLocalizeUrl(new URL(location.href));
+  if (
+    pathname === "/manage" ||
+    (pathname === "/" && (await mayHaveBrowserDevice()))
+  ) {
+    await Promise.allSettled([
+      import("#lib/api/active-session.js"),
+      import("#lib/api/browser-ucan.js"),
+    ]);
+  }
+}
+
+export function init() {
+  void preloadSessionModules();
+  return initializeGraphemeSegmentation();
+}
 
 let sentryPromise: ReturnType<typeof initializeSentry> | undefined;
 
