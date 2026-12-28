@@ -1,7 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
-  import ConversationTypeHelp from "$components/shared/conversation-type-help.svelte";
   import SectionHeading from "$ui/landing/section-heading.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -89,9 +88,6 @@
         </li>
       {/each}
     </ul>
-    <div class="mt-4 text-center">
-      <ConversationTypeHelp />
-    </div>
     <div
       class="
         mt-6 grid gap-3
