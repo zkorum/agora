@@ -3,7 +3,6 @@
 
   import type { PostApiV1OrganizationProfileResponse } from "#lib/api/generated/types.gen.js";
   import { organizationMembershipsQueryOptions } from "#lib/api/organization-roster.js";
-  import * as m from "#lib/paraglide/messages.js";
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { projectHttpsUrlSchema } from "$logic/agora/project-fields.js";
@@ -12,11 +11,10 @@
   import { websiteLinkTarget } from "$ui/shared/link-target.js";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
-  import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import { organizationImageFallback } from "./organization-image.js";
-  import { membershipHref, profileHref } from "./organization-links.js";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import { membershipHref } from "./organization-links.js";
+  import OrganizationLogo from "./organization-logo.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -48,13 +46,6 @@
           (org) => org.organizationSlugId === profile.organizationSlugId,
         )
       : undefined,
-  );
-  const canEdit = $derived(
-    membership?.organizationHandle === profile.organizationHandle &&
-      organizationRoleHasCapability({
-        role: membership.role,
-        capability: "organization_manage_profile",
-      }),
   );
   const website = $derived(
     projectHttpsUrlSchema.safeParse(profile.websiteUrl).data,
@@ -88,14 +79,15 @@
       />
     {/key}
   {/if}
-  <div class="flex w-full items-start gap-1">
-    <ParticipantCreditMark
-      credit={{ name: profile.displayName, image: profile.imageUrl }}
-      size="tile"
+  <div class="flex w-full flex-wrap items-start gap-2">
+    <OrganizationLogo
+      name={profile.displayName}
+      image={profile.imageUrl}
+      size="large"
     />
     <div
       class="
-        flex min-w-0 flex-1 flex-wrap items-center justify-end
+        flex min-w-0 grow basis-24 flex-wrap items-center justify-end
         md:gap-1
       "
     >
@@ -106,49 +98,17 @@
         />
       {/if}
       <RefreshButton onrefresh={refresh} />
-      <div
-        class="
-          flex max-w-full items-center
-          md:gap-1
-        "
-      >
-        {#if canEdit}
-          <Button
-            href={profileHref(profile.organizationSlugId)}
-            aria-label={m.org_profile_edit()}
-            size="control"
-            variant="ghost"
-            class="
-              max-md:size-10 max-md:shrink-0
-              max-md:[&&]:px-0
-            "
-          >
-            <span
-              class="icon-[lucide--pencil] size-4 shrink-0"
-              aria-hidden="true"
-            ></span>
-            <span
-              class="
-                wrap-anywhere whitespace-normal
-                max-md:hidden
-              ">{m.org_public_edit()}</span
-            >
-          </Button>
-        {/if}
-        <AbuseMenu
-          target={{
-            kind: "organization",
-            organizationSlugId: profile.organizationSlugId,
-            organizationHandle: profile.organizationHandle,
-            field: "other",
-          }}
-          displayedText={[
-            profile.displayName,
-            profile.description,
-            website,
-          ].join("\n")}
-        />
-      </div>
+      <AbuseMenu
+        target={{
+          kind: "organization",
+          organizationSlugId: profile.organizationSlugId,
+          organizationHandle: profile.organizationHandle,
+          field: "other",
+        }}
+        displayedText={[profile.displayName, profile.description, website].join(
+          "\n",
+        )}
+      />
     </div>
   </div>
   <div class="grid max-w-full min-w-0 gap-1">

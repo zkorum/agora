@@ -18,8 +18,8 @@
   import AbuseMenu from "./abuse-menu.svelte";
   import type { ReportSelection, Target } from "./abuse-report.js";
   import AbuseReportDialog from "./abuse-report-dialog.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import { isSameTabClick } from "./organization-navigation.js";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import ParticipantProjectContact from "./participant-project-contact.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
 
@@ -180,16 +180,22 @@
     class="
       flex min-w-0 flex-1 items-center gap-2 py-1
       sm:gap-3
-      @max-[12rem]:flex-col @max-[12rem]:items-start
+      @max-3xs:flex-col @max-3xs:items-start
     "
   >
     <span
       class="
-        flex min-w-12 shrink-0 justify-center
-        @min-[12rem]:group-has-[li_img]/credits:w-20
+        flex w-12 max-w-full shrink-0 justify-center
+        group-has-[li_img]/credits:w-28
+        @max-3xs:justify-start
       "
     >
-      <ParticipantCreditMark {credit} size="detail" />
+      <OrganizationLogo
+        name={credit.name}
+        image={credit.image}
+        initials={credit.initials}
+        size="detail"
+      />
     </span>
     <span
       class="
@@ -211,7 +217,12 @@
     bind:ref={opener}
   >
     {#each credits.slice(0, 3) as credit (credit)}
-      <ParticipantCreditMark {credit} size="summary" />
+      <OrganizationLogo
+        name={credit.name}
+        image={credit.image}
+        initials={credit.initials}
+        size="summary"
+      />
     {/each}
   </OrganizationSummaryButton>
   {#if open !== undefined}

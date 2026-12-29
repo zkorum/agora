@@ -13,20 +13,21 @@
   import { browser } from "$app/env";
   import { goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
-  import { exploreSearchQuery } from "$logic/agora/participant-paths.js";
+  import {
+    exploreOrganizationHref,
+    exploreSearchQuery,
+  } from "$logic/agora/participant-paths.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import Button from "$ui/shared/button.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
-  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
+  import ExploreControls from "./explore-controls.svelte";
   import ExploreOrganizations from "./explore-organizations.svelte";
   import { exploreProjectRows } from "./explore-project-rows.js";
   import ExploreProjectSection from "./explore-project-section.svelte";
-  import { loadMoreLinks } from "./load-more-links.js";
   import PublicOrganizationHeader from "./public-organization-header.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -114,23 +115,6 @@
   const readScope = $derived(
     JSON.stringify(["organization", organizationHandle, locale, search]),
   );
-
-  async function loadMoreProjects() {
-    if (result.isFetching || !result.hasNextPage) return;
-    const scope = readScope;
-    const before = new Set(rows.map(({ href }) => href));
-    const loaded = await loadMore();
-    if (scope !== readScope || loaded.isError) return;
-    return exploreProjectRows(
-      loaded.data?.pages.filter((p) => "projects" in p),
-    ).find(({ href }) => !before.has(href))?.href;
-  }
-
-  async function retryProjects() {
-    if (result.isFetchNextPageError) return await loadMoreProjects();
-    await refresh();
-    return undefined;
-  }
 </script>
 
 <svelte:head><title>{title} · Agora</title></svelte:head>
@@ -146,7 +130,8 @@
 {/snippet}
 
 <div
-  data-paged-links
+  data-explore-results
+  tabindex="-1"
   class={[
     `
       grid min-w-0 grid-cols-1 content-start p-4
@@ -157,13 +142,7 @@
 >
   {#if unavailable}
     <WorkspacePageHeading {title} onrefresh={refresh} />
-    {#if failed}
-      <ReadRetry
-        message={m.authoring_action_failed()}
-        loading={result.isFetching}
-        retry={() => void refresh()}
-      />
-    {:else}
+    {#if !failed}
       <p role="status">{m.org_public_unavailable()}</p>
     {/if}
   {:else if organizationHandle}
@@ -215,15 +194,11 @@
         {rows}
         layout={layout.value}
         {pending}
-        {failed}
+        failed={false}
         busy={result.isFetching}
-        loadingMore={result.isFetchingNextPage}
         {interactive}
-        retry={retryProjects}
         {refresh}
         {readScope}
-        loadMore={result.hasNextPage ? loadMoreProjects : undefined}
-        autoLoad
       />
       {#if profile && !rows.length && !pending && !failed && !result.hasNextPage}
         <p role="status" class="text-ink-light">
@@ -254,25 +229,29 @@
     {:else if !result.hasNextPage && !failed}
       <p role="status">{m.explore_no_organizations()}</p>
     {/if}
-    {#if failed && !result.isFetchNextPageError}
-      <ReadRetry
-        message={m.authoring_action_failed()}
-        loading={result.isFetching}
-        retry={() => void refresh()}
-      />
-    {:else}
-      {#if failed}
-        <p role="status">{m.authoring_action_failed()}</p>
-      {/if}
-      <InfiniteScroll
-        more={result.hasNextPage}
-        busy={result.isFetching}
-        loadingMore={result.isFetchingNextPage}
-        failed={result.isFetchNextPageError}
-        {loadMore}
-        onmanual={(event: MouseEvent) =>
-          void loadMoreLinks({ event, load: loadMore })}
-      />
-    {/if}
   {/if}
+  <ExploreControls
+    hrefs={organizationHandle
+      ? rows.map(({ href }) => href)
+      : organizations.map((org) =>
+          exploreOrganizationHref(org.organizationHandle),
+        )}
+    failure={!failed || result.isFetchNextPageError
+      ? undefined
+      : profile
+        ? m.explore_projects_load_failed()
+        : organizationHandle
+          ? m.explore_organization_load_failed()
+          : m.project_create_options_error()}
+    pagingFailure={result.isFetchNextPageError
+      ? organizationHandle
+        ? m.explore_more_projects_failed()
+        : m.explore_more_organizations_failed()
+      : undefined}
+    busy={result.isFetching}
+    loadingMore={result.isFetchingNextPage}
+    {interactive}
+    {refresh}
+    loadMore={result.hasNextPage ? loadMore : undefined}
+  />
 </div>

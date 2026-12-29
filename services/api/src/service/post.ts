@@ -1,4 +1,4 @@
-// Interact with a conversation (= post)
+import { recordProjectEvent } from "./inboxEvents.js";
 import { getEffectiveConversationParticipationModeWithProjectLookup } from "./conversationParticipationMode.js";
 import { effectiveConversationIndexingWithProjectLookup } from "./conversationDiscovery.js";
 import { type PostgresJsDatabase as PostgresDatabase } from "drizzle-orm/postgres-js";
@@ -710,6 +710,13 @@ export async function createNewPost({
                 targetConversationId: insertedConversationId,
             });
         }
+        await recordProjectEvent({
+            tx,
+            actorId: authorId,
+            projectId: target.projectId,
+            conversationId: insertedConversationId,
+            kind: "published",
+        });
         const sourceClose = linkedSource?.closeSourceOnPublish
             ? await closeConversationInTransaction({
                   tx,
@@ -859,6 +866,7 @@ export async function cleanupRemovedConversationExports({
 }
 
 interface CloseConversationProps {
+    actorId?: string;
     db: PostgresDatabase;
     conversationSlugId: string;
     valkey: Valkey | undefined;
@@ -866,13 +874,14 @@ interface CloseConversationProps {
 }
 
 export async function closeConversation({
+    actorId,
     db,
     conversationSlugId,
     valkey,
     voteBuffer,
 }: CloseConversationProps): Promise<CloseConversationResponse> {
     const transitioned = await getPrimaryDatabase(db).transaction((tx) =>
-        closeConversationInTransaction({ tx, conversationSlugId }),
+        closeConversationInTransaction({ tx, conversationSlugId, actorId }),
     );
     if (!transitioned.transitioned)
         return { success: false, reason: transitioned.reason };
@@ -881,9 +890,11 @@ export async function closeConversation({
 }
 
 export async function closeConversationInTransaction({
+    actorId,
     tx,
     conversationSlugId,
 }: {
+    actorId?: string;
     tx: PostgresTransaction;
     conversationSlugId: string;
 }): Promise<
@@ -915,6 +926,7 @@ export async function closeConversationInTransaction({
         )
         .returning({
             id: conversationTable.id,
+            projectId: conversationTable.projectId,
             isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
             participationMode:
                 getEffectiveConversationParticipationModeWithProjectLookup(tx),
@@ -939,6 +951,14 @@ export async function closeConversationInTransaction({
             reason: current.isImporting ? "not_allowed" : "already_closed",
         };
     }
+    if (actorId)
+        await recordProjectEvent({
+            tx,
+            actorId,
+            projectId: conversation.projectId,
+            conversationId: conversation.id,
+            kind: "closed",
+        });
     const typeSettings = await fetchCurrentConversationTypeSettings({
         db: tx,
         conversationId: conversation.id,
@@ -1045,12 +1065,14 @@ export async function finishConversationClose({
 }
 
 interface OpenConversationProps {
+    actorId?: string;
     db: PostgresDatabase;
     conversationSlugId: string;
     valkey: Valkey | undefined;
 }
 
 export async function openConversation({
+    actorId,
     db,
     conversationSlugId,
     valkey,
@@ -1075,6 +1097,7 @@ export async function openConversation({
             )
             .returning({
                 id: conversationTable.id,
+                projectId: conversationTable.projectId,
                 isIndexed: effectiveConversationIndexingWithProjectLookup(tx),
                 participationMode:
                     getEffectiveConversationParticipationModeWithProjectLookup(
@@ -1097,6 +1120,14 @@ export async function openConversation({
             return false;
         }
 
+        if (actorId)
+            await recordProjectEvent({
+                tx,
+                actorId,
+                projectId: conversation.projectId,
+                conversationId: conversation.id,
+                kind: "reopened",
+            });
         const typeSettings = await requireUsableActivity({
             tx,
             conversationId: conversation.id,

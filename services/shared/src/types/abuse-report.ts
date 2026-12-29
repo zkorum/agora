@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { organizationHandle } from "./organization-handles.js";
 import { projectAddressSchema } from "./project-links.js";
-import { zodSlugId } from "./zod-slug-id.js";
+import { shortSlugIdSchema, zodSlugId } from "./zod-slug-id.js";
 
 const contribution = z.strictObject({
     conversationSlugId: zodSlugId,
@@ -36,7 +36,7 @@ export const abuseTarget = z.discriminatedUnion("kind", [
     z.strictObject({
         kind: z.literal("organization"),
         organizationHandle,
-        organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+        organizationSlugId: shortSlugIdSchema,
         field: z.enum([
             "identity",
             "description",

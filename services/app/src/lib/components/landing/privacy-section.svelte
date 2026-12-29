@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import GradientText from "$ui/shared/gradient-text.svelte";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import Text from "$ui/shared/text.svelte";
 
   import OpenSourceDescription from "./open-source-description.svelte";
@@ -8,19 +8,17 @@
 
 <section
   id="privacy"
-  class="
-    scroll-mt-24 px-4 wrap-anywhere
-    sm:px-8 sm:pb-12
-  "
+  class="scroll-mt-24 wrap-anywhere"
   aria-labelledby="privacy-heading"
 >
   <div class="mx-auto max-w-280">
-    <h2 id="privacy-heading" class="text-xl font-bold">
-      <GradientText>{m.landing_civic_trust_heading()}</GradientText>
-    </h2>
+    <SectionHeading
+      id="privacy-heading"
+      label={m.landing_civic_trust_heading()}
+    />
     <div
       class="
-        mt-8 grid gap-6
+        grid gap-6
         md:grid-cols-3
       "
     >
@@ -37,7 +35,7 @@
         <Text element="h3" size="lg" weight="semibold" class="text-ink-base">
           {m.landing_civic_trust_private()}
         </Text>
-        <Text size="base" class="mt-2 text-secondary-foreground">
+        <Text size="base" class="mt-2 text-pretty text-secondary-foreground">
           {m.landing_civic_trust_private_description()}
         </Text>
       </article>
@@ -54,7 +52,7 @@
         <Text element="h3" size="lg" weight="semibold" class="text-ink-base">
           {m.landing_civic_trust_verified()}
         </Text>
-        <Text size="base" class="mt-2 text-secondary-foreground">
+        <Text size="base" class="mt-2 text-pretty text-secondary-foreground">
           {m.landing_civic_trust_verified_description()}
         </Text>
       </article>
@@ -71,7 +69,7 @@
         <Text element="h3" size="lg" weight="semibold" class="text-ink-base">
           {m.landing_civic_trust_open()}
         </Text>
-        <Text size="base" class="mt-2 text-secondary-foreground">
+        <Text size="base" class="mt-2 text-pretty text-secondary-foreground">
           <OpenSourceDescription />
         </Text>
       </article>

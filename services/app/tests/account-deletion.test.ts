@@ -48,7 +48,7 @@ test("mobile deletion stays in Settings and Forward rechecks eligibility", async
     route.fulfill({
       json: {
         blockingOrganizations: [
-          { organizationSlugId: "test-organization-slug", name: "Town hall" },
+          { organizationSlugId: "testOrg", name: "Town hall" },
         ],
       },
     }),
@@ -138,7 +138,7 @@ test("a lost deletion reply protects both tabs before the signed check finishes,
             title: "Private budget",
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             access: "managing",
             conversationCount: 0,
           },

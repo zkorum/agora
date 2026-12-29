@@ -37,6 +37,7 @@ export const applicationErrorMessages = {
     opinionNotification: "Failed to deliver new opinion notifications",
     streamClose: "Failed to close realtime stream",
     streamReplay: "Failed to replay realtime events",
+    projectStats: "Failed to refresh live project statistics",
     documentRecovery: "[ProjectDocument] Publication recovery failed",
     exportCleanup: "Failed to clean up expired exports",
     exportObjectCleanup: "Failed to clean up export object",

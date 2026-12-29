@@ -44,7 +44,7 @@ test.beforeEach(async ({ page }) => {
 test("deletion during editing closes both editors and offers a way back without submitting", async ({
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const organizationHandle = "town-council";
   let deleted = false;
   let writes = 0;
@@ -118,7 +118,7 @@ test("the live profile stages images only on Save and checks a lost response wit
   page,
 }) => {
   const staleAssignments = watchStaleAssignmentWarnings(page);
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const organizationHandle = "town-council";
   const updatedName = "Town Council Assembly";
   const websiteUrl = "https://council.example.org";
@@ -304,7 +304,7 @@ test("the live profile stages images only on Save and checks a lost response wit
 test("a confirmed handle replaces cached profile links even when refresh fails", async ({
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const organizationHandle = "old-town";
   let saved = false;
   await page.route("**/api/v1/organization/memberships/list", (route) =>
@@ -365,7 +365,7 @@ test("revoked profile access clears both editors and never revives a draft on re
   context,
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const published = {
     organizationHandle: "town-council",
     defaultLanguageCode: "en",
@@ -498,7 +498,7 @@ test("revoked profile access clears both editors and never revives a draft on re
 test("an expired image stays in the draft and is restaged only on the next Save", async ({
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const published: PostApiV1OrganizationProfileEditGetResponse = {
     organizationHandle: "town-council",
     defaultLanguageCode: "en",
@@ -576,7 +576,7 @@ test("a profile conflict keeps the draft, shows saved values, and waits for anot
   page,
 }) => {
   const staleAssignments = watchStaleAssignmentWarnings(page);
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const organizationHandle = "town-council";
   const myName = "My draft name";
   const savedDescription = "Another editor’s description";
@@ -732,7 +732,7 @@ test("a profile conflict keeps the draft, shows saved values, and waits for anot
 test("a profile save keeps unrelated updates, rechecks a race and skips an already satisfied edit", async ({
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   let published: PostApiV1OrganizationProfileEditGetResponse = {
     organizationHandle: "town-council",
     defaultLanguageCode: "en",
@@ -797,7 +797,7 @@ test("a profile save keeps unrelated updates, rechecks a race and skips an alrea
 test("a failed reread after a stale save leaves the draft editable and retries only the read", async ({
   page,
 }) => {
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const published = {
     organizationHandle: "town-council",
     defaultLanguageCode: "en",

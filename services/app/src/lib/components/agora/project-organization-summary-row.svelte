@@ -9,7 +9,7 @@
   import Spinner from "$ui/shared/spinner.svelte";
 
   import { managementProjectSlugHref } from "./management-navigation.js";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import { projectSettingsHash } from "./project-settings-target.js";
 
   let {
@@ -94,7 +94,11 @@
       {#if typeof value === "string"}
         {value}
       {:else if value}
-        <ParticipantCreditMark credit={value} size="compact" />
+        <OrganizationLogo
+          name={value.name}
+          image={value.image}
+          size="compact"
+        />
         <span
           class="
             flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2

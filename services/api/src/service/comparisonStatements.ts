@@ -19,6 +19,7 @@ import { createRankingItem, nativeRankingItemContent } from "./rankingItem.js";
 import { lockRankingScoringConfig } from "./comparison.js";
 import { scheduleRankingStatsRefresh } from "./comparisonQueue.js";
 import { queueComparisonItemsUpdatedEvent } from "./realtimeEventOutbox.js";
+import { recordInboxContribution } from "./inboxContribution.js";
 
 export async function createComparisonStatement({
     db,
@@ -66,8 +67,8 @@ export async function createComparisonStatement({
         userAgent,
         now,
         currentDisplayLanguage,
-        persist: async ({ participantId, ...context }) =>
-            await publishComparisonStatement({
+        persist: async ({ participantId, ...context }) => {
+            const published = await publishComparisonStatement({
                 ...context,
                 newSourceVersion: request.newSourceVersion,
                 authorId: participantId,
@@ -80,7 +81,15 @@ export async function createComparisonStatement({
                     },
                     sourceLanguageMetadata,
                 }),
-            }),
+            });
+            await recordInboxContribution({
+                tx: context.tx,
+                conversationId: published.conversationId,
+                contributionSlugId: published.item.slugId,
+                edit: false,
+            });
+            return published;
+        },
     });
     if (!result.success) return result;
     void scheduleRankingStatsRefresh({

@@ -2,7 +2,7 @@ import * as m from "#lib/paraglide/messages.js";
 import { getLocale } from "#lib/paraglide/runtime.js";
 import type { LinkedConversationSource } from "$logic/agora/linked-conversation.js";
 import { formatExactAmount } from "$logic/shared/format-amount.js";
-import { conversationKinds } from "$ui/agora/conversation-kinds.js";
+import { conversationKinds } from "$ui/shared/conversation-kinds.js";
 
 export interface OrderHint {
   readonly label: string;

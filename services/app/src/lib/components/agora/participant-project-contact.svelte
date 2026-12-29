@@ -6,7 +6,7 @@
   import Icon from "$ui/shared/icon.svelte";
   import { websiteLinkTarget } from "$ui/shared/link-target.js";
 
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
 
   let {
     contact,
@@ -53,7 +53,7 @@
         @max-[12rem]:flex-col @max-[12rem]:items-start
       "
     >
-      <ParticipantCreditMark credit={{ name, image: contact.imageUrl }} />
+      <OrganizationLogo {name} image={contact.imageUrl} />
       <div class="min-w-0 wrap-anywhere">
         <p dir="auto" class="font-semibold">{name}</p>
         {#if subtitle}

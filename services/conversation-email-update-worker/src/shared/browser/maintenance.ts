@@ -4,13 +4,17 @@ let statusUrl: URL | undefined;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 function scheduleCheck(): void {
-    timer = setTimeout(checkStatus, 30_000);
+    timer = setTimeout(() => {
+        void checkStatus();
+    }, 30_000);
 }
 
 async function checkStatus(): Promise<void> {
     if (!statusUrl) return;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8_000);
+    const timeout = setTimeout(() => {
+        controller.abort();
+    }, 8_000);
     try {
         const response = await fetch(statusUrl, {
             cache: "no-store",

@@ -8,9 +8,9 @@
   import { compatibleLinkedSource } from "$logic/agora/linked-conversation.js";
   import { participantConversationHref } from "$logic/agora/participant-paths.js";
   import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import { conversationKinds } from "$ui/shared/conversation-kinds.js";
   import Icon from "$ui/shared/icon.svelte";
 
   import ManagementLivePageLink from "./management-live-page-link.svelte";

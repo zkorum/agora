@@ -397,6 +397,7 @@
           if (open && document.activeElement?.id === formId) editor?.focus();
         }}
         label={m.authoring_statement()}
+        hideLabel={original === undefined && !resumedDraft}
         value={draft}
         onValueChange={(value: string) => {
           draft = value;

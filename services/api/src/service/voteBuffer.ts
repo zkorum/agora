@@ -180,7 +180,6 @@ type VoteOptionCounts = Pick<
 
 interface StatementVoteDelta extends VoteOptionCounts {
     eligibleVoterDelta: number;
-    addedSeedVoterIds: Set<string>;
 }
 
 function getVoteNotificationProgress({
@@ -997,7 +996,6 @@ export function createVoteBuffer({
                             numDisagrees: 0,
                             numPasses: 0,
                             eligibleVoterDelta: 0,
-                            addedSeedVoterIds: new Set<string>(),
                         };
                         const voterDelta =
                             delta.numAgrees +
@@ -1008,11 +1006,6 @@ export function createVoteBuffer({
                             source.authorId !== data.vote.userId
                         ) {
                             currentDelta.eligibleVoterDelta += voterDelta;
-                            if (source.isSeed && voterDelta > 0) {
-                                currentDelta.addedSeedVoterIds.add(
-                                    data.vote.userId,
-                                );
-                            }
                         }
                         currentDelta.numAgrees += delta.numAgrees;
                         currentDelta.numDisagrees += delta.numDisagrees;
@@ -1116,13 +1109,7 @@ export function createVoteBuffer({
                                 contentId: source.contentId,
                                 numVotes: milestone,
                             };
-                            if (source.isSeed) {
-                                milestones.push({
-                                    ...target,
-                                    isSeed: true,
-                                    addedVoterIds: delta.addedSeedVoterIds,
-                                });
-                            } else if (source.authorId !== null) {
+                            if (!source.isSeed && source.authorId !== null) {
                                 milestones.push({
                                     ...target,
                                     isSeed: false,

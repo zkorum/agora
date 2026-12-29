@@ -366,6 +366,10 @@
   --tw-prose-counters: var(--foreground);
   --tw-prose-bullets: var(--foreground);
   --tw-prose-captions: var(--secondary-foreground);
+
+  .text-center > img + p {
+    @apply text-start;
+  }
 }
 
 .resource-comparison {
@@ -388,7 +392,7 @@
   }
 
   span {
-    @apply block text-sm;
+    @apply block text-start text-sm;
   }
 }
 
@@ -539,17 +543,16 @@
   }
 }
 
-/* Secondary/inverse gradient (light backgrounds) */
 @utility gradient-secondary {
   background: linear-gradient(
     153.64deg,
     var(--gradient-light-purple) 46.449%,
     var(--gradient-light-blue) 100.1%
   );
-  transition: background 150ms ease-out;
-  &:hover {
-    background: linear-gradient(153.64deg, #e5e1f7 46.449%, #dbe9fc 100.1%);
-  }
+}
+
+@utility gradient-secondary-hover {
+  background: linear-gradient(153.64deg, #e5e1f7 46.449%, #dbe9fc 100.1%);
 }
 
 /* Project banners share the same stops in cards, headers and swatches. */

@@ -21,12 +21,12 @@ const path = `/manage/project/${projectSlugId}/settings`;
 const management = "**/api/v1/project/management";
 const ownership = `${management}/ownership`;
 const council = {
-  organizationSlugId: "senderOrganization000A",
+  organizationSlugId: "senderA",
   organizationHandle: "river_council",
   name: "River Council",
 };
 const parks = {
-  organizationSlugId: "senderOrganization000B",
+  organizationSlugId: "senderB",
   organizationHandle: "city_parks",
   name: "City Parks",
 };
@@ -343,7 +343,7 @@ test("organization search distinguishes owners, pending invites, direct addition
   const { section, opener, dialog } = await settings({ page, saved });
   const club = {
     name: "Hiking Club",
-    organizationSlugId: "targetOrganization000C",
+    organizationSlugId: "targetC",
   };
   await page.route(`${ownership}/search`, (route) => {
     expectBearerToken(route.request());
@@ -352,7 +352,7 @@ test("organization search distinguishes owners, pending invites, direct addition
         { ...council, action: "owner" },
         {
           name: "Museum",
-          organizationSlugId: "targetOrganization000D",
+          organizationSlugId: "targetD",
           action: "pending",
         },
         { ...parks, action: "add" },
@@ -433,7 +433,7 @@ test("compact ownership lists prioritize admins and recent invitations, with loc
 }) => {
   const owners = Array.from({ length: 13 }, (_, index) => ({
     name: `Park district ${String(index)}`,
-    organizationSlugId: `owner${String(index)}`.padEnd(22, "x"),
+    organizationSlugId: `owner${String(index)}`.padEnd(7, "x"),
     organizationHandle: `district_${String(index)}`,
   }));
   const saved: Ownership = {

@@ -31,6 +31,7 @@ import {
 } from "$logic/agora/participant-paths.js";
 
 import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
+import { moderationContributionHash } from "./management-navigation.js";
 import { getProjectManagementSession } from "./project-management-session.js";
 
 type Request = PostApiV1ConversationManagementModerationFeedData["body"];
@@ -81,23 +82,39 @@ export function createModerationFeed(getSlug: () => string | undefined) {
   });
   let deniedResource = $state.raw<typeof resource>();
   const revoked = $derived(deniedResource === resource);
-  // Kit snapshots persist to session storage. Keep private wording only in
-  // this account's in-memory cache, including on Back navigation.
   const selectionKey = $derived([...resource, "selection"]);
   const savedSelection = createQuery<Selection>(() => ({
     queryKey: selectionKey,
     queryFn: skipToken,
     meta,
   }));
+  const location = $derived(page.shallow?.url ?? page.url);
+  const linkedFilter = $derived.by(() => {
+    if (!slug) return;
+    const filter = location.searchParams.get("filter");
+    return filter === "visible" || filter === "pending" ? filter : undefined;
+  });
   let selection = $derived<Selection>(
-    savedSelection.data ?? {
-      filter: "all",
-      search: "",
-    },
+    linkedFilter
+      ? { filter: linkedFilter, search: "" }
+      : (savedSelection.data ?? { filter: "all", search: "" }),
   );
   function apply(next: Selection) {
     selection = next;
     cache.setQueryData(selectionKey, next);
+  }
+
+  function revealContribution(node: HTMLElement) {
+    const frame = requestAnimationFrame(() => {
+      if (!node.isConnected || document.activeElement !== document.body) return;
+      node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: "center" });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      node.removeAttribute("tabindex");
+    };
   }
   const headers = $derived(apiLanguageHeaders(getDisplayLocale()));
   const queryKey = $derived([
@@ -357,6 +374,15 @@ export function createModerationFeed(getSlug: () => string | undefined) {
   }
   return {
     query,
+    get linkedFilter() {
+      return linkedFilter;
+    },
+    contributionTarget(contributionSlugId: string) {
+      return linkedFilter === "visible" &&
+        location.hash === moderationContributionHash(contributionSlugId)
+        ? revealContribution
+        : undefined;
+    },
     contributionActions,
     get restrictionsToggle() {
       return restrictionsToggle;

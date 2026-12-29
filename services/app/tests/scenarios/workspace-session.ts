@@ -95,7 +95,7 @@ export async function mockManagedProject({
             title: "Town planning",
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Planning team"],
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 1,
           },
         ],

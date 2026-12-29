@@ -238,7 +238,7 @@
     if (!client || !active() || !showForm || !canCreate || !language) return;
     const existing = pending;
     if (existing && !canRetry) return;
-    const organizationSlugId = existing ?? generateRandomSlugId(16);
+    const organizationSlugId = existing ?? generateRandomSlugId();
     submitting = true;
     check = "idle";
     setPending(organizationSlugId);

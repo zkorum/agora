@@ -4,8 +4,8 @@ description: "يمكن لبراهين المعرفة الصفرية حماية �
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 ما تَعِد به [براهين المعرفة الصفرية (ZKP)](https://en.wikipedia.org/wiki/Zero-knowledge_proof) حقيقي: يمكن للشخص أن يثبت أنه مؤهّل للمشاركة، أو أنه شخص فريد، أو أنه تجاوز عمرًا معيّنًا، أو أنه مقيم في ولاية قضائية ما، من دون كشف أيّ بيانات شخصية تحدّد هويته (PII).

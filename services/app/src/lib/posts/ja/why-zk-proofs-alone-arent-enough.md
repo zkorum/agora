@@ -4,8 +4,8 @@ description: "ゼロ知識証明は証明そのものを守れますが、市民
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 [ゼロ知識証明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)は、プライバシーへの完全な答えとして語られることがあります。市民技術の文脈では、その約束はとくに魅力的です。人は、個人情報を一切開示することなく、参加資格があること、一意の人物であること、一定年齢以上であること、あるいは特定の地域の住民であることを証明できます。

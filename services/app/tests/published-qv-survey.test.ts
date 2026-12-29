@@ -393,6 +393,26 @@ test("published Preview preserves the frame on refresh but replaces changed cont
   }
   await (await finished).finished();
   expect(originalFrame?.isDetached()).toBe(false);
+  let contextAvailable = false;
+  await page.route(contextPath, (route) =>
+    contextAvailable ? route.fallback() : route.fulfill({ status: 503 }),
+  );
+  await refresh();
+  const stale = page.getByText(messages.activity_preview_refresh_failed);
+  await expect(stale).toBeVisible();
+  expect(originalFrame?.isDetached()).toBe(false);
+  const dialog = page.getByRole("dialog", {
+    name: messages.activity_preview_title,
+  });
+  contextAvailable = true;
+  await dialog
+    .getByRole("button", { name: messages.auth_retry })
+    .press("Enter");
+  await expect(stale).toBeHidden();
+  await expect(
+    dialog.getByRole("button", { name: messages.activity_preview_exit }),
+  ).toBeFocused();
+  expect(originalFrame?.isDetached()).toBe(false);
   title = "New park improvements";
   await refresh();
   await expect(

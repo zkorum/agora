@@ -4,8 +4,8 @@ description: "Les preuves à divulgation nulle de connaissance protègent la pre
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 Les [preuves à divulgation nulle de connaissance](https://en.wikipedia.org/wiki/Zero-knowledge_proof), ou preuves zero-knowledge (ZKP), sont souvent présentées comme une réponse complète à la protection de la vie privée. Dans les technologies civiques, la promesse est particulièrement forte : une personne peut prouver qu'elle est éligible pour participer, qu'elle est unique, qu'elle a plus d'un certain âge ou qu'elle réside dans une juridiction, sans révéler tout le contenu de son document d'identité.

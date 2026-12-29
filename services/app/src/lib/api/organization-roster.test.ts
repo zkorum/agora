@@ -13,7 +13,7 @@ import {
 
 it("keeps localized names but removes withdrawn roles and public links from every cached language", async () => {
   const cache = new QueryClient();
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const organizationHandle = "river_council";
   const scope = {
     getUserId: () => "member",
@@ -76,7 +76,7 @@ it("returns the typed invitation rejection without exposing the response body", 
     createOrganizationInvitation({
       client,
       body: {
-        organizationSlugId: "test-organization-slug",
+        organizationSlugId: "testOrg",
         email: "disposable@example.org",
         role: "moderator",
       },
@@ -87,7 +87,7 @@ it("returns the typed invitation rejection without exposing the response body", 
 
 it("discards cached private details when the account has no membership record", async () => {
   const cache = new QueryClient();
-  const organizationSlugId = "test-organization-slug";
+  const organizationSlugId = "testOrg";
   const org = { organizationSlugId, name: "Town council" };
   const scope = {
     organizationSlugId,
@@ -132,7 +132,7 @@ it("a delayed explanation of a denial cannot cancel a newer profile read", async
   const status = Promise.withResolvers<Response>();
   const profile = Promise.withResolvers<Response>();
   const scope = {
-    organizationSlugId: "test-organization-slug",
+    organizationSlugId: "testOrg",
     getUserId: () => "account",
     onSessionError: vi.fn(),
     client: createApiClient({
@@ -169,7 +169,7 @@ it.each(["list", "status"])(
   "keeps the roster but drops admin controls and addresses when the membership %s confirms a demotion",
   async (source) => {
     const cache = new QueryClient();
-    const organizationSlugId = "test-organization-slug";
+    const organizationSlugId = "testOrg";
     const late = Promise.withResolvers<Response>();
     const started = Promise.withResolvers<undefined>();
     const previous = {

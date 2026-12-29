@@ -1,10 +1,9 @@
 import type { Snippet } from "svelte";
 
 import * as m from "#lib/paraglide/messages.js";
+import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 
-export type ConversationBadgeSnippet = Snippet<
-  [kind: "gathering" | "polis" | "prioritizing"]
->;
+export type ConversationBadgeSnippet = Snippet<[kind: ConversationViewKind]>;
 
 export const useCases = [
   {

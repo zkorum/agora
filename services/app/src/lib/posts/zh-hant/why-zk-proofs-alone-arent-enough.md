@@ -4,8 +4,8 @@ description: "零知識證明可以保護憑證證明本身，但公民平台還
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 [零知識證明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)（ZKP）的承諾是真實的：一個人可以證明自己有資格參與、是唯一的真實個體、超過某個年齡，或居住在某個司法轄區，而無須透露任何可識別個人身分的資訊（PII）。

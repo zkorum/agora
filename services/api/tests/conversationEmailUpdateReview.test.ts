@@ -1451,7 +1451,7 @@ describe("locked Conversation Email Update reviews", () => {
             kind: "sent",
             updateSlugId: history.items[0].updateSlugId,
         } as const;
-        expect(selection.updateSlugId).toMatch(/^[A-Za-z0-9_-]{22}$/);
+        expect(selection.updateSlugId).toMatch(/^[A-Za-z0-9_-]{7}$/);
         expect(
             await readManagementEmailHistory({
                 ...projectHistory,

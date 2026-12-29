@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { getInbox, markNotificationsAsRead } from "../src/service/notification.js";
 import {seedProjectSurvey} from "./fixtures/projectSurvey.js";
 import {
     applyModeration,
@@ -89,6 +91,24 @@ describe("Gathering backend", () => {
         const pool = new Pool(connection);
         try {
             await pushTestSchema(drizzlePg({ client: pool }));
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0148.1__initialize_participation.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
+            await client.unsafe(
+                readFileSync(
+                    new URL(
+                        "../database/flyway/V0148.2__activity_participation_milestones.sql",
+                        import.meta.url,
+                    ),
+                    "utf8",
+                ),
+            );
         } finally {
             await pool.end();
         }
@@ -1222,6 +1242,92 @@ describe("Gathering backend", () => {
             });
         });
     });
+    it("aggregates edits across acknowledgements without losing a concurrent response or exposing private activity", async () => {
+        const f = await fixture({ visibility: "facilitators" });
+        const actor = await identity();
+        const owner = { db, userId: f.actor.userId };
+        const read = async () =>
+            Dto.fetchInboxResponse.parse(await getInbox(owner));
+        const original = await save({
+            f,
+            actor,
+            change: { action: "submit", answers: f.answer("First") },
+        });
+        const initial = await read();
+        expect(initial.unreadCount).toBe(2);
+        expect(initial.sources).toHaveLength(2);
+        expect(initial.notificationList).toContainEqual(
+            expect.objectContaining({ kind: "milestone", count: 1 }),
+        );
+        const summary = initial.notificationList.find(
+            (row) =>
+                row.type === "activity_summary" && row.kind === "contributions",
+        );
+        if (summary?.type !== "activity_summary")
+            throw new Error("Missing summary");
+        expect(summary).toMatchObject({
+            count: 1,
+            updatedCount: 0,
+            contributionSlugId: original.responseSlugId,
+        });
+        expect(
+            (await getInbox({ db, userId: actor.userId })).notificationList,
+        ).toEqual([]);
+        const edit = await save({
+            f,
+            actor,
+            change: {
+                action: "edit",
+                responseSlugId: original.responseSlugId,
+                sourceVersion: original.sourceVersion,
+                answers: f.answer("Revised"),
+            },
+        });
+        await save({
+            f,
+            actor: await identity(),
+            change: { action: "submit", answers: f.answer("Another") },
+        });
+        await markNotificationsAsRead({
+            ...owner,
+            scope: "inbox",
+            row: { slugId: summary.slugId, version: summary.version },
+        });
+        expect((await read()).notificationList).toContainEqual(
+            expect.objectContaining({
+                kind: "contributions",
+                count: 2,
+                updatedCount: 0,
+                isRead: false,
+            }),
+        );
+        await markNotificationsAsRead({ ...owner, scope: "inbox" });
+        expect(
+            (await getInbox({ ...owner, unreadOnly: true })).notificationList,
+        ).toEqual([]);
+        const revised = await save({
+            f,
+            actor,
+            change: {
+                action: "edit",
+                responseSlugId: original.responseSlugId,
+                sourceVersion: edit.sourceVersion,
+                answers: f.answer("Final"),
+            },
+        });
+        expect(
+            (await getInbox({ ...owner, unreadOnly: true })).notificationList,
+        ).toMatchObject([{ kind: "contributions", count: 0, updatedCount: 1 }]);
+        await submitEdit({
+            f,
+            didWrite: actor.didWrite,
+            sourceVersion: revised.sourceVersion,
+        });
+        expect((await read()).notificationList).toContainEqual(
+            expect.objectContaining({ kind: "review", count: 1 }),
+        );
+    });
+
     it("paginates immutable history by a version owned by the requested response", async () => {
         const f = await fixture();
         const actor = await identity();
@@ -1534,6 +1640,9 @@ describe("Gathering backend", () => {
             },
         });
         expect(await publicEvents()).toBe(before);
+        expect((await getInbox({ db, userId: actor.userId })).notificationList).toContainEqual(
+            expect.objectContaining({ target: expect.objectContaining({ decision: "moved", reason: "Spam" }) }),
+        );
         expect(
             (await list({ f, actor: f.actor, view: "moderation" })).responses,
         ).toHaveLength(1);
@@ -1553,6 +1662,43 @@ describe("Gathering backend", () => {
                 },
             }),
         ).rejects.toMatchObject({ statusCode: 403 });
+    });
+
+    it("keeps Gathering counts correct across overlapping author restrictions and moderation", async () => {
+        const f = await fixture({ visibility: "facilitators" });
+        const { id } = await conversationRow(f);
+        const actors = await Promise.all([identity(), identity()]);
+        await Promise.all(
+            actors.map(async (actor) =>
+                await save({
+                    f,
+                    actor,
+                    change: { action: "submit", answers: f.answer("Collected") },
+                }),
+            ),
+        );
+        const counts = async (userId: string) =>
+            (await fetchGatheringDisplayCounts({ db, conversationIds: [id], userId }))
+                .get(id)?.participantCount;
+        const author = actors[0].userId;
+        expect(await counts(f.actor.userId)).toBe(2);
+        expect(await counts(author)).toBe(1);
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: new Date(), authRestrictionReason: "restricted" })
+            .where(eq(schema.userTable.id, author));
+        expect(await counts(f.actor.userId)).toBe(1);
+        expect(await counts(author)).toBe(0);
+        await db.update(schema.gatheringResponseTable)
+            .set({ moderation: "hide" })
+            .where(eq(schema.gatheringResponseTable.authorId, author));
+        await db.update(schema.userTable)
+            .set({ authRestrictedAt: null, authRestrictionReason: null })
+            .where(eq(schema.userTable.id, author));
+        expect(await counts(f.actor.userId)).toBe(1);
+        await db.update(schema.gatheringResponseTable)
+            .set({ moderation: null })
+            .where(eq(schema.gatheringResponseTable.authorId, author));
+        expect(await counts(f.actor.userId)).toBe(2);
     });
 
     it("protects private lists and history and hides counts when a facilitator is restricted", async () => {
@@ -2050,6 +2196,9 @@ describe("Gathering backend", () => {
         const notice = schema.notificationTable;
         const { slugId: notificationSlugId } = first(await db.select({ slugId: notice.slugId })
             .from(notice).where(eq(notice.userId, destination.userId)));
+        expect((await getInbox({ db, userId: destination.userId })).notificationList).toContainEqual(
+            expect.objectContaining({ target: expect.objectContaining({ decision: "rejected", reason: "Duplicate" }) }),
+        );
         await expect(readNotificationDecision({
             db, userId: destination.userId, request: { conversationSlugId, notificationSlugId },
         })).resolves.toMatchObject({ decision: "rejected", body: { answers: f.answer("Edit") } });

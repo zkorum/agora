@@ -33,7 +33,9 @@ import { createProjectBannerEditor } from "../src/service/projectBanner.js";
 import { createManagedMedia } from "../src/service/managedMedia.js";
 import { fetchPublicExplorePage } from "../src/service/exploreProjectPages.js";
 import { Dto } from "../src/shared/types/dto.js";
+import { inboxRefreshRecipients } from "../src/service/inboxRealtime.js";
 import {
+    realtimeEventOutboxTable,
     emailTable,
     organizationInvitationEmailFeedbackTable,
     organizationInvitationTable,
@@ -48,7 +50,7 @@ import {
     opinionTable,
     polisConversationConfigTable,
 } from "../src/shared-backend/schema.js";
-import { and, eq, isNull, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, inArray, sql } from "drizzle-orm";
 import { getConversationViewAccessLevelForConversation } from "../src/service/conversationAccess.js";
 import {
     addUserOrganizationMapping,
@@ -75,6 +77,10 @@ import {
 } from "../src/service/organizationInvitations.js";
 import { organizationRosterRoutes } from "../src/controller/organizationRoster.js";
 import { listOrganizationMemberRoster } from "../src/service/organizationMemberRoster.js";
+import {
+    getInbox,
+    markNotificationsAsRead,
+} from "../src/service/notification.js";
 import { hasProjectCapability } from "../src/service/projectAccess.js";
 import { projectOwnershipRoutes } from "../src/controller/projectOwnership.js";
 import { projectOwnershipEmailResponse } from "../src/shared/types/project-ownership.js";
@@ -143,7 +149,17 @@ describe("organization roles and PostgreSQL governance integrity", () => {
     const alice = randomUUID();
     const bob = randomUUID();
     const carol = randomUUID();
-    const rosterOrganizationSlugId = "test-organization-slug";
+    const rosterOrganizationSlugId = "testOrg";
+
+    async function latestInboxRecipients() {
+        const rows = await db
+            .select()
+            .from(realtimeEventOutboxTable)
+            .where(eq(realtimeEventOutboxTable.eventType, "inbox_changed"))
+            .orderBy(desc(realtimeEventOutboxTable.id))
+            .limit(1);
+        return (await inboxRefreshRecipients({ db, rows })).recipients;
+    }
 
     beforeAll(async () => {
         const { client, connection } = await pg.start({
@@ -151,13 +167,21 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             onnotice: () => undefined,
         });
         db = drizzle({ client });
-        // Only this disposable database receives the canonical schema/trigger contract.
         const pool = new Pool(connection);
         try {
             await pushTestSchema(drizzlePg({ client: pool }));
         } finally {
             await pool.end();
         }
+        await client.unsafe(
+            await readFile(
+                new URL(
+                    "../database/flyway/V0148.3__inbox_realtime.sql",
+                    import.meta.url,
+                ),
+                "utf8",
+            ),
+        );
         await client.unsafe(
             await readFile(
                 new URL(
@@ -231,13 +255,21 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             });
         await personal();
         expect(await canUpdate()).toBe(true);
-        expect((await listOrganizationMemberRoster(scope)).members).toHaveLength(2);
-        await db.update(userTable)
-            .set({ authRestrictedAt: new Date(), authRestrictionReason: "test restriction" })
+        expect(
+            (await listOrganizationMemberRoster(scope)).members,
+        ).toHaveLength(2);
+        await db
+            .update(userTable)
+            .set({
+                authRestrictedAt: new Date(),
+                authRestrictionReason: "test restriction",
+            })
             .where(eq(userTable.id, bob));
         expect(await canUpdate()).toBe(false);
         await expect(personal()).rejects.toMatchObject({ statusCode: 403 });
-        await expect(listOrganizationMemberRoster(scope)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(listOrganizationMemberRoster(scope)).rejects.toMatchObject(
+            { statusCode: 403 },
+        );
     });
 
     it("publishes a co-owner's banner choice on Explore and rejects stale resets", async () => {
@@ -268,7 +300,8 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             return page.projects;
         }
         const original = await editor.read({ ...project, userId: alice });
-        const gradient = original.automaticGradient === "mint" ? "rose" : "mint";
+        const gradient =
+            original.automaticGradient === "mint" ? "rose" : "mint";
         const saved = await editor.save({
             userId: alice,
             input: {
@@ -494,6 +527,26 @@ describe("organization roles and PostgreSQL governance integrity", () => {
                 { invitationId, targetOrganization: { slug: "renamed-b" } },
             ]);
             const offerSlugId = incoming[0].offerSlugId;
+            expect(await latestInboxRecipients()).toEqual(new Set([carol]));
+            const inbox = { db, userId: carol, category: "action" } as const;
+            const badge = await getInbox({
+                db,
+                userId: carol,
+                badgeOnly: true,
+            });
+            expect(badge.notificationList).toEqual([]);
+            expect(badge.refreshAfterMs).toBeGreaterThan(0);
+            expect(await getInbox(inbox)).toMatchObject({
+                unreadCount: badge.unreadCount,
+                refreshAfterMs: expect.any(Number),
+                invitations: [
+                    { kind: "ownership", invitationSlugId: offerSlugId },
+                ],
+                counts: { action: 1 },
+            });
+            expect(
+                (await getInbox({ ...inbox, userId: bob })).invitations,
+            ).toEqual([]);
             for (const reference of [invitationId, offerSlugId]) {
                 expect(
                     await reviewProjectOwnershipInvitation({
@@ -533,6 +586,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
                 receipt,
             ]);
             expect(await activeOrganizations()).toEqual([1, 2]);
+            expect((await getInbox(inbox)).invitations).toEqual([]);
             expect(
                 await db.select().from(projectOrganizationAttributionTable),
             ).toEqual([]);
@@ -572,6 +626,19 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             });
             const removal = { ...issueScope(), actingOrganizationId: 1 };
             await removeProjectOwningOrganization(removal);
+            const access = await getInbox({
+                db,
+                userId: carol,
+                category: "personal",
+            });
+            expect(access.notificationList).toMatchObject([
+                { kind: "access_lost", isRead: false },
+            ]);
+            expect(access.sources).toEqual([]);
+            expect(
+                (await getInbox({ db, userId: alice, category: "all" }))
+                    .notificationList,
+            ).toEqual([]);
             await expect(
                 respondToProjectOwnershipInvitation({
                     ...recipient,
@@ -587,6 +654,12 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             expect(await activeOrganizations()).toEqual([1]);
 
             await offerProjectOwnership({ ...issueScope(), action: "add" });
+            expect(
+                (await getInbox({ db, userId: carol, category: "personal" }))
+                    .notificationList,
+            ).not.toContainEqual(
+                expect.objectContaining({ kind: "access_lost" }),
+            );
             expect(await reviewProjectOwnershipInvitation(recipient)).toEqual({
                 status: "unavailable",
             });
@@ -954,6 +1027,13 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         await db
             .insert(emailTable)
             .values({ email, userId: carol, type: "primary" });
+        expect(await latestInboxRecipients()).toEqual(new Set([carol]));
+        expect(
+            await getInbox({ db, userId: carol, badgeOnly: true }),
+        ).toMatchObject({
+            unreadCount: 1,
+            refreshAfterMs: expect.any(Number),
+        });
         const recipient = await ownership({ path: "incoming", actor: carol });
         expect(recipient.json()).toMatchObject([
             { ...reference, projectTitle: "A" },
@@ -978,6 +1058,12 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         expect(
             await listRecipientOrganizationInvitations({ db, userId: carol }),
         ).toMatchObject([{ invitationId: membership.invitationId }]);
+        const overview = await getInbox({ db, userId: carol, category: "all" });
+        expect(overview.invitations?.map((i) => i.kind).sort()).toEqual([
+            "membership",
+            "ownership",
+        ]);
+        expect(JSON.stringify(overview)).not.toContain(email);
         await expect(
             respondToOrganizationInvitation({
                 db,
@@ -1099,6 +1185,7 @@ describe("organization roles and PostgreSQL governance integrity", () => {
             return { invitationSlugId };
         }
         const first = await invite();
+        expect(await latestInboxRecipients()).toEqual(new Set([bob]));
         const review = { path: "review", actor: bob, ...first };
         expect((await ownership(review)).json()).toMatchObject({
             status: "pending",
@@ -1402,6 +1489,28 @@ describe("organization roles and PostgreSQL governance integrity", () => {
         expect(
             (await post({ ...promoteBob, expectedRole: "manager" })).statusCode,
         ).toBe(200);
+        const recipient = { db, userId: bob, category: "personal" } as const;
+        const roleChange = (await getInbox(recipient)).notificationList.at(0);
+        expect(roleChange).toMatchObject({
+            type: "inbox_event",
+            kind: "role_changed",
+            previousRole: "manager",
+            role: "admin",
+            isRead: false,
+        });
+        if (!roleChange) throw new Error("Missing role change");
+        expect(
+            (await getInbox({ ...recipient, userId: alice })).notificationList,
+        ).toEqual([]);
+        await markNotificationsAsRead({
+            db,
+            userId: bob,
+            scope: "inbox",
+            row: { slugId: roleChange.slugId },
+        });
+        expect((await getInbox(recipient)).notificationList).toMatchObject([
+            { slugId: roleChange.slugId, isRead: true },
+        ]);
         const demotions = await Promise.all([
             post(demoteAlice),
             post({

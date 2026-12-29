@@ -1126,7 +1126,7 @@ const zodConversationEmailUpdateHistorySummaryBase = z
             .min(1),
     })
     .strict();
-const managementEmailUpdateSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+const managementEmailUpdateSlugId = shortSlugIdSchema;
 const managementEmailScope = z
     .object({
         projectSlugId: projectSlugIdSchema,
@@ -4350,10 +4350,103 @@ export class Dto {
             }),
         ]),
     });
+    static inboxEventKind = z.enum([
+        "created", "listed", "unlisted", "published", "closed", "reopened",
+        "owner_added", "owner_removed", "role_changed", "membership_removed",
+        "invitation_accepted", "invitation_declined", "access_gained", "access_lost",
+        "participation_changed", "approval_changed", "contributions_changed", "visibility_changed",
+    ]);
+    static inboxSelection = z.strictObject({
+        category: z.enum(["all", "action", "personal", "projects"]),
+        projectSlugId: zodSlugId.optional(),
+        conversationSlugId: zodSlugId.optional(),
+    });
+    static fetchInboxRequest = Dto.inboxSelection.partial().extend({
+        badgeOnly: z.boolean().optional(),
+        lastSlugId: z.string().max(80).optional(),
+        unreadOnly: z.boolean().optional(),
+        search: z.string().trim().max(100).optional(),
+        filter: z.enum(["moderation","contributions","milestones","votes","followUps","jobs"]).optional(),
+        searchTypes: z.array(z.enum([
+            "review","milestone","new_statements","edited_statements","new_responses","edited_responses",
+            "approved","rejected","moved","restored","participant_moderation","opinion_vote","follow_up_published",
+            "export_started","export_completed","export_failed","export_cancelled",
+            "import_started","import_completed","import_failed",
+            "membership", "ownership", ...Dto.inboxEventKind.options,
+        ])).max(40).optional(),
+    });
+    static markInboxReadRequest = z.strictObject({
+        slugId: z.string().min(1).max(80),
+        version: z.string().max(80).optional(),
+    });
     static fetchInboxResponse = z
         .object({
+            refreshAfterMs: z.int().min(1000).max(2_000_000_000).optional(),
+            suggestions: z.array(z.strictObject({
+                projectSlugId: zodSlugId,
+                projectTitle: z.string(),
+                conversationSlugId: zodSlugId.optional(),
+                conversationTitle: z.string().optional(),
+                conversationType: zodConversationType.optional(),
+            })).max(12).optional(),
+            projectPreviews: z.array(z.strictObject({
+                projectSlugId: zodSlugId,
+                unreadCount: z.int().nonnegative(),
+                nextCursor: z.string().max(80).optional(),
+            })).optional(),
+            counts: z.strictObject({
+                action: z.int().nonnegative(),
+                personal: z.int().nonnegative(),
+                projects: z.int().nonnegative(),
+            }).optional(),
+            moreCategories: z.array(z.enum(["action", "personal", "projects"])).optional(),
+            invitations: z.array(z.strictObject({
+                kind: z.enum(["membership", "ownership"]),
+                invitationSlugId: z.string(),
+                title: z.string(),
+                subtitle: z.string().optional(),
+                projectSlugId: zodSlugId.optional(),
+                expiresAt: z.iso.datetime(),
+            })).optional(),
+            unreadCount: z.int().nonnegative().optional(),
+            sources: z.array(z.strictObject({
+                slugId: z.string(),
+                projectSlugId: zodSlugId,
+                projectTitle: z.string(),
+                publicSlug: publicProjectSlugSchema.optional(),
+                canManage: z.boolean(),
+                conversationTitle: z.string().optional(),
+                conversationSlugId: zodSlugId.optional(),
+                prioritizationType: z.enum(["comparisons", "qv"]).optional(),
+            })).optional(),
             notificationList: z.array(
                 z.union([
+                    z.strictObject({
+                        type: z.literal("inbox_event"),
+                        category: z.enum(["personal","projects"]),
+                        slugId: z.string(),
+                        isRead: z.boolean(),
+                        createdAt: z.iso.datetime(),
+                        kind: Dto.inboxEventKind,
+                        organizationName: z.string().optional(),
+                        previousRole: z.enum(["admin","manager","moderator"]).optional(),
+                        role: z.enum(["admin","manager","moderator"]).optional(),
+                    }),
+                    z.strictObject({
+                        type: z.literal("activity_summary"),
+                        slugId: z.string(),
+                        createdAt: z.iso.datetime(),
+                        isRead: z.boolean(),
+                        kind: z.enum(["contributions", "review", "milestone"]),
+                        conversationSlugId: zodSlugId,
+                        conversationTitle: z.string(),
+                        conversationType: zodConversationType,
+                        count: z.int().nonnegative(),
+                        updatedCount: z.int().nonnegative(),
+                        username: z.string().optional(),
+                        contributionSlugId: zodSlugId.optional(),
+                        version: z.string(),
+                    }),
                     zodInboxNotificationItem,
                     participantModerationNotice,
                     z.strictObject({
@@ -4375,6 +4468,8 @@ export class Dto {
                         target: z
                             .strictObject({
                                 decision: Dto.contributionDecision,
+                                moderationReason: zodModerationReason.optional(),
+                                reason: z.string().optional(),
                                 publicSlug: publicProjectSlugSchema.optional(),
                                 conversationSlugId: zodSlugId,
                                 conversationTitle: z.string(),
@@ -4392,7 +4487,7 @@ export class Dto {
                 ]),
             ),
             stickyNotificationList: z.array(zodSecurityAddEmailNotification),
-            nextCursor: zodSlugId.optional(),
+            nextCursor: z.string().max(80).optional(),
         })
         .strict();
     static createOrganizationRequest = z
@@ -4771,8 +4866,7 @@ export class Dto {
             })
             .strict(),
     ]);
-    private static managementSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
-    static draftSeedSlugId = Dto.managementSlugId;
+    static draftSeedSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
     static workspaceDeletionTarget = z.discriminatedUnion("kind", [
         z.strictObject({
             kind: z.literal("project"),
@@ -5125,7 +5219,7 @@ export class Dto {
     });
     private static publicationOwners = z.array(
         z.strictObject({
-            organizationSlugId: Dto.managementSlugId,
+            organizationSlugId: shortSlugIdSchema,
             name: z.string(),
         }),
     );
@@ -5405,7 +5499,7 @@ export class Dto {
         z.strictObject({ kind: z.literal("unavailable") }),
     ]);
     static publishMappingDraftRequest = Dto.draftRevision.extend({
-        organizationSlugId: Dto.managementSlugId.optional(),
+        organizationSlugId: shortSlugIdSchema.optional(),
         closeSourceConversationSlugId: zodSlugId.optional(),
     });
     static publishGatheringDraftRequest = Dto.publishMappingDraftRequest;
@@ -5842,27 +5936,27 @@ export class Dto {
     static projectManagementCreationOptionsResponse = z.strictObject({
         organizations: z.array(
             z.strictObject({
-                organizationSlugId: Dto.managementSlugId,
+                organizationSlugId: shortSlugIdSchema,
                 canManageOwners: z.boolean(),
                 name: z.string(),
                 organizationHandle: z.string().optional(),
                 imageUrl: z.url().optional(),
             }),
         ),
-        defaultOwnerOrganizationSlugId: Dto.managementSlugId.optional(),
+        defaultOwnerOrganizationSlugId: shortSlugIdSchema.optional(),
     });
     static setManagedProjectOwnerPreferenceRequest = z.strictObject({
-        organizationSlugId: Dto.managementSlugId,
+        organizationSlugId: shortSlugIdSchema,
     });
     static setManagedProjectOwnerPreferenceResponse = z.strictObject({
-        preferredOrganizationSlugId: Dto.managementSlugId,
+        preferredOrganizationSlugId: shortSlugIdSchema,
     });
     static getManagedProjectOwnerPreferenceResponse =
         Dto.setManagedProjectOwnerPreferenceResponse.partial();
     static createManagedProjectRequest = z.strictObject({
         projectSlugId: projectSlugIdSchema,
         ownerOrganizationSlugIds: z
-            .array(Dto.managementSlugId)
+            .array(shortSlugIdSchema)
             .min(1)
             .refine(
                 (ids) => new Set(ids).size === ids.length,
@@ -5916,9 +6010,9 @@ export class Dto {
                 bannerGradient: zodProjectPageProject.shape.bannerGradient,
                 directoryVisibility: zodProjectDirectoryVisibility,
                 managingOrganizationNames: z.array(z.string()),
-                managementOrganizationSlugIds: z.array(Dto.managementSlugId),
+                managementOrganizationSlugIds: z.array(shortSlugIdSchema),
                 moderationOrganizationSlugIds: z
-                    .array(Dto.managementSlugId)
+                    .array(shortSlugIdSchema)
                     .optional(),
                 conversationCount: z.int().nonnegative(),
             }),
@@ -6249,7 +6343,7 @@ export class Dto {
                             .extend({
                                 organizationHandle:
                                     organizationHandle.optional(),
-                                organizationSlugId: z.string().optional(),
+                                organizationSlugId: shortSlugIdSchema.optional(),
                             }),
                     ),
                     conversationCount: z.number().int().nonnegative(),

@@ -372,7 +372,7 @@ test("a moderator can find closed activities but cannot open the project editor"
     ...project,
     title: "Community garden",
     projectSlugId: "tR4eeOT",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     access: "managing",
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   const privateReads: string[] = [];

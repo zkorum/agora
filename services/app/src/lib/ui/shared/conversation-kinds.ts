@@ -1,7 +1,5 @@
 import * as m from "#lib/paraglide/messages.js";
 
-import type { ConversationViewKind } from "./view-types.js";
-
 export const conversationKinds = {
   gathering: {
     tileColor: "bg-yellow-base",
@@ -18,11 +16,6 @@ export const conversationKinds = {
     label: m.project_detail_prioritization,
     shortDescription: m.project_detail_prioritization_description,
   },
-} satisfies Record<
-  ConversationViewKind,
-  {
-    tileColor: string;
-    label: () => string;
-    shortDescription: () => string;
-  }
->;
+};
+
+export type ConversationViewKind = keyof typeof conversationKinds;

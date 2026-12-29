@@ -346,9 +346,11 @@
 {/snippet}
 
 {#if compact === "beside"}
-  <div class="flex min-w-0 items-center gap-4">
+  <div class="flex min-w-0 flex-wrap items-center gap-4">
     {@render previewImage()}
-    {@render controls()}
+    <div class="min-w-0 grow basis-48">
+      {@render controls()}
+    </div>
   </div>
 {:else}
   {@render controls()}

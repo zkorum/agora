@@ -1,4 +1,10 @@
-export const resourceTypes = ["vision", "case-study", "guide", "tech"] as const;
+export const resourceTypes = [
+  "vision",
+  "case-study",
+  "guide",
+  "comparison",
+  "tech",
+] as const;
 export type ResourceType = (typeof resourceTypes)[number];
 
 export interface ResourcePostMeta {

@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import {
     latestSiteDecision,
     reportedCondition,
@@ -57,9 +58,9 @@ import {
 } from "./realtimeEventOutbox.js";
 import {
     gatheringOwnResponseCondition,
-    gatheringResponseEligibility,
     selectedForAmendment,
 } from "./gatheringEligibility.js";
+import { gatheringParticipantCount } from "./gatheringDisplayCounts.js";
 import {
     insertGatheringResponse,
     type KnownGatheringVersion,
@@ -75,6 +76,7 @@ import {
     readGatheringFormat,
     loadGatheringContext,
     gatheringPublicCollectionRestriction,
+    gatheringPublicCollectionVisible,
     gatheringListCondition,
     gatheringResponseVisibilityCondition,
 } from "./gatheringAccess.js";
@@ -90,6 +92,7 @@ import { GATHERING_RESPONSE_PAGE_SIZE } from "@/shared/gatheringLimits.js";
 import { publicGatheringPageVersion } from "./gatheringWindow.js";
 import { requireConversationCapabilityBySlug } from "./organizationAuthorization.js";
 import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
+import { recordInboxContribution } from "./inboxContribution.js";
 
 type Response = typeof gatheringResponseTable.$inferSelect;
 type Answers = z.infer<typeof Dto.gatheringResponse>["answers"];
@@ -354,37 +357,14 @@ async function readGatheringFormatReport({
                 isClosed: conversation.isClosed,
             } satisfies z.infer<typeof Dto.gatheringLoadResponse>;
             if (!report) return format;
-            const totals = (
-                await tx
-                    .select({
-                        responseCount: count(),
-                        participantCount: count(
-                            gatheringResponseTable.authorId,
-                        ),
-                    })
-                    .from(gatheringResponseTable)
-                    .where(
-                        and(
-                            eq(
-                                gatheringResponseTable.configId,
-                                conversation.config.id,
-                            ),
-                            eq(
-                                gatheringResponseTable.conversationId,
-                                conversation.id,
-                            ),
-                            gatheringResponseEligibility(tx),
-                            isNull(gatheringResponseTable.moderation),
-                        ),
-                    )
-            ).at(0);
-            if (totals === undefined)
-                throw httpErrors.internalServerError(
-                    "Gathering counts unavailable",
-                );
+            const participantCount = await gatheringParticipantCount({
+                reader: tx,
+                conversationId: conversation.id,
+            });
             return {
                 ...format,
-                ...totals,
+                participantCount,
+                responseCount: participantCount,
                 collectionRestriction,
                 hasConfiguredSurvey: await hasConfiguredSurvey({
                     db: tx,
@@ -483,6 +463,14 @@ export async function manageGatheringResultsVisibility({
                 ),
             })
             .where(eq(gatheringConfigTable.id, gathering.config.id));
+        if (visibility !== change.visibility)
+            await recordProjectEvent({
+                tx,
+                actorId: userId,
+                projectId: gathering.projectId,
+                conversationId: gathering.id,
+                kind: "visibility_changed",
+            });
         if (visibility !== change.visibility && gathering.isIndexed)
             await queueResultsChangeEvent({
                 db: tx,
@@ -536,38 +524,25 @@ export async function listGatheringResponses({
                 )
                 .orderBy(desc(gatheringResponseTable.id))
                 .limit(request.limit + 1);
-            // Only a complete first page proves totals for the whole authorized
-            // view. Later pages (even empty ones) still need the full count.
-            const counts =
+            const accessibleCount =
                 request.beforeResponseId === undefined &&
                 rows.length <= request.limit
-                    ? {
-                          accessibleCount: rows.length,
-                          participantResponseCount: rows.length,
-                      }
-                    : (
-                          await tx
-                              .select({
-                                  accessibleCount: count(),
-                                  participantResponseCount: count(
-                                      gatheringResponseTable.authorId,
-                                  ),
-                              })
-                              .from(gatheringResponseTable)
-                              .where(conditions)
-                      ).at(0);
-            if (!counts)
-                throw httpErrors.internalServerError(
-                    "Gathering counts unavailable",
-                );
+                    ? rows.length
+                    : request.view === "active" &&
+                        gatheringPublicCollectionVisible(conversation)
+                      ? await gatheringParticipantCount({
+                            reader: tx,
+                            conversationId: conversation.id,
+                        })
+                      : await tx.$count(gatheringResponseTable, conditions);
             const page = rows.slice(0, request.limit);
             const displayed = await readResponsePage({
                 tx,
                 publicCount:
                     request.view === "public" &&
                     request.limit === GATHERING_RESPONSE_PAGE_SIZE &&
-                    counts.accessibleCount > GATHERING_RESPONSE_PAGE_SIZE
-                        ? counts.accessibleCount
+                    accessibleCount > GATHERING_RESPONSE_PAGE_SIZE
+                        ? accessibleCount
                         : undefined,
                 conversationSlugId: request.conversationSlugId,
                 userId,
@@ -582,7 +557,8 @@ export async function listGatheringResponses({
             });
             return {
                 ...displayed,
-                ...counts,
+                accessibleCount,
+                participantResponseCount: accessibleCount,
                 nextCursor:
                     rows.length > request.limit ? page.at(-1)?.id : undefined,
             };
@@ -882,19 +858,16 @@ export async function listManagedGatheringResponses({
             if (collect)
                 matchedIds = groups.flatMap((group) => group.ids ?? []);
         }
-        const counts = snapshot
-            ? undefined
-            : (
-                  await tx
-                      .select({
-                          responseCount: count(),
-                          participantCount: count(
-                              gatheringResponseTable.authorId,
-                          ),
-                      })
-                      .from(gatheringResponseTable)
-                      .where(condition)
-              ).at(0);
+        const participantCount = snapshot
+            ? totals
+                ? totals.visible + totals.moderated
+                : 0
+            : request.view === "all" || request.view === "moderated"
+              ? await tx.$count(gatheringResponseTable, condition)
+              : await gatheringParticipantCount({
+                    reader: tx,
+                    conversationId: conversation.id,
+                });
         const rows = await tx
             .select()
             .from(gatheringResponseTable)
@@ -931,12 +904,8 @@ export async function listManagedGatheringResponses({
                     db: tx,
                     conversationId: conversation.id,
                 })),
-            responseCount:
-                counts?.responseCount ??
-                (totals ? totals.visible + totals.moderated : 0),
-            participantCount:
-                counts?.participantCount ??
-                (totals ? totals.visible + totals.moderated : 0),
+            responseCount: participantCount,
+            participantCount,
             responses: await displayResponses({
                 tx,
                 conversationSlugId: request.conversationSlugId,
@@ -1247,6 +1216,12 @@ export async function saveGatheringResponse({
                 newSourceVersion,
             });
             response = { ...existing, currentContentId: content.id };
+            await recordInboxContribution({
+                tx,
+                conversationId: conversation.id,
+                contributionSlugId: response.slugId,
+                edit: true,
+            });
         } else {
             if (
                 !conversation.config.allowNewResponses &&
@@ -1290,6 +1265,12 @@ export async function saveGatheringResponse({
                 authorId: userId,
                 answers,
             }));
+            await recordInboxContribution({
+                tx,
+                conversationId: conversation.id,
+                contributionSlugId: response.slugId,
+                edit: false,
+            });
         }
         await tx
             .update(conversationTable)
@@ -1692,6 +1673,7 @@ export async function updateGatheringSettings({
         if (!ctx.access.canEdit) throw httpErrors.forbidden();
         await applyGatheringAdmission({
             tx,
+            actorId: ctx.userId,
             conversation: ctx.conversation,
             ...request,
         });
@@ -1700,12 +1682,14 @@ export async function updateGatheringSettings({
 }
 
 export async function applyGatheringAdmission({
+    actorId,
     tx,
     conversation,
     allowNewResponses,
     expected,
 }: {
     tx: PostgresTransaction;
+    actorId: string | undefined;
     conversation: Awaited<ReturnType<typeof lockGatheringConversation>>;
     allowNewResponses: boolean;
     expected?: boolean;
@@ -1722,12 +1706,25 @@ export async function applyGatheringAdmission({
     const changed = conversation.config.allowNewResponses !== allowNewResponses;
     const conversationId = conversation.id;
     if (changed) {
-        if (await useCommonPost().isConversationIdLocked({ db: tx, conversationId }))
+        if (
+            await useCommonPost().isConversationIdLocked({
+                db: tx,
+                conversationId,
+            })
+        )
             throw httpErrors.forbidden();
         await tx
             .update(gatheringConfigTable)
             .set({ allowNewResponses })
             .where(eq(gatheringConfigTable.id, conversation.config.id));
+        if (actorId)
+            await recordProjectEvent({
+                tx,
+                actorId,
+                projectId: conversation.projectId,
+                conversationId,
+                kind: "contributions_changed",
+            });
     } else if (conversation.isClosed) return;
     const settings = conversation.isClosed
         ? await fetchCurrentConversationTypeSettings({ db: tx, conversationId })

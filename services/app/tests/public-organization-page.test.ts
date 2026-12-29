@@ -1,4 +1,9 @@
-import { expect, type Page, test as base } from "@playwright/test";
+import {
+  expect,
+  type Locator,
+  type Page,
+  test as base,
+} from "@playwright/test";
 import { json } from "node:stream/consumers";
 import { z } from "zod";
 
@@ -26,7 +31,7 @@ const directory = "/api/v1/organization/directory";
 const profilePath = "/api/v1/organization/profile";
 const riverCover = "https://example.invalid/river-cover.webp";
 const river = {
-  organizationSlugId: "abcdefghijklmnopqrstuv",
+  organizationSlugId: "abcdefg",
   organizationHandle: "river_trust",
   displayName: "River Trust",
   description: "We care for our local waterways.",
@@ -35,7 +40,7 @@ const river = {
   projectCount: 0,
 };
 const riverCouncil = {
-  organizationSlugId: "zyxwvutsrqponmlkjihgfe",
+  organizationSlugId: "zyxwvut",
   organizationHandle: "river-council",
   displayName: "River Council",
   projectCount: 2,
@@ -92,15 +97,16 @@ interface RequestRecord {
   authorization: string | undefined;
 }
 
-const test = base.extend<{
-  organizationApi: {
-    requests: RequestRecord[];
-    failures: number;
-    partnerWebsite: string;
-  };
-}>({
+interface OrganizationApi {
+  requests: RequestRecord[];
+  failures: number;
+  partnerWebsite: string;
+  partnerImageUrl?: string;
+}
+
+const test = base.extend<{ organizationApi: OrganizationApi }>({
   organizationApi: async ({ baseURL }, use) => {
-    const api = {
+    const api: OrganizationApi = {
       requests: new Array<RequestRecord>(),
       failures: 0,
       partnerWebsite: externalPartner.websiteUrl,
@@ -130,6 +136,7 @@ const test = base.extend<{
               {
                 ...externalPartner,
                 websiteUrl: api.partnerWebsite,
+                imageUrl: api.partnerImageUrl,
                 initials: "WT",
               },
               { displayName: "Local club", initials: "LC", role: "partner" },
@@ -501,7 +508,9 @@ test("project searches keep the profile through failure and restore list view an
     name: messages.auth_retry,
     exact: true,
   });
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.explore_projects_load_failed,
+  );
   await expect(
     main.getByRole("heading", { name: riverCouncil.displayName }),
   ).toBeVisible();
@@ -509,6 +518,7 @@ test("project searches keep the profile through failure and restore list view an
   await retry.press("Enter");
   const project = page.getByRole("link", { name: "River restoration" });
   await expect(main.getByRole("row").filter({ has: project })).toBeVisible();
+  await expect(project).toBeFocused();
   await expect(main.getByRole("link", { name: "Bridge repairs" })).toHaveCount(
     0,
   );
@@ -537,7 +547,36 @@ test("project searches keep the profile through failure and restore list view an
   ).toBeVisible();
 });
 
-test("admins can open the admin view or edit directly; a failed membership check hides both links", async ({
+test("managers see Manager view without a direct profile editor link", async ({
+  page,
+  organizationApi,
+}) => {
+  await provisionSignedInDevice(page);
+  await page.route("**/api/v1/organization/memberships/list", (route) =>
+    route.fulfill({
+      json: {
+        organizations: [{ ...councilMembership, role: "manager" }],
+      } satisfies PostApiV1OrganizationMembershipsListResponse,
+    }),
+  );
+  await openInteractivePage({
+    page,
+    path: "/explore/organizations/river-council",
+  });
+  const main = page.getByRole("main");
+  await expect(
+    main.getByRole("link", { name: messages.workspace_manager_view }),
+  ).toHaveAttribute(
+    "href",
+    `/organizations/${riverCouncil.organizationSlugId}`,
+  );
+  await expect(
+    main.getByRole("link", { name: messages.org_profile_edit }),
+  ).toHaveCount(0);
+  expect(organizationApi.requests[0]?.authorization).toBeUndefined();
+});
+
+test("admins see only Admin view for management and lose the link if membership verification fails", async ({
   page,
   organizationApi,
 }) => {
@@ -565,11 +604,7 @@ test("admins can open the admin view or edit directly; a failed membership check
     "href",
     `/organizations/${riverCouncil.organizationSlugId}`,
   );
-  await expect(edit).toHaveAttribute(
-    "href",
-    `/organizations/${riverCouncil.organizationSlugId}/profile`,
-  );
-  await expect(edit).toHaveText(messages.org_public_edit);
+  await expect(edit).toHaveCount(0);
   await page.reload();
   await expect.poll(() => checks).toBe(3);
   await expect(edit).toHaveCount(0);
@@ -726,6 +761,47 @@ async function refreshProject(page: Page) {
   );
   await refresh;
 }
+
+test("public credits fit a wide logo inside a tall transparent canvas in both views", async ({
+  page,
+  baseURL,
+  organizationApi,
+}) => {
+  const logo = new URL("/api/v1/media/images/partner", baseURL);
+  logo.port = String(Number(logo.port) + 1);
+  organizationApi.partnerImageUrl = logo.href;
+  await page.route(logo.href, (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="400"><rect x="20" y="100" width="160" height="40"/></svg>',
+    }),
+  );
+  await page.setViewportSize({ width: 375, height: 700 });
+  await openInteractivePage({ page, path: "/project/river-project" });
+  const credits = page.getByRole("button", {
+    name: /Public credits: River Council/,
+  });
+  async function expectWideLogo(view: Locator) {
+    const image = view.locator("img");
+    await expect(image).toBeVisible();
+    await expect
+      .poll(() =>
+        image.evaluate(
+          (element) =>
+            element instanceof HTMLImageElement &&
+            element.naturalWidth > 3 * element.naturalHeight &&
+            element.clientWidth > element.clientHeight,
+        ),
+      )
+      .toBe(true);
+  }
+  await expectWideLogo(credits);
+  await credits.click();
+  const dialog = page.getByRole("dialog");
+  await expectWideLogo(dialog);
+  await expect(dialog.getByText(externalPartner.displayName)).toBeVisible();
+});
 
 test("public credits keep the organization name and website actions visible at double text size", async ({
   page,

@@ -42,7 +42,7 @@
     unstyled: "",
     primary: "gradient-primary text-sky-white border-none",
     secondary: "bg-white text-primary-base border-none hover:bg-black/5",
-    soft: "gradient-secondary border border-gradient-border-light-purple text-primary-base shadow-md hover:shadow-card",
+    soft: "gradient-secondary hover:gradient-secondary-hover border border-gradient-border-light-purple text-primary-base shadow-md hover:shadow-card",
     outline:
       "bg-transparent text-primary-base border border-primary-base hover:bg-primary-lightest",
     "tinted-outline":

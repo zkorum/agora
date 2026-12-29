@@ -328,7 +328,7 @@ CREATE TABLE "conversation_email_update_delivery" (
 CREATE TABLE "conversation_email_update" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "conversation_email_update_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
 	"public_id" uuid DEFAULT gen_random_uuid() NOT NULL UNIQUE,
-	"slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
+	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
 	"project_id" integer NOT NULL,
 	"scope_kind" "conversation_email_update_scope_kind" NOT NULL,
 	"created_by_user_id" uuid,
@@ -349,7 +349,7 @@ CREATE TABLE "conversation_email_update" (
 	"review_test_email_snapshot" varchar(254),
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "conversation_email_update_project_id_id_unique" UNIQUE("project_id","id"),
-	CONSTRAINT "conversation_email_update_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$'),
+	CONSTRAINT "conversation_email_update_short_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
 	CONSTRAINT "conversation_email_update_review_fields_check" CHECK (((((((("review_expires_at" is null)) and (("template_version" is null)) and (("participant_preference_scope_snapshot" is null)) and (("branding_snapshot" is null)))) or (((("review_expires_at" is not null)) and (("template_version" is not null)) and (("participant_preference_scope_snapshot" is not null)) and (("branding_snapshot" is not null)))))) and (((("cancelled_at" is null)) or (("review_expires_at" is not null)))) and (((((("review_expires_at" is null)) and (("review_test_email_credential_id" is null)) and (("review_test_email_snapshot" is null)))) or (((("review_expires_at" is not null)) and (((((("created_by_user_id" is not null)) and (("review_test_email_credential_id" is not null)) and (("review_test_email_snapshot" is not null)))) or (((("created_by_user_id" is null)) and (("review_test_email_credential_id" is null)) and (("review_test_email_snapshot" is null)))))))))))),
 	CONSTRAINT "conversation_email_update_review_expiry_check" CHECK ("review_expires_at" IS NULL OR ("review_expires_at" = "created_at" + interval '24 hours' AND length(btrim("template_version")) > 0)),
 	CONSTRAINT "conversation_email_update_review_scope_check" CHECK ("scope_kind" <> 'no_project' OR "participant_preference_scope_snapshot" IS NULL OR "participant_preference_scope_snapshot" = 'conversation'),
@@ -365,6 +365,15 @@ CREATE TABLE "conversation_export_disclosure" (
 	"conversation_id" integer PRIMARY KEY,
 	"revision" bigint DEFAULT 0 NOT NULL,
 	"prune_after" timestamp
+);
+
+CREATE TABLE "conversation_inbox" (
+	"conversation_id" integer PRIMARY KEY,
+	"revision" bigint DEFAULT 0 NOT NULL,
+	"reached_milestone" integer DEFAULT 0 NOT NULL,
+	"milestone" integer DEFAULT 0 NOT NULL,
+	"milestone_at" timestamp(3),
+	CONSTRAINT "conversation_inbox_milestone_check" CHECK ("reached_milestone" >= "milestone" AND "milestone" >= 0 AND ("milestone" = 0) = ("milestone_at" IS NULL))
 );
 
 CREATE TABLE "conversation_link" (
@@ -504,6 +513,15 @@ CREATE TABLE "email" (
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	CONSTRAINT "email_user_id_id_unique" UNIQUE("user_id","id"),
 	CONSTRAINT "email_canonical_check" CHECK ("email" = lower(btrim("email")))
+);
+
+CREATE TABLE "inbox_contribution" (
+	"conversation_id" integer,
+	"contribution_slug_id" varchar(8),
+	"created_revision" bigint,
+	"revision" bigint NOT NULL,
+	"updated_at" timestamp(3) DEFAULT now() NOT NULL,
+	CONSTRAINT "inbox_contribution_pkey" PRIMARY KEY("conversation_id","contribution_slug_id")
 );
 
 CREATE TABLE "mapping_setup_save" (
@@ -648,7 +666,7 @@ CREATE TABLE "organization_membership" (
 
 CREATE TABLE "organization" (
 	"id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "organization_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 2147483647 START WITH 1 CACHE 1),
-	"slug_id" varchar(22) DEFAULT rtrim(translate(encode(uuid_send(gen_random_uuid()), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
+	"slug_id" varchar(7) DEFAULT rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=') NOT NULL UNIQUE,
 	"slug" varchar(65) NOT NULL,
 	"display_name" varchar(65) NOT NULL,
 	"default_language_code" "display_language_code" NOT NULL,
@@ -664,7 +682,7 @@ CREATE TABLE "organization" (
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
 	"deleted_at" timestamp(0),
-	CONSTRAINT "organization_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$'),
+	CONSTRAINT "organization_short_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{7}$'),
 	CONSTRAINT "organization_provisioning_origin_check" CHECK ((("auto_provisioned_user_purged" = false) or (("auto_provisioned_for_user_id" is null))))
 );
 
@@ -1297,6 +1315,8 @@ CREATE UNIQUE INDEX "email_active_unique" ON "email" ("email") WHERE "is_deleted
 CREATE UNIQUE INDEX "email_active_primary_user_unique" ON "email" ("user_id") WHERE "type" = 'primary' AND "is_deleted" = false;
 
 CREATE INDEX "email_idx" ON "email" ("email");
+
+CREATE INDEX "inbox_contribution_revision_idx" ON "inbox_contribution" ("conversation_id","revision");
 
 CREATE INDEX "notification_user_created_id_idx" ON "notification" ("user_id","created_at" DESC,"id" DESC);
 

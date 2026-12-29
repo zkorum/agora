@@ -3,7 +3,7 @@
   import { onDestroy, tick, untrack } from "svelte";
 
   import { defaultGatheringResponseFormat } from "#lib/api/agora/draft-authoring.js";
-  import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
+  import type { DraftType } from "#lib/api/agora/projects.js";
   import {
     hasHttpStatus,
     isUncertainWrite,
@@ -33,6 +33,7 @@
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { goto } from "$app/navigation";
   import { navigating, page } from "$app/state";
+  import ConversationTypeHelp from "$components/shared/conversation-type-help.svelte";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     facilitatorLinkedNext,
@@ -40,18 +41,15 @@
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
   import { getPrioritizingDraftEdits } from "$state/agora/prioritizing-draft-edits.svelte.js";
-  import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import LinkedConversationNext from "$ui/agora/linked-conversation-next.svelte";
   import type { LinkedConversationPickerOpening } from "$ui/agora/view-types.js";
   import WorkspaceCreateButton from "$ui/agora/workspace-create-button.svelte";
   import Button from "$ui/shared/button.svelte";
   import { getDialogHistory } from "$ui/shared/dialog-views.js";
-  import SelectionCard from "$ui/shared/selection-card.svelte";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
   import { shortSlugIdSchema } from "../../../../../shared/src/types/zod-slug-id.js";
+  import ConversationTypeCards from "./conversation-type-cards.svelte";
   import LinkedConversationFollowUps from "./linked-conversation-follow-ups.svelte";
   import LiveLinkedContributionPicker from "./live-linked-contribution-picker.svelte";
   import {
@@ -425,29 +423,23 @@
     "
     aria-busy={busy}
   >
-    <h3 class="mb-3.5 text-sm text-ink-light"
-      >{m.project_detail_new_conversation()}</h3
-    >
     <div
       class="
-        grid grid-cols-[repeat(auto-fit,minmax(min(166px,100%),1fr))] gap-3
+        mb-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1
       "
     >
-      {#each draftTypes as type (type)}
-        <SelectionCard
-          mode="action"
-          loading={creating === type}
-          disabled={disabled || (creating !== type && (busy || !!pending))}
-          onclick={() => void create(type)}
-        >
-          {#snippet illustration()}
-            <ConversationIllustration kind={type} />
-          {/snippet}
-          {#snippet heading()}<ConversationBadge kind={type} />{/snippet}
-          {conversationKinds[type].shortDescription()}
-        </SelectionCard>
-      {/each}
+      <h3 class="text-sm text-ink-light"
+        >{m.project_detail_new_conversation()}</h3
+      >
+      <ConversationTypeHelp />
     </div>
+    <ConversationTypeCards
+      mode="action"
+      {creating}
+      disabled={(type: DraftType) =>
+        disabled || (creating !== type && (busy || !!pending))}
+      onselect={(type: DraftType) => void create(type)}
+    />
   </div>
 {:else if next?.followUps.length}
   <LinkedConversationFollowUps followUps={next.followUps} />

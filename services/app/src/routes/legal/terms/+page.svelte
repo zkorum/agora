@@ -11,6 +11,7 @@
   <LegalDocument
     id="terms-document"
     locale={data.locale}
+    update={data.update}
     englishTitle={data.english.termsOfService}
     translatedTitle={data.selected.termsOfService}
     notice={{

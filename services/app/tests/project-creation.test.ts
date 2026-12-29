@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import messages from "../messages/en.json" with { type: "json" };
 import fa from "../messages/fa.json" with { type: "json" };
+import fr from "../messages/fr.json" with { type: "json" };
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
 import {
   completeEmailLogin,
@@ -15,7 +16,7 @@ import {
 } from "./scenarios/workspace-session.js";
 
 const createOwner = {
-  organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+  organizationSlugId: "qB-lWum",
   canManageOwners: false,
   name: "Town council",
 };
@@ -143,12 +144,12 @@ test("only administered organizations can be added as equal co-owners", async ({
 }) => {
   const attempts = await fixtureProjectCreation(page);
   const first = {
-    organizationSlugId: "senderOrganization000A",
+    organizationSlugId: "senderA",
     name: "Library",
     canManageOwners: true,
   };
   const second = {
-    organizationSlugId: "senderOrganization000B",
+    organizationSlugId: "senderB",
     name: "Parks",
     canManageOwners: true,
   };
@@ -247,9 +248,9 @@ test("creation sends the chosen language and email defaults only after explicit 
   const confirmation = page.getByRole("dialog", {
     name: messages.project_email_updates_switch_title,
   });
-  await dialog
-    .getByRole("textbox", { name: messages.project_create_name })
-    .fill("Town planning");
+  const title = dialog.getByRole("textbox", {
+    name: messages.project_create_name,
+  });
   await updates.click();
   await ask.click();
   await expect(confirmation).toBeVisible();
@@ -276,12 +277,23 @@ test("creation sends the chosen language and email defaults only after explicit 
   await expect(contact).toHaveAttribute("autocomplete", "off");
   await contact.fill("team@example");
   await submit.click();
+  await expect(title).toBeFocused();
+  const warning = dialog
+    .getByRole("link", { name: messages.project_create_details })
+    .or(
+      dialog.getByRole("link", { name: messages.project_create_email_updates }),
+    );
+  await expect(warning).toHaveText([messages.project_create_details]);
+  await title.fill("Town planning");
+  await expect(warning).toHaveText([messages.project_create_email_updates]);
+  await warning.click();
   await expect(contact).toBeFocused();
   await expect(contact).toHaveAccessibleDescription(
     `${messages.project_create_contact_email_public} ${messages.project_form_email_invalid}`,
   );
   expect(attempts).toEqual([]);
   await contact.fill("TEAM@Example.ORG");
+  await expect(warning).toHaveCount(0);
   const languages = dialog.getByRole("combobox", {
     name: messages.project_create_additional_languages,
     exact: true,
@@ -498,7 +510,7 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const organizationData = z.object({
-    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+    organizationSlugId: z.string().regex(/^[A-Za-z0-9_-]{7}$/),
     displayName: z.string(),
     organizationHandle: z.literal("town-council"),
     defaultLanguageCode: z.string(),
@@ -648,6 +660,50 @@ test("no eligible owner: cancel, recover the exact organization, then explicitly
   });
 });
 
+test("the organization warning leads back from Languages to inline retry without losing the draft", async ({
+  page,
+}) => {
+  const attempts = await fixtureProjectCreation(page);
+  let available = false;
+  await page.route("**/api/v1/project/management/create-options", (route) =>
+    available ? route.fallback() : route.fulfill({ status: 503, json: {} }),
+  );
+  await page.goto("/fr/manage");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: fr.project_list_create })
+    .click();
+  const dialog = page.getByRole("dialog", { name: fr.project_create_title });
+  const title = dialog.getByRole("textbox", { name: fr.project_create_name });
+  await title.fill("Conseil municipal");
+  const retry = dialog.getByRole("button", { name: fr.project_create_retry });
+  await expect(retry).toHaveAccessibleDescription(
+    fr.project_create_options_error,
+  );
+  await dialog
+    .getByText(fr.project_create_languages_description)
+    .scrollIntoViewIfNeeded();
+  await expect(retry).not.toBeInViewport();
+  const warning = dialog.getByRole("link", {
+    name: fr.project_create_owner_heading,
+  });
+  await warning.focus();
+  await page.keyboard.press("Enter");
+  await expect(retry).toBeFocused();
+  await expect(retry).toBeInViewport();
+  available = true;
+  await page.keyboard.press("Enter");
+  await expect(warning).toHaveCount(0);
+  await expect(
+    dialog.getByRole("combobox", { name: fr.org_managing }),
+  ).toBeFocused();
+  await expect(title).toHaveValue("Conseil municipal");
+  await expect(
+    dialog.getByRole("button", { name: fr.project_create_submit }),
+  ).toBeEnabled();
+  expect(attempts).toHaveLength(0);
+});
+
 test("losing the last eligible owner keeps the project draft through organization cancellation", async ({
   page,
 }) => {
@@ -700,7 +756,7 @@ test("a new organization that loses eligibility is not replaced by the default o
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const otherOwner = {
-    organizationSlugId: "qB-lWumbf9JzvJwk8sdBgQ",
+    organizationSlugId: "qB-lWum",
     name: "Other owner",
     canManageOwners: false,
   };
@@ -762,7 +818,7 @@ test("the default owner survives a failed refresh but not a confirmed denial", a
   await provisionSignedInDevice(page);
   await mockEmptyProjectList(page);
   const organization = {
-    organizationSlugId: "test-organization-slug",
+    organizationSlugId: "testOrg",
     name: "Town council",
   };
   await page.route("**/api/v1/organization/memberships/list", (route) =>

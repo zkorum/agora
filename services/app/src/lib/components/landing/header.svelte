@@ -5,14 +5,17 @@
   import agoraText from "#lib/assets/agora-text.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { afterNavigate, snapshot } from "$app/navigation";
   import { page } from "$app/state";
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
   import Button from "$ui/shared/button.svelte";
   import Chip from "$ui/shared/chip.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
   import MobileNavDrawer from "$ui/shared/mobile-nav-drawer.svelte";
   import TopBar from "$ui/shared/top-bar.svelte";
 
   import AppActions from "./app-actions.svelte";
+  import { featuredResources, resourceHref } from "./featured-resources.js";
   import { useCases } from "./use-case-content.js";
 
   interface Props {
@@ -22,40 +25,81 @@
 
   let { hideOnScroll = false, variant = "default" }: Props = $props();
 
+  let topBar: { restore: (top: number) => void } | undefined;
   let expandedIndex = $state<number>();
   let logo = $state<HTMLElement | null>(null);
   let menuButton = $state<HTMLElement | null>(null);
   let mobileMenuOpen = $state(false);
+  let restoreMenuFocus = false;
 
-  const navLinks = $derived([
-    {
-      label: m.landing_how_it_works(),
-      href: localizeHref("/#how-it-works"),
+  snapshot({
+    id: "landing-header",
+    capture: () => window.scrollY,
+    restore: (top) => {
+      topBar?.restore(top);
     },
-    {
-      label: m.nav_usecases(),
-      href: page.route.id === "/" ? localizeHref("/#usecases") : undefined,
-      submenu: useCases.map((useCase) => ({
-        label: useCase.label(),
-        href: localizeHref(`/use-cases/${useCase.slug}`),
-      })),
+    reset: () => {
+      topBar?.restore(window.scrollY);
     },
-    { label: m.nav_testimonials(), href: localizeHref("/#testimonials") },
-    { label: m.nav_team(), href: localizeHref("/#team") },
-    {
-      label: m.nav_casestudies(),
-      href: localizeHref(
-        variant === "resources" || page.route.id === "/use-cases/[slug]"
-          ? "/resources"
-          : "/#resources",
-      ),
-    },
-    { label: m.nav_faq(), href: localizeHref("/#faq") },
-    { label: m.nav_contribute(), href: localizeHref("/contribute") },
-  ]);
+  });
+
+  afterNavigate(() => {
+    restoreMenuFocus = false;
+    mobileMenuOpen = false;
+    expandedIndex = undefined;
+  });
+
+  function buildNavLinks(placement: "desktop" | "drawer") {
+    return [
+      {
+        label: m.landing_how_it_works(),
+        href: localizeHref("/#how-it-works"),
+      },
+      {
+        label: m.nav_usecases(),
+        scrollTargetId: "usecases",
+        submenu: useCases.map((useCase) => ({
+          label: useCase.label(),
+          href: localizeHref(`/use-cases/${useCase.slug}`),
+        })),
+      },
+      { label: m.nav_testimonials(), href: localizeHref("/#testimonials") },
+      { label: m.nav_team(), href: localizeHref("/#team") },
+      placement === "desktop" && page.route.id === "/"
+        ? {
+            label: m.nav_casestudies(),
+            scrollTargetId: "resources",
+            submenu: featuredResources.map(
+              ({ slug, menuLabel, thumbnail }) => ({
+                label: menuLabel(),
+                href: resourceHref(slug),
+                thumbnail,
+              }),
+            ),
+            footerLink: {
+              label: m.casestudies_cta(),
+              href: localizeHref("/resources"),
+            },
+          }
+        : {
+            label: m.nav_casestudies(),
+            href: localizeHref(
+              variant === "resources" || page.route.id === "/use-cases/[slug]"
+                ? "/resources"
+                : "/#resources",
+            ),
+          },
+      { label: m.nav_faq(), href: localizeHref("/#faq") },
+      { label: m.nav_partners(), href: localizeHref("/#partners") },
+      { label: m.nav_contribute(), href: localizeHref("/contribute") },
+    ];
+  }
+
+  const desktopLinks = $derived(buildNavLinks("desktop"));
+  const drawerLinks = $derived(buildNavLinks("drawer"));
 </script>
 
-<TopBar {hideOnScroll} links={navLinks}>
+<TopBar bind:this={topBar} {hideOnScroll} links={desktopLinks}>
   {#snippet start()}
     <Button
       variant="unstyled"
@@ -88,7 +132,10 @@
         hover:bg-sky-lightest
         focus-visible:outline-2 focus-visible:outline-primary-base
       "
-      onclick={() => (mobileMenuOpen = true)}
+      onclick={() => {
+        restoreMenuFocus = true;
+        mobileMenuOpen = true;
+      }}
       aria-label={m.nav_open_menu()}
       aria-expanded={mobileMenuOpen}
     >
@@ -100,6 +147,7 @@
       contentProps={{
         onCloseAutoFocus(event: Event) {
           event.preventDefault();
+          if (!restoreMenuFocus) return;
           (desktop ? logo : menuButton)?.focus({ preventScroll: true });
         },
       }}
@@ -113,62 +161,49 @@
           "
           aria-label={m.mobile_nav_label()}
         >
-          {#each navLinks as link, index (link.href ?? link.label)}
+          {#each drawerLinks as link, index (link.href ?? link.label)}
             {#if link.submenu}
               <div>
-                <div
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  aria-expanded={expandedIndex === index}
+                  aria-controls={`mobile-nav-submenu-${index}`}
+                  onclick={() =>
+                    (expandedIndex =
+                      expandedIndex === index ? undefined : index)}
                   class="
-                    flex w-full rounded-chip text-base font-medium
-                    text-primary-dark gradient-chip
+                    group flex w-full cursor-pointer rounded-chip text-start
+                    focus-visible:outline-2 focus-visible:outline-primary-base
+                    motion-safe:transition-transform motion-safe:duration-150
+                    motion-safe:ease-out
+                    motion-safe:active:scale-[0.98]
                   "
                 >
-                  {#if link.href}
-                    <a
-                      href={link.href}
-                      onclick={() => (mobileMenuOpen = false)}
-                      class="
-                        flex-1 rounded-chip py-3 ps-5
-                        focus-visible:outline-2
-                        focus-visible:outline-primary-base
-                      "
-                    >
-                      {link.label}
-                    </a>
-                  {/if}
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    aria-label={link.href ? link.label : undefined}
-                    aria-expanded={expandedIndex === index}
-                    aria-controls={`mobile-nav-submenu-${index}`}
-                    onclick={() =>
-                      (expandedIndex =
-                        expandedIndex === index ? undefined : index)}
-                    class={[
-                      `
-                        group flex cursor-pointer items-center justify-between
-                        rounded-chip px-4 py-3 text-start
-                        focus-visible:outline-2
-                        focus-visible:outline-primary-base
-                      `,
-                      !link.href && "w-full",
-                    ]}
+                  <Chip
+                    variant="nav"
+                    gradient={false}
+                    class="
+                      min-h-11 min-w-full justify-between gap-3 px-5 py-3
+                      text-base/snug
+                    "
                   >
-                    {#if !link.href}{link.label}{/if}
+                    <GradientText angle={134}>{link.label}</GradientText>
                     <span
                       class="
                         icon-[lucide--chevron-down] size-4 shrink-0
+                        gradient-primary
                         group-aria-expanded:rotate-180
                         motion-safe:transition-transform
                       "
                       aria-hidden="true"
                     ></span>
-                  </Button>
-                </div>
+                  </Chip>
+                </Button>
                 <ul
                   id={`mobile-nav-submenu-${index}`}
                   hidden={expandedIndex !== index}
-                  class="mt-2 border-s border-border ps-3"
+                  class="ms-5 mt-2 border-s-2 border-primary-base/20 ps-2"
                 >
                   {#each link.submenu as child (child.href)}
                     <li>
@@ -176,10 +211,16 @@
                         href={child.href}
                         onclick={() => (mobileMenuOpen = false)}
                         class="
-                          block min-h-11 rounded-md px-3 py-2 text-foreground
-                          hover:bg-sky-lightest
-                          focus-visible:bg-sky-lightest focus-visible:outline-2
+                          flex min-h-11 items-center rounded-lg px-3 py-2
+                          text-sm/snug text-foreground
+                          hover:bg-primary-lightest hover:text-primary-dark
+                          focus-visible:bg-primary-lightest
+                          focus-visible:text-primary-dark
+                          focus-visible:outline-2
                           focus-visible:outline-primary-base
+                          motion-safe:transition motion-safe:duration-150
+                          motion-safe:ease-out
+                          motion-safe:active:scale-[0.98]
                         "
                       >
                         {child.label}

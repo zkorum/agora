@@ -13,7 +13,7 @@
   import type ReadRetry from "$ui/shared/read-retry.svelte";
 
   import type { ProjectAttributionEditState } from "../../../../../shared/src/types/project-attributions.js";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import ProjectOrganizationSummaryRow from "./project-organization-summary-row.svelte";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
@@ -129,7 +129,11 @@
     {action}
   >
     {#each marks as credit (credit.id)}
-      <ParticipantCreditMark {credit} size="summary" />
+      <OrganizationLogo
+        name={credit.name}
+        image={credit.image}
+        size="summary"
+      />
     {/each}
   </OrganizationSummaryButton>
 {/if}

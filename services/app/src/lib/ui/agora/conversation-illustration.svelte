@@ -45,7 +45,7 @@
 </script>
 
 <script lang="ts">
-  import type { ConversationViewKind } from "./view-types.js";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 
   let { kind }: { kind: ConversationViewKind } = $props();
 </script>

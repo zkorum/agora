@@ -45,6 +45,36 @@ test("a hidden mobile header is immediately visible when tabbing into it", async
   ).toBe(0);
 });
 
+test("direct and footer visits to legal pages share website navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const footer = page.getByRole("contentinfo");
+  const menu = page.getByRole("banner").getByRole("button", {
+    name: messages.nav_open_menu,
+  });
+  await page.goto("/legal");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await expect(menu).toBeVisible();
+  await expect(footer).toBeAttached();
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await footer.getByRole("link", { name: messages.legal_and_privacy }).click();
+  const privacy = page.getByRole("main").getByRole("link", {
+    name: messages.settings_privacy_policy,
+    exact: true,
+  });
+  await privacy.click();
+  await expect(page).toHaveURL("/legal/privacy");
+  await expect(footer).toBeAttached();
+  await page.goBack();
+  await expect(privacy).toBeVisible();
+  await page.goForward();
+  await expect(footer).toBeAttached();
+  await page.reload();
+  await expect(menu).toBeVisible();
+});
+
 test("the root shows the landing page and links to the app", async ({
   page,
 }) => {
@@ -132,6 +162,34 @@ test("a keyboard vote advances inside the FAQ preview and Back restores the meth
   await page.goBack();
   await expect(preview).toBeHidden();
   await expect(method).toBeFocused();
+});
+
+test("Back restores the open FAQ and its comparison link on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#faq");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const faq = page.locator("#faq");
+  const question = page.locator("summary").filter({ hasText: "Pol.is" });
+  await faq
+    .locator("details")
+    .filter({ has: question })
+    .first()
+    .locator(":scope > summary")
+    .click();
+  await question.click();
+  const link = faq.locator('a[href$="/agora-vs-polis#moderation"]:visible');
+  await link.scrollIntoViewIfNeeded();
+  await link.press("Enter");
+  const section = page.locator("#moderation");
+  await expect(section).toBeInViewport();
+  await expect(section.locator("table")).toBeVisible();
+  await page.goBack();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await page.goForward();
+  await expect(section).toBeInViewport();
 });
 
 test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({

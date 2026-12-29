@@ -3,7 +3,7 @@
 
   import { refreshConversationView } from "#lib/api/activity-report-cache.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import type { ConversationViewKind } from "$ui/agora/view-types.js";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 
   import ConversationSetupSummary from "./conversation-setup-summary.svelte";
   import { getManagementToolbar } from "./management-toolbar.js";

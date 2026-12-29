@@ -97,7 +97,8 @@ export const conversationRoutes: FastifyPluginCallbackZod<
             const result = await getConversationForEdit({
                 db,
                 conversationSlugId,
-                includeSeedRemovalPermission: request.body.includeSeedRemovalPermission,
+                includeSeedRemovalPermission:
+                    request.body.includeSeedRemovalPermission,
                 includeSourceVersion: request.body.includeSourceVersion,
                 includeProjectVisibility: request.body.includeProjectVisibility,
                 userId,
@@ -147,8 +148,12 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         },
         async (request) => {
             const { conversationSlugId } = request.body;
-            await requireEditor({ request, conversationSlugId });
+            const actorId = await requireEditor({
+                request,
+                conversationSlugId,
+            });
             return await closeConversation({
+                actorId,
                 db,
                 conversationSlugId,
                 voteBuffer,
@@ -167,8 +172,12 @@ export const conversationRoutes: FastifyPluginCallbackZod<
         },
         async (request) => {
             const { conversationSlugId } = request.body;
-            await requireEditor({ request, conversationSlugId });
+            const actorId = await requireEditor({
+                request,
+                conversationSlugId,
+            });
             return await openConversation({
+                actorId,
                 db,
                 conversationSlugId,
                 valkey: queueValkeyRef.current,

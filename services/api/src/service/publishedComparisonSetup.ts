@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import { eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
@@ -68,7 +69,10 @@ export async function applyPublishedComparisonChanges({
         method: "comparisons" as const,
     };
     const locked = await tx
-        .select({ id: conversationTable.id })
+        .select({
+            id: conversationTable.id,
+            projectId: conversationTable.projectId,
+        })
         .from(conversationTable)
         .innerJoin(
             projectTable,
@@ -114,6 +118,13 @@ export async function applyPublishedComparisonChanges({
         if (settings.participantStatements.enabled !== change.expectedEnabled)
             return rejected("changed");
         if (change.enabled !== change.expectedEnabled) {
+            await recordProjectEvent({
+                tx,
+                actorId: userId,
+                conversationId,
+                projectId: locked[0].projectId,
+                kind: "contributions_changed",
+            });
             await tx
                 .update(rankingConversationConfigTable)
                 .set({

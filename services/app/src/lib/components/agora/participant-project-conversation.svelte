@@ -4,9 +4,9 @@
   import * as m from "#lib/paraglide/messages.js";
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import type { ConversationViewKind } from "$ui/agora/view-types.js";
   import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
+  import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
   import ExpandableText from "$ui/shared/expandable-text.svelte";
   import Icon from "$ui/shared/icon.svelte";
 

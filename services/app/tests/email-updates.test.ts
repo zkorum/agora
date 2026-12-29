@@ -26,7 +26,7 @@ const scopeRequest = z.object({
 });
 const detailRequest = scopeRequest.extend({ updateSlugId: z.string() });
 const record = {
-  updateSlugId: "EmailUpdateFixture000Q",
+  updateSlugId: "updateQ",
   subject: "Résultats de la consultation",
   acceptedAt: "2026-10-20T09:00:00.000Z",
   audienceEstimate: 1,

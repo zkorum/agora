@@ -75,7 +75,11 @@ export const realtimeRoutes: FastifyPluginCallbackZod<RealtimeOptions> = (
                 reply.sse.keepAlive();
                 streams.beginReplay(reply);
                 if (didWrite !== undefined && access.kind !== "anonymous") {
-                    await streams.connect({ ...connection, access });
+                    await streams.connect({
+                        ...connection,
+                        access,
+                        inbox: request.headers["x-agora-inbox"] === "1",
+                    });
                 } else {
                     await streams.connectAnonymous(connection);
                 }

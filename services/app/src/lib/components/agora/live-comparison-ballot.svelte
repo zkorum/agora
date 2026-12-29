@@ -48,6 +48,7 @@
   import Button from "$ui/shared/button.svelte";
 
   import { throwIfAborted } from "../../../../../shared/src/browser/abort.js";
+  import { planComparisonEdit } from "../../../../../shared/src/utils/comparisonRevision.js";
   import AbuseMenu from "./abuse-menu.svelte";
   import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import ContributionTranslation from "./contribution-translation.svelte";
@@ -333,13 +334,21 @@
     task: Task;
     selection: BwsSelection;
     revision: string;
-    discardCount: number;
-    change?: BallotChange;
+    revisiting: boolean;
+    change?: {
+      request: BallotChange;
+      position: number;
+      answerCount: number;
+    };
     phase: "idle" | "sending" | "checking" | "unconfirmed" | "interrupted";
     waiting: false | "automatic" | "manual";
     slow: boolean;
   }
   let edit = $state<Edit>();
+  let deck = $state.raw<{
+    advanceSaved: () => void;
+    focusCard: () => void;
+  }>();
   let cursor = $state<number>();
   let changed = $state(false);
   let observedViewer: string | undefined;
@@ -436,7 +445,8 @@
       !isCompleteSelection(editing.selection),
   );
   const selection = $derived(
-    interruptedWithdrawal
+    interruptedWithdrawal ||
+      (editing?.revisiting && editing.change?.request.answer === null)
       ? (task?.saved ?? {})
       : (editing?.selection ?? task?.saved ?? {}),
   );
@@ -455,15 +465,17 @@
     !!editing?.waiting &&
       (editing.phase === "sending" || editing.phase === "checking"),
   );
-  // Outside the auto-advance window, let an approved correction settle
-  // before accepting another proposal against the same answer.
-  const correctionPending = $derived(
-    !!draft?.change &&
-      isCompleteSelection(draft.selection) &&
-      (!!draft.task.saved ||
-        draft.change.answer?.best !== draft.selection.best ||
-        draft.change.answer.worst !== draft.selection.worst),
+  const revisiting = $derived(
+    !closed && !!task?.saved && (!editing || editing.revisiting),
   );
+  const dirty = $derived(
+    revisiting &&
+      !pairwise &&
+      !!editing &&
+      (selection.best !== task?.saved?.best ||
+        selection.worst !== task?.saved?.worst),
+  );
+  const reviewPending = $derived(revisiting && !!editing?.change);
   const disabled = $derived(
     closed ||
       !!unavailableTurn ||
@@ -493,6 +505,24 @@
   );
   const proposed = $derived(
     withdrawalProposal?.choice ?? replacementProposal?.choice,
+  );
+  function plan({ local, choice }: { local: Edit; choice: BwsSelection }) {
+    if (local.revision !== ballot?.revision) return;
+    const answer = isCompleteSelection(choice)
+      ? { best: choice.best, worst: choice.worst, set: [...local.task.set] }
+      : null;
+    const { discardedPositions, position } = planComparisonEdit({
+      items: ballot.items.map(({ slugId }) => slugId),
+      history: ballot.history,
+      position: local.task.position,
+      answer,
+    });
+    return { answer, position, discardCount: discardedPositions.length };
+  }
+  const proposedConflicts = $derived(
+    editing && proposed
+      ? plan({ local: editing, choice: proposed })?.discardCount
+      : undefined,
   );
   function propose(choice: BwsSelection) {
     const proposal = isCompleteSelection(choice)
@@ -533,8 +563,8 @@
   }
   function move(next: number) {
     if (draft) draft.waiting = false;
-    if (editing && next > position) edit = undefined;
-    // Removing the temporary turn shifts the refreshed turn into this index.
+    if (editing && (next > position || (editing.task.saved && !editing.change)))
+      edit = undefined;
     cursor = unavailableTurn && next > position ? position : next;
     if (turnScope) turnScope.turn = undefined;
   }
@@ -542,6 +572,10 @@
     if (!withdrawalProposal || proposed || local !== editing) return;
     local.phase = "idle";
     if (local.task.saved) {
+      if (dirty) {
+        saveChanges();
+        return;
+      }
       propose(local.selection);
       local.selection = local.task.saved;
       return;
@@ -550,6 +584,7 @@
     void send(local);
   }
   function beforeNext({ automatic }: { automatic: boolean }) {
+    if (dirty || reviewPending) return false;
     if (unavailableTurn) return !automatic;
     if (!editing) return !!task?.saved || !!task?.withdrawn;
     if (!isCompleteSelection(selection) || proposed) return false;
@@ -570,16 +605,17 @@
   function choose({
     choice,
     advance,
-    advancing,
+    withdraw = false,
   }: {
     choice: BwsSelection;
     advance: (ready?: boolean) => void;
-    advancing: boolean;
+    withdraw?: boolean;
   }) {
     if (
       !task ||
       !ballot ||
       choiceMode === "disabled" ||
+      reviewPending ||
       (choiceMode === "clear" && isCompleteSelection(choice)) ||
       paused ||
       proposed
@@ -593,7 +629,7 @@
         task,
         selection: task.saved ?? choice,
         revision: ballot.revision,
-        discardCount: Math.max(0, ballot.answerCount - task.position - 1),
+        revisiting: !!task.saved,
         phase: "idle",
         waiting: false,
         slow: false,
@@ -605,18 +641,29 @@
       if (edit.task.saved) edit.selection = edit.task.saved;
     }
     edit.waiting = false;
-    if (
-      (!advancing || choiceMode === "clear") &&
-      isCompleteSelection(edit.selection) &&
-      (edit.task.saved || edit.change?.answer)
-    ) {
+    if (edit.revisiting || choiceMode === "clear") {
       advance(false);
-      propose(choice);
+      if (withdraw || pairwise || choiceMode === "clear") propose(choice);
+      else edit.selection = choice;
       return;
     }
     edit.selection = choice;
     advance(isCompleteSelection(choice));
     if (!edit.change) void send(edit);
+  }
+  function saveChanges() {
+    if (
+      !editing ||
+      !dirty ||
+      !replacementProposal ||
+      proposed ||
+      editing.change ||
+      !isCompleteSelection(editing.selection)
+    )
+      return;
+    editing.phase = "idle";
+    editing.waiting = "manual";
+    void send(editing);
   }
   function cancelChoice() {
     if (withdrawalProposal) withdrawalProposal.choice = undefined;
@@ -628,8 +675,6 @@
     cancelChoice();
     editing.selection = choice;
     editing.waiting = isCompleteSelection(choice) ? "manual" : false;
-    // If the first vote is still saving, reconciliation applies the confirmed
-    // intent against the acknowledged revision instead of racing two writes.
     if (!editing.change) void send(editing, false, true);
   }
   function interrupt(local: Edit) {
@@ -648,13 +693,15 @@
     )
       return;
     if (!checkOnly) {
+      const planned = plan({ local, choice: local.selection });
+      if (!planned || !ballot) return;
       const change = comparisonChange({
         selection: local.selection,
         saved:
           local.task.saved && isCompleteSelection(local.task.saved)
             ? local.task.saved
             : undefined,
-        laterAnswers: discardApproved ? 0 : local.discardCount,
+        conflicts: discardApproved ? 0 : planned.discardCount,
       });
       const turn = comparisonTurn({
         change,
@@ -662,13 +709,18 @@
         active: !paused,
         advanceRequested: !!local.waiting,
       });
+      if (turn === "confirm-removal" && editing === local) {
+        local.waiting = false;
+        propose(local.selection);
+        return;
+      }
       if (turn === "advance" && editing === local) {
-        move(position + 1);
+        local.waiting = false;
+        deck?.advanceSaved();
         return;
       }
       if (
         (turn !== "save" && turn !== "cancel") ||
-        !ballot ||
         change.kind === "incomplete" ||
         change.kind === "confirmed"
       )
@@ -678,20 +730,25 @@
         return;
       }
       local.change = {
-        operationId: crypto.randomUUID(),
-        conversationSlugId,
-        comparisonMethod: ballot.comparisonMethod,
-        revision: local.revision,
-        position: local.task.position,
-        discardCount: local.discardCount,
-        answer:
-          change.kind === "save"
-            ? { ...change.answer, set: [...local.task.set] }
-            : null,
+        request: {
+          operationId: crypto.randomUUID(),
+          conversationSlugId,
+          comparisonMethod: ballot.comparisonMethod,
+          revision: local.revision,
+          position: local.task.position,
+          discardCount: planned.discardCount,
+          answer: planned.answer,
+        },
+        position: planned.position,
+        answerCount:
+          ballot.answerCount +
+          (!local.task.saved ? 1 : planned.answer ? 0 : -1) -
+          planned.discardCount,
       };
     }
-    const change = local.change;
-    if (!change) return;
+    const pending = local.change;
+    if (!pending) return;
+    const change = pending.request;
     local.phase = checkOnly ? "checking" : "sending";
     const timer = setTimeout(() => {
       local.slow = true;
@@ -826,40 +883,63 @@
         local.phase = "unconfirmed";
         return;
       }
-      const saved = result.history.find(
-        (row) => row.position === change.position,
-      )?.answer;
+      const index = result.history.findIndex(
+        (row) => row.position === pending.position,
+      );
+      const saved = index < 0 ? undefined : result.history[index].answer;
       if (
-        result.answerCount !== change.position + (change.answer ? 1 : 0) ||
+        result.answerCount !== pending.answerCount ||
         (change.answer &&
           (saved?.best !== change.answer.best ||
-            saved.worst !== change.answer.worst))
+            saved.worst !== change.answer.worst ||
+            saved.set.length !== change.answer.set.length ||
+            !saved.set.every((id) => change.answer?.set.includes(id))))
       ) {
         edit = undefined;
         cursor = undefined;
         changed = true;
         return;
       }
-      local.task = { ...local.task, saved };
+      if (!change.answer && local.revisiting) {
+        edit = undefined;
+        cursor = result.history.filter(
+          (row) => row.position < pending.position,
+        ).length;
+        return;
+      }
+      if (change.answer && local.revisiting) cursor = index;
+      local.task = {
+        ...local.task,
+        position: pending.position,
+        id: String(pending.position),
+        saved: change.answer ? saved : undefined,
+      };
       local.revision = result.revision;
-      local.discardCount = 0;
       local.change = undefined;
       local.phase = "idle";
       await tick();
       if (!current() || proposed) return;
       const desired = comparisonChange({
         selection: local.selection,
-        saved,
-        laterAnswers: 0,
+        saved: change.answer ? saved : undefined,
+        conflicts: 0,
       });
-      // Check again and reconnect are read-only, even if the participant
-      // changed their choice before the original reply was lost.
-      if (
-        (checkOnly || paused) &&
-        (desired.kind === "save" || desired.kind === "cancel")
-      ) {
-        interrupt(local);
-      } else if (!paused) void send(local);
+      if (desired.kind === "confirmed") {
+        if (editing !== local) edit = undefined;
+        else if (local.waiting && !paused) {
+          local.waiting = false;
+          if (
+            local.revisiting &&
+            !pairwise &&
+            document.activeElement === document.body
+          )
+            deck?.focusCard();
+          deck?.advanceSaved();
+        }
+      } else if (desired.kind === "save" || desired.kind === "cancel") {
+        if (checkOnly || paused) interrupt(local);
+        else void send(local);
+      }
     } catch (error) {
       if (!current()) return;
       forgetParticipationStatus({ cache, conversationSlugId });
@@ -1056,6 +1136,7 @@
                 bind:open={helpOpen}
               />{/snippet}
             <OneAtATime
+              bind:this={deck}
               statements={tasks}
               bind:requestedPosition={() => position, move}
               paused={paused || !!proposed || !!unavailableTurn}
@@ -1067,13 +1148,20 @@
                   ? m.participant_comparison_changed()
                   : closed || !access.canVote
                     ? m.participant_comparison_review_hint()
-                    : pairwise
-                      ? m.participant_comparison_pairwise_advance()
-                      : m.participant_comparison_bws_advance(),
+                    : revisiting
+                      ? dirty
+                        ? m.participant_comparison_edit_hint()
+                        : m.participant_comparison_saved_hint()
+                      : pairwise
+                        ? m.participant_comparison_pairwise_advance()
+                        : m.participant_comparison_bws_advance(),
                 progressPercent: view.progress,
                 advanceMs: comparisonTiming.advanceMs,
                 beforeNext,
+                backwardDisabled: dirty || reviewPending,
                 forwardDisabled:
+                  dirty ||
+                  reviewPending ||
                   (!unavailableTurn &&
                     !task?.withdrawn &&
                     !isCompleteSelection(selection)) ||
@@ -1093,13 +1181,7 @@
                 },
               }}
             >
-              {#snippet card(
-                current: Task,
-                advance: (ready?: boolean) => void,
-                isAdvancing: () => boolean,
-              )}
-                {@const advancing = () =>
-                  isAdvancing() || editing?.waiting === "automatic"}
+              {#snippet card(current: Task, advance: (ready?: boolean) => void)}
                 {@const sources = current.set.map((id) =>
                   view.items.find((item) => item.slugId === id),
                 )}
@@ -1171,16 +1253,48 @@
                       detailsHeader={header}
                       disabled={closed
                         ? !canWithdraw
-                        : choiceMode === "disabled" ||
-                          (correctionPending && !advancing())}
+                        : choiceMode === "disabled" || reviewPending}
                       clearOnly={closed || choiceMode === "clear"}
                       {selection}
                       onchange={(choice: BwsSelection) => {
                         if (closed) requestWithdrawal();
-                        else
-                          choose({ choice, advance, advancing: advancing() });
+                        else choose({ choice, advance });
                       }}
                     />
+                    {#if revisiting && !pairwise}
+                      <div class="mt-2 flex flex-wrap justify-end gap-2">
+                        {#if dirty}
+                          <Button
+                            variant="neutral"
+                            size="control"
+                            disabled={reviewPending}
+                            onclick={() => {
+                              deck?.focusCard();
+                              edit = undefined;
+                            }}>{m.project_create_cancel()}</Button
+                          >
+                          <Button
+                            variant="solid"
+                            size="control"
+                            disabled={!isCompleteSelection(selection) ||
+                              reviewPending ||
+                              choiceMode !== "vote"}
+                            onclick={saveChanges}
+                            >{m.conversation_settings_save()}</Button
+                          >
+                        {:else}
+                          <Button
+                            variant="quiet"
+                            size="control"
+                            disabled={choiceMode === "disabled" ||
+                              reviewPending}
+                            onclick={() => {
+                              choose({ choice: {}, advance, withdraw: true });
+                            }}>{m.participant_comparison_withdraw()}</Button
+                          >
+                        {/if}
+                      </div>
+                    {/if}
                   {/if}
                 {/snippet}
                 {@const needsRetry = sources.some((item) =>
@@ -1206,11 +1320,13 @@
               title={proposed && isCompleteSelection(proposed)
                 ? m.participant_comparison_change_title()
                 : m.participant_comparison_withdraw_title()}
-              description={editing?.discardCount
-                ? m.participant_comparison_discard({
-                    count: formatExactAmount(editing.discardCount),
-                  })
-                : undefined}
+              description={proposed && !isCompleteSelection(proposed)
+                ? m.participant_comparison_withdraw_help()
+                : proposedConflicts
+                  ? m.participant_comparison_conflicts({
+                      count: formatExactAmount(proposedConflicts),
+                    })
+                  : undefined}
               oncancel={cancelChoice}
               onconfirm={confirmChoice}
             />

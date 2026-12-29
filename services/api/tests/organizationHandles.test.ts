@@ -109,7 +109,7 @@ it("releases renamed handles but keeps current handles through deletion and rest
             organizationHandle: "council",
         });
         expect(suggestion.organizationHandle).toBe("council-4");
-        const organizationSlugId = "gardenFixture00000001A";
+        const organizationSlugId = "gardenA";
         const create = (organizationHandle: string) =>
             createManagedOrganization({
                 db,

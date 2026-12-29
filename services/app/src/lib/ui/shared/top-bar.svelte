@@ -1,7 +1,8 @@
 <script lang="ts">
   import { NavigationMenu } from "bits-ui";
-  import { onDestroy, type Snippet } from "svelte";
+  import type { Snippet } from "svelte";
 
+  import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte.js";
 
@@ -14,7 +15,13 @@
   }
   type NavigationLink =
     | (Link & { submenu?: never })
-    | { href?: string; label: string; submenu: readonly Link[] };
+    | {
+        href?: never;
+        label: string;
+        scrollTargetId?: string;
+        submenu: readonly (Link & { thumbnail?: string })[];
+        footerLink?: Link;
+      };
 
   interface Props {
     hideOnScroll?: boolean;
@@ -26,49 +33,52 @@
 
   let { hideOnScroll = false, start, end, menu, links }: Props = $props();
 
-  const scrollVisibility = createScrollVisibility();
+  const scrollVisibility = createScrollVisibility({
+    threshold: 250,
+    hideDistance: 100,
+  });
+  let restoreTarget = $state<number>();
+  let lastPosition = 0;
+
+  export function restore(top: number) {
+    lastPosition = window.scrollY;
+    restoreTarget = top;
+    scrollVisibility.reveal(lastPosition);
+  }
+
+  let openMenu = $state("");
   let availableWidth = $state(0);
   let rowWidth = $state(0);
   const overflowing = $derived(!!menu && rowWidth > availableWidth);
-  let activeMenu = $state("");
-  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function cancelHover() {
-    clearTimeout(hoverTimer);
-  }
-
-  onDestroy(cancelHover);
-
-  function enterMenu({ event, value }: { event: PointerEvent; value: string }) {
-    cancelHover();
-    if (event.pointerType !== "mouse" || activeMenu === value) return;
-    hoverTimer = setTimeout(() => {
-      activeMenu = value;
-    }, 120);
-  }
-
-  function leaveMenu(event: PointerEvent) {
-    cancelHover();
-    const item = event.currentTarget;
-    if (event.pointerType !== "mouse" || !(item instanceof HTMLElement)) return;
-    hoverTimer = setTimeout(() => {
-      if (!item.querySelector(":focus-visible")) activeMenu = "";
-    }, 350);
-  }
 
   const focus =
     "rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-base";
 
   const headerClass = $derived(
     hideOnScroll && scrollVisibility.hidden
-      ? "-translate-y-full lg:translate-y-0"
+      ? "-translate-y-full"
       : "translate-y-0",
   );
 </script>
 
 <svelte:window
   onscroll={() => {
-    if (hideOnScroll) scrollVisibility.update(window.scrollY);
+    if (!hideOnScroll) return;
+    const top = window.scrollY;
+    if (
+      restoreTarget !== undefined &&
+      top >= lastPosition &&
+      top <= restoreTarget
+    ) {
+      lastPosition = top;
+      scrollVisibility.reveal(top);
+      return;
+    }
+    restoreTarget = undefined;
+    scrollVisibility.update(top);
+  }}
+  onscrollend={() => {
+    restoreTarget = undefined;
   }}
 />
 
@@ -77,8 +87,13 @@
     `
       fixed inset-x-0 top-0 z-50 bg-background/95
       focus-within:translate-y-0 focus-within:transition-none
-      motion-safe:transition-transform motion-safe:duration-300
+      has-aria-expanded:translate-y-0
     `,
+    restoreTarget === undefined &&
+      `
+        motion-safe:transition-transform motion-safe:duration-200
+        motion-safe:ease-out
+      `,
     headerClass,
     overflowing && "overflow-x-clip",
   ]}
@@ -103,8 +118,9 @@
       >
         {@render start?.()}
         <NavigationMenu.Root
-          bind:value={activeMenu}
-          onValueChange={cancelHover}
+          bind:value={openMenu}
+          aria-label={m.app_nav_main()}
+          delayDuration={120}
           orientation="horizontal"
           dir={getTextDirection()}
           class={[
@@ -122,65 +138,58 @@
             "
           >
             {#each links as link (link.href ?? link.label)}
-              {@const value = link.href ?? link.label}
               <NavigationMenu.Item
-                {value}
-                openOnHover={false}
-                onpointerenter={link.submenu
-                  ? (event) => {
-                      enterMenu({ event, value });
-                    }
-                  : undefined}
-                onpointerleave={link.submenu ? leaveMenu : undefined}
+                value={link.href ?? link.label}
                 class="relative"
               >
                 {#if link.submenu}
-                  <div
+                  <NavigationMenu.Trigger
+                    onclick={(event) => {
+                      if (event.detail === 0) return;
+                      if (openMenu === link.label) {
+                        event.preventDefault();
+                      }
+                      if (link.scrollTargetId) {
+                        document
+                          .getElementById(link.scrollTargetId)
+                          ?.scrollIntoView();
+                      }
+                    }}
                     class="
-                      flex items-stretch rounded-chip text-sm font-medium
+                      group flex min-h-8 min-w-9 cursor-pointer items-center
+                      justify-center gap-1.5 px-2 text-sm font-medium
                       tracking-ui gradient-chip
-                    "
+                      motion-safe:transition-transform motion-safe:duration-150
+                      motion-safe:ease-out
+                      motion-safe:active:scale-[0.98]
+                      {focus}"
                   >
-                    {#if link.href}
-                      <NavigationMenu.Link
-                        href={link.href}
-                        class="
-                          inline-flex items-center ps-2
-                          {focus}"
-                      >
-                        <GradientText angle={134}>{link.label}</GradientText>
-                      </NavigationMenu.Link>
-                    {/if}
-                    <NavigationMenu.Trigger
-                      aria-label={link.href ? link.label : undefined}
+                    <GradientText angle={134}>{link.label}</GradientText>
+                    <span
                       class="
-                        group inline-flex min-h-8 min-w-9 cursor-pointer
-                        items-center justify-center gap-1.5 px-2
-                        {focus}"
-                    >
-                      {#if !link.href}
-                        <GradientText angle={134}>{link.label}</GradientText>
-                      {/if}
-                      <span
-                        class="
-                          icon-[lucide--chevron-down] size-3.5 gradient-primary
-                          group-data-[state=open]:rotate-180
-                          motion-safe:transition-transform
-                        "
-                        aria-hidden="true"
-                      ></span>
-                    </NavigationMenu.Trigger>
-                  </div>
+                        icon-[lucide--chevron-down] size-3.5 gradient-primary
+                        group-data-[state=open]:rotate-180
+                        motion-safe:transition-transform
+                      "
+                      aria-hidden="true"
+                    ></span>
+                  </NavigationMenu.Trigger>
                   <NavigationMenu.Content
-                    class="
-                      absolute inset-s-0 top-full z-10 w-64 whitespace-normal
-                    "
+                    class={[
+                      "absolute top-full z-10 pt-1.5 whitespace-normal",
+                      link.footerLink
+                        ? `
+                          left-1/2 w-88 max-w-[calc(100vw-2rem)]
+                          -translate-x-1/2
+                        `
+                        : "inset-s-0 w-64",
+                    ]}
                   >
                     <ul
                       class="
                         max-h-[calc(100dvh-6rem)] overflow-y-auto
-                        overscroll-contain rounded-xl border border-border
-                        bg-sky-white p-2 shadow-md
+                        overscroll-contain rounded-xl border
+                        border-primary-base/15 bg-sky-white p-2 shadow-md
                       "
                     >
                       {#each link.submenu as child (child.href)}
@@ -188,18 +197,62 @@
                           <NavigationMenu.Link
                             href={child.href}
                             class="
-                              block rounded-md px-3 py-2 text-sm wrap-anywhere
-                              text-foreground
-                              hover:bg-sky-lightest
-                              focus-visible:bg-sky-lightest
+                              block rounded-lg px-3 py-2.5 text-sm/5
+                              wrap-anywhere text-foreground
+                              hover:bg-primary-lightest hover:text-primary-dark
+                              focus-visible:bg-primary-lightest
+                              focus-visible:text-primary-dark
+                              focus-visible:outline-2
+                              focus-visible:outline-primary-base
+                              motion-safe:transition motion-safe:duration-150
+                              motion-safe:ease-out
+                              motion-safe:active:scale-[0.98]
+                            "
+                          >
+                            {#if child.thumbnail}
+                              <span class="flex items-center gap-3 font-medium">
+                                <img
+                                  src={child.thumbnail}
+                                  alt=""
+                                  width="64"
+                                  height="40"
+                                  class="
+                                    h-10 w-16 shrink-0 rounded-md object-cover
+                                  "
+                                />
+                                {child.label}
+                              </span>
+                            {:else}
+                              {child.label}
+                            {/if}
+                          </NavigationMenu.Link>
+                        </li>
+                      {/each}
+                      {#if link.footerLink}
+                        <li class="mt-1 border-t border-primary-base/15 pt-1">
+                          <NavigationMenu.Link
+                            href={link.footerLink.href}
+                            class="
+                              flex items-center justify-between gap-3 rounded-lg
+                              px-3 py-2.5 text-sm/5 font-semibold wrap-anywhere
+                              text-primary-base
+                              hover:bg-primary-lightest hover:text-primary-dark
+                              focus-visible:bg-primary-lightest
                               focus-visible:outline-2
                               focus-visible:outline-primary-base
                             "
                           >
-                            {child.label}
+                            {link.footerLink.label}
+                            <span
+                              class="
+                                icon-[lucide--arrow-right] size-4 shrink-0
+                                rtl:rotate-180
+                              "
+                              aria-hidden="true"
+                            ></span>
                           </NavigationMenu.Link>
                         </li>
-                      {/each}
+                      {/if}
                     </ul>
                   </NavigationMenu.Content>
                 {:else}
@@ -209,15 +262,7 @@
                       inline-flex
                       {focus}"
                   >
-                    {#snippet child({ props })}
-                      <a
-                        {...props}
-                        onpointerenter={undefined}
-                        onpointermove={undefined}
-                      >
-                        <Chip variant="nav">{link.label}</Chip>
-                      </a>
-                    {/snippet}
+                    <Chip variant="nav">{link.label}</Chip>
                   </NavigationMenu.Link>
                 {/if}
               </NavigationMenu.Item>

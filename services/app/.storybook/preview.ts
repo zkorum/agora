@@ -1,6 +1,6 @@
 import "./preview.css";
 
-import type { Preview } from "@storybook/svelte-vite";
+import type { Preview } from "@storybook/sveltekit";
 
 import { initializeGraphemeSegmentation } from "../src/lib/logic/shared/grapheme-compatibility.js";
 

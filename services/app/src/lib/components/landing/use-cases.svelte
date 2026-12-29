@@ -5,6 +5,7 @@
   import consultations from "#lib/assets/use-cases/public-consultations.webp";
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -18,20 +19,12 @@
   } satisfies Record<UseCase["slug"], string>;
 </script>
 
-<section
-  id="usecases"
-  class="
-    scroll-mt-24 px-4 py-12 wrap-anywhere
-    sm:px-8 sm:py-20
-  "
->
+<section id="usecases" class="scroll-mt-24 wrap-anywhere">
   <div class="mx-auto max-w-280">
-    <Text element="h2" size="base" weight="bold">
-      <GradientText>{m.usecases_label()}</GradientText>
-    </Text>
-    <Text size="base" class="mt-2 mb-8 text-secondary-foreground">
-      {m.landing_use_cases_intro()}
-    </Text>
+    <SectionHeading
+      label={m.usecases_label()}
+      intro={m.landing_use_cases_intro()}
+    />
 
     <div
       class="

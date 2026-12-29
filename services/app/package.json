@@ -46,7 +46,7 @@
     "@playwright/test": "^1.65.1",
     "@storybook/addon-mcp": "10.6.8",
     "@storybook/addon-svelte-csf": "5.1.6",
-    "@storybook/svelte-vite": "10.6.8",
+    "@storybook/sveltekit": "10.6.8",
     "@sveltejs/adapter-netlify": "7.0.1",
     "@sveltejs/enhanced-img": "1.0.1",
     "@sveltejs/kit": "3.4.0",

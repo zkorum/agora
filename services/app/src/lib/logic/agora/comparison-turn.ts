@@ -14,28 +14,24 @@ export function isCompleteSelection(choice: BwsSelection): choice is Answer {
   return best !== undefined && worst !== undefined && best !== worst;
 }
 
-// Scoped to one offered task. A partial selection stays local, but clearing
-// either end of a previously submitted choice requires cancelling that answer.
 export function comparisonChange({
   selection,
   saved,
-  laterAnswers,
+  conflicts,
 }: {
   selection: BwsSelection;
   saved: Answer | undefined;
-  laterAnswers: number;
+  conflicts: number;
 }) {
   if (!isCompleteSelection(selection)) {
     if (!saved) return { kind: "incomplete" } as const;
-    return { kind: "cancel", laterAnswers } as const;
+    return { kind: "cancel" } as const;
   }
   if (saved?.best === selection.best && saved.worst === selection.worst)
     return { kind: "confirmed" } as const;
-  return { kind: "save", answer: selection, laterAnswers } as const;
+  return { kind: "save", answer: selection, conflicts } as const;
 }
 
-// The caller passes the latest local intent, even if an earlier write just
-// succeeded. Only the current task can turn; a read-back never starts a write.
 export function comparisonTurn({
   change,
   phase,
@@ -52,5 +48,7 @@ export function comparisonTurn({
   if (!active || phase === "interrupted") return "stay";
   if (change.kind === "incomplete") return "stay";
   if (change.kind === "confirmed") return advanceRequested ? "advance" : "stay";
-  return change.laterAnswers > 0 ? "confirm-removal" : change.kind;
+  return change.kind === "save" && change.conflicts > 0
+    ? "confirm-removal"
+    : change.kind;
 }

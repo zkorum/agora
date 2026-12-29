@@ -3,7 +3,39 @@
   import LandingAction from "$ui/landing/landing-action.svelte";
   import PageHeading from "$ui/landing/page-heading.svelte";
   import Text from "$ui/shared/text.svelte";
+
+  interface ContributionOption {
+    heading: string;
+    description: string;
+    details: string;
+    href: string;
+    label: string;
+  }
 </script>
+
+{#snippet contributionCard({
+  heading,
+  description,
+  details,
+  href,
+  label,
+}: ContributionOption)}
+  <section
+    class="
+      flex flex-col items-start rounded-2xl border border-border p-6
+      sm:p-8
+    "
+  >
+    <Text element="h2" size="title-sm" weight="bold">{heading}</Text>
+    <Text size="base" class="mt-3">{description}</Text>
+    <Text size="sm" class="mt-3 mb-6 text-secondary-foreground">
+      {details}
+    </Text>
+    <div class="mt-auto w-full">
+      <LandingAction {href} variant="soft" {label} />
+    </div>
+  </section>
+{/snippet}
 
 <section
   class="
@@ -31,53 +63,20 @@
         md:grid-cols-2
       "
     >
-      <section
-        class="
-          flex flex-col items-start rounded-2xl border border-border p-6
-          sm:p-8
-        "
-      >
-        <Text element="h2" size="title-sm" weight="bold">
-          {m.contribute_build_heading()}
-        </Text>
-        <Text size="base" class="mt-3">
-          {m.contribute_build_description()}
-        </Text>
-        <Text size="sm" class="mt-3 mb-6 text-secondary-foreground">
-          {m.contribute_build_requirements()}
-        </Text>
-        <div class="mt-auto w-full">
-          <LandingAction
-            href="https://github.com/zkorum/agora/blob/main/CONTRIBUTING.md"
-            variant="soft"
-            label={m.contribute_guide()}
-          />
-        </div>
-      </section>
-
-      <section
-        class="
-          flex flex-col items-start rounded-2xl border border-border p-6
-          sm:p-8
-        "
-      >
-        <Text element="h2" size="title-sm" weight="bold">
-          {m.contribute_research_heading()}
-        </Text>
-        <Text size="base" class="mt-3">
-          {m.contribute_research_description()}
-        </Text>
-        <Text size="sm" class="mt-3 mb-6 text-secondary-foreground">
-          {m.contribute_research_request()}
-        </Text>
-        <div class="mt-auto w-full">
-          <LandingAction
-            href="mailto:hello@zkorum.com?subject=Research%20collaboration%20with%20Agora"
-            variant="soft"
-            label={m.contribute_research_contact()}
-          />
-        </div>
-      </section>
+      {@render contributionCard({
+        heading: m.contribute_build_heading(),
+        description: m.contribute_build_description(),
+        details: m.contribute_build_requirements(),
+        href: "https://github.com/zkorum/agora/blob/main/CONTRIBUTING.md",
+        label: m.contribute_guide(),
+      })}
+      {@render contributionCard({
+        heading: m.contribute_research_heading(),
+        description: m.contribute_research_description(),
+        details: m.contribute_research_request(),
+        href: "mailto:hello@zkorum.com?subject=Research%20collaboration%20with%20Agora",
+        label: m.contribute_research_contact(),
+      })}
     </div>
   </div>
 </section>

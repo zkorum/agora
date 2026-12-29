@@ -1,12 +1,14 @@
 import { createContext } from "svelte";
 
 import type { ReportInvalidation } from "#lib/api/activity-report-cache.js";
+import { createLiveRead } from "#lib/api/live-read.js";
 import type { Locale } from "#lib/paraglide/runtime.js";
 import { displayLanguageCode } from "$logic/shared/display-language.js";
 
 import {
   buildContentTranslationTopic,
   buildRealtimeConversationTopic,
+  projectTopic,
   type SSEContentTranslationUpdatedData,
   type SSEConversationAnalysisUpdatedData,
   type SSEConversationCommentStatsUpdatedData,
@@ -87,9 +89,11 @@ function connect({
   url,
   register,
   onReady,
+  onDisconnect,
 }: {
   url: URL;
   register: (connection: Connection) => void;
+  onDisconnect?: () => void;
   onReady: (input: {
     topics: Set<string>;
     interrupted: boolean;
@@ -110,6 +114,7 @@ function connect({
     source.addEventListener("error", () => {
       if (connection !== source) return;
       interrupted = true;
+      onDisconnect?.();
       if (source.readyState !== EventSource.CLOSED) return;
       connection = undefined;
       retry = window.setTimeout(resume, delay * (0.75 + Math.random() / 4));
@@ -471,6 +476,58 @@ export function createLiveRefresh({
 
   return {
     recovery,
+    subscribeProject({
+      sourceVersion,
+      onRefresh,
+      onStats,
+    }: {
+      sourceVersion: string;
+      onRefresh: () => void;
+      onStats: (data: SSEEventDataByType["project_stats_updated"]) => void;
+    }) {
+      const origin = getApiOrigin();
+      if (!origin || disposed || typeof EventSource === "undefined")
+        return () => undefined;
+      const topic = projectTopic(sourceVersion);
+      const url = new URL(streamPath, origin);
+      url.searchParams.set("topic", topic);
+      let fallback: number | undefined;
+      function disconnected() {
+        fallback ??= window.setInterval(() => {
+          if (!document.hidden && navigator.onLine) onRefresh();
+        }, 60_000);
+      }
+      disconnected();
+      const close = connect({
+        url,
+        onDisconnect: disconnected,
+        onReady({ topics, interrupted }) {
+          if (!topics.has(topic)) return;
+          window.clearInterval(fallback);
+          fallback = undefined;
+          if (interrupted) onRefresh();
+        },
+        register({ listen }) {
+          listen("project_stats_updated", (data) => {
+            const update =
+              zodSSEEventDataByType.project_stats_updated.safeParse(data).data;
+            if (update?.sourceVersion === sourceVersion) onStats(update);
+          });
+          listen("project_changed", (data) => {
+            if (
+              zodSSEEventDataByType.project_changed.safeParse(data).data
+                ?.sourceVersion === sourceVersion
+            )
+              onRefresh();
+          });
+          listen("resync_required", onRefresh);
+        },
+      });
+      return () => {
+        window.clearInterval(fallback);
+        close();
+      };
+    },
     subscribeTranslation(subscription: TranslationSubscription) {
       translations.add(subscription);
       scheduleTranslations();
@@ -506,53 +563,6 @@ const [readLiveRefresh, provideLiveRefresh, hasLiveRefresh] =
 export { provideLiveRefresh };
 export function getLiveRefresh() {
   return hasLiveRefresh() ? readLiveRefresh() : undefined;
-}
-
-// SSE messages arrive as separate browser tasks. Batch a burst across tasks
-// and keep at most one trailing read if the server is slower than delivery.
-// Access revocations and redactions always bypass this queue.
-export function createLiveRead(read: () => Promise<unknown>) {
-  let pending = false;
-  let running = false;
-  let timer: number | undefined;
-  let disposed = false;
-  function schedule() {
-    if (!pending || running || disposed || timer !== undefined) return;
-    if (document.hidden || !navigator.onLine) return;
-    timer = window.setTimeout(() => void run(), 200);
-  }
-  async function run() {
-    timer = undefined;
-    if (disposed || document.hidden || !navigator.onLine) return;
-    pending = false;
-    running = true;
-    try {
-      await read();
-    } finally {
-      running = false;
-      schedule();
-    }
-  }
-  document.addEventListener("visibilitychange", schedule);
-  window.addEventListener("online", schedule);
-  function clearPending() {
-    pending = false;
-    window.clearTimeout(timer);
-    timer = undefined;
-  }
-  return {
-    clearPending,
-    wake() {
-      pending = true;
-      schedule();
-    },
-    dispose() {
-      disposed = true;
-      clearPending();
-      document.removeEventListener("visibilitychange", schedule);
-      window.removeEventListener("online", schedule);
-    },
-  };
 }
 
 export function subscribeToReport({

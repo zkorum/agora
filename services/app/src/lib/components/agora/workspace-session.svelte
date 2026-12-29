@@ -18,7 +18,6 @@
   import { accountSetup, readProfileUsername } from "#lib/api/account-setup.js";
   import {
     activeSessionOptions,
-    deviceLogoutStorageKey,
     finishLogout,
     getSessionClientFactory,
     logoutActiveSession,
@@ -53,6 +52,7 @@
     showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
+  import { deviceLogoutStorageKey } from "#lib/api/session-context.js";
   import {
     guestOutcomeOptions,
     readPendingSignup,
@@ -1369,6 +1369,16 @@
       gcTime: 0,
     };
   });
+  const initialProfilePending = $derived(
+    !!signedInUserId &&
+      profile.isEnabled &&
+      profile.isPending &&
+      profile.errorUpdateCount === 0,
+  );
+  function retryUsername() {
+    if (profile.isEnabled && !profile.isFetching)
+      void profile.refetch({ cancelRefetch: false });
+  }
   const account = $derived.by((): AccountSettingsUser | undefined => {
     const owner = signedInUserId;
     const ownerClient = client;
@@ -1379,7 +1389,10 @@
         return profile.data;
       },
       get retryUsername() {
-        return profile.isError ? () => void profile.refetch() : undefined;
+        return showReadRetry(profile) ? retryUsername : undefined;
+      },
+      get usernameFetching() {
+        return profile.isFetching;
       },
       settingsClient: ownerClient,
       sessionActions: {
@@ -1671,7 +1684,7 @@
           ? status
           : sessionRecovery
             ? accountRecovery
-            : identityStatus === "checking"
+            : identityStatus === "checking" || initialProfilePending
               ? "checking"
               : undefined,
       account,
@@ -1681,9 +1694,7 @@
               userId: guestUserId,
               username: profile.data,
               isGuest: true,
-              retryUsername: profile.isError
-                ? () => void profile.refetch()
-                : undefined,
+              retryUsername: profile.isError ? retryUsername : undefined,
             }
           : undefined,
       accountActions: account
@@ -1736,7 +1747,7 @@
       loading={recoveringSignup}
       onclick={recoverSignupOnReload}
     >
-      {m.auth_retry()}
+      {m.project_create_check_again()}
     </Button>
   </div>
 {/if}

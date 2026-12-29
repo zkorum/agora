@@ -5,6 +5,7 @@
   import AnchoredPopupOverlay from "$ui/shared/anchored-popup-overlay.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import { preserveModifiedLink } from "$ui/shared/menu-link.js";
+  import Skeleton from "$ui/shared/skeleton.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
 
   import ContentAvatar from "./content-avatar.svelte";
@@ -101,6 +102,8 @@
           >
             {#if trigger && loadingLoginButton === trigger}
               <Spinner />
+            {:else if accountStatus === "checking"}
+              <Skeleton class="size-full rounded-full" />
             {:else}
               <ContentAvatar seed={user.username} size="size-full">
                 <span
@@ -121,7 +124,11 @@
                   `,
               ]}
             >
-              <bdi class="truncate">{user.username ?? label}</bdi>
+              {#if accountStatus === "checking"}
+                <Skeleton class="h-4 w-20 max-w-full" />
+              {:else}
+                <bdi class="truncate">{user.username ?? label}</bdi>
+              {/if}
               {#if guest && user.username}<span class="text-xs"
                   >{m.app_account_guest()}</span
                 >{/if}
@@ -247,6 +254,7 @@
       data-workspace-account-control
       icon="user"
       label={accountStatus === "checking" ? m.app_account_menu() : loginLabel}
+      checking={accountStatus === "checking"}
       {compact}
       bind:ref={loginButton}
       {loading}

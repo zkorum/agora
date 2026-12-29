@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
@@ -22,6 +23,7 @@
     type ParticipantOpinionFilter,
   } from "./participant-opinion-filter.js";
   import type { LocalStatementSubmission } from "./view-types.js";
+  import VoteConfirmation from "./vote-confirmation.svelte";
 
   interface Item {
     id: string;
@@ -89,6 +91,15 @@
     });
   }
   const localVotes = new SvelteMap<string, OpinionVoteChoice>();
+  const choiceLabels = $derived({
+    agree: m.authoring_agree(),
+    disagree: m.authoring_disagree(),
+    pass: m.authoring_unsure(),
+  });
+  let correctionId: string | undefined;
+  let proposal = $state.raw<() => void>();
+  let confirmationTitle = $state("");
+  let confirmationTrigger: HTMLElement | undefined;
   const positions = $state({ discover: 0, new: 0 });
   const oneAtATimeFilter = $derived(
     oneAtATimeOrder({ votingPresentation, filter }),
@@ -123,9 +134,82 @@
         return [];
     }
   });
+
+  function choose({
+    item,
+    choice,
+    advance,
+    isAdvancing,
+  }: {
+    item: Item;
+    choice: OpinionVoteChoice;
+    advance?: (ready?: boolean) => void;
+    isAdvancing?: () => boolean;
+  }) {
+    const { id, content } = item;
+    const tab = filter;
+    const current = () =>
+      activityOpen &&
+      !paused &&
+      filter === tab &&
+      opinionsById.get(id)?.content === content &&
+      !opinionsById.get(id)?.pendingReview &&
+      (!oneAtATimeFilter || items[positions[oneAtATimeFilter]]?.id === id);
+    if (proposal || !current()) return;
+    const before = localVotes.get(id);
+    const clearing = before === choice;
+    const correcting = correctionId === id && isAdvancing?.();
+    advance?.(false);
+    const apply = () => {
+      if (!current() || onboardingRequired || localVotes.get(id) !== before)
+        return;
+      localVotes.delete(id);
+      if (!clearing) {
+        localVotes.set(id, choice);
+        advance?.();
+      }
+    };
+    const submit = () => {
+      if (current() && allowParticipation(undefined, apply)) apply();
+    };
+    if (!before || correcting) {
+      correctionId = advance && !clearing ? id : undefined;
+      submit();
+      return;
+    }
+    correctionId = undefined;
+    confirmationTrigger =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : undefined;
+    confirmationTitle = clearing
+      ? m.participant_mapping_withdraw_title()
+      : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
+    proposal = submit;
+  }
+
+  async function confirmVote() {
+    const submit = proposal;
+    proposal = undefined;
+    await tick();
+    submit?.();
+  }
+
+  function restoreVoteFocus(event: Event) {
+    event.preventDefault();
+    const trigger = confirmationTrigger;
+    confirmationTrigger = undefined;
+    (trigger?.isConnected ? trigger : focusFallback())?.focus({
+      preventScroll: true,
+    });
+  }
 </script>
 
-{#snippet opinion(item: Item, advance?: () => void)}
+{#snippet opinion(
+  item: Item,
+  advance?: (ready?: boolean) => void,
+  isAdvancing?: () => boolean,
+)}
   {@const menu = actionsFor(item)}
   {#snippet actions()}<ParticipantOpinionMenu items={menu} />{/snippet}
   {#if item.pendingReview}
@@ -143,18 +227,11 @@
       text={item.content}
       identity={item.identity}
       edited={item.edited}
+      activation="toggle"
       selected={localVotes.get(item.id)}
       disabled={paused}
-      onvote={(vote: OpinionVoteChoice) => {
-        const { id } = item;
-        const apply = () => {
-          if (paused || onboardingRequired || item.id !== id) return;
-          // Reinsert changed votes to keep the most recent vote last.
-          localVotes.delete(id);
-          localVotes.set(id, vote);
-          advance?.();
-        };
-        if (!paused && allowParticipation(undefined, apply)) apply();
+      onvote={(choice: OpinionVoteChoice) => {
+        choose({ item, choice, advance, isAdvancing });
       }}
       actions={menu.length ? actions : undefined}
     />
@@ -179,7 +256,7 @@
       statementLabel={(item: Item) => item.content}
       card={opinion}
       bind:requestedPosition={positions[ordering]}
-      paused={paused || onboardingRequired || action !== undefined}
+      paused={paused || onboardingRequired || !!action || !!proposal}
     />
   {/key}
 {:else}
@@ -219,6 +296,14 @@
     </Panel>
   </div>
 {/if}
+
+<VoteConfirmation
+  open={proposal !== undefined}
+  title={confirmationTitle}
+  oncancel={() => (proposal = undefined)}
+  onconfirm={confirmVote}
+  onclosefocus={restoreVoteFocus}
+/>
 
 {#if action}
   {@const request = action}

@@ -61,16 +61,6 @@ export const privacyPolicyContent = {
       {
         tag: "p",
         children: [
-          {
-            tag: "strong",
-            children: ["Last updated on"],
-          },
-          ": 2026/12/21 (YYYY/MM/DD)",
-        ],
-      },
-      {
-        tag: "p",
-        children: [
           " Agora Citizen Network is developed by ",
           {
             tag: "a",
@@ -1404,7 +1394,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " We notify you of material privacy changes by email or in Agora. The latest notice and its update date are available on our website. ",
+              " 8.1. We can change this privacy policy on our own initiative at any time. If material changes to this privacy policy may affect the processing of your personal data, we will communicate these changes to you in a way that we normally communicate with you (e.g. via e-mail or via a message on the platform). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. We invite you to read the latest version of this privacy policy on our website (https://agoracitizen.network/). The privacy policy states the date our privacy policy was last changed. ",
             ],
           },
         ],
@@ -1442,16 +1438,6 @@ export const privacyPolicyContent = {
       viewTranslation: "Übersetzung anzeigen",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["Zuletzt aktualisiert am"],
-          },
-          ": 2026/12/21 (JJJJ/MM/TT)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -2834,7 +2820,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Über wesentliche Änderungen beim Datenschutz informieren wir Sie per E-Mail oder in Agora. Die aktuelle Erklärung und ihr Änderungsdatum finden Sie auf unserer Website. ",
+              " 8.1. Wir können diese Datenschutzerklärung jederzeit auf eigene Initiative ändern. Wenn wesentliche Änderungen dieser Datenschutzerklärung die Verarbeitung Ihrer personenbezogenen Daten beeinflussen können, werden wir Sie über diese Änderungen auf die Weise informieren, wie wir Sie normalerweise informieren (z. B. per E-Mail oder über eine Nachricht auf der Plattform). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. Wir laden Sie ein, die neueste Version dieser Datenschutzerklärung auf unserer Website zu lesen (https://agoracitizen.network/). Die Datenschutzerklärung gibt das Datum an, wann unsere Datenschutzerklärung zuletzt geändert wurde. ",
             ],
           },
         ],
@@ -2872,16 +2864,6 @@ export const privacyPolicyContent = {
       viewTranslation: "अनुवाद देखें",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["अंतिम बार अपडेट किया गया:"],
-          },
-          " 2026/12/21 (वर्ष/माह/दिन)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -4202,7 +4184,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " गोपनीयता में महत्त्वपूर्ण बदलाव की सूचना हम ईमेल से या Agora में देते हैं। नवीनतम सूचना और उसकी अपडेट तिथि हमारी वेबसाइट पर उपलब्ध हैं। ",
+              " 8.1. हम किसी भी समय अपनी पहल पर इस गोपनीयता नीति को बदल सकते हैं। यदि इस गोपनीयता नीति में कोई महत्वपूर्ण परिवर्तन आपकी व्यक्तिगत डेटा प्रोसेसिंग को प्रभावित कर सकता है, तो हम आपको उस तरीके से इन परिवर्तनों के बारे में सूचित करेंगे जिससे हम सामान्य रूप से आपसे संवाद करते हैं (उदाहरण के लिए, ईमेल के माध्यम से या प्लेटफ़ॉर्म पर संदेश के माध्यम से)। ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. हम आपको हमारी वेबसाइट (https://agoracitizen.network/) पर इस गोपनीयता नीति के नवीनतम संस्करण को पढ़ने के लिए आमंत्रित करते हैं। गोपनीयता नीति में वह तारीख बताई गई है जब हमारी गोपनीयता नीति में अंतिम बार बदलाव किया गया था। ",
             ],
           },
         ],
@@ -4240,16 +4228,6 @@ export const privacyPolicyContent = {
       viewTranslation: "عرض الترجمة",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["تاريخ آخر تحديث"],
-          },
-          ": 2026/12/21 (YYYY/MM/DD)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -5578,7 +5556,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " نُخطرك بالتغييرات الجوهرية المتعلقة بالخصوصية عبر البريد الإلكتروني أو داخل Agora. ويتاح أحدث إشعار وتاريخ تحديثه على موقعنا. ",
+              " 8.1. يجوز لنا تغيير سياسة الخصوصية هذه بمبادرة منا في أي وقت. وإذا كانت تغييرات جوهرية في هذه السياسة قد تؤثر في معالجة بياناتك الشخصية، فسنعلمك بها بالطريقة التي نتواصل بها معك عادة (مثل البريد الإلكتروني أو رسالة على المنصة). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. ندعوك إلى قراءة أحدث نسخة من سياسة الخصوصية هذه على موقعنا الإلكتروني (https://agoracitizen.network/). وتبيّن سياسة الخصوصية تاريخ آخر تعديل لها. ",
             ],
           },
         ],
@@ -5616,16 +5600,6 @@ export const privacyPolicyContent = {
       viewTranslation: "Ver traducción",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["Última actualización"],
-          },
-          ": 2026/12/21 (AAAA/MM/DD)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -7011,7 +6985,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Le notificamos los cambios sustanciales de privacidad por correo electrónico o en Agora. El aviso más reciente y su fecha de actualización están disponibles en nuestro sitio web. ",
+              " 8.1. Podemos modificar esta política de privacidad por iniciativa propia en cualquier momento. Si los cambios sustanciales de esta política de privacidad pueden afectar al tratamiento de sus datos personales, se los comunicaremos por los medios que utilizamos habitualmente para comunicarnos con usted (por ejemplo, por correo electrónico o mediante un mensaje en la plataforma). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. Le invitamos a consultar la versión más reciente de esta política de privacidad en nuestro sitio web (https://agoracitizen.network/). La política de privacidad indica la fecha de su última modificación. ",
             ],
           },
         ],
@@ -7049,16 +7029,6 @@ export const privacyPolicyContent = {
       viewTranslation: "مشاهدهٔ ترجمه",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["آخرین به‌روزرسانی"],
-          },
-          ": 2026/12/21 (سال/ماه/روز)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -8400,7 +8370,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " تغییرات مهم حریم خصوصی را با ایمیل یا در Agora اطلاع می‌دهیم. آخرین اطلاعیه و تاریخ به‌روزرسانی آن در وب‌سایت ما در دسترس است. ",
+              " 8.1. می‌توانیم در هر زمان به ابتکار خود این سیاست حریم خصوصی را تغییر دهیم. اگر تغییرات اساسیِ این سیاست ممکن باشد بر پردازش داده‌های شخصی شما اثر بگذارد، این تغییرات را به شیوه‌ای که معمولاً با شما ارتباط برقرار می‌کنیم به اطلاعتان می‌رسانیم (برای نمونه، از طریق رایانامه یا پیام در پلتفرم). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. از شما دعوت می‌کنیم آخرین نسخهٔ این سیاست حریم خصوصی را در وب‌سایت ما (https://agoracitizen.network/) بخوانید. تاریخ آخرین تغییر سیاست حریم خصوصی در خود سیاست درج می‌شود. ",
             ],
           },
         ],
@@ -8438,16 +8414,6 @@ export const privacyPolicyContent = {
       viewTranslation: "Voir la traduction",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["Dernière mise à jour le"],
-          },
-          " : 2026/12/21 (AAAA/MM/JJ)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -9845,7 +9811,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Nous vous informons par e-mail ou dans Agora des changements importants concernant la confidentialité. La dernière notice et sa date de mise à jour sont disponibles sur notre site web. ",
+              " 8.1. Nous pouvons modifier la présente politique de confidentialité de notre propre initiative à tout moment. Si des modifications importantes de la présente politique sont susceptibles d’affecter le traitement de vos données à caractère personnel, nous vous les communiquerons par un moyen que nous utilisons habituellement pour communiquer avec vous (par exemple, par e-mail ou au moyen d’un message sur la plateforme). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. Nous vous invitons à consulter la dernière version de la présente politique de confidentialité sur notre site web (https://agoracitizen.network/). La politique de confidentialité indique la date de sa dernière modification. ",
             ],
           },
         ],
@@ -9883,16 +9855,6 @@ export const privacyPolicyContent = {
       viewTranslation: "הצגת התרגום",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["עודכן לאחרונה בתאריך"],
-          },
-          ": 2026/12/21 (YYYY/MM/DD)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -11224,7 +11186,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " נודיע לכם על שינויים מהותיים בפרטיות בדואר אלקטרוני או ב־Agora. ההודעה העדכנית ותאריך עדכונה זמינים באתר שלנו. ",
+              " 8.1. אנו רשאים לשנות מדיניות פרטיות זו ביוזמתנו בכל עת. אם שינויים מהותיים במדיניות פרטיות זו עשויים להשפיע על עיבוד נתוניכם האישיים, נודיע לכם עליהם בדרך שבה אנו מתקשרים עמכם בדרך כלל (למשל בדואר אלקטרוני או בהודעה בפלטפורמה). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. אנו מזמינים אתכם לקרוא את הגרסה העדכנית של מדיניות פרטיות זו באתר האינטרנט שלנו (https://agoracitizen.network/). מדיניות הפרטיות מציינת את התאריך שבו שונתה לאחרונה. ",
             ],
           },
         ],
@@ -11262,16 +11230,6 @@ export const privacyPolicyContent = {
       viewTranslation: "翻訳を表示",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["最終更新日"],
-          },
-          "：2026/12/21（YYYY/MM/DD）",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -12611,7 +12569,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " プライバシーに関する重要な変更は、メールまたはAgora内で通知します。最新の通知と更新日は当社のウェブサイトで確認できます。 ",
+              " 8.1. 当社は、自らの判断で、本プライバシーポリシーをいつでも変更できます。個人データの処理に影響する可能性のある重要な変更を行う場合、当社が通常用いる連絡方法（例えば、メールまたはプラットフォーム上のメッセージ）で、利用者にその変更をお知らせします。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. 当社のウェブサイト（https://agoracitizen.network/）で、本プライバシーポリシーの最新版をご確認ください。本プライバシーポリシーには、最後に変更した日付を記載しています。 ",
             ],
           },
         ],
@@ -12649,16 +12613,6 @@ export const privacyPolicyContent = {
       viewTranslation: "Котормону көрүү",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["Акыркы жаңыртылган күнү"],
-          },
-          ": 2026/12/21 (YYYY/MM/DD)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -14023,7 +13977,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Купуялыктагы олуттуу өзгөрүүлөрдү электрондук почта же Agora аркылуу билдиребиз. Акыркы билдирүү жана анын жаңыртылган датасы вебсайтыбызда жеткиликтүү. ",
+              " 8.1. Биз бул купуялык саясатын өз демилгебиз менен каалаган убакта өзгөртө алабыз. Бул купуялык саясатынын олуттуу өзгөртүүлөрү жеке маалыматтарыңыздын иштетилишине таасир этиши мүмкүн болсо, аларды сиз менен адатта байланышкан жол аркылуу билдиребиз (мисалы, электрондук почта же платформадагы билдирүү аркылуу). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. Бул купуялык саясатынын акыркы нускасын вебсайтыбыздан (https://agoracitizen.network/) окуп чыгууну сунуштайбыз. Купуялык саясатында анын акыркы өзгөртүлгөн күнү көрсөтүлөт. ",
             ],
           },
         ],
@@ -14061,16 +14021,6 @@ export const privacyPolicyContent = {
       viewTranslation: "Показать перевод",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["Дата последнего обновления"],
-          },
-          ": 2026/12/21 (ГГГГ/ММ/ДД)",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -15433,7 +15383,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " Мы уведомляем о существенных изменениях конфиденциальности по электронной почте или в Agora. Последнее уведомление и дата обновления доступны на нашем веб-сайте. ",
+              " 8.1. Мы можем по собственной инициативе изменять настоящую политику конфиденциальности в любое время. Если существенные изменения могут повлиять на обработку ваших персональных данных, мы сообщим вам о них обычным для нашего общения способом (например, по электронной почте или сообщением на платформе). ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. Рекомендуем ознакомиться с последней версией настоящей политики конфиденциальности на нашем веб-сайте (https://agoracitizen.network/). В политике указана дата её последнего изменения. ",
             ],
           },
         ],
@@ -15471,16 +15427,6 @@ export const privacyPolicyContent = {
       viewTranslation: "查看译文",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["最后更新日期"],
-          },
-          "：2026/12/21（YYYY/MM/DD）",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -16784,7 +16730,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 我们会通过电子邮件或 Agora 通知您重大的隐私变更。最新声明及其更新日期可在我们的网站上查看。 ",
+              " 8.1. 我们可以随时自行修改本隐私政策。如果本隐私政策的重大变更可能影响您的个人数据处理，我们会通过通常与您沟通的方式告知您这些变更（例如通过电子邮件或平台上的消息）。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. 请在我们的网站（https://agoracitizen.network/）阅读本隐私政策的最新版本。隐私政策会载明最近一次修改的日期。 ",
             ],
           },
         ],
@@ -16822,16 +16774,6 @@ export const privacyPolicyContent = {
       viewTranslation: "查看譯文",
     },
     nodes: [
-      {
-        tag: "p",
-        children: [
-          {
-            tag: "strong",
-            children: ["最後更新日期"],
-          },
-          "：2026/12/21（YYYY/MM/DD）",
-        ],
-      },
       {
         tag: "p",
         children: [
@@ -18137,7 +18079,13 @@ export const privacyPolicyContent = {
           {
             tag: "p",
             children: [
-              " 我們會透過電子郵件或 Agora 通知您重大隱私變更。最新通知及更新日期可在我們的網站查看。 ",
+              " 8.1. 我們可隨時主動變更本隱私權政策。如本隱私權政策的重大變更可能影響您的個人資料處理，我們會透過平常與您溝通的方式告知，例如電子郵件或平台訊息。 ",
+            ],
+          },
+          {
+            tag: "p",
+            children: [
+              " 8.2. 請您在我們的網站（https://agoracitizen.network/）閱讀本隱私權政策的最新版本。隱私權政策會註明最近一次變更日期。 ",
             ],
           },
         ],

@@ -228,10 +228,13 @@
     {#if rows}
       {#each rows.items as item (item.itemSlugId)}
         {@const review = feed.review(item.itemSlugId)}
+        {@const target = feed.contributionTarget(item.itemSlugId)}
         <article
+          {@attach target}
           class="
             grid min-w-0 gap-3 rounded-xl border border-sky-lighter p-4
             wrap-anywhere
+            focus:outline-2 focus:outline-primary-base
           "
         >
           {#if review?.isSeed}<span class="text-sm text-ink-light"

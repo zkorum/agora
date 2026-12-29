@@ -20,6 +20,7 @@
   } from "#lib/api/active-session.js";
   import type { Client } from "#lib/api/generated/client/index.js";
   import { linkedOpinionOptions } from "#lib/api/linked-opinion.js";
+  import { createLiveRead } from "#lib/api/live-read.js";
   import {
     type BallotUpdate,
     createMappingBallot,
@@ -73,7 +74,7 @@
   import ClosedVoteWithdrawal from "./closed-vote-withdrawal.svelte";
   import { focusedMenuTrigger } from "./focused-menu-trigger.js";
   import LiveMappingComposer from "./live-mapping-composer.svelte";
-  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import MappingEmptyState from "./mapping-empty-state.svelte";
   import { createMappingOpinionTarget } from "./mapping-opinion-target.svelte.js";
   import { opinionList } from "./opinion-list.js";
@@ -94,6 +95,7 @@
     LiveStatementComposerHandle,
     ParticipantStatementFilter,
   } from "./view-types.js";
+  import VoteConfirmation from "./vote-confirmation.svelte";
 
   let {
     activityTitle,
@@ -469,6 +471,8 @@
   function resetBallot() {
     liveCounts.clear();
     newOpinion = undefined;
+    proposal = undefined;
+    correctionOpener = undefined;
     pendingAdvance = undefined;
     guestCard = undefined;
     ballot?.stop();
@@ -488,6 +492,8 @@
     edits.clear();
     liveCounts.clear();
     newOpinion = undefined;
+    proposal = undefined;
+    correctionOpener = undefined;
     pendingAdvance = undefined;
     presented = undefined;
     target.invalidate();
@@ -608,6 +614,7 @@
       liveCounts.delete(slug);
       if (pendingAdvance?.item.opinionSlugId === slug)
         pendingAdvance = undefined;
+      if (proposal?.slug === slug) proposal = undefined;
       ballot?.retire(slug);
       originalVotes.delete(slug);
       failures.delete(slug);
@@ -1112,6 +1119,7 @@
     admission?: Extract<ParticipationResult, { kind: "ready" }>;
   }
   let pendingAdvance: VoteRequest | undefined;
+  let correctionOpener: HTMLElement | undefined;
   let mountedAdvance: VoteSelection["advance"];
   let onboarding = $state.raw<{ request: VoteRequest; checking: boolean }>();
   const checkingVote = $derived(
@@ -1121,13 +1129,28 @@
     if (from?.url.href !== to?.url.href) {
       ++revision;
       onboarding = undefined;
+      proposal = undefined;
+      correctionOpener = undefined;
     }
   });
-  function choose({ item, choice, advance }: VoteSelection) {
+  let proposal = $state.raw<{
+    slug: string;
+    currentRequest: () => VoteRequest | undefined;
+  }>();
+  let confirmationTitle = $state("");
+  let confirmationTrigger: HTMLElement | undefined;
+
+  function choose({
+    item,
+    choice,
+    advance,
+    isAdvancing,
+  }: VoteSelection & { isAdvancing?: () => boolean }) {
     const slug = item.opinionSlugId;
     const card = document.getElementById(cardId(slug));
     if (
       !card ||
+      proposal ||
       !active ||
       voteLocked(slug) ||
       !session.client ||
@@ -1144,8 +1167,62 @@
     if (!entry || (!clearing && !access.canVote)) return;
     const opener =
       card.querySelector<HTMLElement>(`[data-value="${choice}"]`) ?? card;
+    const correcting =
+      isAdvancing &&
+      card.contains(correctionOpener ?? null) &&
+      (isAdvancing() || card.contains(pendingAdvance?.opener ?? null));
     advance?.(false);
-    cast({ item, choice, advance, opener });
+    if (!before || correcting) {
+      cast({ item, choice, advance, opener });
+      return;
+    }
+    const activity = conversationSlugId;
+    const reader = viewerId;
+    const tab = filter;
+    const sourceVersion = item.displayContent.sourceVersion;
+    confirmationTrigger = opener;
+    confirmationTitle = clearing
+      ? m.participant_mapping_withdraw_title()
+      : m.participant_mapping_change_title({ choice: choiceLabels[choice] });
+    proposal = {
+      slug,
+      currentRequest() {
+        const offered = displayed(slug);
+        if (
+          ballotActive() &&
+          (clearing || access.canVote) &&
+          !voteLocked(slug) &&
+          conversationSlugId === activity &&
+          viewerId === reader &&
+          filter === tab &&
+          opener.isConnected &&
+          offered?.opinionSlugId === slug &&
+          offered.displayContent.sourceVersion === sourceVersion &&
+          offered.moderation.status === "unmoderated" &&
+          selected(offered) === before
+        )
+          return { item: offered, choice, advance, opener };
+      },
+    };
+  }
+  function dismissStaleProposal() {
+    if (proposal && !proposal.currentRequest()) proposal = undefined;
+  }
+  $effect(dismissStaleProposal);
+  function confirmVote() {
+    const request = proposal?.currentRequest();
+    proposal = undefined;
+    correctionOpener = undefined;
+    if (request) cast(request);
+  }
+  function restoreVoteFocus(event: Event) {
+    event.preventDefault();
+    const trigger = confirmationTrigger;
+    confirmationTrigger = undefined;
+    if (!active || destroyed) return;
+    if (trigger?.isConnected && !trigger.matches(":disabled"))
+      trigger.focus({ preventScroll: true });
+    else heading()?.focus({ preventScroll: true });
   }
   async function transferVote({
     request,
@@ -1275,7 +1352,10 @@
     failures.delete(slug);
     onboarding = undefined;
     returnTo = undefined;
-    if (advance) pendingAdvance = request;
+    if (advance) {
+      pendingAdvance = request;
+      if (!before) correctionOpener = opener;
+    }
     ballot ??= createMappingBallot({
       client: signed,
       conversationSlugId,
@@ -1562,7 +1642,11 @@
   {/if}
 {/snippet}
 
-{#snippet statement(slot: OpinionSlot, advance?: (ready?: boolean) => void)}
+{#snippet statement(
+  slot: OpinionSlot,
+  advance?: (ready?: boolean) => void,
+  isAdvancing?: () => boolean,
+)}
   {@const slug = slot.opinionSlugId}
   {@const contentId = `${cardId(slug)}-statement`}
   {@const highlighted =
@@ -1714,7 +1798,7 @@
                 activation={isClosed || !access.canVote ? "withdraw" : "toggle"}
                 selected={vote}
                 onvote={(choice: OpinionVoteChoice) => {
-                  choose({ item, choice, advance });
+                  choose({ item, choice, advance, isAdvancing });
                 }}
                 disabled={isClosed
                   ? !vote || !withdrawal?.canWithdraw()
@@ -1890,17 +1974,23 @@
                   () => history.position,
                   (position: number) => {
                     onboarding = undefined;
+                    correctionOpener = undefined;
                     history.position = position;
                   }
                 }
                 paused={!active ||
                   (!!current && "notice" in current.slot) ||
                   isClosed ||
+                  !!proposal ||
                   filterOpen ||
                   composer?.isOpen()}
               >
-                {#snippet card(item: Card, advance: (ready?: boolean) => void)}
-                  {@render statement(item.slot, advance)}
+                {#snippet card(
+                  item: Card,
+                  advance: (ready?: boolean) => void,
+                  isAdvancing: () => boolean,
+                )}
+                  {@render statement(item.slot, advance, isAdvancing)}
                 {/snippet}
                 {#snippet liveEnd()}
                   {#if next.isError}
@@ -1991,6 +2081,13 @@
     {/snippet}
   </ParticipantStatementLayout>
 </section>
+<VoteConfirmation
+  open={proposal !== undefined}
+  title={confirmationTitle}
+  oncancel={() => (proposal = undefined)}
+  onconfirm={confirmVote}
+  onclosefocus={restoreVoteFocus}
+/>
 <LiveMappingComposer
   {approvalRequired}
   bind:this={composer}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
+
   import type { PrivacyPolicyNode } from "./index.i18n.js";
 
   let { nodes }: { nodes: readonly PrivacyPolicyNode[] } = $props();
@@ -8,13 +10,12 @@
   {#each items as node (node)}
     {#if typeof node === "string"}
       {node}
-    {:else if node.tag === "a"}
-      <a
-        href={node.href}
-        target={node.external ? "_blank" : undefined}
-        rel={node.external ? "noopener noreferrer" : undefined}
-        >{@render renderNodes(node.children)}</a
+    {:else if node.tag === "a" && node.external}
+      <ExternalTextLink href={node.href}
+        >{@render renderNodes(node.children)}</ExternalTextLink
       >
+    {:else if node.tag === "a"}
+      <a href={node.href}>{@render renderNodes(node.children)}</a>
     {:else if node.tag === "table"}
       <div class="overflow-x-auto rounded-xl border border-sky-lighter">
         <table>{@render renderNodes(node.children)}</table>

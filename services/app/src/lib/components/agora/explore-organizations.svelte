@@ -9,8 +9,8 @@
   import Icon from "$ui/shared/icon.svelte";
 
   import AbuseMenu from "./abuse-menu.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import OrganizationTile from "./organization-tile.svelte";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
 
   let {
     organizations,
@@ -35,8 +35,9 @@
           <CollectionPrimaryLink
             href={exploreOrganizationHref(org.organizationHandle)}
           >
-            <ParticipantCreditMark
-              credit={{ name: org.displayName, image: org.imageUrl }}
+            <OrganizationLogo
+              name={org.displayName}
+              image={org.imageUrl}
               size="compact"
             />
             <bdi>{org.displayName}</bdi>
@@ -77,9 +78,10 @@
           />
         {/snippet}
         {#snippet mark()}
-          <ParticipantCreditMark
-            credit={{ name: org.displayName, image: org.imageUrl }}
-            size="tile"
+          <OrganizationLogo
+            name={org.displayName}
+            image={org.imageUrl}
+            size="large"
           />
         {/snippet}
         {#snippet footer()}

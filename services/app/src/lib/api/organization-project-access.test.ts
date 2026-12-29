@@ -11,8 +11,8 @@ import { projectOwnershipOptions } from "./project-ownership.js";
 it("a demotion retires open and delayed private reports, keeping independent grants and moderation", async () => {
   const cache = new QueryClient();
   const userId = "manager";
-  const town = "test-organization-slug";
-  const partner = "tR4eeOTjts8T-Yin-MockQ";
+  const town = "testOrg";
+  const partner = "tR4eeOT";
   const project = {
     projectSlugId: "mEiwYH9",
     access: "managing",

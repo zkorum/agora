@@ -4,6 +4,48 @@ import messages from "../messages/en.json" with { type: "json" };
 
 import { locales } from "../src/lib/paraglide/runtime.js";
 
+test("activity advice in the FAQ links to the AI skill and facilitation guide", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const group = page.locator("#faq > div > div > details").filter({
+    hasText: messages.conversation_guide_title,
+  });
+  await group.locator(":scope > summary").click();
+  await group.getByText(messages.conversation_guide_title).click();
+  await expect(
+    group.getByText(messages.conversation_guide_intro),
+  ).toBeVisible();
+  const answer = group.locator("details").filter({
+    hasText: messages.conversation_guide_closing,
+  });
+  const download = page.waitForEvent("download");
+  await answer.getByRole("link", { name: "Download the AI skill" }).click();
+  expect((await download).suggestedFilename()).toBe("agora-facilitation.zip");
+  await answer
+    .getByRole("link", { name: "read the facilitation guide" })
+    .click();
+  await expect(
+    page.locator("article").getByText(messages.conversation_guide_intro),
+  ).toBeVisible();
+});
+
+test("switching to Kyrgyz localizes the privacy date without changing it", async ({
+  page,
+}) => {
+  await page.goto("/ky/legal/privacy");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const date = page.locator("main time");
+  await expect(date).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
+  const iso = await date.getAttribute("datetime");
+  await expect(date).toHaveText(/[A-Za-z]/);
+  await page.locator('button[aria-controls="privacy-policy-content"]').click();
+  await expect(date).toHaveText(/[а-я]/i);
+  expect(await date.getAttribute("datetime")).toBe(iso);
+});
+
 for (const locale of locales) {
   test(`${locale}: localized FAQ and case study work on mobile`, async ({
     page,
@@ -46,14 +88,15 @@ for (const locale of locales) {
       ),
     ).toBe(true);
 
-    const card = page.locator(
-      `#resources a[href="${prefix}/resources/ai-charter-workshop"]`,
+    const link = page.locator(
+      `a[href="${prefix}/resources/ai-charter-workshop"]`,
     );
+    const card = page.locator("#resources article").filter({ has: link });
     await expect(card.locator("picture source").first()).toHaveAttribute(
       "srcset",
       /.+/,
     );
-    await card.click();
+    await card.getByRole("link").click();
     await expect(page).toHaveURL(
       new RegExp(`${prefix}/resources/ai-charter-workshop/?$`),
     );

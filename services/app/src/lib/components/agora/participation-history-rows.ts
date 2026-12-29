@@ -8,10 +8,8 @@ import {
   projectInvitationId,
 } from "$logic/agora/project-publication.js";
 import type { ParticipationHistoryEntry } from "$state/agora/local-participation-history.js";
-import type {
-  ConversationViewKind,
-  ProjectView,
-} from "$ui/agora/view-types.js";
+import type { ProjectView } from "$ui/agora/view-types.js";
+import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 
 export function participationHistoryRows(
   entries: readonly ParticipationHistoryEntry[],

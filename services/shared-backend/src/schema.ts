@@ -143,9 +143,12 @@ export const geographicAreaTable = pgTable(
 // PostgreSQL 16 has standard base64. Use its URL-safe alphabet and omit padding for a 22-character ID.
 const randomUuidBase64 = sql`encode(uuid_send(gen_random_uuid()), 'base64')`;
 const randomBase64UrlId = sql`rtrim(translate(${randomUuidBase64}, '+/', '-_'), '=')`;
-// Match generateRandomSlugId() for inserts outside the application. The
-// first five bytes precede the UUID version and variant bits.
-const randomShortSlugId = sql`rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')`;
+function publicSlugIdColumn() {
+    return varchar("slug_id", { length: 7 })
+        .default(sql`rtrim(translate(encode(substr(uuid_send(gen_random_uuid()), 1, 5), 'base64'), '+/', '-_'), '=')`)
+        .notNull()
+        .unique();
+}
 function shortSlugIdFormat(column: AnyPgColumn): SQL {
     return sql`${column} ~ '^[A-Za-z0-9_-]{7}$'`;
 }
@@ -1249,10 +1252,7 @@ export const organizationTable = pgTable(
     "organization",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        slugId: varchar("slug_id", { length: 22 })
-            .default(randomBase64UrlId)
-            .notNull()
-            .unique(),
+        slugId: publicSlugIdColumn(),
         /** Legacy writable lookup key for Vue. Deprecated for Svelte profile addresses; use organizationHandle. */
         slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).notNull(),
         displayName: varchar("display_name", {
@@ -1306,7 +1306,7 @@ export const organizationTable = pgTable(
             .where(sql`${table.deletedAt} IS NULL`),
         index("organization_logo_media_asset_idx").on(table.logoMediaAssetId).where(isNotNull(table.logoMediaAssetId)),
         index("organization_cover_media_asset_idx").on(table.coverMediaAssetId).where(isNotNull(table.coverMediaAssetId)),
-        check("organization_slug_id_format", urlIdFormat(table.slugId)),
+        check("organization_short_slug_id_format", shortSlugIdFormat(table.slugId)),
         check(
             "organization_provisioning_origin_check",
             sqlOr(
@@ -1365,11 +1365,7 @@ export const projectTable = pgTable(
     "project",
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
-        // Stable across listing and public address changes.
-        slugId: varchar("slug_id", { length: 7 })
-            .default(randomShortSlugId)
-            .notNull()
-            .unique(),
+        slugId: publicSlugIdColumn(),
         slug: varchar("slug", { length: MAX_LENGTH_NAME_CREATOR }).notNull(),
         title: varchar("title", { length: MAX_LENGTH_TITLE }).notNull(),
         directoryVisibility: directoryVisibilityEnum(
@@ -3866,10 +3862,7 @@ export const conversationDraftTable = pgTable(
     "conversation_draft",
     {
         id: uuid("id").defaultRandom().primaryKey(),
-        slugId: varchar("slug_id", { length: 7 })
-            .default(randomShortSlugId)
-            .notNull()
-            .unique(),
+        slugId: publicSlugIdColumn(),
         projectId: integer("project_id")
             .notNull()
             .references(() => projectTable.id, { onDelete: "cascade" }),
@@ -6889,7 +6882,69 @@ export const opinionModerationTable = pgTable(
     ],
 );
 
-// WARNING: if you change this, also change this in shared/zod.ts!
+export const gatheringStatsTable = pgTable("gathering_stats", {
+    conversationId: integer("conversation_id").primaryKey().references(() => conversationTable.id),
+    participantCount: integer("participant_count").notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull().default(1),
+}, (t) => [
+    check("gathering_stats_count_check", gte(t.participantCount, sql`0`)),
+    check("gathering_stats_revision_check", gt(t.revision, sql`0`)),
+]);
+
+export const conversationInboxTable = pgTable("conversation_inbox", {
+    conversationId: integer("conversation_id").primaryKey().references(() => conversationTable.id),
+    revision: bigint("revision", { mode: "number" }).notNull().default(0),
+    reachedMilestone: integer("reached_milestone").notNull().default(0),
+    milestone: integer("milestone").notNull().default(0),
+    milestoneAt: timestamp("milestone_at", { mode: "date", precision: 3 }),
+}, (t) => [
+    check("conversation_inbox_milestone_check", sql`${t.reachedMilestone} >= ${t.milestone} AND ${t.milestone} >= 0 AND (${t.milestone} = 0) = (${t.milestoneAt} IS NULL)`),
+]);
+
+export const inboxContributionTable = pgTable("inbox_contribution", {
+    conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+    contributionSlugId: varchar("contribution_slug_id", { length: 8 }).notNull(),
+    createdRevision: bigint("created_revision", { mode: "number" }),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    updatedAt: timestamp("updated_at", { mode: "date", precision: 3 }).notNull().defaultNow(),
+}, (t) => [
+    primaryKey({ columns: [t.conversationId, t.contributionSlugId] }),
+    index("inbox_contribution_revision_idx").on(t.conversationId, t.revision),
+]);
+
+export const inboxReceiptTable = pgTable("inbox_receipt", {
+    userId: uuid("user_id").notNull().references(() => userTable.id, { onDelete: "cascade" }),
+    conversationId: integer("conversation_id").notNull().references(() => conversationTable.id),
+    kind: text("kind", { enum: ["review", "contributions", "milestone"] }).notNull(),
+    revision: bigint("revision", { mode: "number" }).notNull(),
+    previousRevision: bigint("previous_revision", { mode: "number" }).notNull().default(0),
+}, (t) => [
+    primaryKey({ columns: [t.userId, t.conversationId, t.kind] }),
+]);
+
+export const inboxEventTable = pgTable("inbox_event", {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => userTable.id, { onDelete: "cascade" }),
+    sourceKey: text("source_key").notNull(),
+    kind: text("kind", { enum: [
+        "created", "listed", "unlisted", "published", "closed", "reopened",
+        "owner_added", "owner_removed", "role_changed", "membership_removed",
+        "invitation_accepted", "invitation_declined", "access_gained", "access_lost",
+        "participation_changed", "approval_changed", "contributions_changed", "visibility_changed",
+    ] }).notNull(),
+    projectId: integer("project_id").references(() => projectTable.id),
+    conversationId: integer("conversation_id").references(() => conversationTable.id),
+    organizationId: integer("organization_id").references(() => organizationTable.id),
+    previousRole: organizationRoleEnum("previous_role"),
+    role: organizationRoleEnum("role"),
+    createdAt: timestamp("created_at", {precision: 3}).notNull().defaultNow(),
+    isRead: boolean("is_read").notNull().default(false),
+}, (t) => [
+    unique("inbox_event_recipient_source").on(t.userId, t.sourceKey),
+    index("inbox_event_recipient_time").on(t.userId, t.createdAt),
+    index("inbox_event_unread_idx").on(t.userId).where(sql`NOT ${t.isRead}`),
+]);
+
 export const notificationTypeEnum = pgEnum("notification_type_enum", [
     "opinion_vote",
     "new_opinion",
@@ -10506,10 +10561,7 @@ export const conversationEmailUpdateTable = pgTable(
     {
         id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
         publicId: uuid("public_id").defaultRandom().notNull().unique(),
-        slugId: varchar("slug_id", { length: 22 })
-            .default(randomBase64UrlId)
-            .notNull()
-            .unique(),
+        slugId: publicSlugIdColumn(),
         projectId: integer("project_id").notNull(),
         scopeKind: conversationEmailUpdateScopeKindEnum("scope_kind").notNull(),
         createdByUserId: uuid("created_by_user_id").references(
@@ -10556,10 +10608,7 @@ export const conversationEmailUpdateTable = pgTable(
             .notNull(),
     },
     (table) => [
-        check(
-            "conversation_email_update_slug_id_format",
-            urlIdFormat(table.slugId),
-        ),
+        check("conversation_email_update_short_slug_id_format", shortSlugIdFormat(table.slugId)),
         unique("conversation_email_update_project_id_id_unique").on(
             table.projectId,
             table.id,

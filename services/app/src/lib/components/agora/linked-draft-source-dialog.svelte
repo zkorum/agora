@@ -18,8 +18,8 @@
     type LinkedConversationSource,
     type LinkedConversationType,
   } from "$logic/agora/linked-conversation.js";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import Button from "$ui/shared/button.svelte";
+  import { conversationKinds } from "$ui/shared/conversation-kinds.js";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";

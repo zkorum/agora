@@ -80,7 +80,7 @@ const activity = {
 const organization = {
   found: true,
   profile: {
-    organizationSlugId: "abcdefghijklmnopqrstuv",
+    organizationSlugId: "abcdefg",
     organizationHandle,
     displayName: organizationName,
     projectCount: 1,

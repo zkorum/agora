@@ -24,7 +24,7 @@ it("rejects missing and ambiguous recipients before caching ownership data", asy
     reportSessionError: vi.fn(),
   };
   const sender = {
-    organizationSlugId: "senderOrganization000A",
+    organizationSlugId: "senderA",
     name: "Sender",
   };
   const invitation = {
@@ -89,7 +89,7 @@ it("keeps denied ownership details out of cached returns without clearing indepe
   const session = { client, userId, reportSessionError: vi.fn() };
   const projectSlugId = "tR4eeOT";
   const sender = {
-    organizationSlugId: "rZf4Wsd_NyrS2b6omL-QTw",
+    organizationSlugId: "rZf4Wsd",
     name: "Sender",
   };
   const pending = {
@@ -97,7 +97,7 @@ it("keeps denied ownership details out of cached returns without clearing indepe
     projectTitle: "Private project",
     sender,
     recipient: {
-      organizationSlugId: "aR4eeOTjts8T-Yin-MockQ",
+      organizationSlugId: "aR4eeOT",
       name: "Recipient",
     },
     createdAt: "2026-03-03T09:00:00.000Z",

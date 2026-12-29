@@ -50,10 +50,20 @@ network boundary when testing failures.
   and report links work without signing in.
 - `/notifications` shows a private API inbox for signed-in accounts and known
   guests. Anonymous visitors see no Notifications link; a direct inbox visit
-  offers login. Opening the inbox marks regular notifications as read.
-  Readable Mapping statement alerts link to the exact statement. Older entries
-  load on scroll; the Add email reminder stays pinned above them and still
-  counts toward the badge.
+  offers login. Opening or refreshing the inbox leaves alerts unread. Check
+  the **All** overview, then open **Action required** for pending reviews and
+  invitations. Search for a project or activity beyond the first page, select
+  it and switch tabs. Check that tab counts reflect the selection while the
+  navigation badge still counts the entire inbox. Clear the selection. In
+  **Project updates**, use project headings to fold and unfold groups.
+  In both **All** and **Project updates**, expand a large project with **Show
+  more** once. Scroll until older updates load inside the card. **Show less**
+  should stay within reach and return to the first three rows. Open a Mapping
+  alert to see the exact statement. Only that alert should become read. Use **Mark as
+  read** on a linked alert and verify you stay in the inbox. Repeat on a
+  notice without a destination, then use **Mark all as read** in **Personal**.
+  Check that pending actions and unread project updates remain. The Add email
+  reminder stays pinned in **Personal** without increasing the badge.
 - A signed-in account menu shows the username and its avatar. Select the
   identity to open **Settings → Account details** in the current workspace
   (`?settings=account`); Back returns to the underlying page. Email and

@@ -1,5 +1,9 @@
 <script lang="ts">
+  import { SvelteURL } from "svelte/reactivity";
+
   import * as m from "#lib/paraglide/messages.js";
+  import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
@@ -23,6 +27,18 @@
     isQv?: boolean;
   } = $props();
   const session = getProjectManagementSession();
+  function clearLinkedFilter() {
+    if (!feed.linkedFilter) return;
+    const url = new SvelteURL((page.shallow?.url ?? page.url).href);
+    url.searchParams.delete("filter");
+    if (url.hash.startsWith("#contribution-")) url.hash = "";
+    void goto(url, {
+      state: page.state,
+      shallow: true,
+      replace: true,
+      reset: false,
+    });
+  }
   const gathering = $derived(
     feed.result?.kind === "gathering" ? feed.result : undefined,
   );
@@ -44,8 +60,17 @@
     {isQv}
     value={feed.filter}
     counts={feed.counts}
-    onchange={feed.filterBy}
-    bind:search={feed.search}
+    onchange={(filter: ModerationFeed["filter"]) => {
+      feed.filterBy(filter);
+      clearLinkedFilter();
+    }}
+    bind:search={
+      () => feed.search,
+      (search: string) => {
+        feed.search = search;
+        clearLinkedFilter();
+      }
+    }
   />
   {#if !feed.query.isFetchNextPageError}
     <ActivityReadFeedback query={feed.query} />
