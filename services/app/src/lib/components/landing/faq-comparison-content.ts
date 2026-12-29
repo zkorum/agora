@@ -337,11 +337,10 @@ export function getComparison(locale: Locale) {
         id: "communication",
         title: c.communication,
         icon: "icon-[lucide--mail]",
-        note: { heading: c.returnTitle, detail: c.returnDetail },
         table: table([
           row([c.optIn, "✓", "✓"]),
           row([c.message]),
-          row([c.sending, c.facilitator, c.reminders]),
+          row([c.sending, `✓ ${c.facilitator}`, `⚠ ${c.reminders}`]),
           row([c.reply]),
           row([c.audience, "✓", "–"]),
           row([c.unsubscribe, "✓", "✓"]),

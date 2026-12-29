@@ -59,13 +59,11 @@ export const en = {
   ownership: "Share project ownership across organizations",
   communication: "Keeping participants informed",
   message: "Write email updates to subscribers",
-  returnTitle: "Direct contact.",
-  returnDetail:
-    "Agora facilitators email subscribers, who can reply. Pol.is can send automated reminder emails just two hours apart, then stop even as new statements arrive.",
   optIn: "Opt in to email updates",
   sending: "When are emails sent?",
   facilitator: "When the facilitator chooses",
-  reminders: "Automatic reminders based on participation",
+  reminders:
+    "Automated reminders can arrive just two hours apart, then stop even as new statements arrive.",
   reply: "Reach the organizers by replying to an update",
   audience: "Email subscribers to several activities at once",
   unsubscribe: "Unsubscribe from updates",

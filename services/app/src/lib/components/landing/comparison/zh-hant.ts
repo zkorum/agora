@@ -56,13 +56,11 @@ export const zhHant = {
   ownership: "多個組織共同擁有專案",
   communication: "讓參與者掌握最新動態",
   message: "撰寫電子郵件動態寄給訂閱者",
-  returnTitle: "雙向聯繫。",
-  returnDetail:
-    "在 Agora，引導者可直接寄信給訂閱者，對方也能回信。Pol.is 自動寄送的兩封提醒郵件可能只相隔 2 小時，之後即使有新陳述也可能不再寄信。",
   optIn: "訂閱電子郵件動態",
-  sending: "誰決定何時寄信？",
-  facilitator: "引導者",
-  reminders: "系統依參與情況自動寄出提醒",
+  sending: "何時寄送郵件？",
+  facilitator: "由引導者決定",
+  reminders:
+    "自動寄送的兩封提醒郵件可能只相隔 2 小時，之後即使有新陳述也可能不再寄信。",
   reply: "回覆動態郵件即可聯絡主辦方",
   audience: "一次寄信給多項活動的訂閱者",
   unsubscribe: "取消訂閱電子郵件動態",

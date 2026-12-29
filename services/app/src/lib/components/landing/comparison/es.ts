@@ -62,13 +62,11 @@ export const es = {
   ownership: "Compartir la titularidad de un proyecto entre organizaciones",
   communication: "Cómo mantener informados a los participantes",
   message: "Redactar correos con novedades para los suscriptores",
-  returnTitle: "Contacto directo.",
-  returnDetail:
-    "En Agora, los facilitadores escriben por correo a los suscriptores, que pueden responder. En Pol.is, los recordatorios automáticos por correo pueden llegar con solo dos horas de diferencia y luego cesar aunque haya nuevas afirmaciones.",
   optIn: "Suscribirse a las novedades por correo",
-  sending: "¿Quién decide cuándo se envía un correo?",
-  facilitator: "El facilitador",
-  reminders: "Recordatorios automáticos según la participación",
+  sending: "¿Cuándo se envían los correos?",
+  facilitator: "Cuando lo decide el facilitador",
+  reminders:
+    "Los recordatorios automáticos pueden llegar con solo dos horas de diferencia y luego cesar aunque haya nuevas afirmaciones.",
   reply: "Contactar con los organizadores al responder al correo",
   audience: "Escribir a los suscriptores de varias actividades a la vez",
   unsubscribe: "Cancelar la suscripción a las novedades",

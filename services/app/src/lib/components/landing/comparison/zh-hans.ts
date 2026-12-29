@@ -56,13 +56,11 @@ export const zhHans = {
   ownership: "多个组织共享项目所有权",
   communication: "向参与者通报进展",
   message: "撰写邮件，向订阅者分享活动动态",
-  returnTitle: "直接交流。",
-  returnDetail:
-    "在 Agora 上，引导者可直接给订阅者发邮件，订阅者也能回信。Pol.is 自动发送的两封提醒邮件可能只相隔两小时，之后即使有新陈述也可能不再发来提醒。",
   optIn: "订阅活动动态邮件",
-  sending: "谁决定何时发送邮件？",
-  facilitator: "引导者",
-  reminders: "根据参与情况自动提醒",
+  sending: "何时发送邮件？",
+  facilitator: "由引导者决定",
+  reminders:
+    "自动发送的两封提醒邮件可能只相隔两小时，之后即使有新陈述，也可能不再发送提醒。",
   reply: "回复动态邮件即可联系组织者",
   audience: "同时向多项活动的订阅者发送邮件",
   unsubscribe: "退订活动动态邮件",
