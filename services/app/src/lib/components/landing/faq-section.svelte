@@ -110,7 +110,7 @@
   {/each}
 {/snippet}
 
-<section bind:this={faq} id="faq" class="scroll-mt-24">
+<section bind:this={faq} id="faq" class="@container scroll-mt-24 wrap-anywhere">
   <div class="mx-auto max-w-[1120px]">
     <SectionHeading label={m.faq_label()} />
 
@@ -140,6 +140,7 @@
             class="
               px-5 pb-2
               sm:px-6
+              @max-2xs:px-0
             "
           >
             {#each group.items as item (item.question)}

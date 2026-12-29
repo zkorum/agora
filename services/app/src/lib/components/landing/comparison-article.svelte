@@ -2,18 +2,24 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, snapshot } from "$app/navigation";
-  import { navigating } from "$app/state";
+  import {
+    getLocale,
+    getTextDirection,
+    localizeHref,
+  } from "#lib/paraglide/runtime.js";
+  import { afterNavigate, goto, snapshot } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import ConversationGuidanceBadge from "$ui/shared/conversation-guidance-badge.svelte";
   import {
     conversationKinds,
     type ConversationViewKind,
   } from "$ui/shared/conversation-kinds.js";
+  import CopyLinkButton from "$ui/shared/copy-link-button.svelte";
   import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
+  import Toaster from "$ui/shared/toaster.svelte";
 
   import AppActions from "./app-actions.svelte";
   import ComparisonTable from "./comparison-table.svelte";
@@ -34,11 +40,19 @@
     { name: comparison.policyLabel, href: "https://pol.is/privacy" },
   ]);
 
+  let sectionOrder: string[] = [];
+
+  function rememberSection(id: string) {
+    sectionOrder = sectionOrder.filter((section) => section !== id);
+    sectionOrder.push(id);
+  }
+
   function openSection(hash: string) {
     const id = hash.slice(1);
     if (!id) return;
     const target = document.getElementById(id);
     if (!target?.hasAttribute("data-comparison-section")) return;
+    rememberSection(id);
     let disclosure = target.closest("details");
     while (disclosure) {
       disclosure.open = true;
@@ -47,15 +61,45 @@
     return target;
   }
 
+  function toggleSection({
+    id,
+    details,
+  }: {
+    id: string;
+    details: HTMLDetailsElement;
+  }) {
+    if (details.open) {
+      rememberSection(id);
+    } else {
+      sectionOrder = sectionOrder.filter(
+        (section) => !details.contains(document.getElementById(section)),
+      );
+    }
+    const active = sectionOrder.at(-1);
+    replaceSectionHash(active ? `#${active}` : "");
+  }
+
+  function replaceSectionHash(hash: string) {
+    if (hash !== location.hash) {
+      void goto(`${location.pathname}${location.search}${hash}`, {
+        state: page.state,
+        shallow: true,
+        replace: true,
+      });
+    }
+  }
+
   let disclosures: HTMLCollectionOf<HTMLDetailsElement>;
-  snapshot({
+  snapshot<{ open: boolean[]; order?: string[]; top: number }>({
     id: "comparison-article",
     capture: () => ({
       open: Array.from(disclosures, (item) => item.open),
+      order: [...sectionOrder],
       top: window.scrollY,
     }),
-    restore: ({ open, top }) => {
+    restore: ({ open, order = [], top }) => {
       if (navigating.type !== "popstate") return;
+      sectionOrder = [...order];
       Array.from(disclosures).forEach((item, index) => {
         item.open = open[index] ?? false;
       });
@@ -65,7 +109,8 @@
 
   let resourcesHref = $state(localizeHref("/resources"));
   let canReturn = false;
-  afterNavigate(({ type, from }) => {
+  afterNavigate(({ type, from, shallow }) => {
+    if (shallow) return;
     canReturn = type === "link" && from?.route.id === "/resources";
     if (canReturn && from) {
       resourcesHref = `${from.url.pathname}${from.url.search}${from.url.hash}`;
@@ -91,6 +136,7 @@
 <svelte:window
   onhashchange={() => {
     canReturn = false;
+    openSection(location.hash);
   }}
 />
 
@@ -138,38 +184,70 @@
     <ComparisonTable
       table={comparison.summary}
       caption={comparison.title}
-      onTarget={openSection}
+      onTarget={(hash: string) => {
+        openSection(hash);
+        if (page.url.hash === hash) replaceSectionHash(hash);
+      }}
     />
   </div>
 
-  {#snippet chevron()}
-    <span
-      aria-hidden="true"
-      class="
-        ms-auto icon-[lucide--chevron-down] size-5 shrink-0
-        text-muted-foreground
-        motion-safe:transition-transform
-        [[open]>summary>span>&]:rotate-180
-      "
-    ></span>
-  {/snippet}
-
-  {#snippet activity(kind: ConversationViewKind, id: string, content: Snippet)}
+  {#snippet disclosure(
+    id: string,
+    label: string,
+    title: Snippet,
+    content: Snippet,
+    initialOpen = false,
+  )}
     <FaqDisclosure
       level="question"
-      label={conversationKinds[kind].label()}
-      initialOpen={kind === "polis"}
+      {label}
+      {initialOpen}
+      onManualToggle={(details: HTMLDetailsElement) => {
+        toggleSection({ id, details });
+      }}
     >
       {#snippet heading()}
         <span class="flex min-w-0 flex-1 items-center gap-3">
-          <ConversationGuidanceBadge {kind} />
-          {@render chevron()}
+          {@render title()}
+          <span
+            aria-hidden="true"
+            class="
+              ms-auto icon-[lucide--chevron-down] size-5 shrink-0
+              text-muted-foreground
+              motion-safe:transition-transform
+              [[open]>summary>span>&]:rotate-180
+            "
+          ></span>
         </span>
       {/snippet}
-      <div {id} data-comparison-section class="scroll-mt-44 pt-4">
+      <div {id} data-comparison-section tabindex="-1" class="scroll-mt-44 pt-1">
+        <div
+          class="
+            @container mb-2
+            noscript:hidden
+          "
+        >
+          <CopyLinkButton
+            url={`${page.url.origin}${page.url.pathname}#${id}`}
+            label={`${m.project_workspace_copy_link()} · ${label}`}
+          />
+        </div>
         {@render content()}
       </div>
     </FaqDisclosure>
+  {/snippet}
+
+  {#snippet activity(kind: ConversationViewKind, id: string, content: Snippet)}
+    {#snippet heading()}
+      <ConversationGuidanceBadge {kind} />
+    {/snippet}
+    {@render disclosure(
+      id,
+      conversationKinds[kind].label(),
+      heading,
+      content,
+      kind === "polis",
+    )}
   {/snippet}
 
   {#snippet checklist(items: readonly string[])}
@@ -188,34 +266,32 @@
 
   {#snippet sections(items: readonly ComparisonSection[])}
     {#each items as section (section.id)}
-      <FaqDisclosure level="question" label={section.title}>
-        {#snippet heading()}
-          <span class="flex flex-1 items-center gap-3 font-semibold">
-            <span
-              aria-hidden="true"
-              class={[section.icon, "size-5 shrink-0 text-brand-purple"]}
-            ></span>
-            {section.title}
-            {@render chevron()}
-          </span>
-        {/snippet}
-        <div id={section.id} data-comparison-section class="scroll-mt-44 pt-4">
-          {#if section.note}
-            <p
-              class="
-                mb-4 border-s-2 border-brand-purple/30 ps-3 text-sm/6
-                text-secondary-foreground
-              "
-            >
-              <strong class="font-semibold text-foreground">
-                {section.note.heading}
-              </strong>
-              {section.note.detail}
-            </p>
-          {/if}
-          <ComparisonTable table={section.table} caption={section.title} />
-        </div>
-      </FaqDisclosure>
+      {#snippet heading()}
+        <span class="flex min-w-0 items-center gap-3 font-semibold">
+          <span
+            aria-hidden="true"
+            class={[section.icon, "size-5 shrink-0 text-brand-purple"]}
+          ></span>
+          {section.title}
+        </span>
+      {/snippet}
+      {#snippet content()}
+        {#if section.note}
+          <p
+            class="
+              mb-4 border-s-2 border-brand-purple/30 ps-3 text-sm/6
+              text-secondary-foreground
+            "
+          >
+            <strong class="font-semibold text-foreground">
+              {section.note.heading}
+            </strong>
+            {section.note.detail}
+          </p>
+        {/if}
+        <ComparisonTable table={section.table} caption={section.title} />
+      {/snippet}
+      {@render disclosure(section.id, section.title, heading, content)}
     {/each}
   {/snippet}
 
@@ -282,3 +358,4 @@
     </div>
   </footer>
 </article>
+<Toaster dir={getTextDirection()} />

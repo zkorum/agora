@@ -79,7 +79,8 @@
   import {
     getProjectBodyEditorFeedback,
     projectBodyError,
-    projectParticipationModeChoices,
+    projectParticipationModeIcon,
+    projectParticipationModeLabel,
   } from "./project-presentation.js";
   import {
     contactFields,
@@ -351,11 +352,7 @@
           : m.email_updates_require_verification()
         : undefined,
   );
-  const mode = $derived(
-    projectParticipationModeChoices().find(
-      (choice) => choice.value === values?.defaults.participationMode,
-    ),
-  );
+  const mode = $derived(values?.defaults.participationMode);
   const dirty = $derived(
     !unavailable &&
       (dirtyContent || dirtyContact || dirtySurvey || dirtyDefaults),
@@ -784,6 +781,19 @@
       operation = undefined;
     }
   }
+  export async function saveBeforeActivityDraft(dismissPicker: () => void) {
+    if (!active()) return false;
+    const ready =
+      !settingsBusy && !leaving && (!dirty || (await save({ exit: true })));
+    if (ready && active() && !dirty) return true;
+    dismissPicker();
+    await tick();
+    if (active())
+      document
+        .getElementById(validationMessage ? validationId : issueId)
+        ?.focus();
+    return false;
+  }
   function issueMessage() {
     if (issue?.kind === "checking")
       return m.project_settings_save_unconfirmed();
@@ -1005,6 +1015,11 @@
           disabled={fieldsDisabled || saveBlockedByRead}
         />
       {/key}
+      {#if !inSettings}
+        <p class="text-ink-dark">
+          {m.project_detail_participation_description()}
+        </p>
+      {/if}
     {/if}
   </section>
 {/snippet}
@@ -1107,14 +1122,12 @@
       <h2
         id={`${id}-participation`}
         class="
-          border-b border-sky-lighter pb-3 text-lg font-semibold text-ink-darker
+          mb-4 border-b border-sky-lighter pb-3 text-lg font-semibold
+          text-ink-darker
         "
       >
         {m.project_detail_participation()}
       </h2>
-      <p class="mt-4 mb-5 text-ink-dark">
-        {m.project_detail_participation_description()}
-      </p>
       {#if unavailable}
         <p role="status">{m.project_create_not_found()}</p>
       {:else}
@@ -1125,7 +1138,8 @@
           <div
             class="
               grid min-w-0
-              grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))] gap-4
+              grid-cols-[repeat(auto-fit,minmax(min(260px,100%),1fr))]
+              items-start gap-4
             "
           >
             <Button
@@ -1143,11 +1157,11 @@
               )}
               onclick={openSettings}
             >
-              <Icon name={mode.icon} size={18} />
+              <Icon name={projectParticipationModeIcon(mode)} size={18} />
               <span
                 id={`${id}-mode`}
                 class="min-w-0 flex-1 wrap-anywhere whitespace-normal"
-                >{mode.label}</span
+                >{projectParticipationModeLabel(mode)}</span
               >
               <Icon name="chevron" size={16} />
             </Button>
@@ -1296,6 +1310,8 @@
           </div>
           <LiveProjectDefaults
             {id}
+            allowStrong={values.baseline.participationMode ===
+              "strong_verification"}
             value={values.defaults}
             dir={getTextDirection()}
             disabled={fieldsDisabled || saveBlockedByRead}

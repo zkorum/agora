@@ -13,6 +13,7 @@
     id,
     dir,
     value,
+    allowStrong,
     disabled,
     canConfigureEmailUpdates,
     emailIssue,
@@ -23,6 +24,7 @@
     id: string;
     dir: "ltr" | "rtl";
     value: ProjectDefaults;
+    allowStrong: boolean;
     disabled: boolean;
     canConfigureEmailUpdates: boolean;
     emailIssue: string | undefined;
@@ -54,6 +56,7 @@
   <ParticipationModeField
     {dir}
     heading="h3"
+    {allowStrong}
     {disabled}
     value={value.participationMode}
     onchange={(participationMode: ProjectDefaults["participationMode"]) => {

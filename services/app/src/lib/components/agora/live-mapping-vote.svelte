@@ -56,7 +56,6 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import OneAtATime from "$ui/agora/one-at-a-time.svelte";
   import OpinionCardBody from "$ui/agora/opinion-card-body.svelte";
-  import OpinionVoteBar from "$ui/agora/opinion-vote-bar.svelte";
   import OpinionVoteControls from "$ui/agora/opinion-vote-controls.svelte";
   import StatementCard from "$ui/agora/statement-card.svelte";
   import type { OpinionVoteChoice } from "$ui/agora/view-types.js";
@@ -1797,6 +1796,8 @@
                 labelledby={contentId}
                 activation={isClosed || !access.canVote ? "withdraw" : "toggle"}
                 selected={vote}
+                voteBreakdown={breakdown({ item, choice: vote })}
+                opinionSlugId={slug}
                 onvote={(choice: OpinionVoteChoice) => {
                   choose({ item, choice, advance, isAdvancing });
                 }}
@@ -1808,10 +1809,6 @@
                     (!readable && !handingOff)}
                 locked={voteLocked(slug)}
               />
-              {@const voteBreakdown = breakdown({ item, choice: vote })}
-              {#if voteBreakdown}
-                <OpinionVoteBar {voteBreakdown} opinionSlugId={slug} aligned />
-              {/if}
             {:else}
               <p class="text-sm text-ink-light"
                 >{m.moderation_moderated()} · {moderationReasons[

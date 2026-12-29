@@ -10,9 +10,36 @@ export const de = {
   analysisTitle: "Analyse und Berichte",
   verification: "Verifizierung",
   verificationSummary: "Prüfen, wer teilnehmen darf",
-  verificationMethods: "E-Mail-Adresse oder -Domain, Telefon oder Pass",
+  design: "Design und mobile Nutzung",
+  interfaceAssessment: "Benutzeroberfläche",
+  agoraDesign: "Modern, intuitiv und mobilfreundlich",
+  polisDesign: "Wirkt veraltet",
+  participantMobile: "Abstimmungsansicht passt sich kleinen Bildschirmen an",
+  facilitatorMobile:
+    "Aktivitätseinstellungen passen sich kleinen Bildschirmen an",
+  mobileResults: "Ergebnisse auf dem Smartphone erkunden",
+  agoraMobileResults: "Analyseübersicht passt auf den Bildschirm",
+  polisMobileResults:
+    "Einige Diagramme im Bericht erfordern seitliches Scrollen",
+  nativeApps: "Offizielle Apps für iOS und Android",
+  uninterruptedVoting:
+    "Bei neuen Aussagen bleibt die aktuelle Karte an ihrem Platz",
+  listUpdates: "Selbst entscheiden, wann neue Aussagen in der Liste erscheinen",
+  liveAnalysis: "Aktualisierung der Meinungskarte für Teilnehmende",
+  agoraLiveAnalysis: "Live, lässt sich anhalten und fortsetzen",
+  polisLiveAnalysis:
+    "Prüft auf Änderungen, wenn Sie abstimmen oder eine Aussage einreichen",
+  statementDrafts:
+    "Teilnehmende können Aussagen als Entwurf speichern und weiterbearbeiten",
+  facilitatorDrafts:
+    "Moderierende können Aktivitätsentwürfe in der Vorschau ansehen",
+  saveDetails: "Titel und Beschreibung speichern",
+  manualSave: "Manuell",
+  saveOnBlur: "Automatisch beim Verlassen des jeweiligen Feldes",
+  verificationMethods: "Agora-Konto oder bestätigte E-Mail-Adresse",
+  comingSoon: "Demnächst verfügbar",
   paidPlan: "Kostenpflichtiger Tarif",
-  proSignIn: "Eigener Login (Pro)",
+  proSignIn: "Einladungscodes (experimentell), eigener Login (Pro)",
   emailDomains: "Teilnahme auf bestimmte E-Mail-Domains beschränken",
   allowlist: "Nur Personen auf einer vorab festgelegten Liste zulassen",
   externalSignIn: "Anmeldung über einen externen Identitätsanbieter (SSO)",
@@ -99,7 +126,7 @@ export const de = {
   onRequest: "Auf Anfrage individuell angepasst",
   integrated: "In Pol.is Pro integriert",
   localAnalysis:
-    "Geplant: Tools, mit denen Sie Berichte lokal mit Ihrer eigenen KI erstellen können",
+    "Demnächst verfügbar: Tools, mit denen Sie Berichte lokal mit Ihrer eigenen KI erstellen können",
   conversion: "Per CSV-Datei im Format des jeweiligen Tools",
   preselect:
     "Aussagen, zu denen Konsens besteht, für die Priorisierung vorauswählen",
@@ -160,11 +187,21 @@ export const de = {
   facilitation: "Teilnahme öffnen und Aussagen moderieren",
   email:
     "Für einzelne Aktivitäten eine Bestätigung der E-Mail-Adresse verlangen",
+  withAccount: "Mit einem Konto teilnehmen",
   privateEmail:
-    "Private E-Mail-Verifizierung: Ihre E-Mail-Domain nachweisen, ohne Agora Ihre Adresse mitzuteilen",
-  phone: "Überprüfung der Telefonnummer",
+    "Teilnehmende können künftig mit einem Zero-Knowledge-Beweis nachweisen, dass ihre E-Mail-Adresse zu einer zugelassenen Domain gehört, ohne Agora die Adresse mitzuteilen.",
+  phone: "Mit Telefonnummer anmelden",
+  linkedPhones: "Nur mit bereits hinterlegter Telefonnummer",
+  phoneNote:
+    "Diese Einschränkung gilt für den von Agora gehosteten Dienst. Wer Agora selbst hostet, kann auch die Registrierung per Telefon aktivieren.",
   passport:
-    "Teilnahmeberechtigung per Reisepass und Zero-Knowledge-Beweis bestätigen, ohne den eigenen Namen preiszugeben",
+    "Teilnahmeberechtigung mit einem Zero-Knowledge-Beweis auf Basis des Reisepasses bestätigen",
+  previouslyAvailable: "Früher verfügbar",
+  passportNote:
+    "Bei der Verifizierung mit Rarimo erhielt Agora Ihre Staatsangehörigkeit, Ihr Geschlecht und eine pseudonyme Kennung. Ihr Name, Ihr Foto, Ihre Passnummer und die Abbildung Ihres Reisepasses blieben vertraulich. Wir planen, diese Möglichkeit für native mobile Apps erneut zu prüfen.",
+  inviteCode: "Einladungscode für die Teilnahme verlangen",
+  experimental: "Experimentell",
+  planned: "Geplant",
   votes: "Eigene Stimmen in der App zurückziehen",
   contributions: "Eigene Aussagen in der App entfernen",
   responses: "Umfrageantworten zurückziehen",
@@ -186,8 +223,7 @@ export const de = {
   importItems: "Vorschläge aus einer früheren Aktivität importieren",
   exports: "Exporte und Transparenz",
   formats: "Export der Ergebnisse",
-  workbook:
-    "Detaillierte Excel-Arbeitsmappe oder Apache Parquet (Standard für Data Science und maschinelles Lernen)",
+  workbook: "Excel-Arbeitsmappe oder Apache Parquet",
   csv: "Separate CSV-Dateien",
   statistics: "Gruppenstatistiken exportieren",
   configurations: "Alternative Gruppierungen und Qualitätswerte exportieren",
@@ -200,6 +236,11 @@ export const de = {
   list: "Aussagen wie in einem Forum in einer Liste durchsehen",
   personal: "Nach eigenen Stimmen und Aussagen filtern",
   languages: "Sprachen der Benutzeroberfläche für Teilnehmende",
+  rtlLayout:
+    "Benutzeroberfläche für Sprachen mit Leserichtung von rechts nach links",
+  agoraRtl:
+    "Für Teilnehmende und Moderierende (Arabisch, Persisch und Hebräisch)",
+  polisRtl: "Nur für Teilnehmende, in einigen Sprachen",
   translations: "Automatische Übersetzung von Aussagen",
   projectTranslation:
     "Projekttitel, Untertitel und Projektbeschreibungen übersetzen",

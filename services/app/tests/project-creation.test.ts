@@ -111,6 +111,19 @@ test("mobile RTL creation validates the title and opens the localized project wi
   await expect(submit).toBeEnabled();
   await expect(title).toHaveValue("");
   await expect(title).not.toBeFocused();
+  await dialog
+    .getByRole("button", { name: fa.project_workspace_help_choose })
+    .click();
+  await expect(page.getByText(fa.project_workspace_email_help)).toBeVisible();
+  await expect(page.getByText(fa.project_create_strong)).toHaveCount(0);
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await page
+    .getByRole("button", { name: fa.help_dialog_done, exact: true })
+    .click();
   await submit.click();
   await expect(title).toBeFocused();
   await expect(title).toHaveAccessibleDescription(
@@ -251,6 +264,13 @@ test("creation sends the chosen language and email defaults only after explicit 
   const title = dialog.getByRole("textbox", {
     name: messages.project_create_name,
   });
+  await authentication.click();
+  await expect(page.getByRole("option")).toHaveText([
+    messages.project_create_guest,
+    messages.project_create_account,
+    messages.project_create_email,
+  ]);
+  await page.keyboard.press("Escape");
   await updates.click();
   await ask.click();
   await expect(confirmation).toBeVisible();

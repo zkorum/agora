@@ -2,6 +2,7 @@ import { expect, type Page, test as base } from "@playwright/test";
 import type { ServerResponse } from "node:http";
 import { json } from "node:stream/consumers";
 import { setTimeout as wait } from "node:timers/promises";
+import sharp from "sharp";
 import { z } from "zod";
 
 import type {
@@ -62,6 +63,7 @@ import {
 } from "./scenarios/workspace-session.js";
 
 const listedAddress = "neighbourhood";
+const bannerPath = "/api/v1/media/images/abcdefghijklmnopqrstuv";
 const invitation = "p_abcdefg";
 const sameNameInvitation = "p_zyxwvut";
 const firstPath = "/api/v1/project/participant/page/fetch";
@@ -138,6 +140,20 @@ const test = base.extend<{ projectApi: ProjectApi }>({
       conversationClosed: false,
     };
     const handle: ParticipantApiHandler = async ({ req, res, url }) => {
+      if (req.url === bannerPath) {
+        const banner = await sharp({
+          create: {
+            width: 878,
+            height: 170,
+            channels: 3,
+            background: "#fa2040",
+          },
+        })
+          .png()
+          .toBuffer();
+        res.writeHead(200, { "Content-Type": "image/png" }).end(banner);
+        return;
+      }
       if (req.url === "/api/v1/conversation/indexing") {
         if (api.activityIndexed === "stalled") return;
         if (api.activityIndexed === undefined) res.writeHead(404).end();
@@ -4026,7 +4042,7 @@ test("a merged guest draft keeps its publication check across close and resume",
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: { status: "ready" } }),
   );
-  await openMappingOnboarding({ page, projectApi });
+  const { add } = await openMappingOnboarding({ page, projectApi });
   await page.getByRole("textbox").fill("Keep the footpath open.");
   await page.keyboard.press("Escape");
   await page
@@ -4062,10 +4078,7 @@ test("a merged guest draft keeps its publication check across close and resume",
         : { published: false },
     });
   });
-  const resume = page.getByRole("button", {
-    name: en.participant_statement_draft_resume,
-  });
-  await resume.click();
+  await add.click();
   await page
     .getByRole("button", { name: en.participant_statement_submit })
     .click();
@@ -4076,7 +4089,7 @@ test("a merged guest draft keeps its publication check across close and resume",
   });
   await expect(check).toBeVisible();
   await page.keyboard.press("Escape");
-  await resume.click();
+  await add.click();
   confirmed = true;
   await check.click();
   await expect(
@@ -4092,7 +4105,7 @@ test("a merged guest draft keeps its publication check across close and resume",
       signedInSession.userId,
     ),
   ).toBeNull();
-  await expect(resume).toHaveCount(0);
+  await expect(add).toBeEnabled();
 });
 
 test("a writer can save, reopen and discard a Mapping draft after live closure", async ({
@@ -4123,12 +4136,9 @@ test("a writer can save, reopen and discard a Mapping draft after live closure",
   await page
     .getByRole("button", { name: en.participant_statement_draft_save })
     .click();
-  const resume = page.getByRole("button", {
-    name: en.participant_statement_draft_resume,
-  });
-  await expect(resume).toBeFocused();
+  await expect(add).toBeFocused();
   await page.reload();
-  await resume.click();
+  await add.click();
   await expect(field).toHaveText("Keep the footpath open.");
   await expect(submit).toBeDisabled();
   const discard = en.participant_statement_draft_discard;
@@ -4137,7 +4147,7 @@ test("a writer can save, reopen and discard a Mapping draft after live closure",
     .getByRole("dialog", { name: discard })
     .getByRole("button", { name: discard })
     .click();
-  await expect(resume).toHaveCount(0);
+  await expect(add).toHaveCount(0);
   expect(checks).toBe(1);
 });
 
@@ -9252,6 +9262,44 @@ test("project and activity previews follow banner replacements without publishin
         expect(head).not.toContain('property="og:url"');
       }
     }
+  }
+});
+
+test("public social previews use plain text and fit a wide banner into a large card", async ({
+  request,
+  projectApi,
+  baseURL,
+}) => {
+  const media = new URL(bannerPath, baseURL);
+  media.port = String(Number(media.port) + 1);
+  projectApi.bannerImageUrl = media.href;
+  projectApi.activityIndexed = true;
+  projectApi.conversationType = "polis";
+  for (const [path, title, description] of [
+    [`/project/${listedAddress}`, "The neighbourhood", "Our square."],
+    [brandedActivity, "Neighbourhood notebook", "Your observations."],
+  ]) {
+    const response = await request.get(path);
+    const head = (await response.text()).split("</head>")[0];
+    expect(head).toContain(`property="og:title" content="${title}"`);
+    expect(head).toContain(`property="og:description" content="${description}`);
+    const image = /property="og:image" content="([^"]+)"/.exec(head)?.[1];
+    if (!image) throw new Error("Missing social image");
+    const card = await request.get(new URL(image).pathname);
+    expect(card.status()).toBe(200);
+    const bytes = await card.body();
+    expect(bytes.length).toBeLessThan(600_000);
+    expect(await sharp(bytes).metadata()).toMatchObject({
+      width: 1200,
+      height: 630,
+      format: "jpeg",
+    });
+    const pixel = await sharp(bytes)
+      .extract({ left: 600, top: 300, width: 1, height: 1 })
+      .raw()
+      .toBuffer();
+    expect(pixel[0]).toBeGreaterThan(220);
+    expect(pixel[1]).toBeLessThan(70);
   }
 });
 

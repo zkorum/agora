@@ -1,14 +1,12 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
   import { type Snippet, untrack } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
 
   import type { Client } from "#lib/api/generated/client/index.js";
   import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import Button from "$ui/shared/button.svelte";
-  import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Select from "$ui/shared/select.svelte";
 
   import ModerationCount from "./moderation-count.svelte";
@@ -92,7 +90,6 @@
         !!controls.add ||
         (!hideFilters && controls.items.length > 1)),
   );
-  const desktop = new MediaQuery(desktopMediaQueries.md);
   let pinnedHeight = $state(0);
   let listUnderToolbar = $state(false);
 
@@ -109,8 +106,6 @@
       const stickyBottom = stickyTop + height;
       observer?.takeRecords();
       observer?.disconnect();
-      // Short and enlarged layouts should not lose a third of their pane
-      // to two sticky bars.
       pinnedHeight = stickyBottom * 3 <= available ? height : 0;
       if (!pinnedHeight) {
         listUnderToolbar = false;
@@ -147,17 +142,24 @@
 </script>
 
 {#if controls && showToolbar}
-  <!-- -mt-4 offsets ParticipantActionBar’s mb-6 to match the list gap. -->
   <div
     id={toolbarId}
+    {dir}
     class={[
       `
         @container/statement-toolbar -mt-4 box-content flex min-h-11 max-w-full
-        min-w-0 flex-wrap items-center justify-end gap-2 py-1
-        md:border-b md:bg-sky-off-white
+        min-w-0 items-center gap-2 py-1
+        md:justify-end md:border-b md:bg-sky-off-white
       `,
       pinnedHeight > 0 &&
         "sticky top-(--analysis-sticky-top) z-10 bg-sky-off-white",
+      listUnderToolbar &&
+        !filterOpen &&
+        `
+          max-md:group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:pointer-events-none
+          max-md:group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:opacity-0
+          max-md:motion-safe:not-has-focus-visible:transition-opacity
+        `,
       listUnderToolbar ? "md:border-sky-light" : "md:border-transparent",
     ]}
   >
@@ -165,20 +167,20 @@
       {updates ? m.polis_new_opinions() : ""}
     </span>
     {#if updates}
-      <!-- Mirror the actions’ width with a spacer that shrinks first on narrow screens. -->
       <div
         class="
-          flex min-w-0 flex-1 justify-center
-          before:w-[calc(100cqi-100%)]
+          flex min-w-11 flex-1 justify-center
+          max-md:order-1
+          md:@min-[32rem]/statement-toolbar:before:w-[calc(100cqi-100%)]
         "
       >
         <Button
           size="control"
           variant="solid"
           class="
-            max-w-full min-w-0 shrink-0 shadow-lg ring-1 ring-white/70
-            max-md:gap-1.5 max-md:px-3
-            md:min-h-11
+            min-h-11 max-w-full min-w-11 shrink-0 shadow-lg ring-1 ring-white/70
+            @max-[32rem]/statement-toolbar:size-11
+            @max-[32rem]/statement-toolbar:px-0
             [&&]:rounded-full [&&]:py-0.5
           "
           title={m.polis_new_opinions()}
@@ -196,6 +198,7 @@
             class="
               line-clamp-2 leading-4 text-balance wrap-anywhere
               whitespace-normal
+              @max-[32rem]/statement-toolbar:hidden
             ">{m.polis_new_opinions()}</span
           >
         </Button>
@@ -213,8 +216,8 @@
           min-h-11 max-w-full border-none enabled:bg-transparent
           enabled:text-ink-light enabled:hover:bg-sky-lighter
           enabled:focus-visible:ring-primary-base focus-visible:outline-hidden
-          pointer-fine:min-h-8 pointer-fine:py-1
-          @max-[9rem]/statement-toolbar:gap-1 @max-[9rem]/statement-toolbar:px-1.5
+          md:pointer-fine:min-h-8 md:pointer-fine:py-1
+          @max-[20rem]/statement-toolbar:gap-1 @max-[20rem]/statement-toolbar:px-1.5
         "
         placeholder={m.polis_filter_title()}
         contentClass="w-80"
@@ -222,6 +225,11 @@
           if (next !== undefined) controls.onfilter(next);
         }}
       >
+        {#snippet triggerLabel(
+          item: ParticipantStatementControls["items"][number],
+        )}
+          <span class="block truncate">{item.label}</span>
+        {/snippet}
         {#snippet itemLabel(
           item: ParticipantStatementControls["items"][number],
         )}
@@ -247,7 +255,7 @@
     {#if controls.add}
       <ParticipantStatementButton
         add={controls.add}
-        mobile={tabBarHeight > 0}
+        class="max-md:order-2 max-md:ms-auto max-md:max-w-1/2 max-md:shrink-0"
         bind:composerTrigger
       />
     {/if}
@@ -262,10 +270,7 @@
       `,
   ]}
   style:--statement-sticky-height={`${pinnedHeight}px`}
-  {@attach showToolbar &&
-    (desktop.current || !!updates) &&
-    tabBarHeight > 0 &&
-    observeList}
+  {@attach showToolbar && tabBarHeight > 0 && observeList}
 >
   {@render panels()}
 </div>

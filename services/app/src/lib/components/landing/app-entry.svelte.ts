@@ -6,15 +6,12 @@ import { navigating } from "$app/state";
 export const [getAppEntry, provideAppEntry] =
   createContext<ReturnType<typeof createAppEntry>>();
 
-interface AppAction {
-  link: HTMLAnchorElement;
-  registered: boolean;
-}
+type AppAction = "login" | "signup" | "open";
 
 export function createAppEntry() {
   const clicks = new WeakMap<MouseEvent, AppAction>();
   const navigations = new WeakMap<Promise<void>, AppAction>();
-  const opening = $derived(
+  const pending = $derived(
     navigating.complete ? navigations.get(navigating.complete) : undefined,
   );
 
@@ -24,25 +21,15 @@ export function createAppEntry() {
     if (action) navigations.set(navigation.complete, action);
   });
 
-  function track({
-    event,
-    registered,
-  }: {
-    event: MouseEvent;
-    registered: boolean;
-  }) {
-    const link = event.currentTarget;
-    if (link instanceof HTMLAnchorElement)
-      clicks.set(event, { link, registered });
-  }
-
   return {
-    track,
+    track({ event, action }: { event: MouseEvent; action: AppAction }) {
+      clicks.set(event, action);
+    },
     get pending() {
-      return opening?.link;
+      return pending;
     },
     get registered() {
-      return opening?.registered;
+      return pending === undefined ? undefined : pending === "open";
     },
   };
 }

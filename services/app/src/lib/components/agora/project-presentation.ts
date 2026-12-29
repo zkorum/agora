@@ -84,12 +84,16 @@ const participationModeMessages = {
   strong_verification: {
     icon: "shield",
     label: m.project_create_strong,
-    help: m.project_workspace_strong_help,
+    help: m.project_workspace_strong_legacy_help,
   },
 } satisfies Record<ParticipationMode, ParticipationModePresentation>;
 
 export function projectParticipationModeLabel(mode: ParticipationMode) {
   return participationModeMessages[mode].label();
+}
+
+export function projectParticipationModeIcon(mode: ParticipationMode) {
+  return participationModeMessages[mode].icon;
 }
 
 function localizeChoices<Value extends string>(
@@ -104,8 +108,10 @@ function localizeChoices<Value extends string>(
   return choices;
 }
 
-export function projectParticipationModeChoices() {
-  return localizeChoices(participationModeMessages);
+export function projectParticipationModeChoices(allowStrong: boolean) {
+  return localizeChoices(participationModeMessages).filter(
+    ({ value }) => allowStrong || value !== "strong_verification",
+  );
 }
 
 export function projectEmailUpdatesLabels() {

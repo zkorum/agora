@@ -36,7 +36,8 @@ export const handle: Handle = ({ event, resolve }) =>
               );
             if (
               asset.type === "js" &&
-              (marketing || event.route.id === "/(agora)/manage")
+              ((marketing && event.route.id !== "/") ||
+                event.route.id === "/(agora)/manage")
             )
               return !asset.path.includes("/immutable/chunks/");
             return true;
