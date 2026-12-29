@@ -29,6 +29,8 @@
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import SettingRow from "$ui/shared/setting-row.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
+  import Spinner from "$ui/shared/spinner.svelte";
+  import type { SegmentedControlItem } from "$ui/shared/view-types.js";
   type Read = PostApiV1EmailSettingsReadData["body"];
   type Change = PostApiV1EmailSettingsSaveData["body"]["change"];
   let {
@@ -58,15 +60,6 @@
   const busy = $derived(saving !== undefined);
   let pending = $state<string>();
   let notice = $state("");
-
-  function saveState(action: Exclude<Change, { kind: "global" }>) {
-    const loading =
-      saving !== "check" &&
-      saving?.kind === action.kind &&
-      saving.key === action.key &&
-      saving.value === action.value;
-    return { loading, disabled: !loading && (busy || !!pending) };
-  }
 
   const request = $derived({
     target: group ? { kind: "group", projectKey: group } : target,
@@ -210,30 +203,31 @@
 </script>
 
 <div class="grid min-w-0 grid-cols-1 gap-4">
+  {#if target.kind === "account" && group}
+    <Button
+      variant="neutral"
+      onclick={() => {
+        show();
+      }}>{m.participant_activity_back()}</Button
+    >
+  {/if}
+  {#if account?.paused === true || (target.kind === "account" && !group && (showRetry || account))}
+    <SettingRow
+      icon="mail"
+      title={m.email_pause()}
+      description={m.email_pause_hint()}
+      disabled={!account}
+      bind:checked={
+        () => paused,
+        (next: boolean) => void save({ kind: "global", paused: next })
+      }
+      switchProps={{
+        "aria-disabled": !account || busy || !!pending,
+        "aria-busy": busy,
+      }}
+    />
+  {/if}
   {#if target.kind === "account"}
-    {#if group}
-      <Button
-        variant="neutral"
-        onclick={() => {
-          show();
-        }}>{m.participant_activity_back()}</Button
-      >
-    {:else if showRetry || account}
-      <SettingRow
-        icon="mail"
-        title={m.email_pause()}
-        description={m.email_pause_hint()}
-        disabled={!account}
-        bind:checked={
-          () => paused,
-          (next: boolean) => void save({ kind: "global", paused: next })
-        }
-        switchProps={{
-          "aria-disabled": !account || busy || !!pending,
-          "aria-busy": busy,
-        }}
-      />
-    {/if}
     {#if !!group || filtered || !!draft || (account && !emptyAccount)}
       <div class="flex min-w-0 flex-wrap items-center gap-3">
         <SearchForm
@@ -297,10 +291,19 @@
     </p>
   {/if}
   {#each items as item (item.key)}
+    {@const choice =
+      !item.activity && item.choice === "inherit" ? "off" : item.choice}
+    {@const canEnable = item.available && account?.verified}
+    {@const savingValue =
+      saving !== "check" &&
+      saving?.kind === (item.activity ? "activity" : "project") &&
+      saving.key === item.key
+        ? saving.value
+        : undefined}
     <article
       class="
-        grid min-w-0 grid-cols-1 gap-2 border-b border-sky-lighter pb-4
-        wrap-anywhere
+        @container grid min-w-0 grid-cols-1 gap-2 border-b border-sky-lighter
+        pb-4 wrap-anywhere
       "
     >
       <h3 class="font-semibold" dir="auto">{item.title}</h3>
@@ -308,62 +311,92 @@
           >{m.email_project_default()}</p
         >{/if}
       {#if !item.available}<p>{m.email_unavailable()}</p>{/if}
-      <div
-        class="
-          flex flex-wrap gap-2
-          [&_button]:h-auto [&_button]:min-h-11 [&_button]:max-w-full
-          [&_button]:py-2 [&_button]:whitespace-normal
-        "
+      <SegmentedControl
+        label={item.title}
+        value={choice}
+        rootProps={{
+          dir: getTextDirection(),
+          readonly: busy || !!pending,
+          "aria-busy":
+            savingValue !== undefined && savingValue !== "unsubscribe",
+          class: [
+            "justify-center [&_button]:max-w-full [&_button]:whitespace-normal pointer-coarse:[&_button]:min-h-11",
+            item.activity && "@max-md:rounded-2xl",
+          ],
+        }}
+        items={[
+          {
+            value: "on",
+            label: labels.on,
+            disabled: choice !== "on" && !canEnable,
+          },
+          { value: "off", label: labels.off },
+          ...(item.activity
+            ? [
+                {
+                  value: "inherit",
+                  label:
+                    choice === "inherit"
+                      ? `${labels.inherit} (${item.enabled ? labels.on : labels.off})`
+                      : labels.inherit,
+                },
+              ]
+            : []),
+        ]}
+        onchange={(value: string) => {
+          if (value === "on" && !canEnable) return;
+          if (value === "on" || value === "off")
+            void save({
+              kind: item.activity ? "activity" : "project",
+              key: item.key,
+              value,
+            });
+          else if (item.activity && value === "inherit")
+            void save({ kind: "activity", key: item.key, value });
+        }}
       >
-        {#each ["on", "off"] as const as value (value)}
-          {@const change = item.activity
-            ? ({ kind: "activity", key: item.key, value } satisfies Change)
-            : ({ kind: "project", key: item.key, value } satisfies Change)}
-          {@const state = saveState(change)}
-          <Button
-            variant={item.choice === value ? "solid" : "neutral"}
-            aria-pressed={item.choice === value}
-            loading={state.loading}
-            disabled={state.disabled ||
-              (value === "on" && (!item.available || !account?.verified))}
-            onclick={() => void save(change)}>{labels[value]}</Button
-          >
-        {/each}
-        {#if item.activity}
-          {@const change = {
-            kind: "activity",
-            key: item.key,
-            value: "inherit",
-          } satisfies Change}
-          <Button
-            variant={item.choice === "inherit" ? "solid" : "neutral"}
-            aria-pressed={item.choice === "inherit"}
-            {...saveState(change)}
-            onclick={() => void save(change)}
-            >{labels.inherit}{item.choice === "inherit"
-              ? ` (${item.enabled ? labels.on : labels.off})`
-              : ""}</Button
-          >
-        {:else}
-          {@const change = {
-            kind: "project",
-            key: item.key,
-            value: "unsubscribe",
-          } satisfies Change}
+        {#snippet itemContent(option: SegmentedControlItem)}
+          {#if savingValue === option.value}
+            <Spinner />
+          {:else if choice === option.value}
+            <span
+              class="icon-[lucide--check] size-4 shrink-0"
+              aria-hidden="true"
+            ></span>
+          {/if}
+          <span class="min-w-0 wrap-anywhere">{option.label}</span>
+        {/snippet}
+      </SegmentedControl>
+      {#if !item.activity}
+        <div
+          class="
+            flex flex-wrap gap-2
+            [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full
+            [&_button]:py-1 [&_button]:whitespace-normal
+            pointer-coarse:[&_button]:min-h-11
+          "
+        >
           {#if target.kind === "account"}<Button
               variant="neutral"
+              size="sm"
               onclick={() => {
                 show(item.key);
               }}>{m.project_create_conversations()}</Button
             >{/if}
           <Button
             variant="neutral"
-            {...saveState(change)}
-            onclick={() => void save(change)}
-            >{m.email_unsubscribe_project()}</Button
+            size="sm"
+            loading={savingValue === "unsubscribe"}
+            disabled={savingValue !== "unsubscribe" && (busy || !!pending)}
+            onclick={() =>
+              void save({
+                kind: "project",
+                key: item.key,
+                value: "unsubscribe",
+              })}>{m.email_unsubscribe_project()}</Button
           >
-        {/if}
-      </div>
+        </div>
+      {/if}
     </article>
   {/each}
   {#if (settings.isPending || settings.isPlaceholderData) && !showRetry}
