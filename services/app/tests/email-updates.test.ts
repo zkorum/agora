@@ -262,6 +262,7 @@ test("searching email preferences keeps the pause switch and search field in pla
   const search = dialog.getByRole("searchbox", { name: fr.history_search });
   await expect(pause).toBeChecked();
   await expect(dialog.getByText(project.title)).toBeVisible();
+  await search.click({ trial: true });
   const searchTop = () =>
     search.evaluate((input) => input.getBoundingClientRect().top);
   const top = await searchTop();

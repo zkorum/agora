@@ -245,7 +245,7 @@ test("comparison sections share localized links without adding history entries",
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const article = "/fr/resources/agora-vs-polis";
-  await page.goto("/fr/resources");
+  await page.goto("/fr/resources", { waitUntil: "domcontentloaded" });
   await page.goto(`${article}?source=review`);
   await expect(page.locator("#svelte-announcer")).toBeAttached();
   const address = page.url();
@@ -271,7 +271,7 @@ test("comparison sections share localized links without adding history entries",
   await expect(page.locator("#communication")).toBeVisible();
   await toggle("communication").click();
   await expect(page).toHaveURL(address);
-  await page.goBack();
+  await page.goBack({ waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL("/fr/resources");
   await page.goto(`${article}#algorithms`);
   await expect(page.locator("#algorithms")).toBeInViewport();

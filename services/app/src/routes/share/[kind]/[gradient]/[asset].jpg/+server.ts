@@ -21,6 +21,7 @@ async function loadAsset({
     redirect: "error",
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(3500)]),
   });
+  if (response.status === 429 || response.status >= 500) error(503);
   if (!response.ok || !response.body) return;
   const chunks: Uint8Array[] = [];
   let bytes = 0;

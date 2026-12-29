@@ -95,10 +95,10 @@
           }}
           class={[
             `
-              flex min-h-11 min-w-max cursor-pointer flex-col items-center
+              flex min-h-11 min-w-0 cursor-pointer flex-col items-center
               justify-center gap-1 rounded-lg border border-sky-lighter
               bg-sky-white px-0.5 py-1.5 text-center text-xs/4 font-medium
-              whitespace-nowrap text-ink-base
+              wrap-anywhere text-ink-base
               focus-visible:outline-2 focus-visible:outline-offset-1
               enabled:not-data-readonly:active:brightness-94
               disabled:cursor-not-allowed disabled:opacity-45
@@ -108,6 +108,7 @@
               enabled:aria-checked:not-data-readonly:hover:bg-[color-mix(in_srgb,var(--tint)_86%,var(--edge))]
               enabled:not-data-readonly:aria-[checked=false]:hover:bg-(--tint)
               motion-safe:ballot-press
+              @min-[16.875rem]/votes:min-w-max
               @min-[16.875rem]/votes:text-[0.8125rem]/4
               @min-[19rem]/votes:text-sm/4
               @min-[25rem]/votes:flex-row @min-[25rem]/votes:px-1
