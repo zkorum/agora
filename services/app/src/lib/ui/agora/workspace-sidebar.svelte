@@ -34,6 +34,10 @@
   } = $props();
 
   const pinNavigation = $derived(!mobileClose && !collapsed);
+  const updates = $derived(
+    navigation.filter((item) => item.group === "updates"),
+  );
+  const groupUpdatesWithSettings = $derived(!mobileClose && updates.length > 0);
   const groups = $derived([
     {
       id: "facilitate",
@@ -48,18 +52,35 @@
     {
       id: "updates",
       label: undefined,
-      items: navigation.filter((item) => item.group === "updates"),
+      items: mobileClose ? updates : [],
     },
   ]);
 </script>
+
+{#snippet navigationItems(items: typeof navigation)}
+  {#each items as item (item.id)}
+    <WorkspaceNavigationItem
+      {item}
+      {dir}
+      {active}
+      {collapsed}
+      {projects}
+      {onfollow}
+      {oncreateproject}
+      expanded={projectsExpanded}
+      onExpandedChange={(open: boolean) => {
+        projectsExpanded = open;
+      }}
+    />
+  {/each}
+{/snippet}
 
 <div
   data-workspace-sidebar
   class={[
     `
-      flex h-full min-h-0 shrink-0 flex-col gap-4 font-sans leading-normal
-      tracking-ui text-ink-light
-      [@media(max-height:700px)]:gap-2
+      flex h-full min-h-0 shrink-0 flex-col font-sans leading-normal tracking-ui
+      text-ink-light
     `,
     mobileClose
       ? "w-full"
@@ -120,75 +141,85 @@
       </Button>
     {/if}
   </div>
-  <div class="h-px shrink-0 bg-sky-lighter"></div>
+  <div
+    class="
+      my-4 h-px shrink-0 bg-sky-lighter
+      [@media(max-height:700px)]:my-2
+    "
+  ></div>
   <nav
-    class={[
-      "-m-1 flex flex-1 flex-col p-1",
-      !pinNavigation &&
-        "min-h-0 scroll-py-1 overflow-y-auto overscroll-y-contain",
-      mobileClose &&
-        !collapsed &&
-        `
-          gap-3
-          [@media(max-height:700px)]:gap-2
-        `,
-    ]}
+    class={["flex flex-1 flex-col", !pinNavigation && "min-h-0"]}
     aria-label={m.app_nav_main()}
   >
-    {#each groups as group (group.id)}
-      {#if group.items.length > 0}
-        <section
-          class={[
-            "flex shrink-0 flex-col",
-            pinNavigation &&
-              group.id === "facilitate" &&
-              `-m-1 min-h-36 grow scroll-py-1 overflow-y-auto p-1 contain-size`,
-            pinNavigation &&
-              group.id === "participate" &&
-              `
-                mt-3 border-t border-sky-lighter pt-3
-                [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:pt-2
-              `,
-            pinNavigation &&
-              group.id === "updates" &&
-              "mt-1 border-t border-sky-lighter pt-1",
-            mobileClose &&
-              !collapsed &&
-              `
-                not-first:border-t not-first:border-sky-lighter not-first:pt-3
-                [@media(max-height:700px)]:not-first:pt-2
-              `,
-          ]}
-          aria-label={group.label}
-        >
-          {#if group.label && !collapsed}<h2
-              class="
-                mb-1 shrink-0 text-xs/none-base font-medium tracking-ui
-                text-ink-light
-              "
-            >
-              {group.label}
-            </h2>{/if}
-          {#each group.items as item (item.id)}
-            <WorkspaceNavigationItem
-              {item}
-              {dir}
-              {active}
-              {collapsed}
-              {projects}
-              {onfollow}
-              {oncreateproject}
-              expanded={projectsExpanded}
-              onExpandedChange={(open: boolean) => {
-                projectsExpanded = open;
-              }}
-            />
-          {/each}
-        </section>
-      {/if}
-    {/each}
+    <div
+      class={[
+        "-m-1 flex flex-1 flex-col p-1",
+        !pinNavigation &&
+          "min-h-0 scroll-py-1 overflow-y-auto overscroll-y-contain",
+        mobileClose &&
+          !collapsed &&
+          `
+            gap-3
+            [@media(max-height:700px)]:gap-2
+          `,
+      ]}
+    >
+      {#each groups as group (group.id)}
+        {#if group.items.length > 0}
+          <section
+            class={[
+              "flex shrink-0 flex-col",
+              pinNavigation &&
+                group.id === "facilitate" &&
+                `
+                  -m-1 min-h-36 grow scroll-py-1 overflow-y-auto p-1
+                  contain-size
+                `,
+              pinNavigation &&
+                group.id === "participate" &&
+                `
+                  mt-3 border-t border-sky-lighter pt-3
+                  [@media(max-height:700px)]:mt-2
+                  [@media(max-height:700px)]:pt-2
+                `,
+              mobileClose &&
+                !collapsed &&
+                `
+                  not-first:border-t not-first:border-sky-lighter not-first:pt-3
+                  [@media(max-height:700px)]:not-first:pt-2
+                `,
+            ]}
+            aria-label={group.label}
+          >
+            {#if group.label && !collapsed}<h2
+                class="
+                  mb-1 shrink-0 text-xs/none-base font-medium tracking-ui
+                  text-ink-light
+                "
+              >
+                {group.label}
+              </h2>{/if}
+            {@render navigationItems(group.items)}
+          </section>
+        {/if}
+      {/each}
+    </div>
+    {#if groupUpdatesWithSettings}
+      <section
+        class="mt-1 flex shrink-0 flex-col border-t border-sky-lighter pt-1"
+      >
+        {@render navigationItems(updates)}
+      </section>
+    {/if}
   </nav>
-  <div class="h-px shrink-0 bg-sky-lighter"></div>
+  {#if !groupUpdatesWithSettings}
+    <div
+      class="
+        my-4 h-px shrink-0 bg-sky-lighter
+        [@media(max-height:700px)]:my-2
+      "
+    ></div>
+  {/if}
   <div class="shrink-0">
     <WorkspaceActionButton
       data-workspace-settings-control
