@@ -1,4 +1,5 @@
 import type { ServerLoadEvent } from "@sveltejs/kit";
+import { convert } from "html-to-text";
 
 import {
   createPublicConversationPageClient,
@@ -29,10 +30,10 @@ import {
 import { loadExploreProjects } from "./read-explore-projects.js";
 import { loadOrganizationPage } from "./read-organization-page.js";
 import { readParticipantPage } from "./read-participant-page.js";
+import { shareImage } from "./share-image.js";
 
 interface PublicDocument {
   seo?: SeoData;
-  // A banner can appear in a link preview without publishing a canonical URL.
   shareImage?: string;
   status?: 404 | 503;
   initial?: OrganizationInitialPage;
@@ -41,20 +42,45 @@ interface PublicDocument {
   conversation?: InitialConversationPage;
 }
 
+function excerpt(html: string | undefined) {
+  if (!html) return;
+  return (
+    convert(html, {
+      wordwrap: false,
+      selectors: [
+        { selector: "a", options: { ignoreHref: true } },
+        { selector: "img", format: "skip" },
+      ],
+    }).trim() || undefined
+  );
+}
+
 function metadata({
   path,
   title,
   description,
+  preview,
 }: {
   path: string;
   title: string;
   description?: string;
+  preview?: ReturnType<typeof shareImage>;
 }): SeoData {
+  const summary = description?.replace(/\s+/gu, " ").trim();
+  const text = summary?.length ? summary : title;
+  const characters = Array.from(text);
+  const prefix = characters.slice(0, 159).join("");
+  const boundary = prefix.lastIndexOf(" ");
   return {
     canonicalPath: path,
     title: `${title} · ${m.brand_name()}`,
-    description: description ?? title,
+    socialTitle: title,
+    description:
+      characters.length <= 160
+        ? text
+        : `${boundary > 110 ? prefix.slice(0, boundary) : prefix}…`,
     ogType: "website",
+    ...preview,
   };
 }
 
@@ -85,8 +111,6 @@ async function participantDocument({
             signal,
           }),
       }),
-      // Public readability is not consent to discovery. Fail closed even
-      // when the page loads but the independent primary-side policy fails.
       isEmbedRoute(route.id)
         ? undefined
         : readParticipantPage({
@@ -116,7 +140,14 @@ async function participantDocument({
         ? metadata({
             path: `${conversation.publicProjectSlug ? `/project/${conversation.publicProjectSlug}` : ""}/activity/${conversation.conversationSlugId}`,
             title: conversation.displayContent.content.title,
-            description: conversation.projectTitle,
+            description:
+              excerpt(conversation.displayContent.content.body) ??
+              conversation.projectTitle,
+            preview: shareImage({
+              kind: conversation.presentation.conversationType,
+              gradient: conversation.bannerGradient,
+              image: conversation.bannerImageUrl,
+            }),
           })
         : undefined,
     };
@@ -151,7 +182,14 @@ async function participantDocument({
         ? metadata({
             path: `/project/${page.data.project.publicSlug ?? projectAddress}`,
             title: page.data.project.title,
-            description: page.data.project.subtitle,
+            description: page.data.project.subtitle?.trim()
+              ? page.data.project.subtitle
+              : excerpt(page.data.project.bodyHtml),
+            preview: shareImage({
+              kind: "project",
+              gradient: page.data.project.bannerGradient,
+              image: page.data.project.bannerImageUrl,
+            }),
           })
         : undefined,
   };
@@ -233,6 +271,7 @@ export async function readPublicDocument(
         path: `/explore/organizations/${profile.organizationHandle}`,
         title: profile.displayName,
         description: profile.description,
+        preview: shareImage({ kind: "organization", image: profile.imageUrl }),
       });
   }
   if ((initial && !initial.page) || (input && !initialProjects?.page))

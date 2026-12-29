@@ -9,6 +9,10 @@ export function GET() {
   const paths = [
     "/",
     "/contribute",
+    "/legal",
+    "/legal/privacy",
+    "/legal/terms",
+    "/legal/guidelines",
     ...useCases.map(({ slug }) => `/use-cases/${slug}`),
     "/resources",
     ...getAllSlugs().map((slug) => `/resources/${encodeURIComponent(slug)}`),
