@@ -887,6 +887,40 @@ test("Mapping keeps text from a retired seed for review and requires another Sav
   ]);
 });
 
+test("a draft can inherit strong verification without offering it as an override", async ({
+  page,
+}) => {
+  await openMappingEditor({
+    page,
+    current: () => ({
+      ...mapping,
+      projectParticipationMode: "strong_verification",
+    }),
+  });
+  await page
+    .getByRole("link", {
+      name: messages.conversation_settings_title,
+      exact: true,
+    })
+    .click();
+  const mode = page.getByRole("combobox", {
+    name: messages.project_create_authentication,
+  });
+  const inherited = messages.conversation_settings_inherit_value.replace(
+    "{value}",
+    messages.project_create_strong,
+  );
+  await expect(mode).toHaveText(inherited);
+  await mode.click();
+  await expect(page.getByRole("option", { name: inherited })).toBeVisible();
+  await expect(
+    page.getByRole("option", {
+      name: messages.project_create_strong,
+      exact: true,
+    }),
+  ).toHaveCount(0);
+});
+
 test("Mapping rechecks a Settings-only 409 and stages the choice without replaying the save", async ({
   page,
 }) => {

@@ -162,7 +162,7 @@
   });
   const navigation: { id: NavigationSection; label: string }[] = $derived([
     { id: "details", label: m.project_create_details() },
-    { id: "authentication", label: m.project_create_authentication() },
+    { id: "authentication", label: m.project_detail_participation() },
     { id: "email", label: m.project_create_email_updates() },
     { id: "languages", label: m.project_create_languages() },
   ]);

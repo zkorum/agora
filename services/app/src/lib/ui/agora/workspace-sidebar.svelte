@@ -33,6 +33,7 @@
     toggleRef?: HTMLButtonElement | HTMLAnchorElement | null;
   } = $props();
 
+  const pinNavigation = $derived(!mobileClose && !collapsed);
   const groups = $derived([
     {
       id: "facilitate",
@@ -66,7 +67,8 @@
         border-e border-sky-lighter pe-4 pt-4
         [@media(max-height:700px)]:pt-2
       `,
-    !mobileClose && (collapsed ? "w-[69px]" : "w-49"),
+    !mobileClose && collapsed && "w-[69px]",
+    pinNavigation && "-ms-1 w-50 overflow-y-auto overscroll-y-contain ps-1",
   ]}
   {dir}
 >
@@ -121,11 +123,11 @@
   <div class="h-px shrink-0 bg-sky-lighter"></div>
   <nav
     class={[
-      `
-        -m-1 flex min-h-0 flex-1 scroll-py-1 flex-col overflow-y-auto
-        overscroll-y-contain p-1
-      `,
-      !collapsed &&
+      "-m-1 flex flex-1 flex-col p-1",
+      !pinNavigation &&
+        "min-h-0 scroll-py-1 overflow-y-auto overscroll-y-contain",
+      mobileClose &&
+        !collapsed &&
         `
           gap-3
           [@media(max-height:700px)]:gap-2
@@ -138,7 +140,20 @@
         <section
           class={[
             "flex shrink-0 flex-col",
-            !collapsed &&
+            pinNavigation &&
+              group.id === "facilitate" &&
+              `-m-1 min-h-36 grow scroll-py-1 overflow-y-auto p-1 contain-size`,
+            pinNavigation &&
+              group.id === "participate" &&
+              `
+                mt-3 border-t border-sky-lighter pt-3
+                [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:pt-2
+              `,
+            pinNavigation &&
+              group.id === "updates" &&
+              "mt-1 border-t border-sky-lighter pt-1",
+            mobileClose &&
+              !collapsed &&
               `
                 not-first:border-t not-first:border-sky-lighter not-first:pt-3
                 [@media(max-height:700px)]:not-first:pt-2

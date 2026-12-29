@@ -44,6 +44,7 @@
   import SixDigitInput from "$ui/shared/six-digit-input.svelte";
 
   import { showGuestSignInSuccess } from "./guest-sign-in-feedback.js";
+  import { manageRoute } from "./management-navigation.js";
   import PhoneSecurityCheck from "./phone-security-check.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import AccountSetup from "./sign-in-account-setup.svelte";
@@ -892,7 +893,9 @@
   {dir}
   title={confirmDelete ? m.auth_guest_delete() : titles[step]()}
   closeLabel={m.workspace_dialog_close()}
-  closeDisabled={reviewingGuest}
+  closeDisabled={reviewingGuest ||
+    (page.route.id === manageRoute &&
+      (action === "verify" || action === "check"))}
   backAction={routedCode
     ? backButton
     : view.step === "code" || confirmDelete

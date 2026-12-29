@@ -22,6 +22,32 @@ test("the first keyboard link skips public navigation to the localized resources
   await expect(main.getByRole("link").first()).toBeFocused();
 });
 
+test("the landing page fits a narrow screen with doubled text", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto("/fr");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    await document.fonts.ready;
+  });
+  await page
+    .locator("#faq details")
+    .filter({ has: page.locator("table") })
+    .first()
+    .locator(":scope > summary")
+    .click();
+  await page
+    .locator("#faq details details")
+    .filter({ has: page.locator("table") })
+    .locator(":scope > summary")
+    .click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+});
+
 test("clicking landing content leaves page focus available for keyboard navigation", async ({
   page,
 }) => {
@@ -127,7 +153,11 @@ test("choosing a different destination clears pending app entry feedback", async
       .getByRole("link", { name: messages.landing_try_now });
     await action.press("Enter");
     await expect(action).toHaveAttribute("aria-busy", "true");
-    await expect(progress).toBeVisible();
+    const header = page.getByRole("banner");
+    await expect(
+      header.getByRole("link", { name: messages.landing_try_now }),
+    ).toHaveAttribute("aria-busy", "true");
+    await expect(progress).toHaveCount(2);
     await expect(
       page.getByRole("heading", { name: messages.landing_hero_heading }),
     ).toBeVisible();
@@ -207,6 +237,44 @@ test("Back restores the open FAQ and its comparison link on mobile", async ({
   await expect(link).toBeInViewport();
   await page.goForward();
   await expect(section).toBeInViewport();
+});
+
+test("comparison sections share localized links without adding history entries", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const article = "/fr/resources/agora-vs-polis";
+  await page.goto("/fr/resources", { waitUntil: "domcontentloaded" });
+  await page.goto(`${article}?source=review`);
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const address = page.url();
+  const toggle = (id: string) => page.locator(`details:has(#${id}) > summary`);
+  await toggle("communication").press("Enter");
+  await expect(page).toHaveURL(`${address}#communication`);
+  await toggle("privacy").click();
+  await expect(page).toHaveURL(`${address}#privacy`);
+  await toggle("privacy").click();
+  await expect(page).toHaveURL(`${address}#communication`);
+  await page
+    .getByRole("button", {
+      name: /Copier le lien.*Communication et mobilisation/,
+    })
+    .click();
+  await expect(
+    page
+      .getByRole("region", { name: fr.project_workspace_notifications })
+      .getByText(fr.participant_share_copied),
+  ).toBeInViewport();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toBe(new URL(`${article}#communication`, address).href);
+  await expect(page.locator("#communication")).toBeVisible();
+  await toggle("communication").click();
+  await expect(page).toHaveURL(address);
+  await page.goBack({ waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL("/fr/resources");
+  await page.goto(`${article}#algorithms`);
+  await expect(page.locator("#algorithms")).toBeInViewport();
 });
 
 test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({

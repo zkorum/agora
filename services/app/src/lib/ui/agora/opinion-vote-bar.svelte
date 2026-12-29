@@ -26,7 +26,9 @@
 <div
   class={aligned
     ? `
-      @container/votes max-w-104
+      col-span-full w-full
+      supports-[grid-template-columns:subgrid]:grid
+      supports-[grid-template-columns:subgrid]:grid-cols-subgrid
       motion-safe:animate-[fade-in_160ms_ease-out]
     `
     : "contents"}
@@ -34,7 +36,7 @@
   <div
     class={[
       "flex w-full overflow-hidden rounded-full",
-      aligned ? "mt-3 mb-2" : "mt-4.5 mb-3",
+      aligned ? "col-span-full mt-3 mb-2" : "mt-4.5 mb-3",
       compact ? "h-3 gap-1.5" : "h-2 bg-sky-lighter",
     ]}
     role="img"
@@ -58,10 +60,8 @@
       "m-0 list-none p-0",
       aligned
         ? `
-          grid grid-cols-3 gap-0.5
-          @3xs/votes:gap-1
-          @2xs/votes:gap-2
-          @min-[26rem]/votes:gap-4
+          col-span-full grid grid-cols-3
+          supports-[grid-template-columns:subgrid]:grid-cols-subgrid
         `
         : "flex flex-wrap gap-5",
     ]}
@@ -71,7 +71,7 @@
           "flex gap-1 text-xs text-ink-light",
           aligned
             ? `
-              justify-center text-center tabular-nums
+              min-w-0 justify-center text-center tabular-nums
               @min-[26rem]/votes:text-sm
             `
             : !compact && "flex-col",

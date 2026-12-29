@@ -86,14 +86,21 @@
 
 <section
   id={`${id}-authentication`}
-  aria-label={m.project_create_authentication()}
+  aria-labelledby={`${id}-authentication-heading`}
   tabindex="-1"
   class="
     flex shrink-0 scroll-mt-3 flex-col gap-6 border-t border-sky-lighter pt-7
   "
 >
+  <h2
+    id={`${id}-authentication-heading`}
+    class="m-0 text-lg font-semibold text-ink-darker"
+  >
+    {m.project_detail_participation()}
+  </h2>
   <ParticipationModeField
-    heading="h2"
+    heading="h3"
+    allowStrong={false}
     dir={direction}
     value={authentication}
     onchange={changeAuthentication}

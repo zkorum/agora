@@ -2,7 +2,7 @@
   import * as m from "#lib/paraglide/messages.js";
   import ConversationGuidanceBadge from "$ui/shared/conversation-guidance-badge.svelte";
 
-  import type { FaqComparison } from "./faq-content.js";
+  import type { FaqComparison, FaqComparisonValue } from "./faq-content.js";
 
   let {
     table,
@@ -15,90 +15,115 @@
     targetBasePath?: string;
     onTarget?: (hash: string) => void;
   } = $props();
+  const tableId = $props.id();
+  const rows = $derived.by(() => {
+    let number = 0;
+    return table.rows.map((row) => {
+      if (!row.agoraFootnote) return { row, footnote: undefined };
+      number += 1;
+      return {
+        row,
+        footnote: {
+          id: `${tableId}-note-${number}`,
+          number,
+          text: row.agoraFootnote,
+        },
+      };
+    });
+  });
+  const footnotes = $derived(rows.flatMap(({ footnote }) => footnote ?? []));
   const targetArrow = $derived(
     targetBasePath
       ? "icon-[lucide--arrow-up-right] rtl:-scale-x-100"
       : "icon-[lucide--arrow-down]",
   );
-  const symbols = $derived([
-    {
-      mark: "✓",
+  const symbols = $derived({
+    yes: {
       icon: "icon-[lucide--check] text-green-darkest",
       label: m.landing_methods_yes(),
     },
-    {
-      mark: "✕",
+    no: {
       icon: "icon-[lucide--x] text-muted-foreground",
       label: m.landing_methods_no(),
     },
-    {
-      mark: "🔒",
+    paid: {
       icon: "icon-[lucide--lock-keyhole] text-muted-foreground",
       label: table.paidPlan,
     },
-    {
-      mark: "⚠",
+    caveat: {
       icon: "icon-[lucide--triangle-alert] text-amber-700",
       label: table.limitation,
     },
-    { mark: "–", icon: undefined, label: table.notApplicable },
-  ]);
+    notApplicable: { icon: undefined, label: table.notApplicable },
+  } satisfies Record<
+    Exclude<FaqComparisonValue["kind"], "text" | "count" | "availability">,
+    { icon: string | undefined; label: string }
+  >);
+  const legend = $derived(
+    Object.entries(symbols).filter(([kind]) =>
+      table.rows.some((row) => row.values.some((value) => value.kind === kind)),
+    ),
+  );
 
-  function symbolFor(value: string) {
-    return symbols.find(
-      ({ mark }) =>
-        value === mark ||
-        (mark !== "✕" && mark !== "–" && value.startsWith(`${mark} `)),
-    );
-  }
-
-  const legend = $derived.by(() => {
-    const used = new Set(
-      table.rows.flatMap((row) => row.values.map(symbolFor)),
-    );
-    return symbols.filter((symbol) => used.has(symbol));
-  });
-
-  function isCompactValue(value: string) {
+  function isCompactValue(value: FaqComparisonValue) {
     return (
-      value === "✓" || value === "✕" || value === "–" || /^\d+$/.test(value)
+      (value.kind === "yes" && !value.text) ||
+      value.kind === "no" ||
+      value.kind === "notApplicable" ||
+      value.kind === "count"
     );
   }
 </script>
 
-{#snippet result(value: string)}
-  {@const symbol = symbolFor(value)}
-  {#if symbol?.icon}
-    {@const text = value.slice(symbol.mark.length + 1)}
+{#snippet result(value: FaqComparisonValue, noteNumber?: number)}
+  {#if value.kind === "text"}
+    {value.text}
+  {:else if value.kind === "availability"}
+    {table.availability[value.status]}{value.detail ? ` · ${value.detail}` : ""}
+  {:else if value.kind === "count"}
+    {value.count}
+  {:else if value.kind === "notApplicable"}
+    <span aria-hidden="true" class="text-lg text-muted-foreground">–</span>
+    <span class="sr-only">{symbols.notApplicable.label}</span>
+  {:else}
+    {@const symbol = symbols[value.kind]}
+    {@const text = "text" in value ? value.text : undefined}
     <span class="inline-flex items-start gap-1.5 align-middle">
       <span
         aria-hidden="true"
         class={[
           symbol.icon,
           "shrink-0",
-          symbol.mark === "🔒" ? "mt-0.5 size-4" : "size-5",
+          value.kind === "paid" ? "mt-0.5 size-4" : "size-5",
         ]}
       ></span>
       {#if !text}
         <span class="sr-only">{symbol.label}</span>
-      {:else if symbol.mark === "✓"}
+      {:else if value.kind === "yes"}
         <span>{text}</span>
       {:else}
         <span><span class="sr-only">{symbol.label} </span>{text}</span>
       {/if}
     </span>
-  {:else if symbol}
-    <span aria-hidden="true" class="text-lg text-muted-foreground"
-      >{symbol.mark}</span
+  {/if}
+  {#if noteNumber}
+    <sup aria-hidden="true" class="ms-0.5 text-muted-foreground"
+      >{noteNumber}</sup
     >
-    <span class="sr-only">{symbol.label}</span>
-  {:else}
-    {value}
   {/if}
 {/snippet}
 
-<div class="overflow-hidden rounded-2xl border border-border bg-background">
-  <table class="w-full table-fixed text-start text-sm wrap-anywhere">
+<div
+  class="
+    @container overflow-hidden rounded-2xl border border-border bg-background
+  "
+>
+  <table
+    class="
+      w-full table-fixed text-start text-sm wrap-anywhere
+      @max-[12rem]:[&_:is(th,td)]:px-0.5
+    "
+  >
     <caption class="sr-only">{caption}</caption>
     <thead>
       <tr>
@@ -145,7 +170,7 @@
       </tr>
     </thead>
     <tbody>
-      {#each table.rows as row (row.feature)}
+      {#each rows as { row, footnote } (row.feature)}
         {@const compact = row.values.every(isCompactValue)}
         {@const linkStyle =
           row.target && "relative hover:bg-gradient-light-purple/40"}
@@ -264,7 +289,9 @@
             {@render rowHeading()}
           </th>
           {#each row.values as value, i (table.columns[i])}
+            {@const note = i === 0 ? footnote : undefined}
             <td
+              aria-describedby={note?.id}
               class={[
                 `
                   px-2 py-3 text-secondary-foreground
@@ -274,7 +301,7 @@
                 i === 0 && "bg-gradient-light-purple/55",
               ]}
             >
-              {@render result(value)}
+              {@render result(value, note?.number)}
             </td>
           {/each}
         </tr>
@@ -284,6 +311,7 @@
               <div class="px-2 py-3 font-semibold">{@render rowHeading()}</div>
               <dl>
                 {#each row.values as value, i (table.columns[i])}
+                  {@const note = i === 0 ? footnote : undefined}
                   <div
                     class={[
                       "grid grid-cols-[auto_1fr] gap-3 px-2 py-2.5",
@@ -294,12 +322,13 @@
                       ><bdi>{table.columns[i]}</bdi></dt
                     >
                     <dd
+                      aria-describedby={note?.id}
                       class={[
                         "text-secondary-foreground",
                         isCompactValue(value) && "text-center",
                       ]}
                     >
-                      {@render result(value)}
+                      {@render result(value, note?.number)}
                     </dd>
                   </div>
                 {/each}
@@ -313,16 +342,27 @@
 </div>
 {#if legend.length > 0}
   <p class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
-    {#each legend as symbol (symbol.mark)}
+    {#each legend as [kind, symbol] (kind)}
       <span class="inline-flex items-center gap-1.5">
         {#if symbol.icon}
           <span aria-hidden="true" class={[symbol.icon, "size-4 shrink-0"]}
           ></span>
         {:else}
-          <span aria-hidden="true">{symbol.mark}</span>
+          <span aria-hidden="true">–</span>
         {/if}
         {symbol.label}
       </span>
     {/each}
   </p>
+{/if}
+{#if footnotes.length}
+  <ol
+    class="
+      mt-3 list-decimal space-y-1 ps-5 text-start text-sm text-muted-foreground
+    "
+  >
+    {#each footnotes as footnote (footnote.id)}
+      <li id={footnote.id}>{footnote.text}</li>
+    {/each}
+  </ol>
 {/if}

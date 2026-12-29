@@ -11,6 +11,7 @@ export function legalSeo({
   return {
     canonicalPath,
     title: `${title} · ${m.brand_name()}`,
+    socialTitle: title,
     description: m.meta_description(),
     ogType: "website",
   };

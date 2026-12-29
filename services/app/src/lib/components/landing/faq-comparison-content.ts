@@ -15,7 +15,9 @@ import { zhHans } from "./comparison/zh-hans.js";
 import { zhHant } from "./comparison/zh-hant.js";
 import type {
   FaqComparison,
+  FaqComparisonAvailability,
   FaqComparisonRow,
+  FaqComparisonValue,
   FaqItem,
 } from "./faq-content.js";
 
@@ -46,16 +48,44 @@ export const comparisonMessages: Readonly<Record<Locale, typeof en>> = {
   "zh-hant": zhHant,
 };
 
-function row([feature, agora = "✓", polis = "✕"]: [
-  string,
-  string?,
-  string?,
+const yes = { kind: "yes" } satisfies FaqComparisonValue;
+const no = { kind: "no" } satisfies FaqComparisonValue;
+const notApplicable = { kind: "notApplicable" } satisfies FaqComparisonValue;
+const supported = (text: string): FaqComparisonValue => ({ kind: "yes", text });
+const caveat = (text: string): FaqComparisonValue => ({ kind: "caveat", text });
+const paid = (text: string): FaqComparisonValue => ({ kind: "paid", text });
+const text = (value: string): FaqComparisonValue => ({
+  kind: "text",
+  text: value,
+});
+const count = (value: number): FaqComparisonValue => ({
+  kind: "count",
+  count: value,
+});
+const availability = (
+  status: FaqComparisonAvailability,
+): FaqComparisonValue => ({
+  kind: "availability",
+  status,
+});
+
+function row([feature, agora, polis]: [
+  feature: string,
+  agora: FaqComparisonValue,
+  polis: FaqComparisonValue,
 ]): FaqComparisonRow {
   return { feature, values: [agora, polis] };
 }
 
 function comparisonRows(c: typeof en) {
+  const availabilityLabels = {
+    planned: c.planned,
+    comingSoon: c.comingSoon,
+    previouslyAvailable: c.previouslyAvailable,
+    onRequest: c.onRequest,
+  };
   const table = (rows: FaqComparisonRow[]): FaqComparison => ({
+    availability: availabilityLabels,
     paidPlan: c.paidPlan,
     notApplicable: c.notApplicable,
     limitation: c.limitation,
@@ -63,26 +93,34 @@ function comparisonRows(c: typeof en) {
     columns: ["Agora", "Pol.is"],
     rows,
   });
-  const mapping = row([c.map, "✓", "✓"]);
+  const mapping = row([c.map, yes, yes]);
+  const design = row([
+    c.interfaceAssessment,
+    text(c.agoraDesign),
+    text(c.polisDesign),
+  ]);
   const moderationEffect = row([
     c.excluded,
-    `✓ ${c.remainingVotes}`,
-    `⚠ ${c.removedVotes}`,
+    supported(c.remainingVotes),
+    caveat(c.removedVotes),
   ]);
-  const gathering: FaqComparisonRow = { ...row([c.ideas]), kind: "gathering" };
+  const gathering: FaqComparisonRow = {
+    ...row([c.ideas, yes, no]),
+    kind: "gathering",
+  };
   const opinionMapping: FaqComparisonRow = { ...mapping, kind: "polis" };
   const prioritizing: FaqComparisonRow = {
-    ...row([c.rank]),
+    ...row([c.rank, yes, no]),
     kind: "prioritizing",
   };
   const projects = {
-    ...row([c.projectSummary]),
+    ...row([c.projectSummary, yes, no]),
     label: c.projectLabel,
     target: "community",
     icon: "icon-[lucide--folders]",
   };
   const rights = {
-    ...row([c.rightsSummary]),
+    ...row([c.rightsSummary, yes, no]),
     label: c.rightsLabel,
     icon: "icon-[lucide--user-round-check]",
     target: "privacy",
@@ -95,6 +133,7 @@ function comparisonRows(c: typeof en) {
   };
   return {
     table,
+    design,
     gathering,
     opinionMapping,
     prioritizing,
@@ -127,7 +166,7 @@ export function getComparison(locale: Locale) {
   const c = comparisonMessages[locale];
   const rows = comparisonRows(c);
   const { table } = rows;
-  const multilingual = row([c.multilingualSummary, "✓", "✓"]);
+  const multilingual = row([c.multilingualSummary, yes, yes]);
   return {
     ...c,
     summary: table([
@@ -135,18 +174,24 @@ export function getComparison(locale: Locale) {
       { ...rows.opinionMapping, target: "mapping" },
       { ...rows.prioritizing, target: "prioritization" },
       {
+        ...rows.design,
+        groupHeading: c.participationTitle,
+        label: c.design,
+        icon: "icon-[lucide--smartphone]",
+        target: "design",
+      },
+      {
         ...row([
           c.verificationSummary,
-          `✓ ${c.verificationMethods}`,
-          `🔒 ${c.proSignIn}`,
+          text(c.verificationMethods),
+          text(c.proSignIn),
         ]),
-        groupHeading: c.participationTitle,
         label: c.verification,
         icon: "icon-[lucide--key-round]",
         target: "access",
       },
       {
-        ...row([c.moderationSummary, "✓", "✓"]),
+        ...row([c.moderationSummary, yes, yes]),
         label: c.moderationLabel,
         icon: "icon-[lucide--shield-check]",
         target: "facilitation",
@@ -161,19 +206,23 @@ export function getComparison(locale: Locale) {
       },
       { ...rows.projects, groupHeading: c.sharedTitle },
       {
-        ...row([c.organizationSummary]),
+        ...row([c.organizationSummary, yes, no]),
         label: c.organizationLabel,
         target: "organizations",
         icon: "icon-[lucide--building-2]",
       },
       {
-        ...row([c.communicationSummary, c.writtenUpdates, c.alerts]),
+        ...row([
+          c.communicationSummary,
+          supported(c.writtenUpdates),
+          caveat(c.alerts),
+        ]),
         target: "communication",
         label: c.communicationLabel,
         icon: "icon-[lucide--mail]",
       },
       {
-        ...row([c.surveySummary]),
+        ...row([c.surveySummary, yes, no]),
         label: c.surveyTitle,
         target: "surveys",
         icon: "icon-[lucide--clipboard-list]",
@@ -194,16 +243,18 @@ export function getComparison(locale: Locale) {
         icon: "icon-[lucide--network]",
         table: table([
           rows.mapping,
-          row([c.single, "✓", "✓"]),
-          row([c.list]),
-          row([c.personal]),
-          row([c.visual, c.groupView, c.jointView]),
-          row([c.visibility, c.timing, c.toggle]),
-          row([c.division, c.ranked, c.distribution]),
-          row([c.uncertainty, "✕", "✓"]),
-          row([c.importance, "✕", "✓"]),
-          row([c.agreement, "✓", "✓"]),
-          row([c.rejection]),
+          row([c.single, yes, yes]),
+          row([c.uninterruptedVoting, yes, yes]),
+          row([c.list, yes, no]),
+          row([c.listUpdates, yes, notApplicable]),
+          row([c.personal, yes, no]),
+          row([c.visual, text(c.groupView), text(c.jointView)]),
+          row([c.visibility, text(c.timing), text(c.toggle)]),
+          row([c.division, text(c.ranked), text(c.distribution)]),
+          row([c.uncertainty, no, yes]),
+          row([c.importance, no, yes]),
+          row([c.agreement, yes, yes]),
+          row([c.rejection, yes, no]),
         ]),
       },
       {
@@ -212,8 +263,8 @@ export function getComparison(locale: Locale) {
         note: { heading: c.groupExample, detail: c.otherVotes },
         icon: "icon-[lucide--chart-no-axes-combined]",
         table: table([
-          row([c.representative, c.tests, c.contrast]),
-          row([c.consensus, c.opposition, c.rates]),
+          row([c.representative, text(c.tests), text(c.contrast)]),
+          row([c.consensus, text(c.opposition), text(c.rates)]),
         ]),
       },
       {
@@ -221,12 +272,12 @@ export function getComparison(locale: Locale) {
         title: c.grouping,
         icon: "icon-[lucide--history]",
         table: table([
-          row([c.history]),
-          row([c.checkpoints, "✓", "–"]),
-          row([c.auto, "✓", "✓"]),
-          row([c.preferred]),
-          row([c.variants]),
-          row([c.quality, "✓", "–"]),
+          row([c.history, yes, no]),
+          row([c.checkpoints, yes, notApplicable]),
+          row([c.auto, yes, yes]),
+          row([c.preferred, yes, no]),
+          row([c.variants, yes, no]),
+          row([c.quality, yes, notApplicable]),
         ]),
       },
       {
@@ -235,28 +286,60 @@ export function getComparison(locale: Locale) {
         icon: "icon-[lucide--workflow]",
         note: { heading: c.independent, detail: c.sequence },
         table: table([
-          row([c.manualSeeds, "✓", "✓"]),
-          row([c.ideas]),
-          row([c.generate, "✓", "–"]),
-          row([c.rankStatements]),
-          row([c.preselect, "✓", "–"]),
+          row([c.manualSeeds, yes, yes]),
+          row([c.ideas, yes, no]),
+          row([c.generate, yes, notApplicable]),
+          row([c.rankStatements, yes, no]),
+          row([c.preselect, yes, notApplicable]),
         ]),
       },
     ] satisfies ComparisonSection[],
     participationSections: [
       {
+        id: "design",
+        title: c.design,
+        icon: "icon-[lucide--smartphone]",
+        table: table([
+          rows.design,
+          row([c.participantMobile, yes, yes]),
+          row([c.facilitatorMobile, yes, yes]),
+          row([c.statementDrafts, yes, no]),
+          row([
+            c.liveAnalysis,
+            supported(c.agoraLiveAnalysis),
+            caveat(c.polisLiveAnalysis),
+          ]),
+          row([
+            c.mobileResults,
+            text(c.agoraMobileResults),
+            text(c.polisMobileResults),
+          ]),
+          row([c.nativeApps, no, no]),
+        ]),
+      },
+      {
         id: "access",
         title: c.access,
         icon: "icon-[lucide--key-round]",
         table: table([
-          row([c.guest, "✓", "✓"]),
-          row([c.email]),
-          row([c.emailDomains]),
-          row([c.privateEmail]),
-          row([c.phone]),
-          row([c.passport]),
-          row([c.allowlist, "✕", "🔒 Pro"]),
-          row([c.externalSignIn, "✕", "🔒 Pro"]),
+          row([c.guest, yes, yes]),
+          row([c.withAccount, yes, yes]),
+          row([c.email, yes, no]),
+          {
+            ...row([c.emailDomains, availability("comingSoon"), no]),
+            agoraFootnote: c.privateEmail,
+          },
+          {
+            ...row([c.phone, text(c.linkedPhones), no]),
+            agoraFootnote: c.phoneNote,
+          },
+          {
+            ...row([c.passport, availability("previouslyAvailable"), no]),
+            agoraFootnote: c.passportNote,
+          },
+          row([c.inviteCode, no, supported(c.experimental)]),
+          row([c.allowlist, no, paid("Pro")]),
+          row([c.externalSignIn, availability("planned"), paid("Pro")]),
         ]),
       },
       {
@@ -264,9 +347,11 @@ export function getComparison(locale: Locale) {
         title: c.facilitation,
         icon: "icon-[lucide--shield-check]",
         table: table([
-          row([c.openClose, "✓", "✓"]),
-          row([c.before, "✓", "✓"]),
-          row([c.after, "✓", "✓"]),
+          row([c.facilitatorDrafts, yes, no]),
+          row([c.saveDetails, text(c.manualSave), text(c.saveOnBlur)]),
+          row([c.openClose, yes, yes]),
+          row([c.before, yes, yes]),
+          row([c.after, yes, yes]),
         ]),
       },
       {
@@ -274,9 +359,9 @@ export function getComparison(locale: Locale) {
         title: c.rightsLabel,
         icon: "icon-[lucide--user-round-check]",
         table: table([
-          row([c.votes]),
-          row([c.contributions]),
-          row([c.deleteAccount, `✓ ${c.inApp}`, c.deletionRequest]),
+          row([c.votes, yes, no]),
+          row([c.contributions, yes, no]),
+          row([c.deleteAccount, supported(c.inApp), text(c.deletionRequest)]),
         ]),
       },
       {
@@ -286,9 +371,9 @@ export function getComparison(locale: Locale) {
         icon: "icon-[lucide--refresh-cw]",
         table: table([
           rows.moderationEffect,
-          row([c.remaining, `✓ ${c.removed}`, `⚠ ${c.kept}`]),
-          row([c.afterWithdrawal, "✓", "–"]),
-          row([c.afterDeletion, "✓", "–"]),
+          row([c.remaining, supported(c.removed), caveat(c.kept)]),
+          row([c.afterWithdrawal, yes, notApplicable]),
+          row([c.afterDeletion, yes, notApplicable]),
         ]),
       },
       {
@@ -296,14 +381,15 @@ export function getComparison(locale: Locale) {
         title: c.languageTitle,
         icon: "icon-[lucide--languages]",
         table: table([
-          row([c.languages, String(locales.length), "29"]),
+          row([c.languages, count(locales.length), count(29)]),
+          row([c.rtlLayout, supported(c.agoraRtl), caveat(c.polisRtl)]),
           multilingual,
-          row([c.projectTranslation, "✓", "–"]),
-          row([c.activityTranslation]),
-          row([c.translations, "✓", "✓"]),
-          row([c.gatheringTranslation, "✓", "–"]),
-          row([c.rankingTranslation, "✓", "–"]),
-          row([c.surveyTranslation, "✓", "–"]),
+          row([c.projectTranslation, yes, notApplicable]),
+          row([c.activityTranslation, yes, no]),
+          row([c.translations, yes, yes]),
+          row([c.gatheringTranslation, yes, notApplicable]),
+          row([c.rankingTranslation, yes, notApplicable]),
+          row([c.surveyTranslation, yes, notApplicable]),
         ]),
       },
     ] satisfies ComparisonSection[],
@@ -314,12 +400,12 @@ export function getComparison(locale: Locale) {
         icon: "icon-[lucide--panels-top-left]",
         note: { heading: c.branding, detail: c.brandingDetail },
         table: table([
-          row([c.activities]),
-          row([c.project, "✓", "–"]),
-          row([c.address, "✓", "–"]),
-          row([c.credits, "✓", "–"]),
-          row([c.documents, "✓", "–"]),
-          row([c.discovery, "✓", "–"]),
+          row([c.activities, yes, no]),
+          row([c.project, yes, notApplicable]),
+          row([c.address, yes, notApplicable]),
+          row([c.credits, yes, notApplicable]),
+          row([c.documents, yes, notApplicable]),
+          row([c.discovery, yes, notApplicable]),
         ]),
       },
       {
@@ -327,10 +413,10 @@ export function getComparison(locale: Locale) {
         title: c.organizations,
         icon: "icon-[lucide--building-2]",
         table: table([
-          row([c.profile]),
-          row([c.portfolio, "✓", "–"]),
-          row([c.roles]),
-          row([c.ownership, "✓", "–"]),
+          row([c.profile, yes, no]),
+          row([c.portfolio, yes, notApplicable]),
+          row([c.roles, yes, no]),
+          row([c.ownership, yes, notApplicable]),
         ]),
       },
       {
@@ -338,12 +424,12 @@ export function getComparison(locale: Locale) {
         title: c.communication,
         icon: "icon-[lucide--mail]",
         table: table([
-          row([c.optIn, "✓", "✓"]),
-          row([c.message]),
-          row([c.sending, `✓ ${c.facilitator}`, `⚠ ${c.reminders}`]),
-          row([c.reply]),
-          row([c.audience, "✓", "–"]),
-          row([c.unsubscribe, "✓", "✓"]),
+          row([c.optIn, yes, yes]),
+          row([c.message, yes, no]),
+          row([c.sending, supported(c.facilitator), caveat(c.reminders)]),
+          row([c.reply, yes, no]),
+          row([c.audience, yes, notApplicable]),
+          row([c.unsubscribe, yes, yes]),
         ]),
       },
       {
@@ -351,11 +437,11 @@ export function getComparison(locale: Locale) {
         title: c.surveyTitle,
         icon: "icon-[lucide--clipboard-list]",
         table: table([
-          row([c.surveys]),
-          row([c.choices, "✓", "–"]),
-          row([c.breakdown, "✓", "–"]),
-          row([c.responses, "✓", "–"]),
-          row([c.suppress, "✓", "–"]),
+          row([c.surveys, yes, no]),
+          row([c.choices, yes, notApplicable]),
+          row([c.breakdown, yes, notApplicable]),
+          row([c.responses, yes, notApplicable]),
+          row([c.suppress, yes, notApplicable]),
         ]),
       },
     ] satisfies ComparisonSection[],
@@ -366,16 +452,20 @@ export function getComparison(locale: Locale) {
         note: { heading: c.aiNote, detail: c.aiDetail },
         icon: "icon-[lucide--sparkles]",
         table: table([
-          row([c.seeds]),
-          row([c.labels, "✓", `🔒 ${c.narratives}`]),
-          row([c.topics, c.onRequest, `🔒 ${c.integrated}`]),
+          row([c.seeds, yes, no]),
+          row([c.labels, yes, paid(c.narratives)]),
+          row([c.topics, availability("onRequest"), paid(c.integrated)]),
           row([
             c.reports,
-            `${c.onRequest} · ${c.localAnalysis}`,
-            `🔒 ${c.integrated}`,
+            {
+              kind: "availability",
+              status: "onRequest",
+              detail: c.localAnalysis,
+            },
+            paid(c.integrated),
           ]),
-          row(["Jigsaw Sensemaker", c.conversion, c.conversion]),
-          row(["Talk to the City", c.conversion, c.conversion]),
+          row(["Jigsaw Sensemaker", text(c.conversion), text(c.conversion)]),
+          row(["Talk to the City", text(c.conversion), text(c.conversion)]),
         ]),
       },
       {
@@ -384,13 +474,13 @@ export function getComparison(locale: Locale) {
         note: { heading: c.closing, detail: c.closingDetail },
         icon: "icon-[lucide--file-spreadsheet]",
         table: table([
-          row([c.formats, c.workbook, c.csv]),
-          row([c.exportBasis, c.checkpointExport, c.currentExport]),
-          row([c.statistics, "✓", "✓"]),
-          row([c.configurations, "✓", "–"]),
-          row([c.scores]),
-          row([c.surveyExport, "✓", "–"]),
-          row([c.license, "AGPL-3.0 / GPL-3.0", "AGPL-3.0"]),
+          row([c.formats, supported(c.workbook), caveat(c.csv)]),
+          row([c.exportBasis, text(c.checkpointExport), text(c.currentExport)]),
+          row([c.statistics, yes, yes]),
+          row([c.configurations, yes, notApplicable]),
+          row([c.scores, yes, no]),
+          row([c.surveyExport, yes, notApplicable]),
+          row([c.license, text("AGPL-3.0 / GPL-3.0"), text("AGPL-3.0")]),
         ]),
       },
     ] satisfies ComparisonSection[],

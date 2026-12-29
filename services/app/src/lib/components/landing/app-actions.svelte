@@ -17,9 +17,7 @@
   const session = getLandingSession();
   const registered = $derived(entry.registered ?? session.registered);
 
-  function track(event: MouseEvent) {
-    entry.track({ event, registered: registered === true });
-  }
+  const primaryAction = $derived(registered ? "open" : "signup");
   let primary = $state<HTMLElement | null>(null);
   let login = $state<HTMLElement | null>(null);
   function preserveLoginFocus() {
@@ -30,10 +28,8 @@
   const compact = $derived(placement === "header" || placement === "drawer");
   const size = $derived(compact ? "sm" : "md");
   const buttonClass = $derived([
-    registered === undefined && [
-      "relative after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] [@media(scripting:enabled)]:not-focus-visible:after:bg-sky-lighter",
-      !primary && "after:animate-[fade-out_0s_4s_forwards]",
-    ],
+    registered === undefined &&
+      "relative after:pointer-events-none after:absolute after:inset-0 after:animate-[fade-out_0s_4s_forwards] after:rounded-[inherit] [@media(scripting:enabled)]:not-focus-visible:after:bg-sky-lighter",
     placement !== "header" && [
       "max-w-full text-center wrap-anywhere [&&]:h-auto [&&]:whitespace-normal",
       placement === "drawer"
@@ -61,8 +57,10 @@
     href={localizeHref(registered ? "/manage" : "/manage?signup=1")}
     {size}
     class={buttonClass}
-    onclick={track}
-    loading={entry.pending === primary}
+    onclick={(event: MouseEvent) => {
+      entry.track({ event, action: primaryAction });
+    }}
+    loading={entry.pending === primaryAction}
   >
     {registered ? m.landing_open_app() : m.landing_try_now()}
   </Button>
@@ -73,8 +71,10 @@
       variant="neutral"
       {size}
       class={buttonClass}
-      onclick={track}
-      loading={entry.pending === login}
+      onclick={(event: MouseEvent) => {
+        entry.track({ event, action: "login" });
+      }}
+      loading={entry.pending === "login"}
     >
       <GradientText>{m.app_account_login()}</GradientText>
     </Button>

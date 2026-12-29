@@ -108,6 +108,114 @@ async function stageSettings(page: Page) {
   await expect(page).toHaveURL(projectPath);
 }
 
+test("the first activity waits for staged project settings to save before creation", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const title = "Community garden";
+  let saves = 0;
+  let creations = 0;
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [] } }),
+  );
+  await page.route("**/project/management/settings/save", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      content: { projectTitle: title },
+    });
+    saves++;
+    if (saves === 1) return route.fulfill({ status: 400 });
+    update({ projectTitle: title, editToken: "1".repeat(64) });
+    return route.abort("connectionreset");
+  });
+  await page.route("**/conversation/draft/gathering/create", (route) => {
+    creations++;
+    const json = z
+      .object({ draftSlugId: z.string() })
+      .parse(route.request().postDataJSON());
+    return route.fulfill({ json });
+  });
+  await page.goto(`${projectPath}/settings`);
+  await page
+    .getByRole("textbox", { name: messages.project_create_name, exact: true })
+    .fill(title);
+  await stageSettings(page);
+  await page
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  const picker = page.getByRole("dialog");
+  await picker
+    .getByRole("radio", { name: messages.project_detail_gathering })
+    .click();
+  await picker
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  await expect(
+    page.getByText(messages.project_workspace_settings_error),
+  ).toBeFocused();
+  expect(creations).toBe(0);
+  await page
+    .getByRole("button", {
+      name: messages.project_detail_gathering,
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/\/manage\/draft\/[^/]+$/);
+  expect(saves).toBe(2);
+  expect(creations).toBe(1);
+});
+
+test("strong verification can be restored only until a replacement is saved", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  update({ participationMode: "strong_verification" });
+  await page.route("**/api/v1/project/management/settings/save", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      defaults: { participationMode: "guest" },
+    });
+    update({ participationMode: "guest", editToken: "1".repeat(64) });
+    return route.abort("connectionreset");
+  });
+  await page.goto(`${projectPath}/settings`);
+  const mode = page.getByRole("combobox", {
+    name: messages.project_create_authentication,
+  });
+  const strong = page.getByRole("option", {
+    name: messages.project_create_strong,
+    exact: true,
+  });
+  await expect(mode).toHaveText(messages.project_create_strong);
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: messages.project_workspace_help_choose })
+    .click();
+  await expect(
+    page.getByText(messages.project_workspace_strong_legacy_help),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: messages.help_dialog_done, exact: true })
+    .click();
+  await mode.click();
+  await page
+    .getByRole("option", { name: messages.project_create_guest })
+    .click();
+  await mode.click();
+  await expect(strong).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await stageSettings(page);
+  await projectSave(page).click();
+  await expect(projectSave(page)).toHaveCount(0);
+  await page
+    .getByRole("link", { name: messages.project_detail_settings, exact: true })
+    .click();
+  await expect(mode).toHaveText(messages.project_create_guest);
+  await mode.click();
+  await expect(
+    page.getByRole("option", { name: messages.project_create_account }),
+  ).toBeVisible();
+  await expect(strong).toHaveCount(0);
+});
+
 test("one save recovers staged project details and defaults after a lost reply and restores focus", async ({
   page,
 }) => {

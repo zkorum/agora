@@ -71,6 +71,7 @@
     context = "project",
     disabled = false,
     shortcuts = false,
+    beforeCreate,
   }: {
     projectSlugId: string;
     userId: string;
@@ -80,6 +81,7 @@
     context?: "project" | "activity";
     disabled?: boolean;
     shortcuts?: boolean;
+    beforeCreate?: (dismissPicker: () => void) => Promise<boolean>;
   } = $props();
   const session = getProjectManagementSession();
   const dialogHistory = getDialogHistory();
@@ -281,6 +283,21 @@
         return;
       }
       if (!type) return;
+      if (beforeCreate) {
+        const visit = storageKey;
+        const ready = await beforeCreate(() => {
+          if (!active() || (!pickerOpen && !mappingSource)) return;
+          mappingSource = undefined;
+          setPickerOpen(false);
+        });
+        if (
+          !ready ||
+          !active() ||
+          storageKey !== visit ||
+          session.client !== client
+        )
+          return "cancelled";
+      }
       const id = generateRandomSlugId();
       const bookmark = { id, type };
       remember(bookmark);

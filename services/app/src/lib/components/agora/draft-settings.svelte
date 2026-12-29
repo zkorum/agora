@@ -107,6 +107,11 @@
   const participationChoice = $derived(
     edit?.participation ?? accessBaseline.participation,
   );
+  const allowStrong = $derived(
+    accessBaseline.participation.participationModeSettingsSource ===
+      "conversation_override" &&
+      accessBaseline.participation.participationMode === "strong_verification",
+  );
   const preferences = $derived({ ...accessBaseline, ...edit?.preferences });
   const emailIssue = $derived(
     conversationEmailIssue({
@@ -231,9 +236,11 @@
       {query}
       message={m.conversation_settings_load_error()}
     />
+    <h3 class="font-semibold">{m.project_detail_participation()}</h3>
     <ParticipationModeField
       {dir}
       disabled={locked}
+      {allowStrong}
       projectDefault={result.projectParticipationMode}
       value={participationChoice.participationModeSettingsSource ===
       "conversation_override"

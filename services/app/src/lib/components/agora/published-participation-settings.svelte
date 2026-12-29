@@ -297,6 +297,9 @@
           <ParticipationModeField
             dir={getTextDirection()}
             disabled={saved.isLocked || busy}
+            allowStrong={override(
+              choiceChanged && edit ? edit.expected : saved.choice,
+            ) === "strong_verification"}
             projectDefault={saved.projectParticipationMode}
             value={choice && override(choice)}
             onchange={select}

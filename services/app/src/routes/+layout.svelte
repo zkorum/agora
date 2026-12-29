@@ -12,7 +12,13 @@
   import agoraIcon from "#lib/assets/agora-icon.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { baseLocale, getLocale, locales } from "#lib/paraglide/runtime.js";
-  import { DEFAULT_OG_IMAGE, isMarketingPage, publishedUrl } from "#lib/seo.js";
+  import {
+    DEFAULT_OG_IMAGE,
+    isMarketingPage,
+    publishedUrl,
+    socialLocale,
+    structuredData,
+  } from "#lib/seo.js";
   import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { navigating, page, updated } from "$app/state";
   import {
@@ -55,8 +61,7 @@
     )
       client.removeQueries({ queryKey: sessionKey, exact: true });
   });
-  // Only successful public reads can supply a product address. Never copy a
-  // request host, query, invitation or private bookmark into metadata.
+  const locale = $derived(getLocale());
   const path = $derived(
     page.status === 200
       ? page.route.id === "/"
@@ -64,23 +69,46 @@
         : seo?.canonicalPath
       : undefined,
   );
-  const canonical = $derived(
-    path && publishedUrl({ path, locale: getLocale() }),
-  );
+  const canonical = $derived(path && publishedUrl({ path, locale }));
   const title = $derived(
     isActivityPreview
       ? m.activity_preview_title()
       : (seo?.title ?? m.meta_title()),
   );
+  const socialTitle = $derived(seo?.socialTitle ?? title);
   const description = $derived(seo?.description ?? m.meta_description());
   const ogType = $derived(seo?.ogType ?? "website");
-  const { ogImage, ogImageType } = $derived.by(() => {
+  const image = $derived.by(() => {
     if (seo?.ogImage !== undefined)
-      return { ogImage: seo.ogImage, ogImageType: seo.ogImageType };
+      return {
+        url: seo.ogImage,
+        type: seo.ogImageType,
+        width: seo.ogImageWidth,
+        height: seo.ogImageHeight,
+        alt: seo.ogImageAlt,
+      };
     if (page.data.shareImage !== undefined)
-      return { ogImage: page.data.shareImage, ogImageType: undefined };
-    return { ogImage: DEFAULT_OG_IMAGE, ogImageType: "image/png" };
+      return { url: page.data.shareImage, alt: m.abuse_banner() };
+    return {
+      url: DEFAULT_OG_IMAGE,
+      type: "image/png",
+      width: 1200,
+      height: 600,
+      alt: m.brand_name(),
+    };
   });
+  const jsonLd = $derived(
+    canonical
+      ? structuredData({
+          canonical,
+          seo,
+          locale,
+          image: image.url,
+          title,
+          description,
+        })
+      : undefined,
+  );
 
   let previousPageview: string | undefined;
   afterNavigate(() => {
@@ -152,11 +180,9 @@
 <svelte:head>
   <title>{title}</title>
   <meta name="description" content={description} />
-  <meta name="keywords" content={m.meta_keywords()} />
   <meta name="author" content={m.meta_author()} />
 
-  <!-- Open Graph -->
-  <meta property="og:title" content={title} />
+  <meta property="og:title" content={socialTitle} />
   <meta property="og:description" content={description} />
   {#if !isMarketingPage(page.route.id)}
     <meta name="referrer" content="no-referrer" />
@@ -166,25 +192,49 @@
   {:else}
     <link rel="canonical" href={canonical} />
     <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={socialLocale(locale)} />
     <meta name="twitter:url" content={canonical} />
+  {/if}
+  {#if jsonLd !== undefined}
+    <svelte:element this={"script"} type="application/ld+json"
+      >{jsonLd.replaceAll("&", "\\u0026")}</svelte:element
+    >
   {/if}
   <meta property="og:type" content={ogType} />
   <meta property="og:site_name" content={m.brand_name()} />
-  <meta property="og:image" content={ogImage} />
-  <meta property="og:image:secure_url" content={ogImage} />
-  {#if ogImageType}
-    <meta property="og:image:type" content={ogImageType} />
+  <meta property="og:image" content={image.url} />
+  {#if image.url.startsWith("https://")}
+    <meta property="og:image:secure_url" content={image.url} />
+  {/if}
+  {#if image.type}
+    <meta property="og:image:type" content={image.type} />
+  {/if}
+  {#if image.width !== undefined}
+    <meta property="og:image:width" content={String(image.width)} />
+  {/if}
+  {#if image.height !== undefined}
+    <meta property="og:image:height" content={String(image.height)} />
+  {/if}
+  {#if image.alt !== undefined}
+    <meta property="og:image:alt" content={image.alt} />
+    <meta name="twitter:image:alt" content={image.alt} />
   {/if}
   {#if seo?.articleAuthor}
     <meta property="article:author" content={seo.articleAuthor} />
   {/if}
 
-  <!-- Twitter -->
+  {#if seo?.articlePublishedTime}
+    <meta
+      property="article:published_time"
+      content={seo.articlePublishedTime}
+    />
+  {/if}
+
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:site" content="@join_agora" />
-  <meta name="twitter:title" content={title} />
+  <meta name="twitter:title" content={socialTitle} />
   <meta name="twitter:description" content={description} />
-  <meta name="twitter:image" content={ogImage} />
+  <meta name="twitter:image" content={image.url} />
 
   {#if isLegal}
     <link rel="icon" type="image/svg+xml" href={agoraIcon} />
@@ -204,14 +254,19 @@
     />
   {/if}
 
-  <!-- Language alternates -->
   {#if path}
-    {#each locales as locale (locale)}
+    {#each locales as alternate (alternate)}
       <link
         rel="alternate"
-        hreflang={locale}
-        href={publishedUrl({ path, locale })}
+        hreflang={alternate}
+        href={publishedUrl({ path, locale: alternate })}
       />
+      {#if alternate !== locale}
+        <meta
+          property="og:locale:alternate"
+          content={socialLocale(alternate)}
+        />
+      {/if}
     {/each}
     <link
       rel="alternate"
