@@ -175,6 +175,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
   page,
 }) => {
   const delivery = Promise.withResolvers<boolean>();
+  const verification = Promise.withResolvers<undefined>();
   const sent: unknown[] = [];
   const tokens: (string | null)[] = [];
   let verified = false;
@@ -222,6 +223,7 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
           defaultCallingCode: "1",
           code: 1234,
         });
+        await verification.promise;
         verified = true;
         await route.fulfill({
           json: { success: true, userId, accountMerged: false },
@@ -327,7 +329,14 @@ test("phone sign-up checks the number’s country, uses fresh SMS challenges, an
   await dialog
     .getByRole("textbox", { name: messages.auth_code_label })
     .fill("001234");
-  await submit.click();
+  try {
+    await submit.click();
+    await expect(submit).toHaveAttribute("aria-busy", "true");
+    await page.mouse.click(10, 10);
+    await expect(dialog).toBeVisible();
+  } finally {
+    verification.resolve(undefined);
+  }
   await expect(page).toHaveURL(`/manage/project/${projectSlugId}`);
   await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
   await expect(
