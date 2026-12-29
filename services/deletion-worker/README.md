@@ -219,13 +219,16 @@ Use the PostgreSQL writer (`DELETION_WORKER_CONNECTION_STRING`) and the same
 `MANAGED_MEDIA_S3_BUCKET` / `MANAGED_MEDIA_S3_REGION` as the API. Grant only
 `s3:DeleteObject` on the managed bucket's `managed-images/*` prefix. Start
 `pnpm managed-images worker` as a separate job in this service after applying
-the media schema. `pnpm managed-images once` runs one batch. Persistent mode
+the media schema through V0149. The job needs `SELECT` on
+`project_contact`, `project_content_banner_localization` and
+`project_external_organization_localization` to retain active references.
+`pnpm managed-images once` runs one batch. Persistent mode
 runs up to 100 deletions per interval (`DELETION_WORKER_INTERVAL_SECONDS`,
 default 3600).
 
 Unattached uploads can be reclaimed after 24 hours. An explicitly deleted
 organization releases its managed logo and cover references. External credit
-logos remain while a live project credit references them; replacing or removing
+logos remain while a live project credit or contact references them; replacing or removing
 the last reference makes the image eligible for cleanup. The claim and attachment
 use the same database lock. Failed S3 deletes are retried. The job does not
 touch legacy images or survey-choice state.

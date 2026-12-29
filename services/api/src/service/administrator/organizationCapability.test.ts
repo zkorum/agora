@@ -53,7 +53,12 @@ describe("admin organization management and membership capabilities", () => {
                 "auth_restricted_at" timestamp,
                 "is_deleted" boolean NOT NULL DEFAULT false
             );
+            CREATE TABLE "media_asset" (
+                "id" integer PRIMARY KEY,
+                "slug_id" text NOT NULL
+            );
             CREATE TABLE "organization" (
+                "logo_media_asset_id" integer,
                 "id" integer PRIMARY KEY,
                 "slug_id" text,
                 "created_at" timestamp DEFAULT now(),

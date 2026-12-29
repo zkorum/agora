@@ -41,6 +41,7 @@
   ]}
 >
   <ProjectBanner
+    card
     class={`
       shrink-0 rounded-md
       ${size.cover}

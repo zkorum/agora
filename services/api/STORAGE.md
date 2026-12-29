@@ -36,22 +36,29 @@ sources: scripts can navigate their own frame.
 Grant the API `s3:PutObject` and `s3:GetObject` on `managed-images/*`.
 Keep current objects until the [cleanup job](../deletion-worker/README.md#managed-images)
 removes them. Use an unversioned bucket or configure deletion of older versions.
-Deploy the deletion worker before the API, then deploy the app. Older jobs
-can delete live project banners or leave display variants behind.
+From `services/api`, follow the [Flyway upgrade instructions](database/flyway/README.md)
+through V0149. Verify that `database/flyway/flyway.conf` and the API's
+`CONNECTION_STRING` target the same primary. Replace the deletion worker
+before deploying the API and app. Stop older cleanup jobs before importing:
+they can delete live localized images.
 
-From `services/api`, run `pnpm backfill:managed-images` to count published
-masters. With `--apply` it reads each master and regenerates the applicable
-display files. This incurs S3 reads and writes. Run one copy at a time.
-After interruption, rerun the command; originals stay available throughout.
+On the production Compose host, run the compiled command in the updated
+API container. It uses the running API's database and storage configuration.
 
-For a legacy URL, obtain the approved original locally. The API does not
-fetch arbitrary remote images. Prepare a private JSON file with `userId`
-(the operator's own authorized account), `file` (absolute path),
-`expectedUrl` (the current editor URL) and `target`. Use `organizationSlugId`
-in `target` for an organization logo, `projectSlugId` for a project banner,
-or both `projectSlugId` and `attributionSlugId` for an external logo.
-Run `pnpm backfill:managed-images --legacy /absolute/path/to/input.json`
-to verify access and the current reference. Confirm that the local file
-matches the URL before adding `--apply`: this publishes the file through
-the editor and leaves the external object in place. Check the editor after
-an interrupted save before retrying.
+```sh
+docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js
+docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js --apply
+```
+
+From a configured source checkout, the equivalent is `pnpm backfill:managed-images`
+in `services/api`, then repeat with `--apply`. Inspection counts candidates
+without downloading files. Check that `IMAGES_SERVICE_BASE_URL` points to
+trusted public artwork. Imports accept HTTPS images under that base and on
+`agora-org-logos.s3.eu-west-1.amazonaws.com`. Other origins are skipped.
+Redirects, invalid images and oversized files fail without replacing the source.
+
+Run one copy at a time. Applying incurs storage reads and writes, preserves
+originals and skips completed work. On failure the command exits nonzero;
+fix access or source files and rerun. Repeat inspection to check for remaining
+candidates. Add `--repair --apply` to regenerate even previously processed
+managed variants after storage loss.

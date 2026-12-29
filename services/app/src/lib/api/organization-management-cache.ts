@@ -7,9 +7,12 @@ import type {
 import type {
   PostApiV1ExploreProjectsPageResponse,
   PostApiV1ExploreProjectsShelvesResponse,
+  PostApiV1OrganizationDirectoryResponse,
   PostApiV1OrganizationMembersGetResponse,
   PostApiV1OrganizationMembershipsListResponse,
   PostApiV1OrganizationProfileEditGetResponse,
+  PostApiV1OrganizationProfileEditSaveData,
+  PostApiV1OrganizationProfileResponse,
 } from "./generated/types.gen.js";
 import type { ProjectRead } from "./participant-project-page.js";
 import { clearUnavailableOwnershipGrants } from "./project-ownership.js";
@@ -41,6 +44,13 @@ export function cancelMembershipStatus({
   });
 }
 
+const publicPages = {
+  predicate: ({ queryKey }) =>
+    queryKey[0] === "organization-pages" ||
+    queryKey[0] === "participant-project-page" ||
+    queryKey[0] === "explore-projects",
+} satisfies QueryFilters;
+
 export async function refreshOrganizationHandle({
   cache,
   userId,
@@ -56,12 +66,6 @@ export async function refreshOrganizationHandle({
     queryKey: [organizationProfileEditKey, userId, organizationSlugId],
   };
   const lists = { queryKey: organizationMembershipsKey(userId) };
-  const publicPages = {
-    predicate: ({ queryKey }) =>
-      queryKey[0] === "organization-pages" ||
-      queryKey[0] === "participant-project-page" ||
-      queryKey[0] === "explore-projects",
-  } satisfies QueryFilters;
   void cache.cancelQueries(publicPages);
   cache.removeQueries({ queryKey: ["organization-pages"], type: "inactive" });
   function rename<
@@ -72,12 +76,163 @@ export async function refreshOrganizationHandle({
       ? { ...credit, organizationHandle }
       : credit;
   }
+  updateProjectCredits({ cache, update: rename });
+  void cache.cancelQueries(profile);
+  void cache.cancelQueries(lists);
+  cache.setQueriesData<PostApiV1OrganizationProfileEditGetResponse | null>(
+    profile,
+    (previous) => previous && { ...previous, organizationHandle },
+  );
+  cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
+    lists,
+    (previous) =>
+      previous && {
+        ...previous,
+        organizations: previous.organizations.map((org) =>
+          org.organizationSlugId === organizationSlugId
+            ? {
+                ...org,
+                organizationHandle,
+                publicProfile: org.publicProfile && { organizationHandle },
+              }
+            : org,
+        ),
+      },
+  );
+  await Promise.all([
+    cache.invalidateQueries(profile),
+    cache.invalidateQueries(lists),
+    cache.invalidateQueries(publicPages),
+  ]);
+}
+
+export interface SavedProfile {
+  submitted: PostApiV1OrganizationProfileEditSaveData["body"];
+  previous: PostApiV1OrganizationProfileEditGetResponse;
+  profile: PostApiV1OrganizationProfileEditGetResponse;
+}
+
+export function refreshOrganizationProfileReaders({
+  cache,
+  userId,
+  saved,
+}: {
+  cache: QueryClient;
+  userId: string | undefined;
+  saved?: SavedProfile;
+}) {
+  const patch = saved?.submitted;
+  const coverOnly =
+    patch?.cover &&
+    !patch.logo &&
+    !patch.original &&
+    !patch.localizations &&
+    patch.websiteUrl === undefined;
+  const readers = {
+    predicate: (query) => {
+      const [key, owner, handle] = query.queryKey;
+      if (coverOnly)
+        return (
+          key === "organization-pages" &&
+          (handle === saved?.profile.organizationHandle ||
+            handle === saved?.previous.organizationHandle)
+        );
+      return (
+        publicPages.predicate(query) ||
+        (key === organizationRosterKey && owner === userId)
+      );
+    },
+  } satisfies QueryFilters;
+  void cache.cancelQueries(readers);
+  if (saved) updateCachedImages({ cache, userId, readers, saved });
+  void cache.invalidateQueries(readers);
+}
+
+function updateCachedImages({
+  cache,
+  userId,
+  readers,
+  saved,
+}: {
+  cache: QueryClient;
+  userId: string | undefined;
+  readers: QueryFilters;
+  saved: SavedProfile;
+}) {
+  const { previous, profile, submitted } = saved;
+  const oldLogo = submitted.logo && previous.logo?.url;
+  const oldCover = submitted.cover && previous.cover?.url;
+  if (!oldLogo && !oldCover) return;
+  function updateLogo<
+    T extends { organizationSlugId?: string; imageUrl?: string },
+  >(org: T) {
+    return oldLogo &&
+      org.organizationSlugId === submitted.organizationSlugId &&
+      org.imageUrl === oldLogo
+      ? { ...org, imageUrl: profile.logo?.url }
+      : org;
+  }
+  if (oldLogo) {
+    cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
+      { queryKey: organizationMembershipsKey(userId) },
+      (data) =>
+        data && {
+          ...data,
+          organizations: data.organizations.map(updateLogo),
+        },
+    );
+    updateProjectCredits({ cache, update: updateLogo });
+  }
+  type Page =
+    | PostApiV1OrganizationDirectoryResponse
+    | PostApiV1OrganizationProfileResponse;
+  function updatePage(page: Page): Page {
+    if ("organizations" in page)
+      return {
+        ...page,
+        organizations: page.organizations.map(updateLogo),
+      };
+    if (!page.found) return page;
+    const identity = updateLogo(page.profile);
+    return {
+      ...page,
+      profile:
+        oldCover &&
+        identity.organizationSlugId === submitted.organizationSlugId &&
+        identity.coverImageUrl === oldCover
+          ? { ...identity, coverImageUrl: profile.cover?.url }
+          : identity,
+      projects: oldLogo
+        ? page.projects.map((project) => ({
+            ...project,
+            credits: project.credits.map(updateLogo),
+          }))
+        : page.projects,
+    };
+  }
+  cache.setQueriesData<InfiniteData<Page>>(
+    { ...readers, queryKey: ["organization-pages"] },
+    (data) => data && { ...data, pages: data.pages.map(updatePage) },
+  );
+}
+
+function updateProjectCredits({
+  cache,
+  update,
+}: {
+  cache: QueryClient;
+  update: <
+    T extends { organizationSlugId?: string; organizationHandle?: string },
+  >(
+    credit: T,
+  ) => T;
+}) {
   function updatePage(page: PostApiV1ExploreProjectsPageResponse) {
     return {
       ...page,
       projects: page.projects.map((project) => ({
         ...project,
-        credits: project.credits.map(rename),
+        credits: project.credits.map(update),
       })),
     };
   }
@@ -113,40 +268,13 @@ export async function refreshOrganizationHandle({
               ...page.data,
               project: {
                 ...project,
-                attributions: project.attributions.map(rename),
+                attributions: project.attributions.map(update),
               },
             },
           };
         }),
       },
   );
-  void cache.cancelQueries(profile);
-  void cache.cancelQueries(lists);
-  cache.setQueriesData<PostApiV1OrganizationProfileEditGetResponse | null>(
-    profile,
-    (previous) => previous && { ...previous, organizationHandle },
-  );
-  cache.setQueriesData<PostApiV1OrganizationMembershipsListResponse | null>(
-    lists,
-    (previous) =>
-      previous && {
-        ...previous,
-        organizations: previous.organizations.map((org) =>
-          org.organizationSlugId === organizationSlugId
-            ? {
-                ...org,
-                organizationHandle,
-                publicProfile: org.publicProfile && { organizationHandle },
-              }
-            : org,
-        ),
-      },
-  );
-  await Promise.all([
-    cache.invalidateQueries(profile),
-    cache.invalidateQueries(lists),
-    cache.invalidateQueries(publicPages),
-  ]);
 }
 
 export const rosterKey = (

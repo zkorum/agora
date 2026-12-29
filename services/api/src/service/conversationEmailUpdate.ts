@@ -4786,10 +4786,9 @@ export function createConversationEmailUpdateService({
             ) ?? "en";
         const attributions = await fetchProjectAttributions({
             db: database,
-            source: "explicit",
+            presentation: "email",
             projectId: project.project_id,
             effectiveLanguageCode: brandingLanguage,
-            defaultLanguageCode: brandingLanguage,
             baseImageServiceUrl,
         });
         return zodEmailBranding.parse({

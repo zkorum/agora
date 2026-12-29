@@ -100,16 +100,17 @@ export const organizationProfileRoutes: FastifyPluginCallbackZod<
             reply.header("Cache-Control", "no-store");
             const params = imageParams.safeParse(request.params);
             if (!params.success) throw api.httpErrors.notFound();
-            const { assetSlugId, variant } = params.data;
-            const asset = await media.published(assetSlugId);
+            const { assetSlugId } = params.data;
+            const asset = await media.published(params.data);
             if (!asset) throw api.httpErrors.notFound();
+            const { variant } = asset;
             const etag = variant
                 ? `"${assetSlugId}.${variant}"`
                 : `"${assetSlugId}"`;
             reply.header("Cache-Control", "no-cache").header("ETag", etag);
             if (request.headers["if-none-match"] === etag)
                 return reply.code(304).send();
-            const image = await asset.load(variant);
+            const image = await asset.load();
             if (image.variant !== variant) {
                 reply.removeHeader("ETag");
                 reply.header("Cache-Control", "no-store");

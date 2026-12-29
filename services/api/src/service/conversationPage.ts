@@ -23,7 +23,7 @@ import {
 } from "./projectLinks.js";
 import {
     fetchConversationProjectContext,
-    fetchResolvedBannerImageUrl,
+    fetchResolvedBannerImage,
 } from "./projectPage.js";
 import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
 import { readingTranslationControl } from "./readingTranslation.js";
@@ -111,7 +111,7 @@ async function readConversationPage({
         project,
         spokenLanguages,
         policy,
-        bannerImageUrl,
+        { url: bannerImageUrl },
         followUpConversations,
     ] = await Promise.all([
         fetchCurrentConversationTypeSettings({
@@ -138,7 +138,7 @@ async function readConversationPage({
             conversationId: conversation.conversationId,
             readerId,
         }),
-        fetchResolvedBannerImageUrl({
+        fetchResolvedBannerImage({
             db: tx,
             project: conversation,
             languageCodes: [displayLanguage],

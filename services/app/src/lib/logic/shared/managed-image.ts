@@ -18,6 +18,13 @@ export function isManagedImage(source: string) {
   );
 }
 
+export function managedLogoUrls(source: string) {
+  const master = source.replace(/\/logo-v1$/, "");
+  return isManagedImage(master)
+    ? { normalized: `${master}/logo-v1`, master }
+    : undefined;
+}
+
 export function coverImageSrcset(source: string) {
   return isManagedImage(source)
     ? `${source}/cover-800-v1 800w, ${source}/cover-1600-v1 1600w`

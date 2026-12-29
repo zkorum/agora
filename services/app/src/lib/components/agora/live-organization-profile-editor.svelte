@@ -8,7 +8,8 @@
   } from "#lib/api/api-request-error.js";
   import {
     denyOrganizationProfileAccess,
-    organizationRosterKey,
+    refreshOrganizationProfileReaders,
+    type SavedProfile,
   } from "#lib/api/organization-management-cache.js";
   import {
     isOrganizationProfileDenied,
@@ -22,7 +23,6 @@
     saveOrganizationProfile,
     stageOrganizationProfileImage,
   } from "#lib/api/organization-profile-edit.js";
-  import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import { stageImages } from "#lib/api/stage-images.js";
@@ -253,16 +253,13 @@
     proceed?.();
   }
 
-  function refreshProfileReaders() {
-    refreshPublicProjectCredits(cache);
-    const roster = { queryKey: [organizationRosterKey, session.userId] };
-    void cache.cancelQueries(roster);
-    void cache.invalidateQueries(roster);
+  function refreshProfileReaders(saved?: SavedProfile) {
+    refreshOrganizationProfileReaders({ cache, userId: session.userId, saved });
   }
-  function confirmed() {
+  function confirmed(saved?: SavedProfile) {
+    refreshProfileReaders(saved);
     reset();
     status = "saved";
-    refreshProfileReaders();
   }
   function applyReview({
     current,
@@ -272,6 +269,7 @@
     choices?: ProfileChoices;
   }) {
     if (!draft) return false;
+    const previous = draft.base;
     const result = reviewOrganizationProfile({
       draft,
       current,
@@ -287,7 +285,10 @@
     draft = result.draft;
     if (!dirty) {
       if (choices) reset();
-      else confirmed();
+      else
+        confirmed(
+          submitted ? { previous, profile: current, submitted } : undefined,
+        );
       return false;
     }
     return true;
@@ -307,11 +308,11 @@
   }
   function reconcile(current: OrganizationProfileEdit) {
     if (!submitted || !draft) return;
-    submitted = undefined;
-    // Compare every intended outcome, including exact staged asset IDs.
-    // The API groups name and description in a single replacement object.
     if (applyReview({ current })) status = "not-saved";
-    if (status !== "saved") refreshProfileReaders();
+    if (status !== "saved") {
+      submitted = undefined;
+      refreshProfileReaders();
+    }
   }
   async function checkSave(rejected = false) {
     const userId = session.userId;
@@ -473,6 +474,7 @@
       return;
     }
     if (session.userId !== userId) return;
+    const saved = { previous: current.base, profile: data, submitted: body };
     await cache.cancelQueries(filter);
     if (session.userId !== userId) return;
     if (active()) {
@@ -487,10 +489,10 @@
             : data;
         },
       );
-      confirmed();
+      confirmed(saved);
     } else {
       void cache.invalidateQueries(filter);
-      refreshProfileReaders();
+      refreshProfileReaders(saved);
     }
   }
 </script>

@@ -18,6 +18,7 @@ import {
     opinionTable,
     conversationModerationTable,
     organizationTable,
+    mediaAssetTable,
     polisConversationConfigTable,
     rankingConversationConfigTable,
     qvConfigTable,
@@ -55,9 +56,9 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { getPrimaryDatabase, getReplicaDatabase } from "@/shared-backend/db.js";
 import sanitizeHtml from "sanitize-html";
 import { toModerationProperties } from "./moderationProperties.js";
-import { imagePathToUrl } from "@/utils/organizationLogic.js";
+import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
 import { alias } from "drizzle-orm/pg-core";
 import {
     conversationContentSourceMetadataToContentLanguageMetadataOutput,
@@ -227,6 +228,7 @@ export function useCommonPost() {
                 organizationName: organizationTable.displayName,
                 organizationSlug: organizationTable.slug,
                 organizationImagePath: organizationTable.imagePath,
+                logoSlugId: mediaAssetTable.slugId,
                 organizationWebsiteUrl: organizationTable.websiteUrl,
                 organizationIsFullImagePath: organizationTable.isFullImagePath,
                 organizationDescription: organizationTable.description,
@@ -311,6 +313,10 @@ export function useCommonPost() {
                     organizationTable.id,
                     projectOrganizationOwnershipTable.organizationId,
                 ),
+            )
+            .leftJoin(
+                mediaAssetTable,
+                eq(mediaAssetTable.id, organizationTable.logoMediaAssetId),
             )
             .leftJoin(
                 personalOrganizationUserTable,
@@ -492,7 +498,10 @@ export function useCommonPost() {
                 organization:
                     postItem.authorName === null
                         ? (() => {
-                              const imageUrl = imagePathToUrl({
+                              const imageUrl = resolveOrganizationLogoUrl({
+                                  variant: "logo-v1",
+                                  mediaOrigin: config.serverUrl,
+                                  logoSlugId: postItem.logoSlugId,
                                   imagePath: postItem.organizationImagePath,
                                   isFullImagePath:
                                       postItem.organizationIsFullImagePath,

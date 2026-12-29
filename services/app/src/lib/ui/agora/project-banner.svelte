@@ -16,18 +16,25 @@
   let {
     gradient,
     src,
+    card = false,
     attachPreview,
     previewAlt,
     class: className,
   }: {
     gradient: ProjectBannerGradient | undefined;
     src?: string;
+    card?: boolean;
     attachPreview?: Attachment<HTMLImageElement>;
     previewAlt?: string;
     class?: string;
   } = $props();
 
   const backdrop = $derived(projectBannerGradientClasses[gradient ?? "sky"]);
+  const sizes = $derived(
+    card
+      ? "auto, (max-width: 600px) 100vw, 400px"
+      : "(max-width: 960px) 100vw, 960px",
+  );
   const source = $derived(attachPreview ?? src);
   const photo = $derived(source ? createPhoto(source) : undefined);
   const savedPreview = $derived(
@@ -60,7 +67,8 @@
       if (image.complete && image.naturalWidth > 0) reveal();
       else {
         image.dataset.pending = "";
-        if (image.complete) fail();
+        if (image.complete && (image.loading !== "lazy" || image.currentSrc))
+          fail();
       }
       image.addEventListener("load", reveal);
       image.addEventListener("error", fail);
@@ -104,7 +112,8 @@
         motion-safe:transition-opacity motion-safe:duration-200
       "
       alt={previewAlt ?? ""}
-      sizes={item.srcset ? "(max-width: 960px) 100vw, 960px" : undefined}
+      loading={card ? "lazy" : "eager"}
+      sizes={item.srcset ? sizes : undefined}
       srcset={item.srcset}
       src={typeof item.source === "string" ? item.source : undefined}
       {@attach typeof item.source === "function" ? item.source : undefined}

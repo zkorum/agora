@@ -2,7 +2,7 @@
   import type { Attachment } from "svelte/attachments";
 
   import { fileImagePreview } from "$logic/shared/file-image-preview.js";
-  import { isApiImage, isManagedImage } from "$logic/shared/managed-image.js";
+  import { isApiImage, managedLogoUrls } from "$logic/shared/managed-image.js";
 
   import { fitOrganizationLogo } from "./fit-organization-logo.js";
   import { organizationImageFallback } from "./organization-image.js";
@@ -32,12 +32,11 @@
     size?: keyof typeof sizes;
   } = $props();
 
-  let source = $derived(
-    typeof image === "string" && isManagedImage(image)
-      ? `${image}/logo-v1`
-      : image,
+  const logo = $derived(
+    typeof image === "string" ? managedLogoUrls(image) : undefined,
   );
-  const normalized = $derived(source !== undefined && source !== image);
+  let source = $derived(logo?.normalized ?? image);
+  const normalized = $derived(logo !== undefined && source === logo.normalized);
   const crossOrigin = $derived(
     !normalized && typeof source === "string" && isApiImage(source)
       ? "anonymous"
@@ -47,7 +46,7 @@
     fitOrganizationLogo({ image: element, normalized });
 
   function onFailure() {
-    source = normalized ? image : undefined;
+    source = normalized ? logo?.master : undefined;
   }
 
   const fallback = $derived(

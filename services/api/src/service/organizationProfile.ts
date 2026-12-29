@@ -228,15 +228,16 @@ export function createOrganizationProfileEditor({
                         })
                         .where(eq(org.id, organizationId));
                 }
-                if (input.original || removeLogo || websiteUrl !== undefined) {
+                if (input.original || input.logo || websiteUrl !== undefined) {
                     await tx
                         .update(locale)
                         .set({
                             ...input.original,
                             websiteUrl,
-                            ...(removeLogo
+                            ...(input.logo
                                 ? {
                                       logoMediaAssetId: null,
+                                      inheritDefaultLogo: true,
                                       imagePath: null,
                                       isFullImagePath: false,
                                   }

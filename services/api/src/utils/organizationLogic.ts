@@ -38,19 +38,30 @@ export function resolvePublicImageUrl(
 export function managedMediaUrl({
     origin,
     assetSlugId,
+    variant,
 }: {
     origin: string;
     assetSlugId: string;
+    variant?: "logo-v1";
 }) {
-    return new URL(`/api/v1/media/images/${assetSlugId}`, origin).href;
+    const url = new URL(`/api/v1/media/images/${assetSlugId}`, origin).href;
+    return variant ? `${url}/${variant}` : url;
 }
 
 export function resolveOrganizationLogoUrl({
     logoSlugId,
     mediaOrigin,
+    variant,
     ...legacy
-}: ImagePathToUrlProps & { logoSlugId: string | null; mediaOrigin: string }) {
-    return logoSlugId
-        ? managedMediaUrl({ origin: mediaOrigin, assetSlugId: logoSlugId })
-        : resolvePublicImageUrl(legacy);
+}: ImagePathToUrlProps & {
+    logoSlugId: string | null;
+    mediaOrigin: string;
+    variant?: "logo-v1";
+}) {
+    if (!logoSlugId) return resolvePublicImageUrl(legacy);
+    return managedMediaUrl({
+        origin: mediaOrigin,
+        assetSlugId: logoSlugId,
+        variant,
+    });
 }

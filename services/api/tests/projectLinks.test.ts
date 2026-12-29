@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { resolveReportTarget } from "../src/service/abuseReport/targets.js";
 import {
     createProject,
     getProjectManagementSettings,
@@ -2969,10 +2970,51 @@ describe("project and conversation links", () => {
                 bannerImageUrl: "https://images.example.test/fr.png",
             },
         });
-        // A malformed legacy translation must not hide a valid default banner.
+        const [localizedBanner] = await db
+            .insert(schema.mediaAssetTable)
+            .values({
+                slugId: "L".repeat(22),
+                projectId,
+                importedFromLegacy: true,
+                expiresAt: new Date(Date.now() + 60_000),
+                readyAt: new Date(),
+                attachedAt: new Date(),
+            })
+            .returning({ id: schema.mediaAssetTable.id });
         await db
             .update(schema.projectContentBannerLocalizationTable)
-            .set({ bannerPath: "https://[invalid", bannerIsFullPath: true })
+            .set({ bannerMediaAssetId: localizedBanner.id })
+            .where(
+                eq(
+                    schema.projectContentBannerLocalizationTable
+                        .projectContentId,
+                    projectContentId,
+                ),
+            );
+        const report = await db.transaction(async (tx) =>
+            resolveReportTarget({
+                tx,
+                userId,
+                target: {
+                    kind: "project",
+                    field: "banner",
+                    projectAddress: publicSlug,
+                },
+                presentation: {
+                    displayLanguage: "fr",
+                    baseImageServiceUrl: "https://images.example.test",
+                    mediaOrigin: "https://api.example.test",
+                },
+            }),
+        );
+        expect(report.mediaAssetId).toBe(localizedBanner.id);
+        await db
+            .update(schema.projectContentBannerLocalizationTable)
+            .set({
+                bannerMediaAssetId: null,
+                bannerPath: "https://[invalid",
+                bannerIsFullPath: true,
+            })
             .where(
                 eq(
                     schema.projectContentBannerLocalizationTable

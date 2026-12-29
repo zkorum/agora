@@ -27,11 +27,8 @@ import {
   abuseEvidenceTable as evidence,
   organizationLocalizationTable as localization,
   organizationTable as organization,
-  projectContentTable as content,
-  projectExternalOrganizationTable as external,
-  projectOrganizationAttributionTable as credit,
-  projectTable as project,
 } from "./shared-backend/schema.js";
+import { projectImageReferences } from "./shared-backend/projectImageReferences.js";
 
 const mode = z.enum(["once", "worker"]).parse(process.argv[2]);
 const env = z
@@ -60,22 +57,13 @@ const stop = () => controller.abort();
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
+const { banners, logos } = projectImageReferences(db);
 const hasNoReferences = and(
   notExists(
     db.select({ id: evidence.reportId }).from(evidence)
       .where(and(eq(evidence.mediaAssetId, media.id), isNull(evidence.releasedAt)))
   ),
-  notExists(
-    db.select({ id: content.id })
-      .from(project)
-      .innerJoin(content, eq(content.id, project.currentContentId))
-      .where(and(
-        eq(media.projectId, project.id),
-        eq(content.bannerMediaAssetId, media.id),
-        isNull(project.deletedAt),
-        isNull(content.deletedAt)
-      ))
-  ),
+  notExists(banners),
   notExists(
     db
       .select({ id: organization.id })
@@ -93,19 +81,7 @@ const hasNoReferences = and(
       .from(localization)
       .where(eq(localization.logoMediaAssetId, media.id))
   ),
-  notExists(
-    db.select({ id: credit.id })
-      .from(external)
-      .innerJoin(credit, eq(credit.externalOrganizationId, external.id))
-      .innerJoin(project, eq(project.id, credit.projectId))
-      .where(and(
-        eq(media.projectId, project.id),
-        eq(external.logoMediaAssetId, media.id),
-        isNull(external.deletedAt),
-        isNull(credit.deletedAt),
-        isNull(project.deletedAt)
-      ))
-  )
+  notExists(logos)
 );
 
 async function sweep() {

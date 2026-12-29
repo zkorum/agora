@@ -18,7 +18,7 @@ import { expect, it, vi } from "vitest";
 import { organizationHandleRoutes } from "../src/controller/organizationHandle.js";
 import { organizationProfileRoutes } from "../src/controller/organizationProfile.js";
 import { createManagedMedia } from "../src/service/managedMedia.js";
-import { importLegacyImage } from "../src/service/importLegacyImage.js";
+import { importLegacyImages } from "../src/service/importLegacyImages.js";
 import { createOrganizationProfileEditor } from "../src/service/organizationProfile.js";
 import { fetchProjectAttributions } from "../src/service/projectPage.js";
 import * as schema from "../src/shared-backend/schema.js";
@@ -265,22 +265,23 @@ it("publishes only attached images and preserves a concurrent cover change", asy
             db,
             projectId: project.id,
             baseImageServiceUrl,
-            defaultLanguageCode: "fr",
+            mediaOrigin: origin,
+            presentation: "participant",
             effectiveLanguageCode: "en",
         } as const;
-        const [participant] = await fetchProjectAttributions({
-            ...credit,
-            publicIdentityOrigin: origin,
-        });
+        const [participant] = await fetchProjectAttributions(credit);
         expect(participant).toMatchObject({
             organizationHandle: "stable-name",
             displayName: "New name",
             imageUrl: persisted.logo?.url,
         });
-        const [legacy] = await fetchProjectAttributions(credit);
+        const [legacy] = await fetchProjectAttributions({
+            ...credit,
+            presentation: "legacy",
+        });
         expect(legacy.displayName).toBe("New name");
         expect(legacy.organizationHandle).toBeUndefined();
-        expect(legacy.imageUrl).toBeUndefined();
+        expect(legacy.imageUrl).toBe(`${persisted.logo?.url}/logo-v1`);
         const image = await asset(logo);
         expect(image.statusCode).toBe(200);
         expect(await sharp(image.rawPayload).metadata()).toMatchObject({
@@ -295,14 +296,31 @@ it("publishes only attached images and preserves a concurrent cover change", asy
         ).toBeLessThan(80);
         expect(display.headers.etag).not.toBe(image.headers.etag);
         expect((await asset(`${logo}/unrecognized`)).statusCode).toBe(404);
+        const reads = vi.spyOn(storage, "get");
         const smallCover = await asset(`${cover}/cover-800-v1`);
         expect(smallCover.rawPayload).toEqual(image.rawPayload);
+        expect(smallCover.headers.etag).toBe(`"${cover}"`);
+        const cachedCover = await server.inject({
+            url: `/api/v1/media/images/${cover}/cover-800-v1`,
+            headers: { "if-none-match": `"${cover}"` },
+        });
+        expect(cachedCover.statusCode).toBe(304);
+        expect(reads).toHaveBeenCalledExactlyOnceWith(
+            `managed-images/${cover}.webp`,
+        );
+        reads.mockRestore();
         storage.delete(`managed-images/${logo}/logo-v1.webp`);
-        expect(await media.backfill({ apply: false })).toBe(2);
+        expect(await media.backfill({ apply: false })).toEqual({
+            count: 0,
+            failed: 0,
+        });
         expect((await asset(`${logo}/logo-v1`)).rawPayload).toEqual(
             image.rawPayload,
         );
-        expect(await media.backfill({ apply: true })).toBe(2);
+        expect(await media.backfill({ apply: true, repair: true })).toEqual({
+            count: 2,
+            failed: 0,
+        });
         expect((await asset(`${logo}/logo-v1`)).rawPayload).toEqual(
             display.rawPayload,
         );
@@ -365,7 +383,7 @@ it("publishes only attached images and preserves a concurrent cover change", asy
                 imagePath: "partner.png",
             })
             .returning();
-        const [partner] = await db
+        await db
             .insert(schema.projectOrganizationAttributionTable)
             .values({
                 projectId: project.id,
@@ -374,29 +392,170 @@ it("publishes only attached images and preserves a concurrent cover change", asy
                 sortOrder: 1,
             })
             .returning();
-        const legacyInput = {
-            editors: { db, media, mediaOrigin: origin, baseImageServiceUrl },
-            userId,
-            file: new File([new Uint8Array(bytes)], "partner.png"),
-            expectedUrl: `${baseImageServiceUrl}partner.png`,
-            target: {
-                projectSlugId: project.slugId,
-                attributionSlugId: partner.slugId,
-            },
-        };
-        await importLegacyImage({ ...legacyInput, apply: false });
-        await importLegacyImage({ ...legacyInput, apply: true });
-        const published = await fetchProjectAttributions({
-            ...credit,
-            publicIdentityOrigin: origin,
-        });
+        const legacyInput = { db, storage: media, baseImageServiceUrl };
+        const download = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(
+                async () => new Response(new Uint8Array(bytes)),
+            );
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: false }),
+        ).toMatchObject({ eligible: 1, imported: 0 });
+        expect(download).not.toHaveBeenCalled();
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: true }),
+        ).toMatchObject({ imported: 1, failed: 0 });
+        const published = await fetchProjectAttributions(credit);
         const url = published.find(
             (item) => item.displayName === "Legacy partner",
         )?.imageUrl;
         expect(url).toContain(`${origin}/api/v1/media/images/`);
-        await expect(
-            importLegacyImage({ ...legacyInput, apply: true }),
-        ).rejects.toThrow("Legacy external logo changed");
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: true }),
+        ).toMatchObject({ eligible: 0 });
+        expect(download).toHaveBeenCalledTimes(1);
+        const [content] = await db
+            .insert(schema.projectContentTable)
+            .values({
+                projectId: project.id,
+                title: "Image migration",
+                bannerPath: "banner.png",
+            })
+            .returning();
+        await db
+            .update(schema.projectTable)
+            .set({ currentContentId: content.id })
+            .where(eq(schema.projectTable.id, project.id));
+        await db.insert(schema.projectContentBannerLocalizationTable).values({
+            projectContentId: content.id,
+            languageCode: "en",
+            bannerPath: "en.png",
+        });
+        await db
+            .insert(schema.projectExternalOrganizationLocalizationTable)
+            .values({
+                externalOrganizationId: external.id,
+                languageCode: "en",
+                displayName: "English partner",
+                description: "",
+                imagePath:
+                    "https://agora-org-logos.s3.eu-west-1.amazonaws.com/Logo+Partner.png",
+                isFullImagePath: true,
+            });
+        await db.insert(schema.organizationTable).values([
+            {
+                slug: "legacy",
+                displayName: "Legacy",
+                imagePath: "old.png",
+                directoryVisibility: "listed",
+                defaultLanguageCode: "fr",
+                isFullImagePath: false,
+            },
+            {
+                slug: "untrusted",
+                displayName: "Untrusted",
+                imagePath: "https://other.invalid/image",
+                isFullImagePath: true,
+                directoryVisibility: "listed",
+                defaultLanguageCode: "fr",
+            },
+        ]);
+        await db.insert(schema.organizationLocalizationTable).values({
+            organizationId: org.id,
+            languageCode: "de",
+            displayName: "Partner",
+            description: "",
+            imagePath: "de.png",
+        });
+        download.mockRejectedValueOnce(new Error("Interrupted"));
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: true }),
+        ).toEqual({ eligible: 5, imported: 4, failed: 1, skipped: 1 });
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: true }),
+        ).toEqual({ eligible: 1, imported: 1, failed: 0, skipped: 1 });
+        expect(download).toHaveBeenCalledTimes(7);
+        const translated = await fetchProjectAttributions({
+            ...credit,
+            presentation: "legacy",
+        });
+        const translatedUrl = translated.find(
+            (item) => item.displayName === "English partner",
+        )?.imageUrl;
+        expect(translatedUrl).toContain(`${origin}/api/v1/media/images/`);
+        expect(translatedUrl).not.toBe(url);
+        const imported = await db
+            .select()
+            .from(schema.mediaAssetTable)
+            .where(eq(schema.mediaAssetTable.importedFromLegacy, true));
+        expect(imported).toHaveLength(6);
+        const localizedLogo = imported.find(
+            (item) => item.organizationId === org.id,
+        );
+        expect(localizedLogo).toBeDefined();
+        const german = await fetchProjectAttributions({
+            ...credit,
+            effectiveLanguageCode: "de",
+        });
+        expect(
+            german.find((item) => item.organizationHandle === "stable-name")
+                ?.imageUrl,
+        ).toBe(`${origin}/api/v1/media/images/${localizedLogo?.slugId}`);
+        for (const item of imported)
+            expect((await asset(item.slugId)).statusCode).toBe(200);
+        await db.insert(schema.projectContactTable).values({
+            projectId: project.id,
+            externalOrganizationId: external.id,
+            email: "contact@example.org",
+        });
+        await db
+            .update(schema.projectOrganizationAttributionTable)
+            .set({ deletedAt: new Date() })
+            .where(
+                eq(
+                    schema.projectOrganizationAttributionTable
+                        .externalOrganizationId,
+                    external.id,
+                ),
+            );
+        const contactLogo = translatedUrl?.replace(
+            `${origin}/api/v1/media/images/`,
+            "",
+        );
+        if (!contactLogo) throw new Error("Missing translated logo");
+        expect((await asset(contactLogo)).statusCode).toBe(200);
+        await db
+            .update(schema.projectContactTable)
+            .set({ deletedAt: new Date() })
+            .where(eq(schema.projectContactTable.projectId, project.id));
+        expect((await asset(contactLogo)).statusCode).toBe(404);
+        const [changing] = await db
+            .insert(schema.organizationTable)
+            .values({
+                slug: "changing",
+                displayName: "Changing",
+                imagePath: "before.png",
+                isFullImagePath: false,
+                directoryVisibility: "listed",
+                defaultLanguageCode: "en",
+            })
+            .returning();
+        download.mockImplementationOnce(async () => {
+            await db
+                .update(schema.organizationTable)
+                .set({ imagePath: "after.png" })
+                .where(eq(schema.organizationTable.id, changing.id));
+            return new Response(new Uint8Array(bytes));
+        });
+        expect(
+            await importLegacyImages({ ...legacyInput, apply: true }),
+        ).toMatchObject({ failed: 1, imported: 0 });
+        expect(
+            await db
+                .select()
+                .from(schema.organizationTable)
+                .where(eq(schema.organizationTable.id, changing.id)),
+        ).toMatchObject([{ imagePath: "after.png", logoMediaAssetId: null }]);
         const revokedUpload = await upload();
         const current = await read();
         await db
@@ -420,6 +579,7 @@ it("publishes only attached images and preserves a concurrent cover change", asy
                 .where(eq(schema.organizationTable.id, org.id)),
         ).toEqual([{ slug: "old-vue-slug" }]);
     } finally {
+        vi.restoreAllMocks();
         await server.close();
         await client.end();
         await pool.end();

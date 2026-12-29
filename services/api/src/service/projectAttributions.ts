@@ -277,6 +277,8 @@ async function saveExternal({
                     : (previous?.description ?? ""),
                 websiteUrl: original ? values.websiteUrl : previous?.websiteUrl,
                 imagePath: original && imageChange ? null : previous?.imagePath,
+                logoMediaAssetId:
+                    original && imageChange ? null : previous?.logoMediaAssetId,
                 isFullImagePath:
                     original && imageChange ? false : previous?.isFullImagePath,
             };

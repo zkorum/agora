@@ -3,6 +3,8 @@
   import * as thumbs from "@dicebear/thumbs";
   import type { Snippet } from "svelte";
 
+  import { managedLogoUrls } from "$logic/shared/managed-image.js";
+
   let {
     seed,
     imageUrl,
@@ -17,11 +19,18 @@
     size?: "size-9" | "size-8" | "size-full";
   } = $props();
 
+  const logo = $derived(
+    !seed && imageUrl ? managedLogoUrls(imageUrl) : undefined,
+  );
   let avatar = $derived(
     seed
       ? createAvatar(thumbs, { seed, size: 36, radius: 35 }).toDataUri()
-      : imageUrl,
+      : (logo?.normalized ?? imageUrl),
   );
+
+  function onFailure() {
+    avatar = avatar === logo?.normalized ? logo?.master : undefined;
+  }
 </script>
 
 {#if avatar}
@@ -37,7 +46,7 @@
       imageUrl && "rounded-[35%] object-contain",
       compactBallot && "compact-ballot:size-6",
     ]}
-    onerror={() => (avatar = undefined)}
+    onerror={onFailure}
   />
 {:else}
   <span

@@ -14,11 +14,8 @@ import {
     mediaAssetTable as media,
     organizationTable as org,
     organizationLocalizationTable as locale,
-    projectContentTable as content,
-    projectTable as project,
-    projectExternalOrganizationTable as external,
-    projectOrganizationAttributionTable as credit,
 } from "@/shared-backend/schema.js";
+import { projectImageReferences } from "@/shared-backend/projectImageReferences.js";
 import { downloadFromS3, uploadToS3 } from "./s3.js";
 import {
     renderManagedImageVariants,
@@ -33,7 +30,7 @@ interface Settings {
 const maxPixels = 16_000_000;
 const uploadLifetimeMs = 24 * 60 * 60 * 1000;
 const contentType = "image/webp";
-type AssetScope = { organizationId: number } | { projectId: number };
+export type AssetScope = { organizationId: number } | { projectId: number };
 type StagedAsset = AssetScope & { userId: string; assetSlugId: string };
 
 async function uploadDisplayImages({
@@ -65,22 +62,10 @@ export function createManagedMedia({
     settings: Settings | undefined;
 }) {
     const primary = getPrimaryDatabase(db);
+    const { banners, logos } = projectImageReferences(primary);
     const cover = or(
         and(isNull(org.deletedAt), eq(org.coverMediaAssetId, media.id)),
-        exists(
-            primary
-                .select({ id: content.id })
-                .from(project)
-                .innerJoin(content, eq(content.id, project.currentContentId))
-                .where(
-                    and(
-                        eq(media.projectId, project.id),
-                        eq(content.bannerMediaAssetId, media.id),
-                        isNull(project.deletedAt),
-                        isNull(content.deletedAt),
-                    ),
-                ),
-        ),
+        exists(banners),
     );
     const logo = or(
         and(
@@ -100,25 +85,7 @@ export function createManagedMedia({
                 ),
             ),
         ),
-        exists(
-            primary
-                .select({ id: credit.id })
-                .from(external)
-                .innerJoin(
-                    credit,
-                    eq(credit.externalOrganizationId, external.id),
-                )
-                .innerJoin(project, eq(project.id, credit.projectId))
-                .where(
-                    and(
-                        eq(media.projectId, project.id),
-                        eq(external.logoMediaAssetId, media.id),
-                        isNull(project.deletedAt),
-                        isNull(external.deletedAt),
-                        isNull(credit.deletedAt),
-                    ),
-                ),
-        ),
+        exists(logos),
     );
     const published = and(
         isNull(media.retiredAt),
@@ -127,13 +94,35 @@ export function createManagedMedia({
     );
     return {
         enabled: settings !== undefined,
-        async backfill({ apply }: { apply: boolean }) {
+        async backfill({
+            apply,
+            repair = false,
+        }: {
+            apply: boolean;
+            repair?: boolean;
+        }) {
             if (!settings)
                 throw httpErrors.serviceUnavailable(
                     "Image storage is unavailable",
                 );
+            const pending = and(
+                published,
+                repair ? undefined : isNull(media.displayVariants),
+            );
+            if (!apply) {
+                const count = await primary.$count(
+                    primary
+                        .select({ id: media.id })
+                        .from(media)
+                        .leftJoin(org, eq(org.id, media.organizationId))
+                        .where(pending)
+                        .as("pending_images"),
+                );
+                return { count, failed: 0 };
+            }
             let after = 0;
             let count = 0;
+            let failed = 0;
             for (;;) {
                 const batch = await primary
                     .select({
@@ -143,42 +132,51 @@ export function createManagedMedia({
                     })
                     .from(media)
                     .leftJoin(org, eq(org.id, media.organizationId))
-                    .where(and(gt(media.id, after), published))
+                    .where(and(gt(media.id, after), pending))
                     .orderBy(media.id)
                     .limit(100);
-                if (!batch.length) return count;
+                if (!batch.length) return { count, failed };
                 for (const asset of batch) {
                     after = asset.id;
                     count++;
-                    if (!apply) continue;
-                    const { assetSlugId } = asset;
-                    const master = await downloadFromS3({
-                        ...settings,
-                        s3Key: managedImageObjectKey(assetSlugId),
-                    });
-                    const images = await renderManagedImageVariants({
-                        master,
-                        purpose: asset.cover ? "cover" : "logo",
-                    });
-                    if (!images.length) continue;
-                    await primary.transaction(async (tx) => {
-                        const active = await tx
-                            .select({ id: media.id })
-                            .from(media)
-                            .where(
-                                and(
-                                    eq(media.id, asset.id),
-                                    isNull(media.retiredAt),
-                                ),
-                            )
-                            .for("update");
-                        if (active.length)
+                    try {
+                        const { assetSlugId } = asset;
+                        const master = await downloadFromS3({
+                            ...settings,
+                            s3Key: managedImageObjectKey(assetSlugId),
+                        });
+                        const images = await renderManagedImageVariants({
+                            master,
+                            purpose: asset.cover ? "cover" : "logo",
+                        });
+                        await primary.transaction(async (tx) => {
+                            const active = await tx
+                                .update(media)
+                                .set({
+                                    displayVariants: images.map(
+                                        (image) => image.variant,
+                                    ),
+                                })
+                                .where(
+                                    and(
+                                        eq(media.id, asset.id),
+                                        isNull(media.retiredAt),
+                                        repair
+                                            ? undefined
+                                            : isNull(media.displayVariants),
+                                    ),
+                                )
+                                .returning({ id: media.id });
+                            if (!active.length) return;
                             await uploadDisplayImages({
                                 settings,
                                 assetSlugId,
                                 images,
                             });
-                    });
+                        });
+                    } catch {
+                        failed++;
+                    }
                 }
             }
         },
@@ -187,8 +185,17 @@ export function createManagedMedia({
             purpose,
             assetSlugId,
             userId,
+            importedFromLegacy = false,
             ...scope
-        }: StagedAsset & { file: File; purpose?: ImagePurpose }) {
+        }: (
+            | (StagedAsset & { importedFromLegacy?: false })
+            | (AssetScope & {
+                  importedFromLegacy: true;
+                  userId?: undefined;
+                  assetSlugId: string;
+                  purpose: ImagePurpose;
+              })
+        ) & { file: File; purpose?: ImagePurpose }) {
             if (!settings)
                 throw httpErrors.serviceUnavailable(
                     "Image uploads are unavailable",
@@ -226,6 +233,7 @@ export function createManagedMedia({
                     ...scope,
                     slugId: assetSlugId,
                     uploadedByUserId: userId,
+                    importedFromLegacy,
                     expiresAt: new Date(Date.now() + uploadLifetimeMs),
                 })
                 .onConflictDoNothing()
@@ -239,16 +247,18 @@ export function createManagedMedia({
                 buffer,
                 contentType,
             });
+            let displayVariants: string[] | undefined;
             if (purpose) {
                 const images = await renderManagedImageVariants({
                     master: buffer,
                     purpose,
                 });
                 await uploadDisplayImages({ settings, assetSlugId, images });
+                displayVariants = images.map((image) => image.variant);
             }
             const ready = await primary
                 .update(media)
-                .set({ readyAt: new Date() })
+                .set({ readyAt: new Date(), displayVariants })
                 .where(
                     and(
                         eq(media.id, asset.id),
@@ -261,17 +271,30 @@ export function createManagedMedia({
                 throw httpErrors.conflict("Image upload expired");
             return { assetSlugId };
         },
-        async published(assetSlugId: string) {
+        async published({
+            assetSlugId,
+            variant: requested,
+        }: {
+            assetSlugId: string;
+            variant?: ManagedImageVariant;
+        }) {
             if (!settings) return undefined;
             const rows = await primary
-                .select({ id: media.id })
+                .select({ displayVariants: media.displayVariants })
                 .from(media)
                 .leftJoin(org, eq(org.id, media.organizationId))
                 .where(and(eq(media.slugId, assetSlugId), published));
-            if (!rows.length) return undefined;
+            const asset = rows.at(0);
+            if (!asset) return undefined;
+            const variant =
+                requested &&
+                asset.displayVariants?.includes(requested) === false
+                    ? undefined
+                    : requested;
             return {
                 contentType,
-                async load(variant?: ManagedImageVariant) {
+                variant,
+                async load() {
                     if (variant) {
                         try {
                             const buffer = await downloadFromS3({
