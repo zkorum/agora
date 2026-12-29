@@ -18,8 +18,8 @@
     />
     <div
       class="
-        grid gap-6
-        md:grid-cols-3
+        mx-auto grid gap-6
+        md:max-w-252 md:grid-cols-3
       "
     >
       <article class="border-t border-border pt-5">

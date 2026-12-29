@@ -49,23 +49,47 @@
     expandedIndex = undefined;
   });
 
-  function buildNavLinks(placement: "desktop" | "drawer") {
-    return [
-      {
-        label: m.landing_how_it_works(),
-        href: localizeHref("/#how-it-works"),
-      },
-      {
-        label: m.nav_usecases(),
-        scrollTargetId: "usecases",
-        submenu: useCases.map((useCase) => ({
-          label: useCase.label(),
-          href: localizeHref(`/use-cases/${useCase.slug}`),
-        })),
-      },
-      { label: m.nav_testimonials(), href: localizeHref("/#testimonials") },
-      { label: m.nav_team(), href: localizeHref("/#team") },
-      placement === "desktop" && page.route.id === "/"
+  const navLinks = $derived.by(() => {
+    const howItWorks = {
+      label: m.landing_how_it_works(),
+      href: localizeHref("/#how-it-works"),
+    };
+    const testimonials = {
+      label: m.nav_testimonials(),
+      href: localizeHref("/#testimonials"),
+    };
+    const team = { label: m.nav_team(), href: localizeHref("/#team") };
+    const faq = { label: m.nav_faq(), href: localizeHref("/#faq") };
+    const partners = {
+      label: m.nav_partners(),
+      href: localizeHref("/#partners"),
+    };
+    const contribute = {
+      label: m.nav_contribute(),
+      href: localizeHref("/contribute"),
+    };
+    const discover = {
+      label: m.nav_discover(),
+      submenu: [howItWorks, testimonials, team, partners, faq, contribute],
+    };
+    const useCasesMenu = {
+      label: m.nav_usecases(),
+      scrollTargetId: "usecases",
+      submenu: useCases.map((useCase) => ({
+        label: useCase.label(),
+        href: localizeHref(`/use-cases/${useCase.slug}`),
+      })),
+    };
+    const resourcesLink = {
+      label: m.nav_casestudies(),
+      href: localizeHref(
+        variant === "resources" || page.route.id === "/use-cases/[slug]"
+          ? "/resources"
+          : "/#resources",
+      ),
+    };
+    const resources =
+      page.route.id === "/"
         ? {
             label: m.nav_casestudies(),
             scrollTargetId: "resources",
@@ -81,25 +105,24 @@
               href: localizeHref("/resources"),
             },
           }
-        : {
-            label: m.nav_casestudies(),
-            href: localizeHref(
-              variant === "resources" || page.route.id === "/use-cases/[slug]"
-                ? "/resources"
-                : "/#resources",
-            ),
-          },
-      { label: m.nav_faq(), href: localizeHref("/#faq") },
-      { label: m.nav_partners(), href: localizeHref("/#partners") },
-      { label: m.nav_contribute(), href: localizeHref("/contribute") },
-    ];
-  }
-
-  const desktopLinks = $derived(buildNavLinks("desktop"));
-  const drawerLinks = $derived(buildNavLinks("drawer"));
+        : resourcesLink;
+    const beforeResources = [howItWorks, useCasesMenu, testimonials, team];
+    const afterResources = [faq, partners, contribute];
+    return {
+      desktop: [...beforeResources, resources, ...afterResources],
+      compact: [discover, useCasesMenu, resources],
+      drawer: [...beforeResources, resourcesLink, ...afterResources],
+    };
+  });
 </script>
 
-<TopBar bind:this={topBar} {hideOnScroll} links={desktopLinks}>
+<TopBar
+  bind:this={topBar}
+  {hideOnScroll}
+  links={navLinks.desktop}
+  compactLinks={navLinks.compact}
+  onNavigationFocusLost={() => logo?.focus({ preventScroll: true })}
+>
   {#snippet start()}
     <Button
       variant="unstyled"
@@ -161,8 +184,8 @@
           "
           aria-label={m.mobile_nav_label()}
         >
-          {#each drawerLinks as link, index (link.href ?? link.label)}
-            {#if link.submenu}
+          {#each navLinks.drawer as link, index ("href" in link ? link.href : link.label)}
+            {#if "submenu" in link}
               <div>
                 <Button
                   variant="unstyled"
