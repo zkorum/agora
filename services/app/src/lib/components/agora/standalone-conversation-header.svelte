@@ -41,6 +41,7 @@
     confirmed,
     locale,
     embeddedActivityHref,
+    embeddedPolis,
     refresh,
   }: {
     conversation: ConversationPage;
@@ -48,6 +49,7 @@
     publicSlug?: string;
     confirmed: boolean;
     embeddedActivityHref?: string;
+    embeddedPolis: boolean;
     locale: Locale;
     refresh: () => Promise<{ isError: boolean }>;
   } = $props();
@@ -139,7 +141,10 @@
   }
 </script>
 
-<header class="grid min-w-0 grid-cols-1 gap-2" {@attach recordRenderedActivity}>
+<header
+  class={["grid min-w-0 grid-cols-1", embeddedPolis ? "gap-1" : "gap-2"]}
+  {@attach recordRenderedActivity}
+>
   {#if confirmed && !embedded}
     {#key conversation.conversationSlugId}
       <AccountVisit
@@ -169,8 +174,16 @@
     {refresh}
   >
     {#snippet children(text: ReadingText, control: Snippet)}
+      {#snippet details()}
+        {#if text.bodyHtml}
+          <RichTextDisplay html={text.bodyHtml} />
+        {/if}
+      {/snippet}
       <ParticipantPageHeading
         title={text.title}
+        compact={embeddedPolis}
+        details={text.bodyHtml ? details : undefined}
+        bind:expanded
         showCover={!embedded}
         coverImageSrc={banner.bannerImageUrl}
         bannerGradient={banner.bannerGradient}
@@ -229,10 +242,10 @@
           {/if}
         {/snippet}
       </ParticipantPageHeading>
-      {#if text.bodyHtml}
+      {#if !embeddedPolis && text.bodyHtml}
         <div dir="auto" class="text-ink-light">
           <ExpandableText lines={3} bind:expanded
-            ><RichTextDisplay html={text.bodyHtml} /></ExpandableText
+            >{@render details()}</ExpandableText
           >
         </div>
       {/if}

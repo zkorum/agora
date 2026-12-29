@@ -173,6 +173,9 @@
         return initial.conversation;
     }
   });
+  const embeddedPolis = $derived(
+    embedded && conversation?.presentation.conversationType === "polis",
+  );
   function rememberActivity() {
     if (query.data?.kind === "unavailable") lastActivity = undefined;
     if (query.isPlaceholderData || query.data?.kind !== "available") return;
@@ -516,12 +519,16 @@
   {@attach observeConversationSettings}
   {@attach rememberActivity}
   style:--analysis-sticky-top={`${tabBarHeight}px`}
-  class="
-    mx-auto grid w-full max-w-240 min-w-0 grid-cols-1 content-start px-4 pt-4
-    pb-6
-    sm:px-6 sm:pt-6
-    lg:px-10 lg:pt-10
-  "
+  class={[
+    "mx-auto grid w-full max-w-240 min-w-0 grid-cols-1 content-start",
+    embeddedPolis
+      ? "px-3 pt-1 pb-3"
+      : `
+        px-4 pt-4 pb-6
+        sm:px-6 sm:pt-6
+        lg:px-10 lg:pt-10
+      `,
+  ]}
 >
   {#if conversation}
     {@const href = participantConversationHref({
@@ -529,10 +536,16 @@
       publicSlug: embedded ? conversation.publicProjectSlug : publicSlug,
       locale,
     })}
-    <div class="mb-5 grid min-w-0 grid-cols-1 gap-4">
+    <div
+      class={[
+        "grid min-w-0 grid-cols-1",
+        embeddedPolis ? "mb-1 gap-1" : "mb-5 gap-4",
+      ]}
+    >
       <StandaloneConversationHeader
         {client}
         embeddedActivityHref={embedded ? href : undefined}
+        {embeddedPolis}
         {conversation}
         {publicSlug}
         {locale}

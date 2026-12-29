@@ -78,10 +78,11 @@
     }}
     class={[
       `
-        relative min-h-0 flex-1 overflow-auto bg-sky-off-white text-ink-dark
+        relative min-h-0 flex-1 bg-sky-off-white text-ink-dark
         max-md:has-data-workspace-floating-action:pb-(--workspace-action-padding)
         any-pointer-coarse:overscroll-y-contain
       `,
+      preview ? "overflow-hidden" : "overflow-auto",
       participantHeaderMotion,
       participantPaneMotion,
       workspaceActionPlacement,
@@ -89,8 +90,8 @@
   >
     <header
       class="
-        mx-auto flex max-w-240 flex-wrap items-center gap-2 border-b
-        border-sky-light px-4 py-2
+        mx-auto flex max-w-240 flex-wrap items-center gap-1 border-b
+        border-sky-light px-3 py-0.5 text-sm
       "
     >
       <Button
@@ -103,7 +104,7 @@
       >
         {m.brand_name()} ↗
       </Button>
-      <LanguageSwitcher variant="header" />
+      <LanguageSwitcher variant="compact" />
       {#if !auth.accountStatus && !auth.sessionUnavailable && !participantOwner?.userId}
         <Button
           variant="quiet"
