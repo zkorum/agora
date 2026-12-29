@@ -17,22 +17,10 @@
   }
 
   const jeanLou = {
-    id: "jean-lou",
     name: "Jean-Lou Fourquet",
     label: m.contribute_people_facilitation,
     href: "https://www.linkedin.com/in/jean-lou-fourquet",
-    photo: jeanLouPhoto,
-    story: m.contribute_people_jean_lou,
   };
-  const puja = {
-    id: "puja",
-    name: "Puja Ohlhaver",
-    label: m.contribute_people_research,
-    href: "https://pujaohlhaver.com/",
-    initials: "PO",
-    story: m.contribute_people_puja,
-  };
-  const featured = [jeanLou, puja];
   const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
   const people = [
     {
@@ -91,7 +79,6 @@
       label: m.contribute_people_ml,
       href: "https://github.com/veratek",
     },
-    puja,
     {
       name: "Takeru Fukushima",
       label: m.contribute_people_development_translation,
@@ -184,67 +171,40 @@
       <h2 id="contribute-people-heading" class="text-title-sm font-bold">
         <GradientText>{m.contribute_people_heading()}</GradientText>
       </h2>
-      <ul
+      <article
+        id="jean-lou"
         class="
-          mt-8 grid gap-x-10 gap-y-9
-          lg:grid-cols-2
+          mt-8 flex scroll-mt-28 flex-col gap-4
+          sm:flex-row sm:items-start
         "
       >
-        {#each featured as person (person.name)}
-          <li
-            id={person.id}
-            class="
-              flex min-w-0 scroll-mt-28 flex-col gap-4
-              sm:flex-row sm:flex-wrap sm:items-start
-            "
-          >
-            {#if "photo" in person}
-              <div
-                class="
-                  aspect-square w-40 max-w-full shrink-0 overflow-hidden
-                  rounded-2xl bg-primary-lightest
-                "
-              >
-                <enhanced:img
-                  src={person.photo}
-                  alt=""
-                  sizes="160px"
-                  loading="lazy"
-                  class="size-full object-cover object-center"
-                />
-              </div>
-            {:else}
-              <div
-                aria-hidden="true"
-                class="
-                  grid aspect-square w-40 max-w-full shrink-0 place-items-center
-                  rounded-2xl bg-primary-lightest text-3xl font-medium
-                  text-primary-dark
-                "
-              >
-                <bdi>{person.initials}</bdi>
-              </div>
-            {/if}
-            <div
-              class="
-                min-w-0 wrap-anywhere
-                sm:grow sm:basis-48
-              "
-            >
-              <h3 class="text-lg font-semibold text-ink-darkest">
-                <bdi>{person.name}</bdi>
-              </h3>
-              <p class="text-sm text-primary-dark">{person.label()}</p>
-              <p class="mt-2 text-base text-secondary-foreground">
-                {person.story()}
-              </p>
-              <p class="mt-2 text-base text-secondary-foreground italic">
-                {m.contribute_people_prompt()}
-              </p>
-            </div>
-          </li>
-        {/each}
-      </ul>
+        <div
+          class="
+            aspect-square w-40 max-w-full shrink-0 overflow-hidden rounded-2xl
+            bg-primary-lightest
+          "
+        >
+          <enhanced:img
+            src={jeanLouPhoto}
+            alt=""
+            sizes="160px"
+            loading="lazy"
+            class="size-full object-cover object-center"
+          />
+        </div>
+        <div class="min-w-0 max-w-prose">
+          <h3 class="text-lg font-semibold text-ink-darkest">
+            <bdi>{jeanLou.name}</bdi>
+          </h3>
+          <p class="text-sm text-primary-dark">{jeanLou.label()}</p>
+          <p class="mt-2 text-base text-secondary-foreground">
+            {m.contribute_people_jean_lou()}
+          </p>
+          <p class="mt-2 text-base text-secondary-foreground italic">
+            {m.contribute_people_prompt()}
+          </p>
+        </div>
+      </article>
       <h2 class="mt-12 text-title-sm font-semibold text-ink-darkest">
         {m.contribute_people_all()}
       </h2>
