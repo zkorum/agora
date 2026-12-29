@@ -21,6 +21,7 @@
   type Props = {
     dir: "ltr" | "rtl";
     disabled: boolean;
+    allowStrong: boolean;
   } & (
     | {
         heading: "h2" | "h3";
@@ -38,7 +39,7 @@
 
   let props: Props = $props();
   const id = $props.id();
-  const choices = $derived(projectParticipationModeChoices());
+  const choices = $derived(projectParticipationModeChoices(props.allowStrong));
   const items = $derived<readonly ModeItem[]>(
     props.projectDefault === undefined
       ? choices
