@@ -19,9 +19,7 @@
     createAppEntry,
     provideAppEntry,
   } from "$components/landing/app-entry.svelte.js";
-  import Footer from "$components/landing/footer.svelte";
-  import Header from "$components/landing/header.svelte";
-  import LandingSession from "$components/landing/landing-session.svelte";
+  import LandingLayout from "$components/landing/landing-layout.svelte";
   import { publicPageviewUrl } from "$logic/shared/public-pageview.js";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
 
@@ -39,7 +37,6 @@
   provideAppEntry(appEntry);
 
   const seo = $derived(page.data.seo);
-  const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
   const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
   const isLegal = $derived(
     page.route.id === "/legal" || page.route.id?.startsWith("/legal/"),
@@ -242,22 +239,6 @@
   {#if isAgora || isActivityPreview || isLegal}
     {@render children()}
   {:else}
-    <LandingSession>
-      <div
-        class="
-          flex min-h-screen flex-col font-sans text-foreground
-          {isResources ? 'bg-resource-surface' : 'bg-background'}
-        "
-      >
-        <Header
-          hideOnScroll={true}
-          variant={isResources ? "resources" : "default"}
-        />
-        <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
-          {@render children()}
-        </main>
-        <Footer showFunding={!isResources} />
-      </div>
-    </LandingSession>
+    <LandingLayout {children} />
   {/if}
 </QueryClientProvider>

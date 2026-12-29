@@ -45,6 +45,36 @@ test("a hidden mobile header is immediately visible when tabbing into it", async
   ).toBe(0);
 });
 
+test("direct and footer visits to legal pages share website navigation", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const footer = page.getByRole("contentinfo");
+  const menu = page.getByRole("banner").getByRole("button", {
+    name: messages.nav_open_menu,
+  });
+  await page.goto("/legal");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await expect(menu).toBeVisible();
+  await expect(footer).toBeAttached();
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await footer.getByRole("link", { name: messages.legal_and_privacy }).click();
+  const privacy = page.getByRole("main").getByRole("link", {
+    name: messages.settings_privacy_policy,
+    exact: true,
+  });
+  await privacy.click();
+  await expect(page).toHaveURL("/legal/privacy");
+  await expect(footer).toBeAttached();
+  await page.goBack();
+  await expect(privacy).toBeVisible();
+  await page.goForward();
+  await expect(footer).toBeAttached();
+  await page.reload();
+  await expect(menu).toBeVisible();
+});
+
 test("the root shows the landing page and links to the app", async ({
   page,
 }) => {

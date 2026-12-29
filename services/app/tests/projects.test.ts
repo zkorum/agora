@@ -81,6 +81,18 @@ test("visitors can open legal and privacy links from mobile settings before logi
     await expect(link).not.toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", "noopener noreferrer");
   }
+  const privacy = legal.getByRole("link", {
+    name: messages.settings_privacy_policy,
+    exact: true,
+  });
+  await privacy.press("Enter");
+  await expect(page).toHaveURL("/legal/privacy");
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+  await page
+    .getByRole("banner")
+    .getByRole("button", { name: messages.participant_activity_back })
+    .click();
+  await expect(privacy).toBeFocused();
   await back.click();
   await expect(legalSection).toBeFocused();
   await page.keyboard.press("Escape");
