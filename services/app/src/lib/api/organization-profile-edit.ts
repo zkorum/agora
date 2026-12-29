@@ -37,18 +37,20 @@ export function isOrganizationProfileDenied(error: unknown) {
 export async function stageOrganizationProfileImage({
   client,
   organizationSlugId,
+  purpose,
   file,
   signal,
 }: {
   client: Client;
   organizationSlugId: string;
+  purpose: OrganizationProfileImageField;
   file: File;
   signal: AbortSignal;
 }) {
   const assetSlugId = generateRandomSlugId(16);
   const { data } = await postApiV1OrganizationProfileEditUpload({
     client,
-    body: { organizationSlugId, assetSlugId, file },
+    body: { organizationSlugId, assetSlugId, purpose, file },
     signal,
     throwOnError: true,
   });

@@ -4,6 +4,7 @@
   import { fade } from "svelte/transition";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { coverImageSrcset } from "$logic/shared/managed-image.js";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
@@ -35,6 +36,8 @@
   const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 
   function createPhoto(source: string | Attachment<HTMLImageElement>) {
+    const srcset =
+      typeof source === "string" ? coverImageSrcset(source) : undefined;
     let status = $state<"pending" | "loaded" | "failed" | "retrying">(
       "pending",
     );
@@ -46,10 +49,14 @@
         status = "loaded";
       }
       function fail() {
+        if (image.srcset) {
+          image.removeAttribute("srcset");
+          image.removeAttribute("sizes");
+          return;
+        }
         status = "failed";
       }
 
-      // Leave a photo already painted by the server-rendered page untouched.
       if (image.complete && image.naturalWidth > 0) reveal();
       else {
         image.dataset.pending = "";
@@ -66,6 +73,7 @@
 
     return {
       source,
+      srcset,
       observe,
       get status() {
         return status;
@@ -96,6 +104,8 @@
         motion-safe:transition-opacity motion-safe:duration-200
       "
       alt={previewAlt ?? ""}
+      sizes={item.srcset ? "(max-width: 960px) 100vw, 960px" : undefined}
+      srcset={item.srcset}
       src={typeof item.source === "string" ? item.source : undefined}
       {@attach typeof item.source === "function" ? item.source : undefined}
       {@attach item.observe}

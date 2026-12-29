@@ -134548,6 +134548,13 @@
                                         "type": "string",
                                         "pattern": "^[A-Za-z0-9_-]{22}$"
                                     },
+                                    "purpose": {
+                                        "type": "string",
+                                        "enum": [
+                                            "logo",
+                                            "cover"
+                                        ]
+                                    },
                                     "file": {
                                         "type": "string",
                                         "format": "binary",

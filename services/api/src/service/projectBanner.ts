@@ -18,7 +18,7 @@ import {
 } from "@/utils/organizationLogic.js";
 import { projectManagementMembership } from "./draftManagementAccess.js";
 import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
-import { lockStagedMedia, type createManagedMedia } from "./managedMedia.js";
+import { attachStagedMedia, type createManagedMedia } from "./managedMedia.js";
 import {
     withProjectOwnershipTransaction,
     type ProjectOwnershipDatabase,
@@ -134,6 +134,7 @@ export function createProjectBannerEditor({
                 readDefaultBanner({ tx, ...scope }),
             );
             return await media.stage({
+                purpose: "cover",
                 file,
                 assetSlugId,
                 projectId,
@@ -171,7 +172,7 @@ export function createProjectBannerEditor({
                     const bannerMediaAssetId =
                         assetSlugId === null
                             ? null
-                            : await lockStagedMedia({
+                            : await attachStagedMedia({
                                   tx,
                                   userId,
                                   projectId: row.projectId,

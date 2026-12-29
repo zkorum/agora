@@ -33,7 +33,7 @@ import type {
 } from "@/shared/types/project-attributions.js";
 import { zodHttpsUrl } from "@/shared/types/zod-url.js";
 import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
-import { lockStagedMedia, type createManagedMedia } from "./managedMedia.js";
+import { attachStagedMedia, type createManagedMedia } from "./managedMedia.js";
 import { projectManagementMembership } from "./draftManagementAccess.js";
 import { literalSearch } from "./explore/directory.js";
 import { localizedOrganizations } from "./explore/organizations.js";
@@ -218,7 +218,7 @@ async function saveExternal({
     const imageChange = input.imageChange;
     const logoMediaAssetId =
         imageChange?.kind === "replace"
-            ? await lockStagedMedia({
+            ? await attachStagedMedia({
                   tx,
                   projectId,
                   userId,
@@ -383,6 +383,7 @@ export function createProjectAttributionEditor({
                 resolveProjectId({ tx, ...scope }),
             );
             return await media.stage({
+                purpose: "logo",
                 file,
                 assetSlugId,
                 projectId,

@@ -2,7 +2,10 @@ import { expect, it } from "vitest";
 
 import type { OrganizationProfileEdit } from "#lib/api/organization-profile-edit.js";
 
-import { reviewOrganizationProfile } from "./organization-profile-review.js";
+import {
+  type OrganizationImageReplacement,
+  reviewOrganizationProfile,
+} from "./organization-profile-review.js";
 
 const base: OrganizationProfileEdit = {
   organizationHandle: "town-council",
@@ -17,7 +20,11 @@ const base: OrganizationProfileEdit = {
 };
 
 it("recognizes an already attached image by ID but asks before removing a changed logo", () => {
-  const file = new File([], "cover.png");
+  const cover: OrganizationImageReplacement = {
+    kind: "replace",
+    purpose: "cover",
+    file: new File([], "cover.png"),
+  };
   const current = {
     ...base,
     logo: { url: "https://example.org/new" },
@@ -29,10 +36,10 @@ it("recognizes an already attached image by ID but asks before removing a change
       base,
       original: base.original,
       localizations: base.localizations,
-      images: { logo: { kind: "remove" }, cover: { kind: "replace", file } },
+      images: { logo: { kind: "remove" }, cover },
     },
     current,
-    stagedAssets: new WeakMap([[file, "attached"]]),
+    stagedAssets: new WeakMap([[cover, "attached"]]),
   });
   expect(review).toMatchObject({
     kind: "conflict",
@@ -47,6 +54,40 @@ it("recognizes an already attached image by ID but asks before removing a change
   });
 });
 
+it("keeps the pending edit for retry when one file replaces both images", () => {
+  const file = new File([], "shared.png");
+  const logo: OrganizationImageReplacement = {
+    kind: "replace",
+    purpose: "logo",
+    file,
+  };
+  const cover: OrganizationImageReplacement = {
+    kind: "replace",
+    purpose: "cover",
+    file,
+  };
+  const review = reviewOrganizationProfile({
+    draft: {
+      base,
+      original: base.original,
+      localizations: base.localizations,
+      images: { logo, cover },
+    },
+    current: {
+      ...base,
+      logo: { url: "https://example.org/logo", assetSlugId: "logo-id" },
+      revision: "changed",
+    },
+    stagedAssets: new WeakMap([
+      [logo, "logo-id"],
+      [cover, "cover-id"],
+    ]),
+  });
+  if (review.kind !== "ready") throw new Error("Unexpected conflict");
+  expect(review.draft.images.logo).toBeUndefined();
+  expect(review.draft.images.cover).toBe(cover);
+});
+
 it("never silently recreates a deleted translation or retargets the original language", () => {
   const draft = {
     base,
@@ -58,7 +99,7 @@ it("never silently recreates a deleted translation or retargets the original lan
     images: {},
   };
   const current = { ...base, localizations: [], revision: "changed" };
-  const stagedAssets = new WeakMap<File, string>();
+  const stagedAssets = new WeakMap<OrganizationImageReplacement, string>();
   expect(
     reviewOrganizationProfile({ draft, current, stagedAssets }),
   ).toMatchObject({

@@ -46609,10 +46609,11 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationProfileEditUploadPost: async (organizationSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        apiV1OrganizationProfileEditUploadPost: async (organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'organizationSlugId' is not null or undefined
             assertParamExists('apiV1OrganizationProfileEditUploadPost', 'organizationSlugId', organizationSlugId)
             // verify required parameter 'assetSlugId' is not null or undefined
@@ -46643,6 +46644,10 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
 
             if (assetSlugId !== undefined) { 
                 localVarFormParams.append('assetSlugId', assetSlugId as any);
+            }
+
+            if (purpose !== undefined) { 
+                localVarFormParams.append('purpose', purpose as any);
             }
 
             if (file !== undefined) { 
@@ -46985,11 +46990,12 @@ export const OrganizationApiFp = function(configuration?: Configuration) {
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options);
+        async apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationProfileEditUploadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -47227,11 +47233,12 @@ export const OrganizationApiFactory = function (configuration?: Configuration, b
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
-            return localVarFp.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
+        apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
+            return localVarFp.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -47484,11 +47491,12 @@ export class OrganizationApi extends BaseAPI {
      * @param {string} organizationSlugId 
      * @param {string} assetSlugId 
      * @param {File} file 
+     * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
-        return OrganizationApiFp(this.configuration).apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
+    public apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig) {
+        return OrganizationApiFp(this.configuration).apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -47502,6 +47510,11 @@ export class OrganizationApi extends BaseAPI {
     }
 }
 
+export const ApiV1OrganizationProfileEditUploadPostPurposeEnum = {
+    Logo: 'logo',
+    Cover: 'cover',
+} as const;
+export type ApiV1OrganizationProfileEditUploadPostPurposeEnum = typeof ApiV1OrganizationProfileEditUploadPostPurposeEnum[keyof typeof ApiV1OrganizationProfileEditUploadPostPurposeEnum];
 
 
 /**

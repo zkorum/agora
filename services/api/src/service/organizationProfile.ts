@@ -16,6 +16,7 @@ import {
 import type {
     organizationProfileEditState,
     saveOrganizationProfileRequest,
+    uploadOrganizationImageRequest,
 } from "@/shared/types/organization-profile.js";
 import {
     managedMediaUrl,
@@ -23,7 +24,7 @@ import {
 } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { lockAuthorizedOrganization } from "./organizationHandles.js";
-import { lockStagedMedia, type createManagedMedia } from "./managedMedia.js";
+import { attachStagedMedia, type createManagedMedia } from "./managedMedia.js";
 
 type State = z.infer<typeof organizationProfileEditState>;
 type Save = z.infer<typeof saveOrganizationProfileRequest>;
@@ -143,13 +144,17 @@ export function createOrganizationProfileEditor({
         async upload({
             file,
             assetSlugId,
+            purpose,
             ...access
-        }: Access & { file: File; assetSlugId: string }) {
+        }: z.infer<typeof uploadOrganizationImageRequest> & {
+            userId: string;
+        }) {
             const organizationId = await primary.transaction((tx) =>
                 lockAuthorizedOrganization({ tx, ...access }),
             );
             return await media.stage({
                 file,
+                purpose,
                 assetSlugId,
                 organizationId,
                 userId: access.userId,
@@ -190,7 +195,7 @@ export function createOrganizationProfileEditor({
                 ) =>
                     change.kind === "remove"
                         ? null
-                        : await lockStagedMedia({
+                        : await attachStagedMedia({
                               tx,
                               organizationId,
                               userId,

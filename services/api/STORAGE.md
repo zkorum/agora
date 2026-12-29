@@ -36,5 +36,22 @@ sources: scripts can navigate their own frame.
 Grant the API `s3:PutObject` and `s3:GetObject` on `managed-images/*`.
 Keep current objects until the [cleanup job](../deletion-worker/README.md#managed-images)
 removes them. Use an unversioned bucket or configure deletion of older versions.
-Upgrade the cleanup job before enabling project banners. Older jobs can
-delete banners still in use.
+Deploy the deletion worker before the API, then deploy the app. Older jobs
+can delete live project banners or leave display variants behind.
+
+From `services/api`, run `pnpm backfill:managed-images` to count published
+masters. With `--apply` it reads each master and regenerates the applicable
+display files. This incurs S3 reads and writes. Run one copy at a time.
+After interruption, rerun the command; originals stay available throughout.
+
+For a legacy URL, obtain the approved original locally. The API does not
+fetch arbitrary remote images. Prepare a private JSON file with `userId`
+(the operator's own authorized account), `file` (absolute path),
+`expectedUrl` (the current editor URL) and `target`. Use `organizationSlugId`
+in `target` for an organization logo, `projectSlugId` for a project banner,
+or both `projectSlugId` and `attributionSlugId` for an external logo.
+Run `pnpm backfill:managed-images --legacy /absolute/path/to/input.json`
+to verify access and the current reference. Confirm that the local file
+matches the URL before adding `--apply`: this publishes the file through
+the editor and leaves the external object in place. Check the editor after
+an interrupted save before retrying.

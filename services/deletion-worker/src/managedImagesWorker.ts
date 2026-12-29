@@ -16,7 +16,11 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
-import { managedImageObjectKey } from "./shared-backend/managedImageStorage.js";
+import {
+  managedImageObjectKey,
+  managedImageVariantKey,
+  managedImageVariants,
+} from "./shared-backend/managedImageStorage.js";
 import { expireAbuseReports } from "./abuseReportRetention.js";
 import {
   mediaAssetTable as media,
@@ -155,25 +159,33 @@ async function sweep() {
         return claimed;
       });
       if (!asset) continue;
-      // Repeating a delete of this immutable key is safe after a lost reply.
-      await dependencyCall({
-        dependency: "s3",
-        operation: "DeleteObject",
-        purpose: "managed_media",
-        region: env.MANAGED_MEDIA_S3_REGION,
-        run: () => storage.send(
-          new DeleteObjectCommand({
-            Bucket: env.MANAGED_MEDIA_S3_BUCKET,
-            Key: managedImageObjectKey(asset.slugId),
-          }),
-          {
-            abortSignal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(30_000),
-            ]),
-          }
+      const assetSlugId = asset.slugId;
+      const keys = [
+        ...managedImageVariants.map((variant) =>
+          managedImageVariantKey({ assetSlugId, variant })
         ),
-      });
+        managedImageObjectKey(assetSlugId),
+      ];
+      for (const key of keys) {
+        await dependencyCall({
+          dependency: "s3",
+          operation: "DeleteObject",
+          purpose: "managed_media",
+          region: env.MANAGED_MEDIA_S3_REGION,
+          run: () => storage.send(
+            new DeleteObjectCommand({
+              Bucket: env.MANAGED_MEDIA_S3_BUCKET,
+              Key: key,
+            }),
+            {
+              abortSignal: AbortSignal.any([
+                controller.signal,
+                AbortSignal.timeout(30_000),
+              ]),
+            }
+          ),
+        });
+      }
       await db
         .update(media)
         .set({ deletedAt: new Date() })

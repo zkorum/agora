@@ -1,13 +1,3 @@
-import type { Attachment } from "svelte/attachments";
-
-export function logoCrossOrigin(source: string) {
-  const origin: unknown = import.meta.env.VITE_API_ORIGIN;
-  const api = typeof origin === "string" ? origin : "http://127.0.0.1:8084";
-  return source.startsWith(`${api.replace(/\/$/, "")}/api/v1/media/images/`)
-    ? "anonymous"
-    : undefined;
-}
-
 function visibleBounds(image: HTMLImageElement) {
   if (!image.crossOrigin && new URL(image.src).origin !== location.origin)
     return;
@@ -59,7 +49,13 @@ function visibleBounds(image: HTMLImageElement) {
   };
 }
 
-export const fitOrganizationLogo: Attachment<HTMLImageElement> = (image) => {
+export function fitOrganizationLogo({
+  image,
+  normalized,
+}: {
+  image: HTMLImageElement;
+  normalized: boolean;
+}) {
   const frame = image.parentElement;
   if (!frame) return;
   let disposed = false;
@@ -68,7 +64,7 @@ export const fitOrganizationLogo: Attachment<HTMLImageElement> = (image) => {
   const fit = () => {
     const { naturalWidth: width, naturalHeight: height } = image;
     if (!width || !height) return;
-    const bounds = visibleBounds(image);
+    const bounds = normalized ? undefined : visibleBounds(image);
     const ratio = bounds ? bounds.width / bounds.height : width / height;
     frame.style.setProperty("--logo-ratio", String(ratio));
     if (!bounds) return;
@@ -103,4 +99,4 @@ export const fitOrganizationLogo: Attachment<HTMLImageElement> = (image) => {
     frame.style.removeProperty("--logo-ratio");
     if (preview) URL.revokeObjectURL(preview);
   };
-};
+}

@@ -10,7 +10,12 @@ import {
   type EditValues,
 } from "$logic/shared/compare-edit.js";
 
-type ImageEdit = { kind: "remove" } | { kind: "replace"; file: File };
+export interface OrganizationImageReplacement {
+  readonly kind: "replace";
+  readonly purpose: OrganizationProfileImageField;
+  readonly file: File;
+}
+type ImageEdit = { kind: "remove" } | OrganizationImageReplacement;
 export interface OrganizationProfileDraft {
   base: OrganizationProfileEdit;
   // An omitted website keeps the saved value; an empty string removes it.
@@ -49,7 +54,7 @@ export function reviewOrganizationProfile({
 }: {
   draft: OrganizationProfileDraft;
   current: OrganizationProfileEdit;
-  stagedAssets: WeakMap<File, string>;
+  stagedAssets: WeakMap<OrganizationImageReplacement, string>;
   choices?: ProfileChoices;
 }): ProfileReview {
   // The original and translations would target different languages. Never
@@ -159,11 +164,13 @@ export function reviewOrganizationProfile({
   ] satisfies OrganizationProfileImageField[]) {
     const change = draft.images[field];
     if (!change) continue;
-    const file = change.kind === "replace" ? change.file : undefined;
+    const replacement = change.kind === "replace" ? change : undefined;
     const result = compareEdit({
       original: identity(draft.base[field]),
       current: identity(current[field]),
-      mine: file ? (stagedAssets.get(file) ?? file) : undefined,
+      mine: replacement
+        ? (stagedAssets.get(replacement) ?? replacement.file)
+        : undefined,
     });
     const choice =
       result === "conflict"
@@ -172,7 +179,7 @@ export function reviewOrganizationProfile({
             field,
             original: draft.base[field],
             current: current[field],
-            mine: file,
+            mine: replacement?.file,
           })
         : result;
     if (choice === "mine") images[field] = change;

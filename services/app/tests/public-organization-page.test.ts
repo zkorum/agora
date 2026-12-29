@@ -762,6 +762,36 @@ async function refreshProject(page: Page) {
   await refresh;
 }
 
+test("public credits use the managed logo and recover to the master on failure", async ({
+  page,
+  baseURL,
+  organizationApi,
+}) => {
+  const master = new URL(
+    "/api/v1/media/images/abcdefghijklmnopqrstuv",
+    baseURL,
+  );
+  master.port = String(Number(master.port) + 1);
+  organizationApi.partnerImageUrl = master.href;
+  const variant = `${master.href}/logo-v1`;
+  await page.route(variant, (route) => route.fulfill({ status: 503 }));
+  await page.route(master.href, (route) =>
+    route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"><rect width="100" height="40"/></svg>',
+    }),
+  );
+  const attempt = page.waitForRequest(variant);
+  await openInteractivePage({ page, path: "/project/river-project" });
+  await attempt;
+  const credits = page.getByRole("button", {
+    name: /Public credits: River Council/,
+  });
+  await expect(credits.locator("img")).toHaveAttribute("src", master.href);
+  await expect(credits.locator("img")).toHaveJSProperty("naturalWidth", 100);
+});
+
 test("public credits fit a wide logo inside a tall transparent canvas in both views", async ({
   page,
   baseURL,

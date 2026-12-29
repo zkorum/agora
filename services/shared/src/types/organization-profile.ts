@@ -55,6 +55,7 @@ export const saveOrganizationProfileRequest = readOrganizationHandleRequest.exte
 });
 export const uploadOrganizationImageRequest = readOrganizationHandleRequest.extend({
     assetSlugId: mediaAssetSlugId,
+    purpose: z.enum(["logo", "cover"]).optional(),
     file: z.file().min(1).max(organizationImageMaxBytes),
 });
 export const uploadOrganizationImageResponse = z.strictObject({ assetSlugId: mediaAssetSlugId });

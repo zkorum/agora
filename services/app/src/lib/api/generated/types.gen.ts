@@ -23553,6 +23553,7 @@ export type PostApiV1OrganizationProfileEditUploadData = {
     body: {
         organizationSlugId: string;
         assetSlugId: string;
+        purpose?: 'logo' | 'cover';
         file: Blob | File;
     };
     path?: never;

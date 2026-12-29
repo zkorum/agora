@@ -1,7 +1,11 @@
 import { and, eq, exists, gt, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import sharp from "sharp";
-import { managedImageObjectKey } from "@/shared-backend/managedImageStorage.js";
+import {
+    managedImageObjectKey,
+    managedImageVariantKey,
+    type ManagedImageVariant,
+} from "@/shared-backend/managedImageStorage.js";
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
@@ -16,6 +20,11 @@ import {
     projectOrganizationAttributionTable as credit,
 } from "@/shared-backend/schema.js";
 import { downloadFromS3, uploadToS3 } from "./s3.js";
+import {
+    renderManagedImageVariants,
+    type DisplayImage,
+    type ImagePurpose,
+} from "./managedImageVariants.js";
 
 interface Settings {
     bucketName: string;
@@ -27,6 +36,27 @@ const contentType = "image/webp";
 type AssetScope = { organizationId: number } | { projectId: number };
 type StagedAsset = AssetScope & { userId: string; assetSlugId: string };
 
+async function uploadDisplayImages({
+    settings,
+    assetSlugId,
+    images,
+}: {
+    settings: Settings;
+    assetSlugId: string;
+    images: readonly DisplayImage[];
+}) {
+    const abortSignal = AbortSignal.timeout(10_000);
+    for (const { variant, buffer } of images) {
+        await uploadToS3({
+            ...settings,
+            s3Key: managedImageVariantKey({ assetSlugId, variant }),
+            buffer,
+            contentType,
+            abortSignal,
+        });
+    }
+}
+
 export function createManagedMedia({
     db,
     settings,
@@ -35,14 +65,130 @@ export function createManagedMedia({
     settings: Settings | undefined;
 }) {
     const primary = getPrimaryDatabase(db);
+    const cover = or(
+        and(isNull(org.deletedAt), eq(org.coverMediaAssetId, media.id)),
+        exists(
+            primary
+                .select({ id: content.id })
+                .from(project)
+                .innerJoin(content, eq(content.id, project.currentContentId))
+                .where(
+                    and(
+                        eq(media.projectId, project.id),
+                        eq(content.bannerMediaAssetId, media.id),
+                        isNull(project.deletedAt),
+                        isNull(content.deletedAt),
+                    ),
+                ),
+        ),
+    );
+    const logo = or(
+        and(
+            isNull(org.deletedAt),
+            or(
+                eq(org.logoMediaAssetId, media.id),
+                exists(
+                    primary
+                        .select({ id: locale.id })
+                        .from(locale)
+                        .where(
+                            and(
+                                eq(locale.organizationId, org.id),
+                                eq(locale.logoMediaAssetId, media.id),
+                            ),
+                        ),
+                ),
+            ),
+        ),
+        exists(
+            primary
+                .select({ id: credit.id })
+                .from(external)
+                .innerJoin(
+                    credit,
+                    eq(credit.externalOrganizationId, external.id),
+                )
+                .innerJoin(project, eq(project.id, credit.projectId))
+                .where(
+                    and(
+                        eq(media.projectId, project.id),
+                        eq(external.logoMediaAssetId, media.id),
+                        isNull(project.deletedAt),
+                        isNull(external.deletedAt),
+                        isNull(credit.deletedAt),
+                    ),
+                ),
+        ),
+    );
+    const published = and(
+        isNull(media.retiredAt),
+        isNotNull(media.readyAt),
+        or(cover, logo),
+    );
     return {
         enabled: settings !== undefined,
+        async backfill({ apply }: { apply: boolean }) {
+            if (!settings)
+                throw httpErrors.serviceUnavailable(
+                    "Image storage is unavailable",
+                );
+            let after = 0;
+            let count = 0;
+            for (;;) {
+                const batch = await primary
+                    .select({
+                        id: media.id,
+                        assetSlugId: media.slugId,
+                        cover: sql<boolean>`${cover}`,
+                    })
+                    .from(media)
+                    .leftJoin(org, eq(org.id, media.organizationId))
+                    .where(and(gt(media.id, after), published))
+                    .orderBy(media.id)
+                    .limit(100);
+                if (!batch.length) return count;
+                for (const asset of batch) {
+                    after = asset.id;
+                    count++;
+                    if (!apply) continue;
+                    const { assetSlugId } = asset;
+                    const master = await downloadFromS3({
+                        ...settings,
+                        s3Key: managedImageObjectKey(assetSlugId),
+                    });
+                    const images = await renderManagedImageVariants({
+                        master,
+                        purpose: asset.cover ? "cover" : "logo",
+                    });
+                    if (!images.length) continue;
+                    await primary.transaction(async (tx) => {
+                        const active = await tx
+                            .select({ id: media.id })
+                            .from(media)
+                            .where(
+                                and(
+                                    eq(media.id, asset.id),
+                                    isNull(media.retiredAt),
+                                ),
+                            )
+                            .for("update");
+                        if (active.length)
+                            await uploadDisplayImages({
+                                settings,
+                                assetSlugId,
+                                images,
+                            });
+                    });
+                }
+            }
+        },
         async stage({
             file,
+            purpose,
             assetSlugId,
             userId,
             ...scope
-        }: StagedAsset & { file: File }) {
+        }: StagedAsset & { file: File; purpose?: ImagePurpose }) {
             if (!settings)
                 throw httpErrors.serviceUnavailable(
                     "Image uploads are unavailable",
@@ -93,6 +239,13 @@ export function createManagedMedia({
                 buffer,
                 contentType,
             });
+            if (purpose) {
+                const images = await renderManagedImageVariants({
+                    master: buffer,
+                    purpose,
+                });
+                await uploadDisplayImages({ settings, assetSlugId, images });
+            }
             const ready = await primary
                 .update(media)
                 .set({ readyAt: new Date() })
@@ -114,101 +267,53 @@ export function createManagedMedia({
                 .select({ id: media.id })
                 .from(media)
                 .leftJoin(org, eq(org.id, media.organizationId))
-                .where(
-                    and(
-                        eq(media.slugId, assetSlugId),
-                        isNull(media.retiredAt),
-                        isNotNull(media.readyAt),
-                        or(
-                            exists(
-                                primary.select({ id: content.id })
-                                    .from(project)
-                                    .innerJoin(content, eq(content.id, project.currentContentId))
-                                    .where(and(
-                                        eq(media.projectId, project.id),
-                                        eq(content.bannerMediaAssetId, media.id),
-                                        isNull(project.deletedAt),
-                                        isNull(content.deletedAt),
-                                    )),
-                            ),
-                            and(
-                                isNull(org.deletedAt),
-                                or(
-                                    eq(org.logoMediaAssetId, media.id),
-                                    eq(org.coverMediaAssetId, media.id),
-                                    exists(
-                                        primary
-                                            .select({ id: locale.id })
-                                            .from(locale)
-                                            .where(
-                                                and(
-                                                    eq(
-                                                        locale.organizationId,
-                                                        org.id,
-                                                    ),
-                                                    eq(
-                                                        locale.logoMediaAssetId,
-                                                        media.id,
-                                                    ),
-                                                ),
-                                            ),
-                                    ),
-                                ),
-                            ),
-                            exists(
-                                primary
-                                    .select({ id: credit.id })
-                                    .from(external)
-                                    .innerJoin(
-                                        credit,
-                                        eq(
-                                            credit.externalOrganizationId,
-                                            external.id,
-                                        ),
-                                    )
-                                    .innerJoin(
-                                        project,
-                                        eq(project.id, credit.projectId),
-                                    )
-                                    .where(
-                                        and(
-                                            eq(media.projectId, project.id),
-                                            eq(
-                                                external.logoMediaAssetId,
-                                                media.id,
-                                            ),
-                                            isNull(project.deletedAt),
-                                            isNull(external.deletedAt),
-                                            isNull(credit.deletedAt),
-                                        ),
-                                    ),
-                            ),
-                        ),
-                    ),
-                );
+                .where(and(eq(media.slugId, assetSlugId), published));
             if (!rows.length) return undefined;
             return {
                 contentType,
-                load: () =>
-                    downloadFromS3({
+                async load(variant?: ManagedImageVariant) {
+                    if (variant) {
+                        try {
+                            const buffer = await downloadFromS3({
+                                ...settings,
+                                s3Key: managedImageVariantKey({
+                                    assetSlugId,
+                                    variant,
+                                }),
+                            });
+                            return { buffer, variant };
+                        } catch (error) {
+                            if (
+                                !(error instanceof Error) ||
+                                ![
+                                    "NoSuchKey",
+                                    "AccessDenied",
+                                    "NotFound",
+                                ].includes(error.name)
+                            )
+                                throw error;
+                        }
+                    }
+                    const buffer = await downloadFromS3({
                         ...settings,
                         s3Key: managedImageObjectKey(assetSlugId),
-                    }),
+                    });
+                    return { buffer, variant: undefined };
+                },
             };
         },
     };
 }
 
-/** The asset row is the shared lock between publication and storage cleanup. */
-export async function lockStagedMedia({
+export async function attachStagedMedia({
     tx,
     assetSlugId,
     userId,
     ...scope
 }: StagedAsset & { tx: PostgresTransaction }) {
     const rows = await tx
-        .select({ id: media.id })
-        .from(media)
+        .update(media)
+        .set({ attachedAt: new Date() })
         .where(
             and(
                 eq(media.slugId, assetSlugId),
@@ -222,12 +327,8 @@ export async function lockStagedMedia({
                 gt(media.expiresAt, sql`clock_timestamp()`),
             ),
         )
-        .for("update");
+        .returning({ id: media.id });
     const asset = rows.at(0);
     if (!asset) throw httpErrors.gone("Image upload is unavailable");
-    await tx
-        .update(media)
-        .set({ attachedAt: new Date() })
-        .where(eq(media.id, asset.id));
     return asset.id;
 }

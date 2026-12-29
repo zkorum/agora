@@ -185,6 +185,7 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["Application event"] },
     { parts: ["Project document compression candidates selected"] },
     { parts: ["Prioritization item versions awaiting backfill"] },
+    { parts: ["Published managed images scanned"] },
     { parts: ["Project document compression preparation completed"] },
     { parts: ["API server failed to start"] },
     { parts: ["[Survey] Failed to queue ranking recomputation"] },
