@@ -784,6 +784,19 @@
       operation = undefined;
     }
   }
+  export async function saveBeforeActivityDraft(dismissPicker: () => void) {
+    if (!active()) return false;
+    const ready =
+      !settingsBusy && !leaving && (!dirty || (await save({ exit: true })));
+    if (ready && active() && !dirty) return true;
+    dismissPicker();
+    await tick();
+    if (active())
+      document
+        .getElementById(validationMessage ? validationId : issueId)
+        ?.focus();
+    return false;
+  }
   function issueMessage() {
     if (issue?.kind === "checking")
       return m.project_settings_save_unconfirmed();

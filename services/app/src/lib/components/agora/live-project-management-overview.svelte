@@ -375,6 +375,14 @@
       : undefined,
   );
   const overview = $derived(pages?.[0]);
+  let projectSettings = $state.raw<{
+    saveBeforeActivityDraft: (dismissPicker: () => void) => Promise<boolean>;
+  }>();
+  const beforeCreate = $derived(
+    overview?.publishedCount === 0
+      ? projectSettings?.saveBeforeActivityDraft
+      : undefined,
+  );
   const appendFailed = $derived(
     !!overview && showError && query.isFetchNextPageError,
   );
@@ -553,6 +561,7 @@
     <LiveProjectShare {projectSlugId} {userId} projectTitle={title}>
       {#snippet children(share: Snippet, linkSettings: Snippet | undefined)}
         <LiveProjectSettings
+          bind:this={projectSettings}
           {projectSlugId}
           {userId}
           focusOpener={focusSettingsOpener}
@@ -670,6 +679,7 @@
               />
             {/if}
             <CreateActivityDraft
+              {beforeCreate}
               bind:this={activityCreator}
               userId={session.userId}
               {projectSlugId}
@@ -908,6 +918,7 @@
               {#snippet next()}
                 {#if session.userId && catalog}
                   <CreateActivityDraft
+                    {beforeCreate}
                     {projectSlugId}
                     userId={session.userId}
                     {anchorId}
@@ -940,6 +951,7 @@
       {/if}
       {#if session.userId && !query.hasNextPage && !appendFailed}
         <CreateActivityDraft
+          {beforeCreate}
           shortcuts
           userId={session.userId}
           {projectSlugId}

@@ -108,6 +108,62 @@ async function stageSettings(page: Page) {
   await expect(page).toHaveURL(projectPath);
 }
 
+test("the first activity waits for staged project settings to save before creation", async ({
+  page,
+}) => {
+  const update = await setupProject(page);
+  const title = "Community garden";
+  let saves = 0;
+  let creations = 0;
+  await page.route("**/conversation/draft/linked/sources", (route) =>
+    route.fulfill({ json: { sources: [] } }),
+  );
+  await page.route("**/project/management/settings/save", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      content: { projectTitle: title },
+    });
+    saves++;
+    if (saves === 1) return route.fulfill({ status: 400 });
+    update({ projectTitle: title, editToken: "1".repeat(64) });
+    return route.abort("connectionreset");
+  });
+  await page.route("**/conversation/draft/gathering/create", (route) => {
+    creations++;
+    const json = z
+      .object({ draftSlugId: z.string() })
+      .parse(route.request().postDataJSON());
+    return route.fulfill({ json });
+  });
+  await page.goto(`${projectPath}/settings`);
+  await page
+    .getByRole("textbox", { name: messages.project_create_name, exact: true })
+    .fill(title);
+  await stageSettings(page);
+  await page
+    .getByRole("button", { name: messages.project_detail_new_conversation })
+    .click();
+  const picker = page.getByRole("dialog");
+  await picker
+    .getByRole("radio", { name: messages.project_detail_gathering })
+    .click();
+  await picker
+    .getByRole("button", { name: messages.project_workspace_activity_create })
+    .click();
+  await expect(
+    page.getByText(messages.project_workspace_settings_error),
+  ).toBeFocused();
+  expect(creations).toBe(0);
+  await page
+    .getByRole("button", {
+      name: messages.project_detail_gathering,
+      exact: true,
+    })
+    .click();
+  await expect(page).toHaveURL(/\/manage\/draft\/[^/]+$/);
+  expect(saves).toBe(2);
+  expect(creations).toBe(1);
+});
+
 test("one save recovers staged project details and defaults after a lost reply and restores focus", async ({
   page,
 }) => {
