@@ -33,6 +33,30 @@ const contentType = "image/webp";
 export type AssetScope = { organizationId: number } | { projectId: number };
 type StagedAsset = AssetScope & { userId: string; assetSlugId: string };
 
+export async function prepareImageMaster(file: File) {
+    try {
+        const image = sharp(Buffer.from(await file.arrayBuffer()), {
+            limitInputPixels: maxPixels,
+            failOn: "warning",
+        });
+        const { format, pages } = await image.metadata();
+        if (!["jpeg", "png", "webp"].includes(format)) return "format";
+        if ((pages ?? 1) !== 1) return "pages";
+        return await image
+            .autoOrient()
+            .resize({
+                width: 2400,
+                height: 2400,
+                fit: "inside",
+                withoutEnlargement: true,
+            })
+            .webp()
+            .toBuffer();
+    } catch {
+        return "invalid";
+    }
+}
+
 async function uploadDisplayImages({
     settings,
     assetSlugId,
@@ -200,29 +224,8 @@ export function createManagedMedia({
                 throw httpErrors.serviceUnavailable(
                     "Image uploads are unavailable",
                 );
-            let buffer: Buffer;
-            try {
-                const image = sharp(Buffer.from(await file.arrayBuffer()), {
-                    limitInputPixels: maxPixels,
-                    failOn: "warning",
-                });
-                const { format, pages } = await image.metadata();
-                if (
-                    !["jpeg", "png", "webp"].includes(format) ||
-                    (pages ?? 1) !== 1
-                )
-                    throw new Error("Unsupported image");
-                buffer = await image
-                    .autoOrient()
-                    .resize({
-                        width: 2400,
-                        height: 2400,
-                        fit: "inside",
-                        withoutEnlargement: true,
-                    })
-                    .webp()
-                    .toBuffer();
-            } catch {
+            const buffer = await prepareImageMaster(file);
+            if (typeof buffer === "string") {
                 throw httpErrors.badRequest(
                     "Choose a valid JPEG, PNG or WebP image",
                 );

@@ -16,8 +16,15 @@ import {
     projectExternalOrganizationLocalizationTable as translation,
 } from "@/shared-backend/schema.js";
 import { activeExternalOrganization } from "@/shared-backend/projectImageReferences.js";
-import type { AssetScope, createManagedMedia } from "./managedMedia.js";
+import type { legacyImageMessages } from "../logging/messages.js";
+import {
+    prepareImageMaster,
+    type AssetScope,
+    type createManagedMedia,
+} from "./managedMedia.js";
+import { renderManagedImageVariants } from "./managedImageVariants.js";
 
+type Outcome = keyof typeof legacyImageMessages;
 type Primary = ReturnType<typeof getPrimaryDatabase>;
 interface Reference {
     scope: AssetScope;
@@ -34,50 +41,59 @@ function trustedSource({
     path,
     full,
     baseImageServiceUrl,
-}: Pick<Reference, "path" | "full"> & { baseImageServiceUrl: string }) {
+}: Pick<Reference, "path" | "full"> & { baseImageServiceUrl: string }):
+    | URL
+    | Outcome {
     const base = new URL(baseImageServiceUrl);
     const url = URL.parse(full ? path : baseImageServiceUrl + path);
-    if (
-        url?.protocol !== "https:" ||
-        url.username ||
-        url.password ||
-        url.search ||
-        url.hash
-    )
-        return;
+    if (!url) return "invalidUrl";
+    if (url.protocol !== "https:") return "insecure";
+    if (url.username || url.password) return "credentials";
+    if (url.search || url.hash) return "parameters";
     if (url.origin === "https://agora-org-logos.s3.eu-west-1.amazonaws.com")
         return url;
+    if (url.origin !== base.origin) return "origin";
     if (
-        url.origin === base.origin &&
-        url.pathname.startsWith(base.pathname) &&
-        !/%(?:2e|2f|5c|25)/i.test(url.pathname)
+        !url.pathname.startsWith(base.pathname) ||
+        /%(?:2e|2f|5c|25)/i.test(url.pathname)
     )
-        return url;
+        return "path";
+    return url;
 }
 
-async function download(url: URL) {
-    const response = await fetch(url, {
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-    });
-    if (!response.ok || !response.body) {
-        await response.body?.cancel();
-        throw new Error("Legacy image unavailable");
-    }
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
-    let size = 0;
-    const reader = response.body.getReader();
-    for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.length;
-        if (size > organizationImageMaxBytes) {
-            await reader.cancel();
-            throw new Error("Legacy image too large");
+async function download(url: URL): Promise<File | Outcome> {
+    const signal = AbortSignal.timeout(15000);
+    try {
+        const response = await fetch(url, {
+            redirect: "manual",
+            signal,
+        });
+        if (!response.ok || !response.body) {
+            await response.body?.cancel();
+            if ([301, 302, 303, 307, 308].includes(response.status))
+                return "redirect";
+            if (response.status === 401 || response.status === 403)
+                return "forbidden";
+            if (response.status === 404) return "missing";
+            return "unavailable";
         }
-        chunks.push(value);
+        const chunks: Uint8Array<ArrayBuffer>[] = [];
+        let size = 0;
+        const reader = response.body.getReader();
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.length;
+            if (size > organizationImageMaxBytes) {
+                await reader.cancel();
+                return "oversized";
+            }
+            chunks.push(value);
+        }
+        return new File(chunks, "image");
+    } catch {
+        return signal.aborted ? "timeout" : "network";
     }
-    return new File(chunks, "image");
 }
 
 async function* references(db: Primary): AsyncGenerator<Reference> {
@@ -249,23 +265,64 @@ async function* references(db: Primary): AsyncGenerator<Reference> {
 export async function importLegacyImages({
     db,
     storage,
-    apply,
+    mode,
     baseImageServiceUrl,
 }: {
     db: Primary;
-    storage: ReturnType<typeof createManagedMedia>;
-    apply: boolean;
     baseImageServiceUrl: string;
-}) {
-    const result = { eligible: 0, imported: 0, skipped: 0, failed: 0 };
+} & (
+    | { mode: "inspect" | "diagnose"; storage?: never }
+    | {
+          mode: "apply";
+          storage: Pick<ReturnType<typeof createManagedMedia>, "stage">;
+      }
+)) {
+    const outcomes = new Map<Outcome, number>();
+    function count(outcome: Outcome) {
+        outcomes.set(outcome, (outcomes.get(outcome) ?? 0) + 1);
+    }
+    const result = {
+        eligible: 0,
+        imported: 0,
+        skipped: 0,
+        failed: 0,
+        outcomes,
+    };
     for await (const reference of references(db)) {
         const url = trustedSource({ ...reference, baseImageServiceUrl });
-        if (!url) {
+        if (typeof url === "string") {
+            count(url);
             result.skipped++;
             continue;
         }
         result.eligible++;
-        if (!apply) continue;
+        if (mode === "inspect") continue;
+        const file = await download(url);
+        if (typeof file === "string") {
+            count(file);
+            result.failed++;
+            continue;
+        }
+        if (mode !== "apply") {
+            const master = await prepareImageMaster(file);
+            if (typeof master === "string") {
+                count(master);
+                result.failed++;
+                continue;
+            }
+            try {
+                await renderManagedImageVariants({
+                    master,
+                    purpose: reference.purpose,
+                });
+                count("valid");
+            } catch {
+                count("variants");
+                result.failed++;
+            }
+            continue;
+        }
+        let failure: Outcome = "staging";
         try {
             const assetSlugId = generateRandomSlugId(16);
             await storage.stage({
@@ -273,8 +330,9 @@ export async function importLegacyImages({
                 importedFromLegacy: true,
                 assetSlugId,
                 purpose: reference.purpose,
-                file: await download(url),
+                file,
             });
+            failure = "attachment";
             await db.transaction(async (tx) => {
                 const attached = await tx
                     .update(media)
@@ -294,11 +352,14 @@ export async function importLegacyImages({
                 if (
                     !asset ||
                     !(await reference.attach({ tx, id: asset.id })).length
-                )
+                ) {
+                    failure = "changed";
                     throw new Error("Legacy image changed");
+                }
             });
             result.imported++;
         } catch {
+            count(failure);
             result.failed++;
         }
     }

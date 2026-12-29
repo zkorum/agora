@@ -4,6 +4,7 @@ import { AxiosError, AxiosHeaders } from "axios";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { createApiLogPrivacy, logApiError } from "./privacy.js";
+import { legacyImageMessages } from "./messages.js";
 import { InvalidGenerationOutput } from "../gathering-to-polis-worker/protocol.js";
 import { identifyFailure } from "../shared-backend/dependencyDiagnostics.js";
 import { logSeedSuggestionEvent } from "../service/seedSuggestion.js";
@@ -41,6 +42,20 @@ function captureServer() {
 }
 
 describe("API logging privacy", () => {
+    it("preserves aggregate legacy image diagnostics", async () => {
+        const capture = captureServer();
+        try {
+            const messages = Object.values(legacyImageMessages);
+            for (const message of messages)
+                capture.server.log.info({ count: 4 }, message);
+            expect(capture.records()).toMatchObject(
+                messages.map((msg) => ({ msg, count: 4 })),
+            );
+        } finally {
+            await capture.server.close();
+        }
+    });
+
     it("keeps queue and provider diagnostics without provider data or private identifiers", async () => {
         const capture = captureServer();
         try {

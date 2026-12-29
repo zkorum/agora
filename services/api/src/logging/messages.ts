@@ -45,10 +45,35 @@ export const applicationErrorMessages = {
     seedUsage: "Failed to record issued AI suggestions",
 };
 
+export const legacyImageMessages = {
+    invalidUrl: "Legacy image skipped: invalid URL",
+    insecure: "Legacy image skipped: HTTPS required",
+    credentials: "Legacy image skipped: embedded credentials",
+    parameters: "Legacy image skipped: query or fragment",
+    origin: "Legacy image skipped: untrusted origin",
+    path: "Legacy image skipped: disallowed path",
+    redirect: "Legacy image download: redirect blocked",
+    forbidden: "Legacy image download: HTTP 401 or 403",
+    missing: "Legacy image download: HTTP 404",
+    unavailable: "Legacy image download: other HTTP failure or missing body",
+    timeout: "Legacy image download: timeout",
+    network: "Legacy image download: network or stream failure",
+    oversized: "Legacy image download: byte limit exceeded",
+    format: "Legacy image validation: unsupported format",
+    pages: "Legacy image validation: multiple pages or frames",
+    invalid: "Legacy image validation: decoding, pixel limit or encoding failure",
+    variants: "Legacy image validation: variant rendering failed",
+    valid: "Legacy image validation passed",
+    staging: "Legacy image staging failed",
+    attachment: "Legacy image database attachment failed",
+    changed: "Legacy image reference changed during import",
+};
+
 export const logMessageTemplates: readonly LogMessageTemplate[] = [
     ...Object.values({
         ...applicationErrorMessages,
         ...dependencyErrorMessages,
+        ...legacyImageMessages,
     }).map<LogMessageTemplate>((message) => ({ parts: [message] })),
     { parts: ["Dependency call failed"] },
     { parts: ["Worker stopped unexpectedly"] },
@@ -186,6 +211,7 @@ export const logMessageTemplates: readonly LogMessageTemplate[] = [
     { parts: ["Project document compression candidates selected"] },
     { parts: ["Prioritization item versions awaiting backfill"] },
     { parts: ["Published managed images scanned"] },
+    { parts: ["Use --diagnose without --apply or --repair"] },
     { parts: ["Eligible legacy images"] },
     { parts: ["Skipped legacy images"] },
     { parts: ["Imported legacy images"] },
