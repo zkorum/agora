@@ -7,7 +7,10 @@ import {
 } from "./request.js";
 import { nowZeroMs } from "@/shared/util.js";
 import type { VoteBuffer } from "@/service/voteBuffer.js";
-import { readMappingVotes } from "@/service/mappingParticipation.js";
+import {
+    readMappingBallot,
+    readMappingVotes,
+} from "@/service/mappingParticipation.js";
 import { castVoteForOpinionSlugId } from "@/service/voting.js";
 import {
     getClosedVoteWithdrawalStatus,
@@ -26,6 +29,28 @@ export const voteRoutes: FastifyPluginCallbackZod<VoteOptions> = (
     { db, auth, voteBuffer },
     done,
 ) => {
+    api.post(
+        "/conversation/participant/mapping/ballot",
+        {
+            schema: {
+                body: Dto.mappingBallotRequest,
+                response: { 200: Dto.mappingBallotResponse },
+            },
+        },
+        async (request, reply) => {
+            reply.header("Cache-Control", "private, no-store");
+            const userId = request.body.includeVotes
+                ? (await auth.requireGuestOrLoggedIn(request)).deviceStatus
+                      .userId
+                : undefined;
+            return await readMappingBallot({
+                db,
+                userId,
+                conversationSlugId: request.body.conversationSlugId,
+                opinionSlugIds: request.body.opinionSlugIds,
+            });
+        },
+    );
     api.post(
         "/conversation/participant/mapping/votes",
         {

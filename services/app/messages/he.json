@@ -1683,6 +1683,7 @@
   "draft_preview_setup": "הגדרה",
   "draft_preview_analysis": "ניתוח",
   "mapping_preview_respond": "מה דעתך על ההיגד הבא?",
+  "mapping_voting_progress": "{voted} מתוך {total}",
   "mapping_preview_position": "{current} מתוך {total}",
   "mapping_preview_next_in_second": "הבא בעוד שנייה",
   "mapping_preview_complete": "ראית את כל ההיגדים!",

@@ -62,7 +62,8 @@ export function forgetParticipationStatus({
   });
 }
 
-const recentStatusMs = 30_000;
+const readyStatusMs = 5 * 60_000;
+const pendingStatusMs = 30_000;
 
 export function hasRecentAdmission({
   cache,
@@ -85,7 +86,7 @@ export function hasRecentAdmission({
     state.fetchStatus === "idle" &&
     !state.isInvalidated &&
     state.data?.status === "ready" &&
-    Date.now() - state.dataUpdatedAt < recentStatusMs
+    Date.now() - state.dataUpdatedAt < readyStatusMs
   );
 }
 
@@ -109,12 +110,16 @@ export function participationStatusOptions({
       sessionKind,
       headers["Accept-Language"],
     ],
-    staleTime: ({ state }) =>
-      allowRecentStatus &&
-      state.status === "success" &&
-      state.fetchStatus === "idle"
-        ? recentStatusMs
-        : 0,
+    gcTime: readyStatusMs,
+    staleTime: ({ state }) => {
+      if (
+        !allowRecentStatus ||
+        state.status !== "success" ||
+        state.fetchStatus !== "idle"
+      )
+        return 0;
+      return state.data?.status === "ready" ? readyStatusMs : pendingStatusMs;
+    },
     queryFn: async ({ signal }) => {
       const { data } = await postApiV1ConversationParticipantOnboardingStatus({
         client,

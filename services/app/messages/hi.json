@@ -2058,6 +2058,7 @@
   "draft_preview_setup": "सेटअप",
   "draft_preview_analysis": "विश्लेषण",
   "mapping_preview_respond": "इस कथन पर अपनी प्रतिक्रिया दें:",
+  "mapping_voting_progress": "{total} में से {voted}",
   "mapping_preview_position": "{total} में से {current}",
   "mapping_preview_next_in_second": "1 सेकंड में अगला",
   "mapping_preview_complete": "आपने सभी कथन देख लिए हैं!",

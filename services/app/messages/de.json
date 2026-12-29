@@ -2077,6 +2077,7 @@
   "draft_preview_setup": "Einrichtung",
   "draft_preview_analysis": "Analyse",
   "mapping_preview_respond": "Antworten Sie auf folgende Aussage:",
+  "mapping_voting_progress": "{voted} von {total}",
   "mapping_preview_position": "{current} von {total}",
   "mapping_preview_next_in_second": "Weiter in 1 Sek.",
   "mapping_preview_complete": "Sie sind auf dem neuesten Stand!",

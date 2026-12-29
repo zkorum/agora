@@ -61,7 +61,8 @@
 <div class="@container/votes min-w-0">
   <div
     class="
-      mx-auto grid w-full max-w-104 grid-cols-[repeat(3,1fr)] gap-x-0.5
+      grid w-full max-w-104 grid-cols-[repeat(3,1fr)] gap-x-0.5
+      max-sm:mx-auto
       @min-[19rem]/votes:gap-x-1
       @min-[22rem]/votes:gap-x-2
       @min-[26rem]/votes:gap-x-4

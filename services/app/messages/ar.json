@@ -1708,6 +1708,7 @@
   "draft_preview_setup": "الإعداد",
   "draft_preview_analysis": "التحليل",
   "mapping_preview_respond": "أجب عن العبارة التالية:",
+  "mapping_voting_progress": "{voted} من {total}",
   "mapping_preview_position": "{current} من {total}",
   "mapping_preview_next_in_second": "التالي بعد ثانية",
   "mapping_preview_complete": "اطّلعت على جميع العبارات!",

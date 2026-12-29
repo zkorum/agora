@@ -1530,6 +1530,7 @@ export async function updateConversation({
                 ? undefined
                 : await fetchOpinionsByOpinionSlugIdList({
                       db: tx,
+                      audience: "editor",
                       opinionSlugIdList: preparedChanges.changes
                           .filter((change) => change.action === "edit")
                           .map((change) => change.target.slugId),

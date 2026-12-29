@@ -15,16 +15,16 @@ import type { createContentTranslationAvailabilityService } from "@/service/cont
 import {
     publishMappingOpinion,
     readMappingOpinionOutcome,
+    readMappingPage,
+    readMappingTurn,
     readNextUnansweredOpinion,
 } from "@/service/mappingParticipation.js";
 import {
     deleteOpinionBySlugId,
     fetchCommentStatsByConversationSlugId,
     fetchOpinionTargetsBySlugIdList,
-    fetchOpinionsByPostId,
     fetchOpinionsByPostSlugId,
     postNewOpinion,
-    requirePolisConversation,
 } from "@/service/comment.js";
 import { requireSiteModerator } from "./participationReader.js";
 import { editOpinion } from "@/service/opinionEdit.js";
@@ -32,9 +32,7 @@ import { requireOpinionManagement } from "@/service/organizationAuthorization.js
 
 const pageSize = 30;
 
-function toOpinionPage(
-    result: Awaited<ReturnType<typeof fetchOpinionsByPostId>>,
-) {
+function toOpinionPage(result: Awaited<ReturnType<typeof readMappingPage>>) {
     const allItems = Array.from(result.items.values());
     const items = allItems.slice(0, pageSize);
     const lastItem = items.at(-1);
@@ -209,31 +207,45 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
         },
     });
 
-    api.route({
-        method: "POST",
-        url: "/opinion/next-unanswered",
-        schema: {
-            body: Dto.fetchNextUnansweredOpinionRequest,
-            response: { 200: Dto.fetchNextUnansweredOpinionResponse },
+    for (const { url, response, read } of [
+        {
+            url: "/opinion/next-unanswered",
+            response: Dto.fetchNextUnansweredOpinionResponse,
+            read: readNextUnansweredOpinion,
         },
-        handler: async (request, reply) => {
-            reply.header("Cache-Control", "private, no-store");
-            const personalizationUserId =
-                await auth.getOptionalReaderId(request);
-            return await readNextUnansweredOpinion({
-                db,
-                userId: personalizationUserId,
-                request: request.body,
-                resolveDisplayContentPreferences: ({ db: database }) =>
-                    getDisplayContentPreferencesForConversation({
-                        database,
-                        conversationSlugId: request.body.conversationSlugId,
-                        personalizationUserId,
-                        ...readerLanguage(request),
-                    }),
-            });
+        {
+            url: "/conversation/participant/mapping/turn",
+            response: Dto.mappingTurnResponse,
+            read: readMappingTurn,
         },
-    });
+    ]) {
+        api.post(
+            url,
+            {
+                schema: {
+                    body: Dto.fetchNextUnansweredOpinionRequest,
+                    response: { 200: response },
+                },
+            },
+            async (request, reply) => {
+                reply.header("Cache-Control", "private, no-store");
+                const personalizationUserId =
+                    await auth.getOptionalReaderId(request);
+                return await read({
+                    db,
+                    userId: personalizationUserId,
+                    request: request.body,
+                    resolveDisplayContentPreferences: ({ db: database }) =>
+                        getDisplayContentPreferencesForConversation({
+                            database,
+                            conversationSlugId: request.body.conversationSlugId,
+                            personalizationUserId,
+                            ...readerLanguage(request),
+                        }),
+                });
+            },
+        );
+    }
 
     api.route({
         method: "POST",
@@ -246,27 +258,18 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
             reply.header("Cache-Control", "private, no-store");
             const personalizationUserId =
                 await auth.getOptionalReaderId(request);
-            const { conversationSlugId, filter, cursor } = request.body;
-            const postId = await requirePolisConversation({
+            const result = await readMappingPage({
                 db,
-                conversationSlugId,
-            });
-            const result = await fetchOpinionsByPostId({
-                db,
-                postId,
-                filterTarget: filter,
-                personalizationUserId,
+                request: request.body,
+                userId: personalizationUserId,
                 limit: pageSize + 1,
-                excludedOpinionSlugIds: [],
-                cursor,
-                displayContentPreferences: {
-                    ...(await getDisplayContentPreferencesForConversation({
-                        conversationSlugId,
+                resolveDisplayContentPreferences: ({ db: database }) =>
+                    getDisplayContentPreferencesForConversation({
+                        database,
+                        conversationSlugId: request.body.conversationSlugId,
                         personalizationUserId,
                         ...readerLanguage(request),
-                    })),
-                    viewerUserId: personalizationUserId,
-                },
+                    }),
             });
             return toOpinionPage(result);
         },
@@ -303,6 +306,7 @@ export const opinionRoutes: FastifyPluginCallbackZod<OpinionOptions> = (
             const viewerUserId = await auth.getOptionalReaderId(request);
             return await fetchOpinionTargetsBySlugIdList({
                 db,
+                audience: "participant",
                 opinionSlugIdList: request.body.opinionSlugIdList,
                 displayContentViewerPreferences: {
                     viewerUserId,

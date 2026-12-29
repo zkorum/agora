@@ -1686,6 +1686,7 @@
   "draft_preview_setup": "Жөндөө",
   "draft_preview_analysis": "Талдоо",
   "mapping_preview_respond": "Төмөнкү пикирге жооп бериңиз:",
+  "mapping_voting_progress": "Жалпы саны: {total}, добуш берилгени: {voted}",
   "mapping_preview_position": "{current} / {total}",
   "mapping_preview_next_in_second": "Кийинкиси 1 секунддан кийин",
   "mapping_preview_complete": "Бардык пикирлерди көрүп чыктыңыз!",

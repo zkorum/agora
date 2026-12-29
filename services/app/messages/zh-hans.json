@@ -1629,6 +1629,7 @@
   "draft_preview_setup": "设置",
   "draft_preview_analysis": "分析",
   "mapping_preview_respond": "请回应以下陈述：",
+  "mapping_voting_progress": "共 {total} 条，已投票 {voted} 条",
   "mapping_preview_position": "第 {current} 条，共 {total} 条",
   "mapping_preview_next_in_second": "1 秒后继续",
   "mapping_preview_complete": "你已看完所有陈述！",

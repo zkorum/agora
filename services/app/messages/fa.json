@@ -1633,6 +1633,7 @@
   "draft_preview_setup": "راه‌اندازی",
   "draft_preview_analysis": "تحلیل",
   "mapping_preview_respond": "به گزارهٔ زیر پاسخ دهید:",
+  "mapping_voting_progress": "{voted} از {total}",
   "mapping_preview_position": "{current} از {total}",
   "mapping_preview_next_in_second": "بعدی در ۱ ثانیه",
   "mapping_preview_complete": "همهٔ گزاره‌ها را دیدید!",

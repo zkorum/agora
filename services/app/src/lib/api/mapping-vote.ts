@@ -11,9 +11,10 @@ import { hasHttpStatus } from "./api-request-error.js";
 import { readerLanguageHeaders } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
+  postApiV1ConversationParticipantMappingBallot,
+  postApiV1ConversationParticipantMappingTurn,
   postApiV1ConversationParticipantMappingVotes,
   postApiV1OpinionFetchPage,
-  postApiV1OpinionNextUnanswered,
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ConversationParticipantFeedbackResponse,
@@ -22,7 +23,6 @@ import type {
 } from "./generated/types.gen.js";
 import { readUncachedOutcome, safeReadRetry } from "./safe-read-retry.js";
 
-// Keep in step with the next-unanswered request limit.
 export const MAX_MAPPING_OPINION_EXCLUSIONS = 100;
 
 export type MappingOpinion = PostApiV1OpinionFetchPageResponse["items"][number];
@@ -268,12 +268,14 @@ export function mappingOpinionPageOptions({
   });
 }
 
-export function mappingVotesOptions({
+export function mappingBallotOptions({
+  opinionSlugIds,
   client,
   conversationSlugId,
   viewerId,
   active,
 }: {
+  opinionSlugIds: () => readonly string[];
   client: Client | undefined;
   conversationSlugId: string;
   viewerId: string | undefined;
@@ -281,21 +283,38 @@ export function mappingVotesOptions({
 }) {
   return queryOptions({
     queryKey: ["mapping-votes", conversationSlugId, viewerId],
-    enabled: active && client !== undefined && viewerId !== undefined,
-    // Vote history can finish before the statement cards first observe it.
+    enabled: active && client !== undefined,
     notifyOnChangeProps: "all",
     gcTime: 0,
     ...safeReadRetry,
     refetchOnReconnect: true,
     async queryFn({ signal }) {
-      if (!client || !viewerId) throw new Error("Missing Mapping vote reader");
+      if (!client) throw new Error("Missing Mapping ballot reader");
       const startedAt = performance.now();
-      const votes = await fetchMappingVotes({
-        client,
-        conversationSlugId,
-        signal,
-      });
-      return votes === null ? null : { startedAt, votes };
+      const requested = new Set<string>();
+      if (viewerId) {
+        for (const slug of opinionSlugIds()) {
+          requested.add(slug);
+          if (requested.size === MAX_MAPPING_OPINION_EXCLUSIONS) break;
+        }
+      }
+      try {
+        const { data } = await postApiV1ConversationParticipantMappingBallot({
+          client,
+          body: {
+            conversationSlugId,
+            includeVotes: !!viewerId,
+            opinionSlugIds: [...requested],
+          },
+          signal,
+          cache: "no-store",
+          throwOnError: true,
+        });
+        return { startedAt, requested, ...data };
+      } catch (error) {
+        if (!signal.aborted && denied(error)) return null;
+        throw error;
+      }
     },
   });
 }
@@ -335,7 +354,7 @@ export function nextMappingOpinionOptions({
     refetchOnReconnect: true,
     async queryFn({ signal }) {
       if (!client) throw new Error("Missing Mapping read client");
-      const { data } = await postApiV1OpinionNextUnanswered({
+      const { data } = await postApiV1ConversationParticipantMappingTurn({
         client,
         body: {
           conversationSlugId,
@@ -358,42 +377,27 @@ export async function readPersistedMappingVotes({
   conversationSlugId,
   signal,
 }: {
-  opinionSlugIds?: string[];
+  opinionSlugIds: string[];
   client: Client;
   conversationSlugId: string;
   signal: AbortSignal;
 }) {
   return await readUncachedOutcome({
     signal,
-    read: () =>
-      fetchMappingVotes({ client, conversationSlugId, signal, opinionSlugIds }),
+    read: async () => {
+      try {
+        const { data } = await postApiV1ConversationParticipantMappingVotes({
+          client,
+          body: { conversationSlugId, opinionSlugIds },
+          signal,
+          cache: "no-store",
+          throwOnError: true,
+        });
+        return data;
+      } catch (error) {
+        if (!signal.aborted && denied(error)) return null;
+        throw error;
+      }
+    },
   });
-}
-
-async function fetchMappingVotes({
-  opinionSlugIds,
-  client,
-  conversationSlugId,
-  signal,
-}: {
-  opinionSlugIds?: string[];
-  client: Client;
-  conversationSlugId: string;
-  signal: AbortSignal;
-}) {
-  try {
-    const { data } = await postApiV1ConversationParticipantMappingVotes({
-      client,
-      body: { conversationSlugId, opinionSlugIds },
-      signal,
-      cache: "no-store",
-      throwOnError: true,
-    });
-    return data;
-  } catch (error) {
-    // Both history and targeted confirmation use the same authorization.
-    // An empty array would instead mean a successful read with no votes.
-    if (!signal.aborted && denied(error)) return null;
-    throw error;
-  }
 }

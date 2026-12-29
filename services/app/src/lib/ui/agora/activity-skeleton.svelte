@@ -111,6 +111,7 @@
           <div
             class="
               grid w-full max-w-104 grid-cols-3 gap-2
+              max-sm:mx-auto
               sm:gap-4
             "
           >

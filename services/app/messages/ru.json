@@ -1690,6 +1690,7 @@
   "draft_preview_setup": "Настройка",
   "draft_preview_analysis": "Анализ",
   "mapping_preview_respond": "Как вы относитесь к этому высказыванию?",
+  "mapping_voting_progress": "{voted} из {total}",
   "mapping_preview_position": "{current} из {total}",
   "mapping_preview_next_in_second": "Далее через 1 с",
   "mapping_preview_complete": "Вы просмотрели все высказывания!",

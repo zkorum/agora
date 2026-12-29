@@ -503,6 +503,7 @@ export async function editOpinion({
             // policy-derived translation controls, without a replica follow-up.
             const displayed = await fetchOpinionsByOpinionSlugIdList({
                 db: tx,
+                audience: "editor",
                 opinionSlugIdList: [opinion.slugId],
                 displayContentViewerPreferences: {
                     viewerUserId: userId,

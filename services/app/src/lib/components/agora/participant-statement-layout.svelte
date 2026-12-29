@@ -150,9 +150,9 @@
     {dir}
     class={[
       `
-        @container/statement-toolbar -mt-4 box-content flex min-h-11 max-w-full
+        @container/statement-toolbar -mt-6 box-content flex min-h-11 max-w-full
         min-w-0 items-center gap-2 py-1
-        md:justify-end md:border-b md:bg-sky-off-white
+        md:-mt-4 md:justify-end md:border-b md:bg-sky-off-white
       `,
       pinnedHeight > 0 &&
         "sticky top-(--analysis-sticky-top) z-10 bg-sky-off-white",
@@ -250,6 +250,7 @@
     {/if}
     {#if controls.add}
       <ParticipantStatementButton
+        variant="outline"
         add={controls.add}
         class="max-md:order-2 max-md:ms-auto max-md:max-w-1/2 max-md:shrink-0"
         bind:composerTrigger
@@ -261,7 +262,7 @@
   class={[
     showToolbar &&
       `
-        mt-2
+        md:mt-2
         [&_:is(button,input,a,[tabindex])]:scroll-mt-[calc(var(--analysis-sticky-top,0px)+var(--statement-sticky-height)+6px)]
       `,
   ]}
