@@ -39,6 +39,7 @@ export function surveyGeographyOptions(body: GeographyRequest) {
     queryKey: ["survey-geography", locale, body],
     queryFn: ({ signal }) => readGeography({ body, signal, locale }),
     staleTime: body.edition ? Infinity : 60_000,
+    refetchOnReconnect: true,
     ...safeReadRetry,
   });
 }

@@ -261,6 +261,8 @@
         "conversation_export_disclosure"
     ],
     "conversation-seed-opinions": [
+        "conversation_inbox",
+        "inbox_contribution",
         "conversation_analysis_close",
         "polis_analysis_close",
         "polis_analysis_close_generation",
@@ -393,6 +395,7 @@
         "analysis_snapshot_result",
         "user",
         "gathering_config",
+        "gathering_stats",
         "gathering_response",
         "project_organization_ownership",
         "media_asset",
@@ -518,6 +521,7 @@
         "zk_passport"
     ],
     "auth-otp": [
+        "inbox_receipt",
         "survey_export_answer",
         "participant_moderation",
         "survey_answer_option",

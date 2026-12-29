@@ -1223,7 +1223,6 @@
       label: m.app_nav_notifications(),
       icon: "bell",
       group: "updates",
-      // The API counts unread rows on the newest page, not across the inbox.
       badge:
         inbox.badgeCount > 9
           ? `${formatExactAmount(9)}+`

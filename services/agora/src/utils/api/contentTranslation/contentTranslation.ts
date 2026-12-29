@@ -7,9 +7,9 @@ import type {
 } from "src/shared/types/dto";
 import { Dto } from "src/shared/types/dto";
 import { TURNSTILE_CHALLENGE_REQUIRED } from "src/shared/types/turnstile";
+import { parseRetryAfterMs } from "src/shared/utils/sseBackoff";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useLanguageStore } from "src/stores/language";
-import { parseRetryAfterMs } from "src/utils/sse/backoff";
 import type { z } from "zod";
 
 import { api } from "../client";

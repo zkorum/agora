@@ -3,14 +3,23 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import { snapshot } from "$app/navigation";
+  import ConversationTypeGuide from "$components/shared/conversation-type-guide.svelte";
+  import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
   import { formatAmount } from "$logic/shared/format-amount.js";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
+  import SectionHeading from "$ui/landing/section-heading.svelte";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ComparisonTable from "./comparison-table.svelte";
+  import {
+    comparisonMessages,
+    comparisonPath,
+  } from "./faq-comparison-content.js";
   import { getFaqContent } from "./faq-content.js";
   import { facilitationSkillFilename, facilitationSkillHref } from "./links.js";
-  import PrioritizationMethodPicker from "./prioritization-method-picker.svelte";
 
   let { prioritizationExamples }: { prioritizationExamples: Snippet } =
     $props();
@@ -46,29 +55,51 @@
     return segments.length > 0 ? segments : [{ text: answer }];
   }
 
-  function isExternalHref(href: string) {
-    return href.startsWith("http");
-  }
-
   function getSegmentHref(href: string) {
     return href.startsWith("/") ? localizeHref(href) : href;
   }
 
-  const faqContent = $derived(getFaqContent(getLocale()));
-  const faqGroups = $derived(faqContent.groups);
+  const faqGroups = $derived(getFaqContent(getLocale()).groups);
+
+  let faq: HTMLElement;
+  snapshot({
+    id: "landing-faq",
+    capture: () => ({
+      open: Array.from(faq.querySelectorAll("details"), (item) => item.open),
+      href: faq.querySelector<HTMLAnchorElement>("a:focus")?.href,
+      top: window.scrollY,
+    }),
+    restore: ({ open, href, top }) => {
+      faq.querySelectorAll("details").forEach((item, index) => {
+        item.open = open[index] ?? false;
+      });
+      if (open.some(Boolean) && window.scrollY !== top) {
+        window.scrollTo({ top, behavior: "instant" });
+      }
+      if (!href) return;
+      Array.from(faq.querySelectorAll("a"))
+        .find((link) => link.href === href && link.getClientRects().length > 0)
+        ?.focus();
+    },
+  });
 </script>
 
 {#snippet linkedText(answer: string)}
   {#each parseAnswer(answer) as segment, segmentIndex (segmentIndex)}
-    {#if segment.href}
+    {#if segment.href && /^https?:\/\//.test(segment.href)}
+      <ExternalTextLink
+        href={segment.href}
+        class="font-semibold text-brand-purple underline underline-offset-2"
+      >
+        {segment.text}
+      </ExternalTextLink>
+    {:else if segment.href}
       {@const isSkillDownload = segment.href === facilitationSkillHref}
       <a
         href={isSkillDownload
           ? facilitationSkillHref
           : getSegmentHref(segment.href)}
         download={isSkillDownload ? facilitationSkillFilename : undefined}
-        target={isExternalHref(segment.href) ? "_blank" : undefined}
-        rel={isExternalHref(segment.href) ? "noreferrer" : undefined}
         class="font-semibold text-brand-purple underline underline-offset-2"
       >
         {segment.text}
@@ -79,28 +110,13 @@
   {/each}
 {/snippet}
 
-<section
-  id="faq"
-  class="
-    scroll-mt-24 px-4 py-12
-    sm:px-8
-    md:py-20
-  "
->
+<section bind:this={faq} id="faq" class="scroll-mt-24">
   <div class="mx-auto max-w-[1120px]">
-    <div
-      class="
-        mb-6
-        md:mb-8
-      "
-    >
-      <Text element="h2" size="title-sm" weight="bold">
-        <GradientText>{m.faq_label()}</GradientText>
-      </Text>
-    </div>
+    <SectionHeading label={m.faq_label()} />
 
-    <div class="border-y border-border">
+    <div>
       {#each faqGroups as group (group.title)}
+        {@const count = formatAmount(group.items.length)}
         <FaqDisclosure level="group" label={group.title}>
           {#snippet heading()}
             <span>
@@ -110,18 +126,19 @@
               <Text
                 element="span"
                 size="xs"
-                weight="bold"
+                weight="medium"
                 class="mt-1 block text-muted-foreground"
               >
-                {formatAmount(group.items.length)}
-                {faqContent.questionCountLabel}
+                {group.items.length === 1
+                  ? m.project_survey_one_question({ count })
+                  : m.project_survey_many_questions({ count })}
               </Text>
             </span>
           {/snippet}
 
           <div
             class="
-              px-2 pb-2
+              px-5 pb-2
               sm:px-6
             "
           >
@@ -132,10 +149,12 @@
                     {item.question}
                   </Text>
                 {/snippet}
-                {#each item.answer.split("\n\n") as paragraph, index (index)}
+                {#each item.answer
+                  .split("\n\n")
+                  .filter(Boolean) as paragraph, index (index)}
                   <Text
                     size="base"
-                    class="mt-4 max-w-[820px] text-secondary-foreground"
+                    class="mt-3 max-w-[820px] text-secondary-foreground"
                   >
                     {@render linkedText(paragraph)}
                   </Text>
@@ -156,6 +175,11 @@
                     {/each}
                   </ul>
                 {/if}
+                {#if item.conversationGuide}
+                  <div class="mt-4 max-w-[820px]">
+                    <ConversationTypeGuide />
+                  </div>
+                {/if}
                 {#if item.closing}
                   {#each item.closing.split("\n\n") as paragraph, index (index)}
                     <Text
@@ -168,75 +192,35 @@
                     </Text>
                   {/each}
                 {/if}
-                {#if item.prioritizationGuide}
+                {#if item.prioritizationGuide === "examples"}
                   {@render prioritizationExamples()}
-                  <PrioritizationMethodPicker />
+                {:else if item.prioritizationGuide === "picker"}
+                  <PrioritizationMethodPicker showHeading={false} />
                 {/if}
                 {#if item.comparison}
-                  <div
-                    class="
-                      mt-6 overflow-hidden rounded-xl border border-border
-                    "
-                  >
-                    <table
+                  {@const articlePath = localizeHref(comparisonPath)}
+                  <div class="mt-6">
+                    <ComparisonTable
+                      table={item.comparison}
+                      caption={item.question}
+                      targetBasePath={articlePath}
+                    />
+                    <a
+                      href={articlePath}
                       class="
-                        w-full table-fixed border-collapse text-start text-sm
-                        wrap-break-word
+                        mt-3 inline-flex items-center gap-2 py-2 font-semibold
+                        text-brand-purple underline underline-offset-4
                       "
                     >
-                      <caption class="sr-only">{item.question}</caption>
-                      <thead class="bg-gradient-light-purple/20">
-                        <tr>
-                          <th
-                            scope="col"
-                            class="
-                              w-[44%] px-2 py-3 font-semibold text-foreground
-                              sm:px-4
-                            "
-                          >
-                            {item.comparison.firstColumnLabel}
-                          </th>
-                          {#each item.comparison.columns as column (column)}
-                            <th
-                              scope="col"
-                              class="
-                                w-[28%] border-s border-border px-2 py-3
-                                font-semibold text-foreground
-                                sm:px-4
-                              "
-                            >
-                              {column}
-                            </th>
-                          {/each}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {#each item.comparison.rows as row (row.feature)}
-                          <tr class="border-t border-border align-top">
-                            <th
-                              scope="row"
-                              class="
-                                px-2 py-3 font-medium text-foreground
-                                sm:px-4
-                              "
-                            >
-                              {row.feature}
-                            </th>
-                            {#each row.values as value, valueIndex (valueIndex)}
-                              <td
-                                class="
-                                  border-s border-border px-2 py-3
-                                  text-secondary-foreground
-                                  sm:px-4
-                                "
-                              >
-                                {value}
-                              </td>
-                            {/each}
-                          </tr>
-                        {/each}
-                      </tbody>
-                    </table>
+                      {comparisonMessages[getLocale()].fullLink}
+                      <span
+                        aria-hidden="true"
+                        class="
+                          icon-[lucide--arrow-right] size-5 shrink-0
+                          rtl:rotate-180
+                        "
+                      ></span>
+                    </a>
                   </div>
                 {/if}
               </FaqDisclosure>

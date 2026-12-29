@@ -1308,7 +1308,7 @@ class Organization(Base):
     __tablename__ = "organization"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    slug_id: Mapped[str] = mapped_column(String(22), default=lambda: token_urlsafe(16))
+    slug_id: Mapped[str] = mapped_column(String(7), default=lambda: token_urlsafe(5))
     slug: Mapped[str] = mapped_column(String(65))
     display_name: Mapped[str] = mapped_column(String(65))
     default_language_code: Mapped[DisplayLanguageCode] = mapped_column(

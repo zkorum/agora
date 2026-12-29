@@ -53,6 +53,38 @@
       ? undefined
       : contacts.data,
   );
+  const needsPolicy = $derived(contactDetails && !contactDetails.maskedPhone);
+  const recovery = $derived.by(() => {
+    const failures: { message: string; loading: boolean; retry: () => void }[] =
+      [];
+    if (account.retryUsername)
+      failures.push({
+        message: m.account_username_load_failed(),
+        loading: account.usernameFetching,
+        retry: account.retryUsername,
+      });
+    if (showReadRetry(contacts))
+      failures.push({
+        message: m.account_contacts_load_failed(),
+        loading: contacts.isFetching,
+        retry: () => void contacts.refetch({ cancelRefetch: false }),
+      });
+    if (needsPolicy && showReadRetry(policy))
+      failures.push({
+        message: m.auth_phone_policy_load_failed(),
+        loading: policy.isFetching,
+        retry: () => void policy.refetch({ cancelRefetch: false }),
+      });
+    if (!failures.length) return undefined;
+    if (failures.length === 1) return failures[0];
+    return {
+      message: m.account_details_load_failed(),
+      loading: failures.some((failure) => failure.loading),
+      retry() {
+        for (const failure of failures) failure.retry();
+      },
+    };
+  });
   let credentialForm = $state<{ enteringCode(): boolean }>();
   export function enteringCode() {
     return credentialForm?.enteringCode() ?? false;
@@ -150,60 +182,37 @@
       onattached={attached}
     />{/key}
 {:else}
-  <dl class="divide-y divide-sky-lighter" aria-busy={contacts.isLoading}>
-    {@render detail(
-      m.settings_username(),
-      account.username,
-      "username",
-      !!account.username,
-      m.settings_change_username(),
-    )}
-    {#if contactDetails}{@render detail(
-        m.email_label(),
-        contactDetails.email,
-        "add-email",
-        !contactDetails.email,
-        m.notification_add_email(),
-      )}{/if}
-    {#if contactDetails && (contactDetails.maskedPhone !== undefined || countries.length)}{@render detail(
-        m.auth_phone(),
-        contactDetails.maskedPhone,
-        "add-phone",
-        !contactDetails.maskedPhone,
-        m.settings_add_phone(),
-      )}{/if}
-  </dl>
-  {@const retryContacts = showReadRetry(contacts)}
-  {@const retryPolicy = showReadRetry(policy)}
-  {#if (contacts.isLoading && !retryContacts) || (!contactDetails?.maskedPhone && policy.isLoading && !retryPolicy)}
+  {#if recovery}
+    <ReadRetry {...recovery} />
+  {:else if contacts.isLoading || (needsPolicy && policy.isLoading)}
     <LoadingStatus label={m.selector_loading()} />
+  {:else if !account.username}
+    <LoadingStatus label={m.auth_username_loading()} />
   {/if}
-  {#if !contactDetails?.maskedPhone && retryPolicy}
-    <ReadRetry
-      message={m.auth_request_error()}
-      loading={policy.isFetching}
-      retry={() => void policy.refetch()}
-    />
-  {/if}
-  {#if retryContacts}
-    <ReadRetry
-      message={m.auth_request_error()}
-      loading={contacts.isFetching}
-      retry={() => void contacts.refetch()}
-    />
-  {/if}
-  {#if !account.username}
-    {#if account.retryUsername}
-      <p role="status">{m.auth_request_error()}</p>
-      <Button
-        variant="neutral"
-        size="control"
-        class="self-start"
-        onclick={account.retryUsername}>{m.auth_retry()}</Button
-      >
-    {:else}
-      <LoadingStatus label={m.auth_username_loading()} />
-    {/if}
+  {#if !!account.username || !!contactDetails}
+    <dl class="divide-y divide-sky-lighter" aria-busy={contacts.isLoading}>
+      {#if account.username}{@render detail(
+          m.settings_username(),
+          account.username,
+          "username",
+          true,
+          m.settings_change_username(),
+        )}{/if}
+      {#if contactDetails}{@render detail(
+          m.email_label(),
+          contactDetails.email,
+          "add-email",
+          !contactDetails.email,
+          m.notification_add_email(),
+        )}{/if}
+      {#if contactDetails && (contactDetails.maskedPhone !== undefined || countries.length)}{@render detail(
+          m.auth_phone(),
+          contactDetails.maskedPhone,
+          "add-phone",
+          !contactDetails.maskedPhone,
+          m.settings_add_phone(),
+        )}{/if}
+    </dl>
   {/if}
   <div class="divide-y divide-sky-lighter border-y border-sky-lighter">
     {@render listLink("sessions", m.sessions_title())}

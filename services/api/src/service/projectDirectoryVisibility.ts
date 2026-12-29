@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
 import { projectTable } from "@/shared-backend/schema.js";
@@ -76,6 +77,12 @@ export async function setProjectDirectoryVisibility({
                         updatedAt: new Date(),
                     })
                     .where(eq(projectTable.id, project.id));
+                await recordProjectEvent({
+                    tx,
+                    projectId: project.id,
+                    actorId: userId,
+                    kind: request.directoryVisibility,
+                });
             }
             return { directoryVisibility: request.directoryVisibility };
         },

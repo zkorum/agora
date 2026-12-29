@@ -1,3 +1,4 @@
+import { insertWithShortPublicId } from "../shortPublicId.js";
 import { legacyTranslationAccess } from "../legacyFeatureAccess.js";
 import { closedInvitationDelivery } from "../organizationInvitationEmail.js";
 import { endLockedMembership } from "../organizationMemberRoster.js";
@@ -541,25 +542,26 @@ export async function createOrganization({
                     ? null
                     : imagePath;
             const normalizedWebsiteUrl = websiteUrl ?? null;
-            const insertedOrganizations = await tx
-                .insert(organizationTable)
-                .values({
-                    slug: organizationSlug,
-                    displayName: organizationName,
-                    defaultLanguageCode,
-                    directoryVisibility: "listed",
-                    imagePath: normalizedImagePath,
-                    isFullImagePath: isFullImagePath,
-                    websiteUrl: normalizedWebsiteUrl,
-                    description: description,
-                })
-                .returning({ organizationId: organizationTable.id });
-            const insertedOrganization = insertedOrganizations.at(0);
-            if (insertedOrganization === undefined) {
-                throw httpErrors.internalServerError(
-                    "Failed to create organization",
-                );
-            }
+            const insertedOrganization = await insertWithShortPublicId(
+                (slugId) =>
+                    tx
+                        .insert(organizationTable)
+                        .values({
+                            slugId,
+                            slug: organizationSlug,
+                            displayName: organizationName,
+                            defaultLanguageCode,
+                            directoryVisibility: "listed",
+                            imagePath: normalizedImagePath,
+                            isFullImagePath: isFullImagePath,
+                            websiteUrl: normalizedWebsiteUrl,
+                            description: description,
+                        })
+                        .onConflictDoNothing({
+                            target: organizationTable.slugId,
+                        })
+                        .returning({ organizationId: organizationTable.id }),
+            );
 
             await tx.insert(organizationLocalizationTable).values({
                 organizationId: insertedOrganization.organizationId,

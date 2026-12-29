@@ -342,6 +342,15 @@ CREATE TABLE "guest_sign_in" (
 	CONSTRAINT "guest_sign_in_state" CHECK ((((("state" = 'review') and (("credential_id" is not null)) and (("guest_user_id" is not null)) and (("user_id" is not null)) and ("guest_user_id" <> "user_id"))) or ((("state" = 'merged') and (("credential_id" is null)) and (("guest_user_id" is not null)) and (("user_id" is not null)) and ("guest_user_id" <> "user_id"))) or ((("state" = 'deleted') and (("credential_id" is null)) and (("guest_user_id" is null)) and (("user_id" is not null)))) or ((("state" = 'cancelled') and (("credential_id" is null)) and (("guest_user_id" is null)) and (("user_id" is null))))))
 );
 
+CREATE TABLE "inbox_receipt" (
+	"user_id" uuid,
+	"conversation_id" integer,
+	"kind" text,
+	"revision" bigint NOT NULL,
+	"previous_revision" bigint DEFAULT 0 NOT NULL,
+	CONSTRAINT "inbox_receipt_pkey" PRIMARY KEY("user_id","conversation_id","kind")
+);
+
 CREATE TABLE "notification_contribution_decision" (
 	"notification_id" integer PRIMARY KEY,
 	"decision" text NOT NULL,

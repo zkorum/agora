@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import { isDeepStrictEqual } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
@@ -272,6 +273,24 @@ export async function applyPublishedParticipationSettings({
     const email = preferences?.changes.conversationEmailUpdateEnabledOverride;
     const emailChanged = email !== undefined && email !== row.conversationOverrideEnabled;
     const participationChanged = !isDeepStrictEqual(choice, settings.choice);
+    const requirementsChanged =
+        effectiveParticipationMode !== settings.effectiveParticipationMode;
+    if (
+        requirementsChanged ||
+        (approval &&
+            (approval.override ?? row.projectDefault) !==
+                (row.override ?? row.projectDefault))
+    ) {
+        await recordProjectEvent({
+            tx,
+            actorId: userId,
+            conversationId: row.conversationId,
+            projectId: row.projectId,
+            kind: requirementsChanged
+                ? "participation_changed"
+                : "approval_changed",
+        });
+    }
     if (emailChanged || participationChanged)
         requireEmailParticipation({
             participationMode: effectiveParticipationMode,

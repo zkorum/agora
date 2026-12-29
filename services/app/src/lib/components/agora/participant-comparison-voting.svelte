@@ -17,12 +17,13 @@
     BwsSelection,
     ParticipationCompletion,
   } from "$ui/agora/view-types.js";
-  import ConfirmationActions from "$ui/shared/confirmation-actions.svelte";
+  import Button from "$ui/shared/button.svelte";
 
   import type {
     ComparisonAnswer,
     RankingMode,
   } from "../../../../../shared/src/types/zod.js";
+  import { planComparisonEdit } from "../../../../../shared/src/utils/comparisonRevision.js";
   import type { ParticipantComparisonFilter } from "./participant-comparison-filter.js";
   import {
     type EditLocalStatement,
@@ -32,10 +33,17 @@
   import ParticipantOpinionActionDialog from "./participant-opinion-action-dialog.svelte";
   import PrioritizationHelp from "./prioritization-help.svelte";
   import type { LocalStatementSubmission } from "./view-types.js";
+  import VoteConfirmation from "./vote-confirmation.svelte";
 
   interface OfferedTask {
     id: string;
     candidates: readonly PrioritizationAnalysisItem[];
+  }
+
+  type Advance = (ready: boolean) => void;
+  interface Revision {
+    answer: ComparisonAnswer | null;
+    plan: ReturnType<typeof planComparisonEdit>;
   }
 
   let {
@@ -87,7 +95,7 @@
     const tasks: OfferedTask[] = nextTask ? [nextTask] : [];
     const rounds: ComparisonAnswer[] = [];
     const draft: BwsSelection = {};
-    const correction: { choice?: BwsSelection } = {};
+    const review: { draft?: BwsSelection; pending?: Revision } = {};
     const ballot = $state({
       session,
       tasks,
@@ -95,7 +103,8 @@
       draft,
       step: session.initialStep,
       position: 0,
-      correction,
+      fresh: true,
+      review,
     });
     return ballot;
   });
@@ -112,13 +121,14 @@
       ? comparison.rounds[comparison.position]
       : undefined,
   );
-  const correction = $derived(comparison.correction.choice);
-  const selection = $derived(correction ?? committed ?? comparison.draft);
-  const discardCount = $derived(
-    comparison.rounds.length - comparison.position - 1,
+  const pending = $derived(comparison.review.pending);
+  const reviewingBws = $derived(
+    method === "bws" && !!committed && !comparison.fresh,
   );
-  const cancelId = $props.id();
-  let correctionTrigger: HTMLElement | undefined;
+  const dirty = $derived(comparison.review.draft !== undefined);
+  const selection = $derived(
+    comparison.review.draft ?? committed ?? comparison.draft,
+  );
   const submittedById = $derived(
     new Map(participant?.submissions.map((item) => [item.id, item])),
   );
@@ -154,89 +164,124 @@
   const instruction = $derived(
     method === "pairwise"
       ? m.participant_comparison_pairwise_advance()
-      : m.participant_comparison_bws_advance(),
+      : dirty
+        ? m.participant_comparison_edit_hint()
+        : reviewingBws
+          ? m.participant_comparison_saved_hint()
+          : m.participant_comparison_bws_advance(),
   );
 
-  const forwardDisabled = $derived(
-    !!correction ||
-      (!committed && (advancePaused || !isCompleteSelection(selection))),
-  );
+  let deck = $state.raw<{
+    advanceSaved: () => void;
+    focusCard: () => void;
+  }>();
 
-  async function resolveCorrection(accept: boolean) {
-    if (!correction || (accept && advancePaused)) return;
-    const choice = correction;
-    comparison.correction.choice = undefined;
-    if (accept) {
-      revise(choice);
-      if (isCompleteSelection(choice)) moveComparison(comparison.position + 1);
-    }
+  async function applyRevision({ answer, plan }: Revision) {
+    if (advancePaused) return;
+    const { position, tasks, rounds } = comparison;
+    const discarded = new Set(plan.discardedPositions);
+    const retained = rounds.flatMap((round, index) => {
+      if (index === position) return answer ? [answer] : [];
+      return discarded.has(index) ? [] : [round];
+    });
+    const session = createParticipantComparisonSession({
+      method,
+      items,
+      rounds: retained,
+    });
+    const step = session.initialStep;
+    const offers = tasks.filter(
+      (_, index) =>
+        index < rounds.length &&
+        !discarded.has(index) &&
+        (index !== position || answer !== null),
+    );
+    if (step.nextTask) offers.push(step.nextTask);
+    if (step.nextTask?.id !== tasks[rounds.length]?.id) comparison.draft = {};
+    comparison.review = {};
+    comparison.session = session;
+    comparison.rounds = retained;
+    comparison.tasks = offers;
+    comparison.step = step;
+    moveComparison(plan.position);
+    if (!answer) return;
+    const savedTask = currentTask;
     await tick();
-    if (correctionTrigger?.isConnected) correctionTrigger.focus();
-    else participant?.focusFallback()?.focus();
+    if (currentTask === savedTask) deck?.advanceSaved();
   }
 
-  async function updateChoice({
+  function revise(choice: BwsSelection) {
+    if (!committed || pending || advancePaused) return;
+    const answer = isCompleteSelection(choice)
+      ? { set: committed.set, best: choice.best, worst: choice.worst }
+      : null;
+    const plan = planComparisonEdit({
+      items: items.map(({ id }) => id),
+      history: comparison.rounds.map((answer, position) => ({
+        answer,
+        position,
+      })),
+      position: comparison.position,
+      answer,
+    });
+    const revision = { answer, plan };
+    if (!answer || method === "pairwise" || plan.discardedPositions.length)
+      comparison.review.pending = revision;
+    else void applyRevision(revision);
+  }
+
+  function updateChoice({
     task,
     choice,
     advance,
   }: {
     task: OfferedTask;
     choice: BwsSelection;
-    advance: (ready: boolean) => void;
+    advance: Advance;
   }) {
-    if (advancePaused || correction || currentTask !== task) return;
+    if (advancePaused || pending || currentTask !== task) return;
     const { best, worst } = choice;
     if (best === selection.best && worst === selection.worst) return;
-    if (committed && discardCount > 0) {
-      // Replaying the session drops later answers. Don't touch the ranking,
-      // saved choices or unfinished frontier until the participant confirms.
-      advance(false);
-      const active = document.activeElement;
-      correctionTrigger = active instanceof HTMLElement ? active : undefined;
-      comparison.correction.choice = { best, worst };
-      await tick();
-      document.getElementById(cancelId)?.focus();
+    advance(false);
+    if (committed && !comparison.fresh) {
+      if (method === "pairwise") revise(choice);
+      else
+        comparison.review.draft =
+          best === committed.best && worst === committed.worst
+            ? undefined
+            : choice;
       return;
     }
-    revise({ best, worst });
-    advance(isCompleteSelection(choice));
-  }
-
-  function revise(choice: BwsSelection) {
     if (committed) {
-      // Only a revision invalidates committed comparisons and later offers.
-      const { position } = comparison;
-      const rounds = comparison.rounds.slice(0, position);
+      comparison.rounds.pop();
+      comparison.tasks.length = comparison.position + 1;
       comparison.session = createParticipantComparisonSession({
         method,
         items,
-        rounds,
+        rounds: comparison.rounds,
       });
-      comparison.rounds = rounds;
-      comparison.tasks.length = position + 1;
       comparison.step = comparison.session.initialStep;
     }
-    comparison.draft = choice;
+    if (!isCompleteSelection(choice)) {
+      comparison.draft = choice;
+      return;
+    }
+    const round = {
+      set: task.candidates.map(({ id }) => id),
+      best: choice.best,
+      worst: choice.worst,
+    };
+    const step = comparison.session.advance(round);
+    comparison.rounds.push(round);
+    comparison.draft = {};
+    if (step.nextTask) comparison.tasks.push(step.nextTask);
+    comparison.step = step;
+    advance(true);
   }
 
   function moveComparison(position: number) {
-    comparison.correction.choice = undefined;
-    if (position === comparison.position + 1 && currentTask && !committed) {
-      // Commit only at the frontier. Reviewing existing offers or cancelling
-      // a countdown must not apply the same comparison twice.
-      if (advancePaused || !isCompleteSelection(selection)) return;
-      const round: ComparisonAnswer = {
-        set: currentTask.candidates.map(({ id }) => id),
-        best: selection.best,
-        worst: selection.worst,
-      };
-      const step = comparison.session.advance(round);
-      comparison.rounds.push(round);
-      comparison.draft = {};
-      if (step.nextTask) comparison.tasks.push(step.nextTask);
-      comparison.step = step;
-    }
     comparison.position = position;
+    comparison.fresh = position === comparison.rounds.length;
   }
 </script>
 
@@ -293,6 +338,7 @@
     {/if}
   {:else if comparison.tasks.length}
     <OneAtATime
+      bind:this={deck}
       statements={comparison.tasks}
       bind:requestedPosition={() => comparison.position, moveComparison}
       comparison={{
@@ -300,7 +346,8 @@
         prompt,
         instruction,
         help: participant ? comparisonHelp : undefined,
-        forwardDisabled,
+        backwardDisabled: dirty || !!pending,
+        forwardDisabled: dirty || !!pending || !committed,
         progressPercent: comparison.step.progressPercent,
         completion,
       }}
@@ -313,38 +360,69 @@
           {selection}
           linkedGathering={!!participant?.linkedResponses}
           detailsHeader={participant ? readerHeader : undefined}
-          disabled={paused || !!correction}
+          disabled={paused || !!pending}
           onchange={(choice: BwsSelection, trigger?: HTMLInputElement) => {
             const change = { task, choice, advance };
-            const apply = () => void updateChoice(change);
+            const apply = () => {
+              updateChoice(change);
+            };
             if (!participant || participant.allowParticipation(trigger, apply))
               apply();
           }}
         />
+        {#if reviewingBws}
+          <div class="mt-2 flex flex-wrap justify-end gap-2">
+            {#if dirty}
+              <Button
+                variant="neutral"
+                size="control"
+                onclick={() => {
+                  deck?.focusCard();
+                  comparison.review.draft = undefined;
+                }}>{m.project_create_cancel()}</Button
+              >
+              <Button
+                variant="solid"
+                size="control"
+                disabled={advancePaused || !isCompleteSelection(selection)}
+                onclick={() => {
+                  revise(selection);
+                  if (!pending) deck?.focusCard();
+                }}>{m.conversation_settings_save()}</Button
+              >
+            {:else}
+              <Button
+                variant="quiet"
+                size="control"
+                disabled={advancePaused}
+                onclick={() => {
+                  advance(false);
+                  revise({});
+                }}>{m.participant_comparison_withdraw()}</Button
+              >
+            {/if}
+          </div>
+        {/if}
       {/snippet}
     </OneAtATime>
-    {#if correction}
-      <div
-        class="
-          mt-4 flex min-w-0 flex-wrap items-center gap-2
-          compact-ballot:mt-2
-        "
-      >
-        <p role="status" class="basis-full text-sm wrap-anywhere">
-          {m.participant_comparison_discard({
-            count: formatExactAmount(discardCount),
-          })}
-        </p>
-        <ConfirmationActions
-          {cancelId}
-          cancelLabel={m.project_create_cancel()}
-          confirmLabel={m.participant_comparison_change()}
-          confirmDisabled={advancePaused}
-          oncancel={() => void resolveCorrection(false)}
-          onconfirm={() => void resolveCorrection(true)}
-        />
-      </div>
-    {/if}
+    <VoteConfirmation
+      open={!!pending}
+      title={pending?.answer
+        ? m.participant_comparison_change_title()
+        : m.participant_comparison_withdraw_title()}
+      description={pending?.plan.discardedPositions.length
+        ? m.participant_comparison_conflicts({
+            count: formatExactAmount(pending.plan.discardedPositions.length),
+          })
+        : pending?.answer
+          ? undefined
+          : m.participant_comparison_withdraw_help()}
+      failed={advancePaused}
+      oncancel={() => (comparison.review.pending = undefined)}
+      onconfirm={() => {
+        if (pending) void applyRevision(pending);
+      }}
+    />
   {:else if emptyBallot}
     {@render emptyBallot()}
   {:else}

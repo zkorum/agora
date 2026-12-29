@@ -4,9 +4,9 @@
   import type { LinkedCatalogSource } from "$logic/agora/linked-conversation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
   import Button from "$ui/shared/button.svelte";
+  import { conversationKinds } from "$ui/shared/conversation-kinds.js";
   import Dialog from "$ui/shared/dialog.svelte";
   import SearchableOptionList from "$ui/shared/searchable-option-list.svelte";
 

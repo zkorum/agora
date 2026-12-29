@@ -20,10 +20,10 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import { prioritizationMethodLabel } from "$ui/agora/prioritization-method.js";
   import WorkspaceSwitcher from "$ui/agora/workspace-switcher.svelte";
   import WorkspaceSwitcherRetry from "$ui/agora/workspace-switcher-retry.svelte";
+  import { conversationKinds } from "$ui/shared/conversation-kinds.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import {

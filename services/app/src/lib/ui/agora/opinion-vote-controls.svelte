@@ -2,6 +2,7 @@
   import { RadioGroup } from "bits-ui";
 
   import * as m from "#lib/paraglide/messages.js";
+  import Icon from "$ui/shared/icon.svelte";
 
   import type { OpinionVoteControlsProps } from "./view-types.js";
 
@@ -24,21 +25,21 @@
       label: m.authoring_disagree(),
       color: "bg-yellow-base",
       states:
-        "enabled:not-data-readonly:aria-[checked=false]:hover:bg-yellow-lightest focus-visible:outline-yellow-darkest aria-checked:border-yellow-base aria-checked:bg-yellow-base aria-checked:text-ink-dark",
+        "[--edge:#e19511] [--tint:var(--yellow-lightest)] focus-visible:outline-yellow-darkest aria-checked:text-yellow-darkest",
     },
     {
       value: "pass",
       label: m.authoring_unsure(),
       color: "bg-sky-base",
       states:
-        "enabled:not-data-readonly:aria-[checked=false]:hover:bg-sky-lighter focus-visible:outline-ink-base aria-checked:border-ink-base aria-checked:bg-ink-base aria-checked:text-sky-white",
+        "[--edge:#777482] [--tint:var(--sky-lighter)] focus-visible:outline-ink-base aria-checked:text-ink-base",
     },
     {
       value: "agree",
       label: m.authoring_agree(),
       color: "bg-primary-base",
       states:
-        "enabled:not-data-readonly:aria-[checked=false]:hover:bg-primary-lightest focus-visible:outline-primary-base aria-checked:border-primary-dark aria-checked:bg-primary-dark aria-checked:text-sky-white",
+        "[--edge:var(--primary-base)] [--tint:var(--primary-lightest)] focus-visible:outline-primary-dark aria-checked:text-primary-dark",
     },
   ] as const);
   function change(next: string): void {
@@ -89,10 +90,13 @@
             bg-sky-white px-0.5 py-1.5 text-center text-[0.8125rem]/4
             font-medium text-ink-base
             focus-visible:outline-2 focus-visible:outline-offset-1
-            enabled:not-data-readonly:active:brightness-95
+            enabled:not-data-readonly:active:brightness-94
             disabled:cursor-not-allowed disabled:opacity-45
-            aria-checked:font-semibold
-            enabled:aria-checked:not-data-readonly:hover:brightness-95
+            aria-checked:border-(--edge) aria-checked:bg-(--tint)
+            aria-checked:font-semibold aria-checked:inset-ring
+            aria-checked:inset-ring-[color-mix(in_srgb,var(--edge)_30%,transparent)]
+            enabled:aria-checked:not-data-readonly:hover:bg-[color-mix(in_srgb,var(--tint)_86%,var(--edge))]
+            enabled:not-data-readonly:aria-[checked=false]:hover:bg-(--tint)
             motion-safe:ballot-press
             @3xs/votes:text-sm/4
             @min-[19rem]/votes:flex-row @min-[19rem]/votes:px-1.5
@@ -107,7 +111,7 @@
           aria-hidden="true"
         >
           {#if selected === choice.value}
-            <span class="icon-[lucide--check] size-4"></span>
+            <Icon name="check" size={16} />
           {:else}
             <span class={["size-2 rounded-full", choice.color]}></span>
           {/if}

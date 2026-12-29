@@ -371,7 +371,26 @@ export const zodSSEConversationQvStatsUpdatedData = z
     })
     .strict();
 
+export const projectTopicPrefix = "project:";
+
+export function projectTopic(sourceVersion: string) {
+    return `${projectTopicPrefix}${sourceVersion}`;
+}
+
 export const zodSSEEventDataByType = {
+    project_stats_updated: z.strictObject({
+        sourceVersion: z.uuid(),
+        participationCount: z.int().nonnegative(),
+        voteCount: z.int().nonnegative(),
+        conversationCount: z.int().nonnegative(),
+        cards: z.array(z.strictObject({
+            contentVersion: z.uuid(),
+            participantCount: z.int().nonnegative(),
+            opinionCount: z.int().nonnegative(),
+        })).max(100),
+    }),
+    project_changed: z.strictObject({ sourceVersion: z.uuid() }),
+    inbox_changed: z.strictObject({ timestamp: z.number(), management: z.boolean().optional() }),
     conversation_results_visibility_updated: z
         .object({ conversationSlugId: zodSlugId, timestamp: z.number() })
         .strict(),
@@ -501,6 +520,9 @@ export type SSEShutdownEvent = SSEEvent<"shutdown">;
  * Union of all possible SSE events
  */
 export type AnySSEEvent =
+    | SSEEvent<"project_stats_updated">
+    | SSEEvent<"project_changed">
+    | SSEEvent<"inbox_changed">
     | SSEEvent<"conversation_results_visibility_updated">
     | SSEEvent<"gathering_responses_updated">
     | SSEEvent<"comparison_items_updated">

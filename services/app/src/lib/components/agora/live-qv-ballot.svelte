@@ -35,6 +35,7 @@
   import ActivitySkeleton from "$ui/agora/activity-skeleton.svelte";
   import type { QvItemReading } from "$ui/agora/view-types.js";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Spinner from "$ui/shared/spinner.svelte";
   import { showSuccessToast } from "$ui/shared/toast.js";
 
@@ -555,19 +556,19 @@
       : { kind: "qv", open: !locked, participantCount }}
   />
   {#if retryBallot || retryWithdrawal || unavailable}
-    <p role="status"
-      >{unavailable
+    <ReadRetry
+      message={unavailable
         ? m.participant_qv_unavailable()
-        : m.project_create_workspace_error()}
-      <Button
-        variant="neutral"
-        loading={query.isFetching || (retryWithdrawal && withdrawal.isFetching)}
-        onclick={() => {
-          void query.refetch();
-          if (withdrawal.isError) void withdrawal.refetch();
-        }}>{m.auth_retry()}</Button
-      >
-    </p>
+        : retryBallot
+          ? m.participant_ballot_load_failed()
+          : m.participant_withdrawal_status_failed()}
+      loading={query.isFetching || (retryWithdrawal && withdrawal.isFetching)}
+      retry={() => {
+        if (retryBallot || unavailable)
+          void query.refetch({ cancelRefetch: false });
+        if (retryWithdrawal) void withdrawal.refetch({ cancelRefetch: false });
+      }}
+    />
   {/if}
   {#if analysis}
     <PublishedQvResults

@@ -53,6 +53,7 @@
   let {
     client,
     opener,
+    initialIntent = "login",
     returnTo,
     activeUserId,
     participationVisit: initialParticipationVisit,
@@ -64,6 +65,7 @@
   }: {
     client: NonNullable<ReturnType<typeof createConfiguredSessionClient>>;
     opener: HTMLElement;
+    initialIntent?: "login" | "signup";
     returnTo: WorkspaceLoginTarget["returnTo"];
     activeUserId: string | undefined;
     participationVisit?: string;
@@ -89,7 +91,7 @@
   const step = $derived(view.step);
   const participationVisit = untrack(() => initialParticipationVisit);
   let participationChallenge: { id: string; recipient: Recipient } | undefined;
-  let intent = $state<"login" | "signup">("login");
+  let intent = $state(untrack(() => initialIntent));
   let phoneInput = $state("");
   let phoneCountry = $state<CountryCode>();
   let phonePanel = $state.raw<
@@ -101,6 +103,8 @@
   let code = $state("");
   let error = $state("");
   const errorId = $props.id();
+  const phoneEntryErrorId = `${errorId}-phone-entry`;
+  const phonePolicyErrorId = `${errorId}-phone-policy`;
   let action = $state<"send" | "verify" | "check">();
   const busy = $derived(action !== undefined);
   let now = $state(Date.now());
@@ -183,14 +187,14 @@
       : undefined,
   );
   const dir = $derived(getTextDirection());
+  function entryTitle() {
+    return intent === "signup" ? m.auth_create_account() : loginEntry.label;
+  }
   const titles = {
-    entry() {
-      if (intent === "signup") return m.auth_create_account();
-      return loginEntry.label;
-    },
+    entry: entryTitle,
     code: m.auth_code_title,
     guest: m.auth_guest_title,
-    check: m.auth_session_error,
+    check: entryTitle,
     username: m.auth_username_title,
     languages: m.auth_languages,
   };
@@ -443,9 +447,8 @@
       }
     } catch (cause) {
       onerror(cause);
-      // Retry reads the session and the recorded attempt, without another OTP.
     }
-    await go({ step: "check", recipient });
+    if (view.step !== "check") await go({ step: "check", recipient });
   }
 
   async function finish({
@@ -621,7 +624,7 @@
     if (!attemptId) return;
     const previous = guestResult;
     const id = attemptId;
-    if (decision && busy) return;
+    if (busy && (decision || view.step === "guest")) return;
     if (decision) dismissGuestLocally = decision === "cancel";
     action = "verify";
     onverifyingchange(true);
@@ -751,26 +754,16 @@
             return;
           }
         }
-        if (status.kind !== "signed-in") {
-          error = m.auth_unconfirmed();
-          return;
-        }
-        // A phone session doesn't prove which number verified. Only the
-        // matching signup outcome can authorize opening the signup project.
-        if (
-          !(await finish({
-            sessionClient,
-            userId: status.userId,
-            uncertainEmail:
-              recipient.method === "email" ? recipient.email : undefined,
-          })) &&
-          isCurrentDialog(status.userId)
-        )
-          error = m.auth_unconfirmed();
+        if (status.kind !== "signed-in") return;
+        await finish({
+          sessionClient,
+          userId: status.userId,
+          uncertainEmail:
+            recipient.method === "email" ? recipient.email : undefined,
+        });
       }
     } catch (cause) {
       onerror(cause);
-      if (mounted) error = m.auth_session_error();
     } finally {
       if (mounted) action = undefined;
     }
@@ -1026,9 +1019,13 @@
             }}>{@render entryControls()}</phonePanel.component
           >
         {:else if phonePanel?.status === "error"}
-          <p role="alert">{m.auth_phone_unavailable()}</p>
-          <Button variant="neutral" onclick={retryPhoneEntry}
-            >{m.auth_retry()}</Button
+          <p id={phoneEntryErrorId} role="alert"
+            >{m.auth_phone_entry_load_failed()}</p
+          >
+          <Button
+            variant="neutral"
+            aria-describedby={phoneEntryErrorId}
+            onclick={retryPhoneEntry}>{m.auth_retry()}</Button
           >
         {:else}
           <p role="status">{m.selector_loading()}</p>
@@ -1037,12 +1034,15 @@
       {#if seconds > 0}<p>{m.auth_resend_wait({ seconds })}</p>{/if}
       {#if !policy.data && showReadRetry(policy)}
         <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <p role="status">{m.auth_phone_unavailable()}</p>
+          <p id={phonePolicyErrorId} role="status"
+            >{m.auth_phone_policy_load_failed()}</p
+          >
           <Button
             variant="neutral"
             size="sm"
+            aria-describedby={phonePolicyErrorId}
             loading={policy.isFetching}
-            onclick={() => policy.refetch()}
+            onclick={() => policy.refetch({ cancelRefetch: false })}
           >
             {m.auth_retry()}
           </Button>
@@ -1206,11 +1206,8 @@
             data-step-focus
             role="status">{m.auth_guest_wait()}</p
           >{/if}
-        <Button
-          data-step-focus
-          disabled={busy}
-          loading={busy}
-          onclick={() => reviewGuest()}>{m.auth_retry()}</Button
+        <Button data-step-focus loading={busy} onclick={() => reviewGuest()}
+          >{m.project_create_check_again()}</Button
         >
       {/if}
       <Button
@@ -1221,12 +1218,11 @@
         }}>{m.auth_guest_cancel()}</Button
       >
     {:else if step === "check"}
-      <p tabindex="-1" data-step-focus>{m.auth_unconfirmed()}</p>
-      <Button
-        size="block"
-        disabled={busy}
-        loading={action === "check"}
-        onclick={check}>{m.auth_retry()}</Button
+      <p tabindex="-1" data-step-focus role="status">
+        {action === "check" ? m.auth_session_checking() : m.auth_unconfirmed()}
+      </p>
+      <Button size="block" loading={action === "check"} onclick={check}
+        >{m.project_create_check_again()}</Button
       >
       {#if !activeUserId}<Button
           variant="quiet"

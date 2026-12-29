@@ -18,10 +18,8 @@ import {
     notificationNewOpinionTable,
     notificationExportTable,
 } from "../src/shared-backend/schema.js";
-import {
-    createOpinionNotifications,
-    createVoteNotifications,
-} from "../src/service/notification.js";
+import { createOpinionNotifications } from "../src/service/legacyStatementNotification.js";
+import { createVoteNotifications } from "../src/service/notification.js";
 import { readDbFixtureSql } from "./dbFixture.js";
 import { createTestPostgres } from "./testPostgres.js";
 import * as crypto from "../src/crypto.js";

@@ -14,6 +14,7 @@
     value,
     onValueChange,
     label,
+    hideLabel = false,
     disabled,
     required = false,
     placeholder,
@@ -27,6 +28,7 @@
     value: string;
     onValueChange: (value: string) => void;
     label: string;
+    hideLabel?: boolean;
     disabled: boolean;
     required?: boolean;
     placeholder: string;
@@ -411,7 +413,11 @@
 {/snippet}
 
 <div class="flex min-w-0 flex-col gap-2 text-sm text-ink-base">
-  <FieldLabel text={label} id={labelId} {required} />
+  {#if hideLabel}
+    <span class="sr-only" id={labelId}>{label}</span>
+  {:else}
+    <FieldLabel text={label} id={labelId} {required} />
+  {/if}
   <div
     bind:this={shell}
     data-editor-shell

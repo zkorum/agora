@@ -1,5 +1,6 @@
 /** **** WARNING: GENERATED FROM SHARED DIRECTORY, DO NOT MODIFY THIS FILE DIRECTLY! **** **/
 import { z } from "zod";
+import { shortSlugIdSchema as organizationSlugId } from "./zod-slug-id.js";
 import { MAX_LENGTH_NAME_CREATOR } from "../shared.js";
 
 export const organizationHandle = z
@@ -7,7 +8,6 @@ export const organizationHandle = z
     .max(MAX_LENGTH_NAME_CREATOR)
     .regex(/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/)
     .regex(/[a-z0-9]/);
-const organizationSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 export const organizationDirectoryEntry = z.strictObject({
     organizationSlugId,
     organizationHandle,

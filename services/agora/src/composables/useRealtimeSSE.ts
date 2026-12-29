@@ -28,6 +28,11 @@ import {
 } from "src/shared/utils/conversationTypeConfig";
 import { applyParticipantStatements } from "src/shared/utils/participantStatements";
 import { advanceRealtimeCursor } from "src/shared/utils/realtimeCursor";
+import {
+  getExponentialBackoffDelayMs,
+  parseRetryAfterMs,
+  shouldRetrySSEStatus,
+} from "src/shared/utils/sseBackoff";
 import { useAuthenticationStore } from "src/stores/authentication";
 import { useHomeFeedStore } from "src/stores/homeFeed";
 import { useLanguageStore } from "src/stores/language";
@@ -84,11 +89,6 @@ import {
   useViewerQueryScope,
 } from "src/utils/query/viewerScope";
 import { abortIgnoringAbortError } from "src/utils/sse/abort";
-import {
-  getExponentialBackoffDelayMs,
-  parseRetryAfterMs,
-  shouldRetrySSEStatus,
-} from "src/utils/sse/backoff";
 import {
   createSSEConnectionGeneration,
   type SSEConnectionAttempt,
@@ -147,6 +147,9 @@ interface ParsedRealtimeSSEEvent {
     AnySSEEvent,
     {
       event:
+        | "inbox_changed"
+        | "project_stats_updated"
+        | "project_changed"
         | "gathering_responses_updated"
         | "conversation_qv_calculation_updated"
         | "conversation_qv_stats_updated";
@@ -875,6 +878,9 @@ export function useRealtimeSSE({
           event: { event: frame.event, data: result.data },
         };
       }
+      case "inbox_changed":
+      case "project_stats_updated":
+      case "project_changed":
       case "gathering_responses_updated":
       case "conversation_qv_calculation_updated":
       case "conversation_qv_stats_updated":

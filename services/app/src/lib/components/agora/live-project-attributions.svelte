@@ -5,6 +5,7 @@
     useQueryClient,
   } from "@tanstack/svelte-query";
   import { onDestroy, tick } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { SvelteSet } from "svelte/reactivity";
 
   import {
@@ -66,6 +67,7 @@
     saveProjectAttributionsRequest,
   } from "../../../../../shared/src/types/project-attributions.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import OrganizationLogo from "./organization-logo.svelte";
   import ProjectAttributionSummary from "./project-attribution-summary.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import { projectAttributionRoleLabels } from "./project-presentation.js";
@@ -1064,19 +1066,12 @@
           });
         }}
       >
-        {#snippet renderPreview(attachment)}
-          {#if attachment}
-            <img
-              {@attach attachment}
-              alt=""
-              class="h-20 rounded-lg object-contain"
-            />
-          {:else if credit.imageUrl && !change}
-            <img
-              src={credit.imageUrl}
-              alt=""
-              class="h-20 rounded-lg object-contain"
-            />
+        {#snippet renderPreview(
+          attachment: Attachment<HTMLImageElement> | undefined,
+        )}
+          {@const image = attachment ?? (!change ? credit.imageUrl : undefined)}
+          {#if image !== undefined || credit.displayName.trim().length > 0}
+            <OrganizationLogo name={credit.displayName} {image} size="large" />
           {/if}
         {/snippet}
         {#snippet actions()}

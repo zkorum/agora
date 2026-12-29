@@ -37,7 +37,9 @@
       focus-visible:outline-primary-base
     "
   >
-    {@render mark()}
+    <span class={["flex w-full min-w-0", actions && "pe-11"]}>
+      {@render mark()}
+    </span>
     <bdi class="text-lg font-semibold wrap-anywhere text-ink-dark">{name}</bdi>
     {#if about}
       <bdi class="line-clamp-2 text-sm wrap-anywhere text-ink-base">{about}</bdi

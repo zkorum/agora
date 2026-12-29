@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { type Locale, localizeHref } from "#lib/paraglide/runtime.js";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
 
   import type { legalTranslations } from "./index.i18n.js";
   import { privacyTopics } from "./privacy/topics.js";
@@ -65,9 +66,9 @@
   "
 >
   <h2 class="text-title-sm font-bold">{content.publisher}</h2>
-  <a
+  <ExternalTextLink
     href="https://annuaire-entreprises.data.gouv.fr/entreprise/zkorum-984736173"
-    dir="ltr">ZKorum SAS</a
+    ><bdi dir="ltr">ZKorum SAS</bdi></ExternalTextLink
   >
   <address lang="fr" class="not-italic">
     <bdi dir="ltr">99 avenue Achille Peretti</bdi><br />

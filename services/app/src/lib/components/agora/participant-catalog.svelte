@@ -23,6 +23,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import {
     exploreHref,
+    exploreOrganizationHref,
     exploreSearchHref,
     exploreSearchQuery,
     type ExploreSearchTab,
@@ -34,18 +35,16 @@
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
-  import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
-  import ReadRetry from "$ui/shared/read-retry.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import Tabs from "$ui/shared/tabs.svelte";
 
+  import ExploreControls from "./explore-controls.svelte";
   import ExploreOrganizations from "./explore-organizations.svelte";
   import {
     exploreProjectRows,
     projectShelfTitle,
   } from "./explore-project-rows.js";
   import ExploreProjectSection from "./explore-project-section.svelte";
-  import { loadMoreLinks } from "./load-more-links.js";
   import { previousScreenState } from "./organization-navigation.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -157,7 +156,6 @@
         : m.app_nav_explore(),
   );
   let draft = $derived(query);
-  let appendPending = $state(false);
   let restore = $state<{ pages: number; top: number }>();
   const catalogId = "explore-project-catalog";
 
@@ -253,28 +251,8 @@
     };
   }
 
-  async function loadMore() {
-    if (appendPending || projects.isFetching || !projects.hasNextPage) return;
-    appendPending = true;
-    const input = pageInput;
-    const loadedLocale = locale;
-    const before = new Set(rows.map(({ href }) => href));
-    try {
-      const result = await projects.fetchNextPage({ cancelRefetch: false });
-      if (result.isError || input !== pageInput || loadedLocale !== locale)
-        return;
-      return exploreProjectRows(result.data?.pages).find(
-        ({ href }) => !before.has(href),
-      )?.href;
-    } finally {
-      appendPending = false;
-    }
-  }
-
-  async function retryProjects() {
-    if (projects.isFetchNextPageError) return await loadMore();
-    await projects.refetch();
-    return undefined;
+  function loadMore() {
+    return projects.fetchNextPage({ cancelRefetch: false });
   }
 
   function loadOrganizations() {
@@ -286,15 +264,15 @@
       activeQueries.map((read) => read.refetch({ cancelRefetch: false })),
     );
   }
-
-  async function retryShelves() {
-    await shelves.refetch();
-    return undefined;
-  }
 </script>
 
 {#snippet organizationSection()}
-  <section class="grid gap-3" aria-label={m.explore_organizations()}>
+  <section
+    data-explore-results
+    tabindex="-1"
+    class="grid gap-3"
+    aria-label={m.explore_organizations()}
+  >
     <h2 class="text-lg font-semibold">
       <a
         href={exploreShelfHref({
@@ -318,27 +296,26 @@
     {:else if !organizationsFailed}
       <p role="status" class="text-ink-light">{m.explore_no_organizations()}</p>
     {/if}
-    {#if organizationsFailed && (!searching || !organizations.isFetchNextPageError)}
-      <ReadRetry
-        message={m.authoring_action_failed()}
-        loading={organizations.isFetching}
-        retry={() => void organizations.refetch()}
-      />
-    {:else if searching}
-      {#if organizationsFailed}
-        <p role="status">{m.authoring_action_failed()}</p>
-      {/if}
-      <InfiniteScroll
-        more={organizations.hasNextPage}
-        busy={organizations.isFetching}
-        loadingMore={organizations.isFetchingNextPage}
-        failed={organizations.isFetchNextPageError}
-        auto={tab === "organizations"}
-        loadMore={loadOrganizations}
-        onmanual={(event: MouseEvent) =>
-          void loadMoreLinks({ event, load: loadOrganizations })}
-      />
-    {/if}
+    <ExploreControls
+      hrefs={organizationRows.map((org) =>
+        exploreOrganizationHref(org.organizationHandle),
+      )}
+      failure={organizationsFailed &&
+      (!searching || !organizations.isFetchNextPageError)
+        ? m.project_create_options_error()
+        : undefined}
+      pagingFailure={organizations.isFetchNextPageError
+        ? m.explore_more_organizations_failed()
+        : undefined}
+      busy={organizations.isFetching}
+      loadingMore={organizations.isFetchingNextPage}
+      interactive={mounted}
+      auto={tab === "organizations"}
+      refresh={() => organizations.refetch({ cancelRefetch: false })}
+      loadMore={searching && organizations.hasNextPage
+        ? loadOrganizations
+        : undefined}
+    />
   </section>
 {/snippet}
 
@@ -353,11 +330,11 @@
     {rows}
     layout={layout.value}
     {pending}
-    busy={projects.isFetching || appendPending}
-    loadingMore={projects.isFetchingNextPage || appendPending}
+    busy={projects.isFetching}
+    loadingMore={projects.isFetchingNextPage}
     interactive={mounted}
     {failed}
-    retry={retryProjects}
+    pagingFailed={projects.isFetchNextPageError}
     refresh={() => projects.refetch({ cancelRefetch: false })}
     readScope={JSON.stringify(["explore-page", pageInput])}
     loadMore={projects.hasNextPage ? loadMore : undefined}
@@ -413,36 +390,40 @@
     {@render projectPage(title, true)}
   {:else}
     {@const failed = showReadRetry(shelves) || shelves.data === null}
+    {@const showSharedFailure =
+      failed && !activeRows.length && !newestRows.length}
     {@const pending = shelves.isPending && !displayedShelves?.page && !failed}
     {#if pending}
       <p role="status" class="sr-only">{m.project_create_loading()}</p>
     {/if}
+    {#if !showSharedFailure}
+      <ExploreProjectSection
+        title={projectShelfTitle.active()}
+        rows={activeRows}
+        layout={layout.value}
+        {pending}
+        busy={shelves.isFetching}
+        interactive={mounted}
+        failed={false}
+        showEmpty={false}
+        refresh={() => shelves.refetch({ cancelRefetch: false })}
+        readScope={JSON.stringify(["explore-shelves", previewSize])}
+        viewAll={active?.start
+          ? viewAll({ section: "active", token: active.start })
+          : undefined}
+        showWeekly
+      />
+    {/if}
     <ExploreProjectSection
-      title={projectShelfTitle.active()}
-      rows={activeRows}
-      layout={layout.value}
-      {pending}
-      busy={shelves.isFetching}
-      interactive={mounted}
-      failed={false}
-      showEmpty={false}
-      retry={retryShelves}
-      refresh={() => shelves.refetch({ cancelRefetch: false })}
-      readScope={JSON.stringify(["explore-shelves", previewSize])}
-      viewAll={active?.start
-        ? viewAll({ section: "active", token: active.start })
-        : undefined}
-      showWeekly
-    />
-    <ExploreProjectSection
-      title={projectShelfTitle.newest()}
+      title={showSharedFailure
+        ? m.app_nav_projects()
+        : projectShelfTitle.newest()}
       rows={newestRows}
       layout={layout.value}
       {pending}
       busy={shelves.isFetching}
       interactive={mounted}
       {failed}
-      retry={retryShelves}
       refresh={() => shelves.refetch({ cancelRefetch: false })}
       readScope={JSON.stringify(["explore-shelves", previewSize])}
       viewAll={newest?.start

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
-import { svelte, vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 
@@ -10,13 +11,12 @@ import {
 } from "../browser-targets.js";
 import { createParaglidePlugin } from "../paraglide.js";
 
-// Deliberately independent of the production Kit/Netlify/Sentry configuration.
-export default defineConfig({
+export default defineConfig(({ command, isPreview }) => ({
+  define: command === "build" ? { __SVELTEKIT_PAYLOAD__: "{}" } : {},
   build: browserBuildOptions,
   optimizeDeps: browserOptimizeDeps,
   server: {
     watch: {
-      // Production verification must not trigger reloads for every generated page.
       ignored: [
         "**/build/**",
         "**/.netlify/**",
@@ -27,7 +27,12 @@ export default defineConfig({
   },
   plugins: [
     createParaglidePlugin(),
-    svelte({ configFile: false, preprocess: vitePreprocess() }),
+    !isPreview &&
+      sveltekit({
+        preprocess: vitePreprocess(),
+        outDir: ".svelte-kit/storybook",
+        files: { params: "src/params.ts" },
+      }),
     tailwindcss(),
   ],
   resolve: {
@@ -40,4 +45,4 @@ export default defineConfig({
       $state: fileURLToPath(new URL("../src/lib/state", import.meta.url)),
     },
   },
-});
+}));

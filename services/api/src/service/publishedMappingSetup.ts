@@ -1,3 +1,4 @@
+import { recordProjectEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import { eq, sql } from "drizzle-orm";
 import type { z } from "zod";
@@ -91,7 +92,10 @@ export async function applyPublishedMappingSetup({
         throw httpErrors.badRequest("Invalid seed statement");
     const scope = { db: tx, userId, conversationSlugId };
     const locks = await tx
-        .select({ configId: conversationTable.polisConfigId })
+        .select({
+            configId: conversationTable.polisConfigId,
+            projectId: conversationTable.projectId,
+        })
         .from(conversationTable)
         .innerJoin(
             projectTable,
@@ -310,6 +314,17 @@ export async function applyPublishedMappingSetup({
                 )),
             );
     }
+    if (
+        allowParticipantStatements &&
+        allowParticipantStatements.value !== allowParticipantStatements.expected
+    )
+        await recordProjectEvent({
+            tx,
+            actorId: userId,
+            conversationId,
+            projectId: locked.projectId,
+            kind: "contributions_changed",
+        });
     if (!current.isClosed && (seedChanged || allowParticipantStatements))
         await requireUsableActivity({ tx, conversationId });
     const refresh =

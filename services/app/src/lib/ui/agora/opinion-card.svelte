@@ -11,11 +11,12 @@
     edited,
     selected,
     onvote,
+    activation = "select",
     disabled = false,
     voteBreakdown,
     visibilityNotice,
     actions,
-  }: OpinionCardProps = $props();
+  }: OpinionCardProps & { activation?: "select" | "toggle" } = $props();
   const voting = $derived(onvote !== undefined && !visibilityNotice);
 </script>
 
@@ -31,6 +32,7 @@
   {:else}
     {#if onvote !== undefined || voteBreakdown === undefined}<OpinionVoteControls
         label={text}
+        {activation}
         {selected}
         {onvote}
         {disabled}

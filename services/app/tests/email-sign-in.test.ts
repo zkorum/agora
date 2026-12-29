@@ -269,6 +269,7 @@ for (const recovery of [
     let retired: string | undefined;
     let active: string | undefined;
     let sessionUnavailable = false;
+    let codeRequests = 0;
     let verifications = 0;
     const projectSlugId = "signupP";
     let attemptId: string | undefined;
@@ -329,6 +330,7 @@ for (const recovery of [
           break;
         }
         case "/api/v1/auth/email/authenticate": {
+          codeRequests++;
           expect(iss).not.toBe(retired);
           expect(request.postDataJSON()).toMatchObject({
             email,
@@ -522,7 +524,7 @@ for (const recovery of [
       .fill("001234");
     await dialog.getByRole("button", { name: labels.auth_continue }).click();
     const checkAgain = dialog.getByRole("button", {
-      name: labels.auth_retry,
+      name: labels.project_create_check_again,
     });
     await expect(checkAgain).toBeVisible();
     await expect(checkAgain).toBeEnabled();
@@ -561,7 +563,21 @@ for (const recovery of [
       await expect(dialog).toHaveCount(0);
       return;
     }
-    await checkAgain.click();
+    if (recovery === "retry") {
+      const release = Promise.withResolvers<undefined>();
+      await page.route("**/api/v1/auth/session", async (route) => {
+        await release.promise;
+        await route.fallback();
+      });
+      try {
+        await checkAgain.press("Enter");
+        await expect(checkAgain).toHaveAttribute("aria-busy", "true");
+        await expect(checkAgain).toBeFocused();
+        await page.keyboard.press("Enter");
+      } finally {
+        release.resolve(undefined);
+      }
+    } else await checkAgain.click();
     if (recovery === "invitation review") {
       await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
       await expect(page).toHaveURL(invitation);
@@ -577,6 +593,7 @@ for (const recovery of [
     }
     await expect(page).toHaveURL(`/manage/project/${projectSlugId}`);
     await expect(dialog).toHaveAccessibleName(messages.auth_username_title);
+    expect(codeRequests).toBe(1);
     const suggest = dialog.getByRole("button", { name: messages.auth_suggest });
     await suggest.press("Enter");
     const username = dialog.getByRole("textbox", {

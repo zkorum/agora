@@ -355,6 +355,21 @@
           : undefined,
     }),
   );
+  const copiesChanged = $derived(copies.data?.kind === "changed");
+  const cachedCopies = $derived(
+    !!sourceId &&
+      !!copies.data &&
+      !copiesChanged &&
+      copies.isError &&
+      isTransientReadFailure(copies.error),
+  );
+  const copiesRecovery = $derived({
+    loading: copies.isFetching || (copiesChanged && linked.isFetching),
+    retry() {
+      if (copiesChanged) void linked.refetch({ cancelRefetch: false });
+      void copies.refetch({ cancelRefetch: false });
+    },
+  });
   onDestroy(
     previewVisit.register({
       isSupported: () => !!result,
@@ -376,21 +391,17 @@
         if (!busy) clearDraftEdits();
       },
       getInput: getPreview,
+      getRetryRefresh: () => (cachedCopies ? copiesRecovery : undefined),
       getPreparation: () => {
         if (!sourceId) return undefined;
-        if (showReadRetry(copies) || copies.data?.kind === "changed")
+        if (cachedCopies) return { kind: "refreshing" };
+        if (showReadRetry(copies) || copiesChanged)
           return {
             kind: "unavailable",
-            message: showReadRetry(copies)
-              ? m.authoring_action_failed()
-              : m.mapping_draft_conflict(),
-            recovery: {
-              loading: linked.isFetching || copies.isFetching,
-              retry: () => {
-                void linked.refetch();
-                void copies.refetch();
-              },
-            },
+            message: copiesChanged
+              ? m.mapping_draft_conflict()
+              : m.activity_preview_load_failed(),
+            recovery: copiesRecovery,
           };
         if (!copies.data) return { kind: "loading" };
       },
@@ -878,7 +889,12 @@
   function getPreview() {
     if (!result || !format.success) return undefined;
     const source = sourceId ? copies.data : undefined;
-    if (sourceId && (!source || source.kind === "changed" || copies.isError))
+    if (
+      sourceId &&
+      (!source ||
+        source.kind === "changed" ||
+        (copies.isError && !cachedCopies))
+    )
       return undefined;
     const restriction =
       source?.kind === "restricted" ? source.restriction : visibility;

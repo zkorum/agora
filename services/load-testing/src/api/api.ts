@@ -13801,34 +13801,105 @@ export type ApiV1NotificationFetchPost200ResponseStickyNotificationListInnerRout
 export interface ApiV1NotificationFetchPostRequest {
     'lastSlugId'?: string;
 }
+export interface ApiV1NotificationInboxMarkAllReadPostRequest {
+    'category': ApiV1NotificationInboxMarkAllReadPostRequestCategoryEnum;
+    'projectSlugId'?: string;
+    'conversationSlugId'?: string;
+}
+
+export const ApiV1NotificationInboxMarkAllReadPostRequestCategoryEnum = {
+    All: 'all',
+    Action: 'action',
+    Personal: 'personal',
+    Projects: 'projects',
+} as const;
+
+export type ApiV1NotificationInboxMarkAllReadPostRequestCategoryEnum = typeof ApiV1NotificationInboxMarkAllReadPostRequestCategoryEnum[keyof typeof ApiV1NotificationInboxMarkAllReadPostRequestCategoryEnum];
+
+export interface ApiV1NotificationInboxMarkReadPostRequest {
+    'slugId': string;
+    'version'?: string;
+}
 export interface ApiV1NotificationInboxPost200Response {
+    'refreshAfterMs'?: number;
+    'suggestions'?: Array<ApiV1NotificationInboxPost200ResponseSuggestionsInner>;
+    'projectPreviews'?: Array<ApiV1NotificationInboxPost200ResponseProjectPreviewsInner>;
+    'counts'?: ApiV1NotificationInboxPost200ResponseCounts;
+    'moreCategories'?: Array<ApiV1NotificationInboxPost200ResponseMoreCategoriesEnum>;
+    'invitations'?: Array<ApiV1NotificationInboxPost200ResponseInvitationsInner>;
+    'unreadCount'?: number;
+    'sources'?: Array<ApiV1NotificationInboxPost200ResponseSourcesInner>;
     'notificationList': Array<ApiV1NotificationInboxPost200ResponseNotificationListInner>;
     'stickyNotificationList': Array<ApiV1NotificationFetchPost200ResponseStickyNotificationListInner>;
     'nextCursor'?: string;
 }
+
+export const ApiV1NotificationInboxPost200ResponseMoreCategoriesEnum = {
+    Action: 'action',
+    Personal: 'personal',
+    Projects: 'projects',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseMoreCategoriesEnum = typeof ApiV1NotificationInboxPost200ResponseMoreCategoriesEnum[keyof typeof ApiV1NotificationInboxPost200ResponseMoreCategoriesEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseCounts {
+    'action': number;
+    'personal': number;
+    'projects': number;
+}
+export interface ApiV1NotificationInboxPost200ResponseInvitationsInner {
+    'kind': ApiV1NotificationInboxPost200ResponseInvitationsInnerKindEnum;
+    'invitationSlugId': string;
+    'title': string;
+    'subtitle'?: string;
+    'projectSlugId'?: string;
+    'expiresAt': string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseInvitationsInnerKindEnum = {
+    Membership: 'membership',
+    Ownership: 'ownership',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseInvitationsInnerKindEnum = typeof ApiV1NotificationInboxPost200ResponseInvitationsInnerKindEnum[keyof typeof ApiV1NotificationInboxPost200ResponseInvitationsInnerKindEnum];
+
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInner {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum;
+    'category': ApiV1NotificationInboxPost200ResponseNotificationListInnerCategoryEnum;
     'slugId': string;
     'isRead': boolean;
     'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum;
+    'kind': ApiV1NotificationInboxPost200ResponseNotificationListInnerKindEnum;
+    'organizationName'?: string;
+    'previousRole'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerPreviousRoleEnum;
+    'role'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerRoleEnum;
+    'conversationSlugId': string;
+    'conversationTitle': string;
+    'conversationType': ApiV1NotificationInboxPost200ResponseNotificationListInnerConversationTypeEnum;
+    'count': number;
+    'updatedCount': number;
+    'username': string;
+    'contributionSlugId'?: string;
+    'version': string;
     'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf6RouteTarget;
     'numVotes': number;
     'message': string;
     'isSeed': boolean;
-    'conversationTitle': string;
     'publicSlug'?: string;
-    'username': string;
     'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum;
     'cancellationReason': string;
     'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerScopeEnum;
     'title': string;
     'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum;
+    'remainingRestriction'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerRemainingRestrictionEnum;
     'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum;
     'explanation': string;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum = {
+    InboxEvent: 'inbox_event',
+    ActivitySummary: 'activity_summary',
     ImportFailed: 'import_failed',
     ParticipantModeration: 'participant_moderation',
     FollowUpPublished: 'follow_up_published',
@@ -13837,6 +13908,40 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum 
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerTypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerCategoryEnum = {
+    Personal: 'personal',
+    Projects: 'projects',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerCategoryEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerCategoryEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerCategoryEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerKindEnum = {
+    Contributions: 'contributions',
+    Review: 'review',
+    Milestone: 'milestone',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerKindEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerKindEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerKindEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerPreviousRoleEnum = {
+    Admin: 'admin',
+    Manager: 'manager',
+    Moderator: 'moderator',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerPreviousRoleEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerPreviousRoleEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerPreviousRoleEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerRoleEnum = {
+    Admin: 'admin',
+    Manager: 'manager',
+    Moderator: 'moderator',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerRoleEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRoleEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRoleEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerConversationTypeEnum = {
+    Polis: 'polis',
+    Prioritizing: 'prioritizing',
+    Gathering: 'gathering',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerConversationTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerConversationTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerConversationTypeEnum];
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerFailureReasonEnum = {
     ProcessingError: 'processing_error',
     Timeout: 'timeout',
@@ -13858,6 +13963,13 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerRestricti
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerRemainingRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Activities: 'activities',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerRemainingRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRemainingRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerRemainingRestrictionEnum];
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = {
     Misleading: 'misleading',
     Antisocial: 'antisocial',
@@ -13871,42 +13983,258 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnu
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerReasonEnum];
 
-/**
- * @type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf
- */
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf = ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf6 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf7 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf8 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5;
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum;
+    'category': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfCategoryEnum;
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'kind': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfKindEnum;
+    'organizationName'?: string;
+    'previousRole'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfPreviousRoleEnum;
+    'role'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRoleEnum;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = {
+    InboxEvent: 'inbox_event',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfTypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfCategoryEnum = {
+    Personal: 'personal',
+    Projects: 'projects',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfCategoryEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfCategoryEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfCategoryEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfKindEnum = {
+    Created: 'created',
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+    Published: 'published',
+    Closed: 'closed',
+    Reopened: 'reopened',
+    OwnerAdded: 'owner_added',
+    OwnerRemoved: 'owner_removed',
+    RoleChanged: 'role_changed',
+    MembershipRemoved: 'membership_removed',
+    InvitationAccepted: 'invitation_accepted',
+    InvitationDeclined: 'invitation_declined',
+    AccessGained: 'access_gained',
+    AccessLost: 'access_lost',
+    ParticipationChanged: 'participation_changed',
+    ApprovalChanged: 'approval_changed',
+    ContributionsChanged: 'contributions_changed',
+    VisibilityChanged: 'visibility_changed',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfKindEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfKindEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfKindEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfPreviousRoleEnum = {
+    Admin: 'admin',
+    Manager: 'manager',
+    Moderator: 'moderator',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfPreviousRoleEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfPreviousRoleEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfPreviousRoleEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRoleEnum = {
+    Admin: 'admin',
+    Manager: 'manager',
+    Moderator: 'moderator',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRoleEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRoleEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfRoleEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1 {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
-    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ScopeEnum;
-    'title': string;
-    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1RestrictionEnum;
-    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ReasonEnum;
-    'explanation': string;
+    'kind': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1KindEnum;
+    'conversationSlugId': string;
+    'conversationTitle': string;
+    'conversationType': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ConversationTypeEnum;
+    'count': number;
+    'updatedCount': number;
+    'username'?: string;
+    'contributionSlugId'?: string;
+    'version': string;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = {
-    ParticipantModeration: 'participant_moderation',
+    ActivitySummary: 'activity_summary',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1TypeEnum];
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ScopeEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1KindEnum = {
+    Contributions: 'contributions',
+    Review: 'review',
+    Milestone: 'milestone',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1KindEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1KindEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1KindEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ConversationTypeEnum = {
+    Polis: 'polis',
+    Prioritizing: 'prioritizing',
+    Gathering: 'gathering',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ConversationTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ConversationTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ConversationTypeEnum];
+
+/**
+ * @type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2
+ */
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2 = ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf6 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf7 | ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf8 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4 | ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5;
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOfTypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOfRouteTarget;
+    'numVotes': number;
+    'message': string;
+    'isSeed': boolean;
+    'conversationTitle'?: string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOfTypeEnum = {
+    OpinionVote: 'opinion_vote',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOfTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOfTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOfTypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOfRouteTarget;
+    'username': string;
+    'message': string;
+    'conversationTitle'?: string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1TypeEnum = {
+    NewOpinion: 'new_opinion',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf1TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2TypeEnum = {
+    ExportStarted: 'export_started',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf2TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3TypeEnum = {
+    ExportCompleted: 'export_completed',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf3TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4FailureReasonEnum;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4TypeEnum = {
+    ExportFailed: 'export_failed',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4TypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4FailureReasonEnum = {
+    ProcessingError: 'processing_error',
+    Timeout: 'timeout',
+    ServerRestart: 'server_restart',
+    SnapshotDeleted: 'snapshot_deleted',
+    SnapshotIncomplete: 'snapshot_incomplete',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4FailureReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4FailureReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf4FailureReasonEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5 {
+    'slugId': string;
+    'isRead': boolean;
+    'createdAt': string;
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5TypeEnum;
+    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
+    'conversationTitle': string;
+    'cancellationReason': string;
+    'publicSlug'?: string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5TypeEnum = {
+    ExportCancelled: 'export_cancelled',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2OneOf5TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+    'scope': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ScopeEnum;
+    'title': string;
+    'restriction': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RestrictionEnum;
+    'remainingRestriction'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RemainingRestrictionEnum;
+    'reason': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ReasonEnum;
+    'explanation': string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = {
+    ParticipantModeration: 'participant_moderation',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ScopeEnum = {
     Activity: 'activity',
     Project: 'project',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ScopeEnum];
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1RestrictionEnum = {
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ScopeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ScopeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ScopeEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RestrictionEnum = {
     Contributions: 'contributions',
     All: 'all',
     Lifted: 'lifted',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1RestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1RestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1RestrictionEnum];
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ReasonEnum = {
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RemainingRestrictionEnum = {
+    Contributions: 'contributions',
+    All: 'all',
+    Activities: 'activities',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RemainingRestrictionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RemainingRestrictionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3RemainingRestrictionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ReasonEnum = {
     Misleading: 'misleading',
     Antisocial: 'antisocial',
     Illegal: 'illegal',
@@ -13917,181 +14245,197 @@ export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1Rea
     Other: 'other',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf1ReasonEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2 {
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum;
-    'slugId': string;
-    'createdAt': string;
-    'isRead': boolean;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Target;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = {
-    FollowUpPublished: 'follow_up_published',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2TypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf2Target {
-    'publicSlug'?: string;
-    'conversationSlugId': string;
-    'conversationTitle': string;
-}
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3 {
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum;
-    'slugId': string;
-    'createdAt': string;
-    'isRead': boolean;
-    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = {
-    ContributionDecision: 'contribution_decision',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3Target {
-    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum;
-    'publicSlug'?: string;
-    'conversationSlugId': string;
-    'conversationTitle': string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum = {
-    Approved: 'approved',
-    Rejected: 'rejected',
-    Moved: 'moved',
-    Restored: 'restored',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3TargetDecisionEnum];
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf3ReasonEnum];
 
 export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4 {
     'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum;
     'slugId': string;
     'createdAt': string;
     'isRead': boolean;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4Target;
 }
 
 export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum = {
-    OpinionUnavailable: 'opinion_unavailable',
+    FollowUpPublished: 'follow_up_published',
 } as const;
 
 export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4TypeEnum];
 
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOfRouteTarget;
-    'numVotes': number;
-    'message': string;
-    'isSeed': boolean;
-    'conversationTitle'?: string;
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf4Target {
     'publicSlug'?: string;
+    'conversationSlugId': string;
+    'conversationTitle': string;
+}
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+    'target'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5Target;
 }
 
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum = {
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TypeEnum = {
+    ContributionDecision: 'contribution_decision',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5Target {
+    'decision': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetDecisionEnum;
+    'moderationReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetModerationReasonEnum;
+    'reason'?: string;
+    'publicSlug'?: string;
+    'conversationSlugId': string;
+    'conversationTitle': string;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetDecisionEnum = {
+    Approved: 'approved',
+    Rejected: 'rejected',
+    Moved: 'moved',
+    Restored: 'restored',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetDecisionEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetDecisionEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetDecisionEnum];
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetModerationReasonEnum = {
+    Misleading: 'misleading',
+    Antisocial: 'antisocial',
+    Illegal: 'illegal',
+    Doxing: 'doxing',
+    Sexual: 'sexual',
+    Spam: 'spam',
+    OffTopic: 'off_topic',
+    Other: 'other',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetModerationReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetModerationReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf5TargetModerationReasonEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6 {
+    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6TypeEnum;
+    'slugId': string;
+    'createdAt': string;
+    'isRead': boolean;
+}
+
+export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6TypeEnum = {
+    OpinionUnavailable: 'opinion_unavailable',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOf6TypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseProjectPreviewsInner {
+    'projectSlugId': string;
+    'unreadCount': number;
+    'nextCursor'?: string;
+}
+export interface ApiV1NotificationInboxPost200ResponseSourcesInner {
+    'slugId': string;
+    'projectSlugId': string;
+    'projectTitle': string;
+    'publicSlug'?: string;
+    'canManage': boolean;
+    'conversationTitle'?: string;
+    'conversationSlugId'?: string;
+    'prioritizationType'?: ApiV1NotificationInboxPost200ResponseSourcesInnerPrioritizationTypeEnum;
+}
+
+export const ApiV1NotificationInboxPost200ResponseSourcesInnerPrioritizationTypeEnum = {
+    Comparisons: 'comparisons',
+    Qv: 'qv',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseSourcesInnerPrioritizationTypeEnum = typeof ApiV1NotificationInboxPost200ResponseSourcesInnerPrioritizationTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseSourcesInnerPrioritizationTypeEnum];
+
+export interface ApiV1NotificationInboxPost200ResponseSuggestionsInner {
+    'projectSlugId': string;
+    'projectTitle': string;
+    'conversationSlugId'?: string;
+    'conversationTitle'?: string;
+    'conversationType'?: ApiV1NotificationInboxPost200ResponseSuggestionsInnerConversationTypeEnum;
+}
+
+export const ApiV1NotificationInboxPost200ResponseSuggestionsInnerConversationTypeEnum = {
+    Polis: 'polis',
+    Prioritizing: 'prioritizing',
+    Gathering: 'gathering',
+} as const;
+
+export type ApiV1NotificationInboxPost200ResponseSuggestionsInnerConversationTypeEnum = typeof ApiV1NotificationInboxPost200ResponseSuggestionsInnerConversationTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseSuggestionsInnerConversationTypeEnum];
+
+export interface ApiV1NotificationInboxPostRequest {
+    'category'?: ApiV1NotificationInboxPostRequestCategoryEnum;
+    'projectSlugId'?: string;
+    'conversationSlugId'?: string;
+    'badgeOnly'?: boolean;
+    'lastSlugId'?: string;
+    'unreadOnly'?: boolean;
+    'search'?: string;
+    'filter'?: ApiV1NotificationInboxPostRequestFilterEnum;
+    'searchTypes'?: Array<ApiV1NotificationInboxPostRequestSearchTypesEnum>;
+}
+
+export const ApiV1NotificationInboxPostRequestCategoryEnum = {
+    All: 'all',
+    Action: 'action',
+    Personal: 'personal',
+    Projects: 'projects',
+} as const;
+
+export type ApiV1NotificationInboxPostRequestCategoryEnum = typeof ApiV1NotificationInboxPostRequestCategoryEnum[keyof typeof ApiV1NotificationInboxPostRequestCategoryEnum];
+export const ApiV1NotificationInboxPostRequestFilterEnum = {
+    Moderation: 'moderation',
+    Contributions: 'contributions',
+    Milestones: 'milestones',
+    Votes: 'votes',
+    FollowUps: 'followUps',
+    Jobs: 'jobs',
+} as const;
+
+export type ApiV1NotificationInboxPostRequestFilterEnum = typeof ApiV1NotificationInboxPostRequestFilterEnum[keyof typeof ApiV1NotificationInboxPostRequestFilterEnum];
+export const ApiV1NotificationInboxPostRequestSearchTypesEnum = {
+    Review: 'review',
+    Milestone: 'milestone',
+    NewStatements: 'new_statements',
+    EditedStatements: 'edited_statements',
+    NewResponses: 'new_responses',
+    EditedResponses: 'edited_responses',
+    Approved: 'approved',
+    Rejected: 'rejected',
+    Moved: 'moved',
+    Restored: 'restored',
+    ParticipantModeration: 'participant_moderation',
     OpinionVote: 'opinion_vote',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOfTypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1 {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOfRouteTarget;
-    'username': string;
-    'message': string;
-    'conversationTitle'?: string;
-    'publicSlug'?: string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum = {
-    NewOpinion: 'new_opinion',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf1TypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2 {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
-    'conversationTitle': string;
-    'publicSlug'?: string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum = {
+    FollowUpPublished: 'follow_up_published',
     ExportStarted: 'export_started',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf2TypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3 {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
-    'conversationTitle': string;
-    'publicSlug'?: string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum = {
     ExportCompleted: 'export_completed',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf3TypeEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4 {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
-    'conversationTitle': string;
-    'failureReason'?: ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum;
-    'publicSlug'?: string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum = {
     ExportFailed: 'export_failed',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4TypeEnum];
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum = {
-    ProcessingError: 'processing_error',
-    Timeout: 'timeout',
-    ServerRestart: 'server_restart',
-    SnapshotDeleted: 'snapshot_deleted',
-    SnapshotIncomplete: 'snapshot_incomplete',
-} as const;
-
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf4FailureReasonEnum];
-
-export interface ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5 {
-    'slugId': string;
-    'isRead': boolean;
-    'createdAt': string;
-    'type': ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum;
-    'routeTarget': ApiV1NotificationFetchPost200ResponseNotificationListInnerOneOf2RouteTarget;
-    'conversationTitle': string;
-    'cancellationReason': string;
-    'publicSlug'?: string;
-}
-
-export const ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum = {
     ExportCancelled: 'export_cancelled',
+    ImportStarted: 'import_started',
+    ImportCompleted: 'import_completed',
+    ImportFailed: 'import_failed',
+    Membership: 'membership',
+    Ownership: 'ownership',
+    Created: 'created',
+    Listed: 'listed',
+    Unlisted: 'unlisted',
+    Published: 'published',
+    Closed: 'closed',
+    Reopened: 'reopened',
+    OwnerAdded: 'owner_added',
+    OwnerRemoved: 'owner_removed',
+    RoleChanged: 'role_changed',
+    MembershipRemoved: 'membership_removed',
+    InvitationAccepted: 'invitation_accepted',
+    InvitationDeclined: 'invitation_declined',
+    AccessGained: 'access_gained',
+    AccessLost: 'access_lost',
+    ParticipationChanged: 'participation_changed',
+    ApprovalChanged: 'approval_changed',
+    ContributionsChanged: 'contributions_changed',
+    VisibilityChanged: 'visibility_changed',
 } as const;
 
-export type ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum = typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum[keyof typeof ApiV1NotificationInboxPost200ResponseNotificationListInnerAnyOfOneOf5TypeEnum];
+export type ApiV1NotificationInboxPostRequestSearchTypesEnum = typeof ApiV1NotificationInboxPostRequestSearchTypesEnum[keyof typeof ApiV1NotificationInboxPostRequestSearchTypesEnum];
 
 export interface ApiV1NotificationMarkReadPostRequest {
     'notificationSlugIds': Array<string>;
@@ -31057,10 +31401,13 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1NotificationInboxMarkAllReadPostRequest} apiV1NotificationInboxMarkAllReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1NotificationInboxMarkAllReadPost: async (options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        apiV1NotificationInboxMarkAllReadPost: async (apiV1NotificationInboxMarkAllReadPostRequest: ApiV1NotificationInboxMarkAllReadPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1NotificationInboxMarkAllReadPostRequest' is not null or undefined
+            assertParamExists('apiV1NotificationInboxMarkAllReadPost', 'apiV1NotificationInboxMarkAllReadPostRequest', apiV1NotificationInboxMarkAllReadPostRequest)
             const localVarPath = `/api/v1/notification/inbox/mark-all-read`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31077,10 +31424,12 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             // http bearer authentication required
             await setBearerAuthToObject(localVarHeaderParameter, configuration)
 
+            localVarHeaderParameter['Content-Type'] = 'application/json';
 
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1NotificationInboxMarkAllReadPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -31089,13 +31438,50 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
-         * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
+         * @param {ApiV1NotificationInboxMarkReadPostRequest} apiV1NotificationInboxMarkReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1NotificationInboxPost: async (apiV1NotificationFetchPostRequest: ApiV1NotificationFetchPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
-            // verify required parameter 'apiV1NotificationFetchPostRequest' is not null or undefined
-            assertParamExists('apiV1NotificationInboxPost', 'apiV1NotificationFetchPostRequest', apiV1NotificationFetchPostRequest)
+        apiV1NotificationInboxMarkReadPost: async (apiV1NotificationInboxMarkReadPostRequest: ApiV1NotificationInboxMarkReadPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1NotificationInboxMarkReadPostRequest' is not null or undefined
+            assertParamExists('apiV1NotificationInboxMarkReadPost', 'apiV1NotificationInboxMarkReadPostRequest', apiV1NotificationInboxMarkReadPostRequest)
+            const localVarPath = `/api/v1/notification/inbox/mark-read`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1NotificationInboxMarkReadPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1NotificationInboxPostRequest} apiV1NotificationInboxPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1NotificationInboxPost: async (apiV1NotificationInboxPostRequest: ApiV1NotificationInboxPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1NotificationInboxPostRequest' is not null or undefined
+            assertParamExists('apiV1NotificationInboxPost', 'apiV1NotificationInboxPostRequest', apiV1NotificationInboxPostRequest)
             const localVarPath = `/api/v1/notification/inbox`;
             // use dummy base URL string because the URL constructor only accepts absolute URLs.
             const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
@@ -31118,7 +31504,7 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             setSearchParams(localVarUrlObj, localVarQueryParameter);
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
-            localVarRequestOptions.data = serializeDataIfNeeded(apiV1NotificationFetchPostRequest, localVarRequestOptions, configuration)
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1NotificationInboxPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -37534,23 +37920,36 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1NotificationInboxMarkAllReadPostRequest} apiV1NotificationInboxMarkAllReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxMarkAllReadPost(options);
+        async apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest: ApiV1NotificationInboxMarkAllReadPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1NotificationInboxMarkAllReadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
         },
         /**
          * 
-         * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
+         * @param {ApiV1NotificationInboxMarkReadPostRequest} apiV1NotificationInboxMarkReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest: ApiV1NotificationFetchPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1NotificationInboxPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest, options);
+        async apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest: ApiV1NotificationInboxMarkReadPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<void>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1NotificationInboxMarkReadPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
+         * @param {ApiV1NotificationInboxPostRequest} apiV1NotificationInboxPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest: ApiV1NotificationInboxPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1NotificationInboxPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1NotificationInboxPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -40889,20 +41288,30 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1NotificationInboxMarkAllReadPostRequest} apiV1NotificationInboxMarkAllReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig): AxiosPromise<void> {
-            return localVarFp.apiV1NotificationInboxMarkAllReadPost(options).then((request) => request(axios, basePath));
+        apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest: ApiV1NotificationInboxMarkAllReadPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
-         * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
+         * @param {ApiV1NotificationInboxMarkReadPostRequest} apiV1NotificationInboxMarkReadPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest: ApiV1NotificationFetchPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1NotificationInboxPost200Response> {
-            return localVarFp.apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest, options).then((request) => request(axios, basePath));
+        apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest: ApiV1NotificationInboxMarkReadPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<void> {
+            return localVarFp.apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
+         * @param {ApiV1NotificationInboxPostRequest} apiV1NotificationInboxPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest: ApiV1NotificationInboxPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1NotificationInboxPost200Response> {
+            return localVarFp.apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -44208,21 +44617,32 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
+     * @param {ApiV1NotificationInboxMarkAllReadPostRequest} apiV1NotificationInboxMarkAllReadPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1NotificationInboxMarkAllReadPost(options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1NotificationInboxMarkAllReadPost(options).then((request) => request(this.axios, this.basePath));
+    public apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest: ApiV1NotificationInboxMarkAllReadPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1NotificationInboxMarkAllReadPost(apiV1NotificationInboxMarkAllReadPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
      * 
-     * @param {ApiV1NotificationFetchPostRequest} apiV1NotificationFetchPostRequest 
+     * @param {ApiV1NotificationInboxMarkReadPostRequest} apiV1NotificationInboxMarkReadPostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest: ApiV1NotificationFetchPostRequest, options?: RawAxiosRequestConfig) {
-        return DefaultApiFp(this.configuration).apiV1NotificationInboxPost(apiV1NotificationFetchPostRequest, options).then((request) => request(this.axios, this.basePath));
+    public apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest: ApiV1NotificationInboxMarkReadPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1NotificationInboxMarkReadPost(apiV1NotificationInboxMarkReadPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1NotificationInboxPostRequest} apiV1NotificationInboxPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest: ApiV1NotificationInboxPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1NotificationInboxPost(apiV1NotificationInboxPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**

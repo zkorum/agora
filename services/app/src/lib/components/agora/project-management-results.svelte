@@ -7,6 +7,7 @@
   import Button from "$ui/shared/button.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Tabs from "$ui/shared/tabs.svelte";
 
   import type { projectManagementResults } from "./project-management-list.js";
@@ -131,15 +132,12 @@
         </ul>
       {/if}
       {#if selected !== "projects" && retry}
-        <div class="flex flex-wrap items-center gap-3">
-          <div role="status">
-            <h2 class="font-medium">{m.project_create_conversations()}</h2>
-            <p>{m.auth_request_error()}</p>
-          </div>
-          <Button variant="neutral" loading={fetching} onclick={retry}
-            >{m.project_create_retry()}</Button
-          >
-        </div>
+        <ReadRetry
+          message={m.project_activity_search_failed()}
+          label={m.project_create_retry()}
+          loading={fetching}
+          {retry}
+        />
       {:else if selected !== "projects" && pending}
         <LoadingStatus label={m.project_document_loading()} delayMs={200} />
       {:else if !visible.length}

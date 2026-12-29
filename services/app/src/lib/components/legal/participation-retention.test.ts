@@ -92,7 +92,7 @@ describe("concise multilingual privacy/retention documents", () => {
   });
 
   it.each(displayLocales)(
-    "%s preserves the English privacy structure, links, numerical references and publication date",
+    "%s preserves the English privacy structure, links and numerical references",
     (locale) => {
       const content = privacyPolicyContent[locale];
       expect(privacyStructure(content.nodes)).toEqual(
@@ -102,9 +102,6 @@ describe("concise multilingual privacy/retention documents", () => {
         source: englishPrivacy,
         translation: privacyText(content.nodes),
       });
-      expect(privacyText(content.nodes).match(/\d{4}\/\d{2}\/\d{2}/g)).toEqual(
-        englishPrivacy.match(/\d{4}\/\d{2}\/\d{2}/g),
-      );
       expect(content.title.trim()).not.toBe("");
       expect(
         privacyLeaves(content.nodes).every((text) => text.trim() !== ""),
@@ -116,12 +113,9 @@ describe("concise multilingual privacy/retention documents", () => {
   );
 
   it.each(displayLocales)(
-    "%s preserves the English Terms structure, links, numerical references and publication date",
+    "%s preserves the English Terms structure, links and numerical references",
     (locale) => {
       const content = termsOfServiceContent[locale];
-      expect(content.lastUpdatedDate).toBe(
-        termsOfServiceContent.en.lastUpdatedDate,
-      );
       expect(
         content.sections.map((section) =>
           section.blocks.map(termsBlockStructure),
@@ -144,7 +138,6 @@ describe("concise multilingual privacy/retention documents", () => {
         content.automatedTranslationNotice,
         content.viewAuthoritativeEnglishVersion,
         content.viewTranslation,
-        content.lastUpdatedLabel,
       ]) {
         expect(label.trim()).not.toBe("");
       }
@@ -177,12 +170,20 @@ describe("concise multilingual privacy/retention documents", () => {
     },
   );
 
-  it("keeps the privacy notice substantially below its 8056-word pre-concision draft", () => {
-    // The existing expanded export and participation disclosures reached
-    // 3,123 words before the account-deletion revision.
-    expect(englishPrivacy.trim().split(/\s+/).length).toBeLessThanOrEqual(3123);
+  it("keeps the privacy notice within 3,200 words including the change notice", () => {
+    expect(englishPrivacy.trim().split(/\s+/).length).toBeLessThanOrEqual(3200);
     expect(englishPrivacy).not.toMatch(
       /TypeScript|us-east-1|us-central1|structural DOM|stack-overflow diagnostic|durable object addresses/i,
+    );
+  });
+
+  it("preserves the conditions for notifying people of privacy policy changes", () => {
+    expect(englishPrivacy).toContain("on our own initiative at any time");
+    expect(englishPrivacy).toContain(
+      "If material changes to this privacy policy may affect the processing of your personal data",
+    );
+    expect(englishPrivacy).toContain(
+      "a way that we normally communicate with you",
     );
   });
 

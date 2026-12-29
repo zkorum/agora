@@ -1,5 +1,4 @@
-import { z } from "zod";
-
+import { shortSlugIdSchema } from "../../../../shared/src/types/zod-slug-id.js";
 import { ApiRequestError } from "./api-request-error.js";
 import type { Client } from "./generated/client/index.js";
 import { postApiV1OrganizationManagementCreate } from "./generated/sdk.gen.js";
@@ -26,15 +25,14 @@ export async function submitOrganizationCreation({
 }
 
 const storageKey = "agora.pending-organization-creation";
-const organizationSlugId = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
 
 export function readPendingOrganizationCreation(userId: string) {
   try {
-    return organizationSlugId.safeParse(
+    return shortSlugIdSchema.safeParse(
       sessionStorage.getItem(`${storageKey}:${userId}`),
     ).data;
   } catch {
-    // The current visit also holds the pending ID in memory.
+    return undefined;
   }
 }
 

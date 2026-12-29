@@ -35,6 +35,7 @@
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
@@ -522,13 +523,13 @@
       </div>
     {/if}
     {#if projectManagement.showRetry}
-      <div class="mt-6 flex flex-wrap items-center gap-3">
-        <p role="status">{m.project_create_workspace_error()}</p>
-        <Button
-          variant="neutral"
+      <div class="mt-6">
+        <ReadRetry
+          message={m.project_create_workspace_error()}
+          label={m.project_create_retry()}
           loading={projectManagement.fetching}
-          onclick={projectManagement.retry}>{m.project_create_retry()}</Button
-        >
+          retry={projectManagement.retry}
+        />
       </div>
     {/if}
     {#if !projectManagement.projects}

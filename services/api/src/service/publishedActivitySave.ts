@@ -182,6 +182,7 @@ async function applySetup({
                 });
                 await applyGatheringAdmission({
                     tx: db,
+                    actorId:userId,
                     conversation,
                     ...admission,
                 });

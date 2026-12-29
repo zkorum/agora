@@ -132,7 +132,7 @@ test.beforeEach(async ({ page }) => {
             title: project.title,
             directoryVisibility: "listed",
             managingOrganizationNames: ["Planning team"],
-            managementOrganizationSlugIds: ["tR4eeOTjts8T-Yin-MockQ"],
+            managementOrganizationSlugIds: ["tR4eeOT"],
             conversationCount: 1,
           },
         ],
@@ -484,7 +484,7 @@ test("Mapping retries generation and loads the new draft revision before publica
             draft: { ...mapping.draft, revision: revision() },
             publicationOwners: [
               {
-                organizationSlugId: "tR4eeOTjts8T-Yin-MockQ",
+                organizationSlugId: "tR4eeOT",
                 name: "Planning team",
               },
             ],
@@ -558,7 +558,7 @@ test("an empty Mapping blocks publication unless participants can contribute", a
     ...mapping,
     draft: { ...mapping.draft, seedOpinions: [] },
     publicationOwners: [
-      { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Planning team" },
+      { organizationSlugId: "tR4eeOT", name: "Planning team" },
     ],
   };
   const { save } = await openMappingEditor({ page, current: () => current });
@@ -974,9 +974,7 @@ test("a newer saved draft requires another publication review even if its title 
     current: () => ({
       ...mapping,
       draft: { ...mapping.draft, revision },
-      publicationOwners: [
-        { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
-      ],
+      publicationOwners: [{ organizationSlugId: "tR4eeOT", name: "Parks" }],
     }),
   });
   const publish = page.getByRole("banner").getByRole("button", {
@@ -1068,9 +1066,7 @@ test("Gathering replaces an unavailable source, then recovers an unconfirmed unl
       return route.fulfill({
         json: {
           ...gathering,
-          publicationOwners: [
-            { organizationSlugId: "tR4eeOTjts8T-Yin-MockQ", name: "Parks" },
-          ],
+          publicationOwners: [{ organizationSlugId: "tR4eeOT", name: "Parks" }],
           amendmentSource: writes.length === 1 ? source : undefined,
           draft: {
             ...draft,
@@ -2124,9 +2120,24 @@ for (const scenario of [
       const retry = preview.getByRole("button", {
         name: messages.auth_retry,
       });
-      await expect(retry).toBeVisible();
+      await expect(retry).toHaveAccessibleDescription(
+        messages.activity_preview_load_failed,
+      );
+      await page.route(
+        "**/activity-preview",
+        (route) => route.fulfill({ status: 503, body: "" }),
+        { times: 1 },
+      );
       allowMappingPreview = true;
       await retry.click();
+      const reconnect = preview.getByRole("button", {
+        name: messages.activity_preview_reconnect,
+      });
+      await expect(reconnect).toHaveAccessibleDescription(
+        messages.activity_preview_connection_failed,
+      );
+      allowMappingPreview = false;
+      await reconnect.press("Enter");
     }
     const practice = preview.frameLocator("iframe");
     const vote = practice
@@ -2253,14 +2264,43 @@ for (const scenario of [
           practice.getByText(messages.participant_comparison_pairwise_prompt),
         ).toBeVisible();
         break;
-      case "Best–worst":
+      case "Best–worst": {
         await expect(
           practice.getByRole("heading", {
             name: messages.participant_comparison_bws_prompt,
             exact: true,
           }),
         ).toBeVisible();
+        const schools = practice.getByRole("radio", {
+          name: /Most: Plant trees near schools/,
+        });
+        const park = practice.getByRole("radio", {
+          name: /Most: Restore the park canopy/,
+        });
+        await schools.click();
+        await practice
+          .getByRole("radio", { name: /Least:/ })
+          .last()
+          .click();
+        await expect(schools).toBeHidden();
+        await practice
+          .getByRole("button", {
+            name: messages.authoring_previous,
+            exact: true,
+          })
+          .click();
+        await expect(schools).toBeChecked();
+        await park.click();
+        await practice
+          .getByRole("button", { name: messages.conversation_settings_save })
+          .click();
+        await expect(park).toBeHidden();
+        await expect(schools).toBeVisible();
+        await expect(
+          practice.getByRole("radio", { checked: true }),
+        ).toHaveCount(0);
         break;
+      }
       case "Quadratic voting":
         await expect(
           practice.getByRole("button", {

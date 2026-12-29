@@ -1,0 +1,228 @@
+export const es = {
+  title: "Agora y Pol.is: comparativa",
+  filterLabel: "Comparativas",
+  categoryLabel: "Comparativa",
+  fullLink: "Ver la comparativa completa",
+  sourceLabel: "Fuentes",
+  jumpLabel: "Comparar por actividad",
+  sharedTitle: "Organización y seguimiento",
+  participationTitle: "Participación y moderación",
+  analysisTitle: "Análisis e informes",
+  verification: "Verificación",
+  verificationSummary: "Comprobar quién puede participar",
+  verificationMethods: "Dirección o dominio de correo, teléfono o pasaporte",
+  paidPlan: "Plan de pago",
+  proSignIn: "Acceso personalizado (Pro)",
+  emailDomains: "Limitar la participación a determinados dominios de correo",
+  allowlist: "Limitar la participación a una lista de personas autorizadas",
+  externalSignIn: "Iniciar sesión con un proveedor de identidad externo (SSO)",
+  moderationLabel: "Moderación",
+  moderationSummary: "Revisar afirmaciones antes o después de publicarlas",
+  rightsLabel: "Derechos de los participantes",
+  rightsSummary:
+    "Retirar tus votos y eliminar tus afirmaciones en la aplicación",
+  communicationSummary: "Enviar correos a los suscriptores",
+  writtenUpdates: "Mensajes del facilitador",
+  alerts: "Avisos automáticos",
+  transitions: "Antes y después del Mapeo",
+  independent: "Elige el orden de las actividades",
+  sequence:
+    "Puedes usar el Mapeo por sí solo, partir de las ideas de la Recopilación o pasar las afirmaciones a la Priorización.",
+  manualSeeds: "Añadir afirmaciones iniciales a mano",
+  rankStatements:
+    "Usar afirmaciones del Mapeo en una actividad de Priorización",
+  reuseIdeas: "Usar las ideas recopiladas en el Mapeo o la Priorización",
+  policyLabel: "Política de privacidad de Pol.is",
+  question: "¿En qué se diferencia Agora de Pol.is?",
+  description:
+    "Compara Agora y Pol.is, desde la recopilación de ideas y el mapeo de opiniones hasta la priorización de propuestas y la exportación de resultados.",
+  answer:
+    "Agora comenzó con una sola actividad: el mapeo de opiniones, inspirado en Pol.is. Desde entonces, Agora ha seguido desarrollando este método y lo ha integrado en un proceso de participación más amplio.",
+  scope:
+    "Esta comparativa abarca las versiones oficiales de Pol.is y Pol.is Pro. Las versiones modificadas por terceros (forks) pueden ofrecer funciones adicionales.",
+  activity: "Actividades",
+  projectLabel: "Proyectos",
+  projectSummary: "Reunir actividades en una página con tu marca",
+  organizationLabel: "Organizaciones",
+  organizationSummary:
+    "Gestionar roles del equipo y compartir la propiedad de proyectos",
+  communicationLabel: "Comunicación",
+  surveySummary: "Hacer preguntas en todo el proyecto o en una sola actividad",
+  branding: "Tu identidad visual",
+  brandingDetail:
+    "En Agora, los equipos personalizan directamente la página de cada proyecto. Puedes integrar las conversaciones de Pol.is en tu sitio web y personalizar el tema con Pol.is Pro.",
+  credits:
+    "Dar crédito a propietarios, patrocinadores y socios del proyecto sin darles permisos de gestión",
+  profile:
+    "Editar el perfil público de una organización con logotipo, imagen de portada y URL personalizada",
+  portfolio:
+    "Buscar entre los proyectos públicos del perfil de una organización",
+  organizations: "Organizaciones y equipos",
+  roles: "Gestionar los roles del equipo en una organización",
+  ownership: "Compartir la titularidad de un proyecto entre organizaciones",
+  communication: "Cómo mantener informados a los participantes",
+  message: "Redactar correos con novedades para los suscriptores",
+  returnTitle: "Contacto directo.",
+  returnDetail:
+    "En Agora, los facilitadores escriben por correo a los suscriptores, que pueden responder. En Pol.is, los correos de recordatorio pueden llegar con solo dos horas de diferencia y luego cesar aunque haya nuevas afirmaciones.",
+  optIn: "Suscribirse a las novedades por correo",
+  sending: "¿Quién decide cuándo se envía un correo?",
+  facilitator: "El facilitador",
+  reminders: "Recordatorios automáticos según la participación",
+  reply: "Contactar con los organizadores al responder al correo",
+  audience: "Escribir a los suscriptores de varias actividades a la vez",
+  unsubscribe: "Cancelar la suscripción a las novedades",
+  access: "Acceso y verificación",
+  guest: "Participar sin registrarse antes",
+  openClose: "Abrir, cerrar y reabrir la participación",
+  closing: "¿Qué pasa después del cierre?",
+  closingDetail:
+    "Agora puede actualizar los resultados de una actividad cerrada tras la moderación. Si un participante retira un voto o elimina su cuenta después del cierre, los votos afectados se excluyen al reabrir la actividad.",
+  exportBasis: "Exportación del mapeo tras el cierre",
+  checkpointExport:
+    "Se basa en un punto de control del informe y oculta el texto de las afirmaciones eliminadas.",
+  currentExport:
+    "El CSV de afirmaciones muestra el estado de moderación en el momento de la exportación.",
+  feature: "Función",
+  surveyTitle: "Encuestas",
+  ideas: "Recopilar ideas en una ronda aparte antes de votar",
+  forms: "Formularios de respuesta personalizados",
+  revisions: "Permitir que los autores revisen sus ideas en una nueva ronda",
+  surveys: "Encuestas de proyecto y de actividad",
+  choices:
+    "Preguntas de opción única, de opción múltiple y de ubicación geográfica",
+  breakdown: "Resultados de la encuesta por grupo de opinión",
+  ai: "IA e informes",
+  seeds: "Sugerencias de la IA para las afirmaciones iniciales",
+  generate:
+    "Convertir las ideas recopiladas en borradores de afirmaciones con IA",
+  aiNote: "En Agora, la IA nunca es obligatoria.",
+  aiDetail:
+    "Los facilitadores pueden realizar toda la consulta sin IA. En los ajustes de la actividad pueden desactivar la generación de nombres y resúmenes de los grupos con IA.",
+  labels: "Nombres y resúmenes de los grupos de opinión generados por IA",
+  narratives: "Resúmenes de los grupos (Pro)",
+  topics: "Agrupación por temas con IA",
+  reports: "Informes temáticos generados por IA",
+  onRequest: "Servicio a medida previa solicitud",
+  integrated: "Incluido en Pol.is Pro",
+  localAnalysis:
+    "En proyecto: herramientas para crear informes en tu equipo con tu propia IA",
+  conversion:
+    "Mediante un archivo CSV en el formato que requiere la herramienta",
+  preselect: "Preseleccionar las afirmaciones de consenso para su priorización",
+  mapping: "Visualización y análisis de opiniones",
+  grouping: "Puntos de control y agrupaciones alternativas",
+  map: "Identificar grupos de opinión a partir de los votos",
+  visual: "Mapa interactivo de opiniones",
+  groupView: "Explorar los grupos y sus afirmaciones representativas",
+  jointView: "Ver participantes y afirmaciones en un mismo gráfico",
+  division: "Explorar afirmaciones controvertidas",
+  ranked: "Lista ordenada con votos por grupo",
+  distribution: "Gráfico interactivo del consenso a la división",
+  uncertainty:
+    "Sección del informe con afirmaciones que reciben muchos votos «Paso»",
+  importance: "Marcar una afirmación como importante al votar",
+  agreement: "Encontrar afirmaciones con apoyo en distintos grupos",
+  rejection:
+    "Ordenar las afirmaciones según el rechazo que generan en los distintos grupos",
+  auto: "Selección automática del número de grupos",
+  preferred: "El facilitador elige el número predeterminado de grupos",
+  variants: "Los participantes pueden explorar otras agrupaciones",
+  quality: "Comparar las puntuaciones de calidad de las agrupaciones",
+  history: "Consultar el mapa de opiniones en puntos de control anteriores",
+  checkpoints:
+    "Seguir en la línea de tiempo cómo aumenta la participación o cambia el número de grupos",
+  algorithms: "Afirmaciones representativas y consenso",
+  groupExample: "Dos grupos de 100 personas votan sobre la misma afirmación.",
+  otherVotes:
+    "En el grupo A, 70 están de acuerdo y 25 en desacuerdo. En el B, 50 están de acuerdo y 1 en desacuerdo. El resto vota «Paso».",
+  representative: "¿Qué destaca del grupo A?",
+  tests: "Apoyo mayoritario: el 70 % está de acuerdo en A frente al 50 % en B.",
+  contrast:
+    "Oposición inusualmente alta: el 25 % está en desacuerdo en A frente al 1 % en B.",
+  consensus:
+    "¿Votar «En desacuerdo» reduce más la puntuación de consenso que votar «Paso»?",
+  opposition: "Sí.",
+  rates:
+    "Sí, en algunas vistas del informe. En el cálculo de la puntuación base, ambos votos cuentan igual.",
+  notApplicable: "No corresponde",
+  limitation: "Limitación",
+  moderation:
+    "Análisis tras la moderación, la eliminación de afirmaciones o la retirada de votos",
+  consistency: "¿Cómo mantiene Agora los resultados sincronizados?",
+  moderationImpact:
+    "En las actividades abiertas, Agora usa los mismos votos restantes para recalcular los grupos de opinión y el consenso. Los puntos de control anteriores pueden conservar los recuentos originales.",
+  consistencyLabel: "Análisis tras la moderación",
+  excluded: "Tras la moderación, ¿qué votos cuentan para entrar en un grupo?",
+  remainingVotes: "Solo los de las afirmaciones que quedan",
+  removedVotes: "También los de las afirmaciones excluidas por moderación",
+  remaining:
+    "Miembro de un grupo que se queda sin votos válidos tras la moderación",
+  removed: "Se excluye al recalcular los grupos",
+  kept: "Se sigue contando",
+  afterWithdrawal: "Recalcular cuando un participante retira un voto",
+  afterDeletion: "Recalcular cuando un autor elimina una afirmación",
+  before: "Revisar las afirmaciones antes de publicarlas",
+  after: "Moderar las afirmaciones publicadas",
+  visibility: "Visibilidad de los resultados",
+  timing:
+    "En tiempo real, solo al cerrar la actividad o solo para facilitadores",
+  toggle: "Se puede activar o desactivar la visualización",
+  facilitation: "Apertura de la participación y moderación de afirmaciones",
+  email: "Exigir la verificación del correo electrónico por actividad",
+  privateEmail:
+    "Verificación privada: demuestra el dominio de tu correo sin revelar tu dirección a Agora",
+  phone: "Verificación del número de teléfono",
+  passport:
+    "Demostrar que cumples los requisitos sin revelar tu nombre mediante una prueba de conocimiento cero basada en tu pasaporte",
+  votes: "Retirar tus votos en la aplicación",
+  contributions: "Eliminar tus afirmaciones en la aplicación",
+  responses: "Retirar tus respuestas a la encuesta",
+  suppress:
+    "Ocultar los recuentos bajos de la encuesta para proteger la privacidad",
+  deleteAccount: "Eliminar tu cuenta",
+  inApp: "En la aplicación",
+  deletionRequest:
+    "Previa solicitud, según la política de privacidad de Pol.is",
+  languageTitle: "Participación multilingüe y traducción",
+  multilingual: "Participación multilingüe",
+  multilingualSummary: "Participar en el mismo debate en distintos idiomas",
+  rank: "Comparar propuestas para ordenarlas por prioridad",
+  pairwise: "Comparación por pares",
+  bestWorst: "Escala de mejor y peor opción (MaxDiff)",
+  quadratic: "Votación cuadrática",
+  plural: "Voto plural para premiar el apoyo de distintos grupos",
+  importItems: "Importar propuestas de una actividad anterior",
+  exports: "Exportación y transparencia",
+  formats: "Exportación de resultados",
+  workbook:
+    "Libro de Excel detallado o Apache Parquet (formato estándar en ciencia de datos y aprendizaje automático)",
+  csv: "Archivos CSV separados",
+  statistics: "Exportar estadísticas de los grupos",
+  configurations:
+    "Exportar agrupaciones alternativas y sus puntuaciones de calidad",
+  scores:
+    "Exportar puntuaciones y clasificaciones según el grado de acuerdo, de desacuerdo y de división entre grupos",
+  surveyExport: "Exportar los resultados de la encuesta por grupo",
+  license: "Código abierto",
+  community: "Proyectos y personalización",
+  single: "Votar las afirmaciones de una en una",
+  list: "Explorar las afirmaciones en una lista al estilo de un foro",
+  personal: "Filtrar por tus votos y afirmaciones",
+  languages: "Idiomas de la interfaz para participantes",
+  translations: "Traducción automática de afirmaciones",
+  projectTranslation:
+    "Traducir títulos, subtítulos y descripciones de proyectos",
+  activityTranslation:
+    "Traducir automáticamente los títulos y las descripciones de las actividades para los participantes",
+  gatheringTranslation: "Traducir formularios de envío e ideas recopiladas",
+  rankingTranslation: "Traducir las propuestas que se van a clasificar",
+  surveyTranslation:
+    "Traducir las preguntas y opciones de respuesta de la encuesta",
+  project:
+    "Personalizar la página del proyecto con una imagen de cabecera y logotipos de organizaciones",
+  address: "Elegir una URL personalizada para el proyecto",
+  activities: "Varias actividades en un mismo proyecto",
+  documents: "Documentos y recursos del proyecto",
+  discovery: "Explorar proyectos públicos",
+};

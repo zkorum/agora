@@ -1,26 +1,26 @@
 <script lang="ts">
   import { type Snippet, tick, untrack } from "svelte";
 
-  import { type DraftType, draftTypes } from "#lib/api/agora/projects.js";
+  import type { DraftType } from "#lib/api/agora/projects.js";
   import type {
     LinkedDraftSource,
     PublishedSelection,
   } from "#lib/api/linked-draft.js";
   import * as m from "#lib/paraglide/messages.js";
+  import ConversationTypeHelp from "$components/shared/conversation-type-help.svelte";
   import {
     compatibleLinkedSource,
     type LinkedCatalogSource,
     type LinkedConversationSource,
   } from "$logic/agora/linked-conversation.js";
   import ConversationBadge from "$ui/agora/conversation-badge.svelte";
-  import ConversationIllustration from "$ui/agora/conversation-illustration.svelte";
-  import { conversationKinds } from "$ui/agora/conversation-kinds.js";
   import Button from "$ui/shared/button.svelte";
+  import { conversationKinds } from "$ui/shared/conversation-kinds.js";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import Select from "$ui/shared/select.svelte";
-  import SelectionCard from "$ui/shared/selection-card.svelte";
 
+  import ConversationTypeCards from "./conversation-type-cards.svelte";
   import EditorDialog from "./editor-dialog.svelte";
 
   let {
@@ -285,39 +285,25 @@
       </div>
     {/if}
     <fieldset
+      aria-labelledby={`${id}-type`}
       class="disabled:[--choice-card-disabled-cursor:wait]"
       disabled={submitting}
     >
-      <legend class="mb-2 text-base"
-        >{m.project_workspace_activity_type()}</legend
-      >
-      <div
+      <legend
         class="
-          grid grid-cols-3 gap-3.5
-          max-md:grid-cols-1
+          mb-2 flex w-full flex-wrap items-center justify-between gap-x-3
+          gap-y-1 text-base
         "
       >
-        {#each draftTypes as type (type)}
-          <SelectionCard
-            mode="radio"
-            name="conversationType"
-            value={type}
-            checked={target === type}
-            disabled={!allows(type)}
-            onselect={selectType}
-          >
-            {#snippet illustration()}
-              <ConversationIllustration kind={type} />
-            {/snippet}
-            {#snippet heading()}
-              <ConversationBadge kind={type} />
-            {/snippet}
-            {allows(type)
-              ? conversationKinds[type].shortDescription()
-              : m.linked_conversation_project_incompatible()}
-          </SelectionCard>
-        {/each}
-      </div>
+        <span id={`${id}-type`}>{m.project_workspace_activity_type()}</span>
+        <ConversationTypeHelp />
+      </legend>
+      <ConversationTypeCards
+        mode="radio"
+        selected={target}
+        {allows}
+        onselect={selectType}
+      />
     </fieldset>
     {#if failed}
       <p class="mt-3 text-red-darkest" role="alert">

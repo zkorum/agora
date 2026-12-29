@@ -304,7 +304,7 @@
       {/if}
     </div>
     {#if status === "failed"}
-      <p role="alert">{m.project_create_workspace_error()}</p>
+      <p role="alert">{m.deletion_review_load_failed()}</p>
     {/if}
     {#snippet footer(cancel)}
       <Button

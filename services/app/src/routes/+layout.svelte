@@ -1,14 +1,25 @@
 <script lang="ts">
   import "../app.css";
 
+  import { QueryClient, QueryClientProvider } from "@tanstack/svelte-query";
+
+  import type { createConfiguredSessionClient } from "#lib/api/active-session.js";
+  import {
+    deviceLogoutStorageKey,
+    provideSessionClient,
+    sessionKey,
+  } from "#lib/api/session-context.js";
   import agoraIcon from "#lib/assets/agora-icon.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { baseLocale, getLocale, locales } from "#lib/paraglide/runtime.js";
   import { DEFAULT_OG_IMAGE, isMarketingPage, publishedUrl } from "#lib/seo.js";
-  import { afterNavigate } from "$app/navigation";
+  import { afterNavigate, beforeNavigate } from "$app/navigation";
   import { navigating, page, updated } from "$app/state";
-  import Footer from "$components/landing/footer.svelte";
-  import Header from "$components/landing/header.svelte";
+  import {
+    createAppEntry,
+    provideAppEntry,
+  } from "$components/landing/app-entry.svelte.js";
+  import LandingLayout from "$components/landing/landing-layout.svelte";
   import { publicPageviewUrl } from "$logic/shared/public-pageview.js";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
 
@@ -16,13 +27,34 @@
 
   let { children }: LayoutProps = $props();
 
+  const client = new QueryClient();
+  let sessionClient: ReturnType<typeof createConfiguredSessionClient>;
+  provideSessionClient((configure) => {
+    sessionClient ??= configure({ queryClient: client });
+    return sessionClient;
+  });
+  const appEntry = createAppEntry();
+  provideAppEntry(appEntry);
+
   const seo = $derived(page.data.seo);
-  const isResources = $derived(/\/resources(\/|$)/.test(page.url.pathname));
   const isAgora = $derived(page.route.id?.startsWith("/(agora)/") ?? false);
   const isLegal = $derived(
     page.route.id === "/legal" || page.route.id?.startsWith("/legal/"),
   );
   const isActivityPreview = $derived(page.route.id === "/activity-preview");
+  function onDeviceLogout(event: StorageEvent) {
+    if (!isAgora && event.key === deviceLogoutStorageKey && event.newValue)
+      void client.resetQueries({ queryKey: sessionKey, exact: true });
+  }
+
+  beforeNavigate(({ type, to }) => {
+    if (
+      !isAgora &&
+      type === "popstate" &&
+      to?.route.id?.startsWith("/(agora)/")
+    )
+      client.removeQueries({ queryKey: sessionKey, exact: true });
+  });
   // Only successful public reads can supply a product address. Never copy a
   // request host, query, invitation or private bookmark into metadata.
   const path = $derived(
@@ -107,7 +139,7 @@
   }
 </script>
 
-<svelte:window onbeforeunload={protectWorkspace} />
+<svelte:window onbeforeunload={protectWorkspace} onstorage={onDeviceLogout} />
 
 <svelte:head>
   <title>{title}</title>
@@ -181,7 +213,7 @@
   {/if}
 </svelte:head>
 
-{#if navigating.from && navigating.to && !navigating.willUnload && navigating.from.url.pathname !== navigating.to.url.pathname}
+{#if !appEntry.pending && navigating.from && navigating.to && !navigating.willUnload && navigating.from.url.pathname !== navigating.to.url.pathname}
   <LoadingStatus
     variant="navigation"
     delayMs={200}
@@ -203,22 +235,10 @@
   >
 {/if}
 
-{#if isAgora || isActivityPreview || isLegal}
-  {@render children()}
-{:else}
-  <div
-    class="
-      flex min-h-screen flex-col font-sans text-foreground
-      {isResources ? 'bg-resource-surface' : 'bg-background'}
-    "
-  >
-    <Header
-      hideOnScroll={true}
-      variant={isResources ? "resources" : "default"}
-    />
-    <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
-      {@render children()}
-    </main>
-    <Footer showFunding={!isResources} />
-  </div>
-{/if}
+<QueryClientProvider {client}>
+  {#if isAgora || isActivityPreview || isLegal}
+    {@render children()}
+  {:else}
+    <LandingLayout {children} />
+  {/if}
+</QueryClientProvider>

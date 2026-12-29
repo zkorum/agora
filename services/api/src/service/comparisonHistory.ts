@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 import {
     comparisonAnswerTable,
@@ -17,17 +17,26 @@ const COMPARISON_WRITE_BATCH_SIZE = 1_000;
 function diffComparisonAnswers({
     stored,
     submitted,
+    removedPositions,
 }: {
     stored: Pick<
         StoredComparison,
         "id" | "position" | "bestSlugId" | "worstSlugId" | "candidateSet"
     >[];
     submitted: ComparisonAnswer[];
+    removedPositions: number[];
 }) {
     const remaining = new Map(stored.map((row) => [row.position, row]));
+    const removed = new Set(removedPositions);
+    const destinations = Array.from(
+        { length: stored.length },
+        (_, index) => index,
+    );
+    let originalPosition = 0;
     const inserts: { position: number; comparison: ComparisonAnswer }[] = [];
     for (const [position, comparison] of submitted.entries()) {
-        const previous = remaining.get(position);
+        while (removed.has(originalPosition)) originalPosition++;
+        const previous = remaining.get(originalPosition++);
         if (
             previous?.bestSlugId === comparison.best &&
             previous.worstSlugId === comparison.worst &&
@@ -36,7 +45,8 @@ function diffComparisonAnswers({
                 (item, index) => comparison.set[index] === item,
             )
         ) {
-            remaining.delete(position);
+            remaining.delete(previous.position);
+            destinations[previous.position] = position;
         } else {
             inserts.push({ position, comparison });
         }
@@ -44,11 +54,13 @@ function diffComparisonAnswers({
     return {
         deletedIds: [...remaining.values()].map((row) => row.id),
         inserts,
+        destinations,
     };
 }
 
 interface ComparisonOperation {
     position: number;
+    removedPositions: number[];
     operationId: string;
     cancel: boolean;
 }
@@ -144,9 +156,10 @@ async function syncComparisonAnswers({
                 isNull(comparisonAnswerTable.deletedAt),
             ),
         );
-    const { deletedIds, inserts } = diffComparisonAnswers({
+    const { deletedIds, inserts, destinations } = diffComparisonAnswers({
         stored,
         submitted: comparisons,
+        removedPositions: operation?.removedPositions ?? [],
     });
     if (operation?.cancel) {
         const target = stored.find(
@@ -176,6 +189,28 @@ async function syncComparisonAnswers({
                     ),
                 ),
             );
+    }
+    const firstMove = destinations.findIndex(
+        (target, index) => target !== index,
+    );
+    if (firstMove >= 0) {
+        const { position, comparisonResponseId, deletedAt } =
+            comparisonAnswerTable;
+        const active = and(
+            eq(comparisonResponseId, responseId),
+            isNull(deletedAt),
+        );
+        const offset = stored.length;
+        await tx
+            .update(comparisonAnswerTable)
+            .set({ position: sql<number>`${position} + ${offset}` })
+            .where(and(active, gte(position, firstMove)));
+        await tx
+            .update(comparisonAnswerTable)
+            .set({
+                position: sql<number>`(${sql.param(destinations)}::integer[])[${position} - ${offset} + 1]`,
+            })
+            .where(and(active, gte(position, offset)));
     }
     for (
         let offset = 0;

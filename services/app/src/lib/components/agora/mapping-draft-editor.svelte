@@ -189,7 +189,7 @@
   );
   function refreshLinkedDraft() {
     void query.refetch();
-    if (previewVisit.open) void previewQuery.refetch();
+    if (previewVisit.open) void previewQuery.refetch({ cancelRefetch: false });
   }
   function syncGeneratedDraft() {
     if (generatedRevision !== undefined && !busy) untrack(refreshLinkedDraft);
@@ -333,13 +333,13 @@
     return {
       kind: "unavailable",
       message: failed
-        ? m.authoring_action_failed()
+        ? m.activity_preview_load_failed()
         : m.mapping_draft_conflict(),
       recovery: {
         loading: previewQuery.isFetching || (!failed && query.isFetching),
         retry: () => {
-          if (!failed) void query.refetch();
-          void previewQuery.refetch();
+          if (!failed) void query.refetch({ cancelRefetch: false });
+          void previewQuery.refetch({ cancelRefetch: false });
         },
       },
     } as const;
@@ -382,7 +382,7 @@
         previewDraft && previewQuery.isError
           ? {
               loading: previewQuery.isFetching,
-              retry: () => void previewQuery.refetch(),
+              retry: () => void previewQuery.refetch({ cancelRefetch: false }),
             }
           : undefined,
     }),

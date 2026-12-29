@@ -10,6 +10,7 @@ import type {
 import { app_account_menu_for } from "#lib/paraglide/messages.js";
 
 import messages from "../messages/en.json" with { type: "json" };
+import fr from "../messages/fr.json" with { type: "json" };
 import ja from "../messages/ja.json" with { type: "json" };
 import { provisionExistingDevice } from "./scenarios/existing-device.js";
 import {
@@ -39,6 +40,31 @@ test.beforeEach(async ({ page }) => {
   );
 });
 
+test("Try now opens signup once and Log in preserves the landing language", async ({
+  page,
+}) => {
+  await mockSession({ page, session: unknown });
+  await page.goto("/fr/");
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  await main.getByRole("link", { name: fr.landing_try_now }).click();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveAccessibleName(fr.auth_create_account);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/fr\/?$/);
+  await page.goForward();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveCount(0);
+  await page.goBack();
+  await main
+    .getByRole("link", { name: fr.app_account_login, exact: true })
+    .click();
+  await expect(page).toHaveURL("/fr/manage");
+  await expect(dialog).toHaveAccessibleName(fr.app_account_login);
+});
+
 test("Open app keeps Projects loading from session discovery through the first read", async ({
   page,
 }) => {
@@ -59,7 +85,7 @@ test("Open app keeps Projects loading from session discovery through the first r
   const loading = main.getByText(messages.project_create_loading);
   try {
     await page
-      .getByRole("link", { name: messages.landing_open_app })
+      .getByRole("link", { name: messages.landing_try_now })
       .first()
       .press("Enter");
     await expect(page).toHaveURL("/manage");
@@ -81,6 +107,15 @@ test("Open app keeps Projects loading from session discovery through the first r
   await expect(
     main.getByRole("heading", { name: messages.project_create_empty }),
   ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await expect(
+    main.getByRole("link", { name: messages.landing_open_app }),
+  ).toHaveAttribute("href", "/manage");
+  await expect(
+    main.getByRole("link", { name: messages.landing_try_now }),
+  ).toHaveCount(0);
 });
 
 test("planned maintenance clears without replaying the session request or reloading", async ({
@@ -218,7 +253,7 @@ test("Back restores the project opener while activity search is still pending", 
     directoryVisibility: "unlisted",
     managingOrganizationNames: ["Town council"],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   await mockSession({ page, session: signedIn });
@@ -270,7 +305,7 @@ test("Your Projects searches across projects and activities and recovers without
     directoryVisibility: "unlisted",
     managingOrganizationNames: ["Town council"],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   await page.route("**/api/v1/project/management/list", (route) =>
@@ -325,7 +360,9 @@ test("Your Projects searches across projects and activities and recovers without
   const retry = main.getByRole("button", {
     name: messages.project_create_retry,
   });
-  await expect(retry).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.project_activity_search_failed,
+  );
   await expect(projectLink).toBeVisible();
   await retry.click();
   const activity = main.getByRole("link", { name: "Bike parking" });
@@ -452,7 +489,7 @@ test("losing access to the only cached project does not confirm an empty list", 
     directoryVisibility: "unlisted",
     managingOrganizationNames: [],
     access: "managing",
-    managementOrganizationSlugIds: ["test-organization-slug"],
+    managementOrganizationSlugIds: ["testOrg"],
     conversationCount: 0,
   } satisfies PostApiV1ProjectManagementListResponse["projects"][number];
   const refresh = Promise.withResolvers<undefined>();
@@ -499,6 +536,58 @@ test("losing access to the only cached project does not confirm an empty list", 
   } finally {
     reply.resolve(undefined);
   }
+});
+
+test("account settings retry failed reads together and keep focus after partial recovery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockEmptyProjectList(page);
+  await provisionSignedInDevice(page);
+  const release = Promise.withResolvers<undefined>();
+  let usernameRetries = 0;
+  let contactRetries = 0;
+  let retrying = false;
+  await page.route("**/api/v1/user/profile/get", async (route) => {
+    if (!retrying) return route.fulfill({ status: 503 });
+    usernameRetries++;
+    await release.promise;
+    await route.fallback();
+  });
+  await page.route("**/api/v1/auth/check-login-status", async (route) => {
+    if (retrying) {
+      contactRetries++;
+      await release.promise;
+    }
+    await route.fulfill({ status: 400 });
+  });
+  await page.route("**/api/v1/auth/phone/policy", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await page.goto("/manage?settings=account");
+  const dialog = page.getByRole("dialog");
+  const retry = dialog.getByRole("button", { name: messages.auth_retry });
+  try {
+    await expect(retry).toHaveAccessibleDescription(
+      messages.account_details_load_failed,
+    );
+    retrying = true;
+    await retry.press("Enter");
+    await expect(retry).toHaveAttribute("aria-busy", "true");
+    await expect(retry).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => [usernameRetries, contactRetries]).toEqual([1, 1]);
+  } finally {
+    release.resolve(undefined);
+  }
+  await expect(dialog.getByText("town_reader")).toBeVisible();
+  await expect(retry).toHaveAccessibleDescription(
+    messages.account_contacts_load_failed,
+  );
+  await expect(retry).toBeFocused();
+  await retry.press("Enter");
+  await expect.poll(() => contactRetries).toBe(2);
+  expect(usernameRetries).toBe(1);
 });
 
 test("account details recover on reconnect without closing settings", async ({
@@ -1183,7 +1272,7 @@ test("a lost logout reply protects another open tab until a fresh session check"
             directoryVisibility: "unlisted",
             managingOrganizationNames: [],
             access: "managing",
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
           },
         ],

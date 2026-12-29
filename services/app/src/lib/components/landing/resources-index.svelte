@@ -1,8 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+
   import agoraBgGradient from "#lib/assets/agora-bg-gradient.png";
   import resourcesHeroIllustration from "#lib/assets/resources-hero-illustration.png";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import { goto, snapshot } from "$app/navigation";
+  import { page } from "$app/state";
+  import { comparisonMessages } from "$components/landing/faq-comparison-content.js";
   import type {
     ResourcePostMeta,
     ResourceType,
@@ -14,6 +19,9 @@
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ExampleCounts from "./example-counts.svelte";
+  import { caseStudySource } from "./example-source.js";
+
   type ResourceFilter = ResourceType | "all";
 
   interface Props {
@@ -21,15 +29,60 @@
   }
 
   let { posts }: Props = $props();
-  let selectedType = $state<ResourceFilter>("all");
+  let results: HTMLDivElement;
+  snapshot({
+    id: "resource-results",
+    capture: () => {
+      const link = results.querySelector<HTMLAnchorElement>("a:focus");
+      if (!link) return;
+      return { href: link.href, kind: link.dataset.resourceLink };
+    },
+    restore: (opener) => {
+      if (!opener) return;
+      Array.from(results.querySelectorAll("a"))
+        .find(
+          (link) =>
+            link.href === opener.href &&
+            link.dataset.resourceLink === opener.kind &&
+            link.getClientRects().length > 0,
+        )
+        ?.focus({ preventScroll: true });
+    },
+  });
+  let mounted = $state(false);
+  onMount(() => {
+    mounted = true;
+  });
+
+  const comparison = $derived(comparisonMessages[getLocale()]);
 
   const resourceFilters: { label: string; value: ResourceFilter }[] = $derived([
     { label: m.resources_filter_all(), value: "all" },
     { label: m.resources_filter_vision(), value: "vision" },
     { label: m.resources_filter_case_studies(), value: "case-study" },
     { label: m.resources_filter_guides(), value: "guide" },
+    { label: comparison.filterLabel, value: "comparison" },
     { label: m.resources_filter_tech(), value: "tech" },
   ]);
+
+  function categoryFor(type: ResourceFilter): string {
+    return type === "comparison" ? "comparisons" : type;
+  }
+
+  const category = $derived(
+    mounted ? page.url.searchParams.get("category") : null,
+  );
+  const selectedType = $derived(
+    resourceFilters.find((filter) => categoryFor(filter.value) === category)
+      ?.value ?? "all",
+  );
+
+  function selectType(type: ResourceFilter) {
+    const url = new URL(page.url.href);
+    if (type === "all") url.searchParams.delete("category");
+    else url.searchParams.set("category", categoryFor(type));
+    void goto(url, { replace: true, reset: false, state: page.state });
+  }
 
   function findFeaturedPost(
     postList: ResourcePostMeta[],
@@ -46,10 +99,12 @@
       : posts.filter((post) => post.type === selectedType),
   );
 
-  function getCategoryLabel(type: ResourceType): string {
-    switch (type) {
+  function getPostCategory(post: ResourcePostMeta): string {
+    switch (post.type) {
       case "case-study":
         return m.resources_category_case_study();
+      case "comparison":
+        return comparison.categoryLabel;
       case "guide":
         return m.resources_category_guide();
       case "tech":
@@ -57,10 +112,6 @@
       case "vision":
         return m.resources_category_vision();
     }
-  }
-
-  function getPostCategory(post: ResourcePostMeta): string {
-    return getCategoryLabel(post.type);
   }
 
   function getFilterCount(type: ResourceFilter): number {
@@ -137,7 +188,7 @@
           </Text>
         </div>
 
-        <Text size="lg" leading="none" class="max-w-[491px] text-ink-base">
+        <Text size="lg" class="max-w-[491px] text-ink-base">
           {featuredPost.description}
         </Text>
 
@@ -190,11 +241,16 @@
           variant="unstyled"
           type="button"
           aria-pressed={selectedType === filter.value}
-          onclick={() => (selectedType = filter.value)}
+          onclick={() => {
+            selectType(filter.value);
+          }}
           class="
-            inline-flex h-10 items-center gap-2 rounded-full border px-4 text-sm
-            font-semibold transition-colors
+            inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2
+            rounded-full border px-4 py-2 text-sm font-semibold wrap-anywhere
+            transition-colors
             hover:border-primary-base hover:bg-sky-lightest
+            focus-visible:ring-2 focus-visible:ring-primary-base
+            focus-visible:ring-offset-2
             aria-pressed:border-primary-base aria-pressed:bg-sky-lightest
             aria-pressed:text-primary-base
           "
@@ -209,8 +265,9 @@
       {/each}
     </div>
 
-    <div class="flex flex-col gap-16">
+    <div bind:this={results} class="flex flex-col gap-16">
       {#each filteredPosts as post (post.slug)}
+        {@const source = caseStudySource(post.slug)}
         <article
           class="
             grid items-center gap-8
@@ -219,6 +276,7 @@
         >
           <a
             href={localizeHref(`/resources/${post.slug}`)}
+            data-resource-link="thumbnail"
             class="
               group block aspect-533/248 overflow-hidden rounded-2xl
               bg-resource-placeholder
@@ -250,6 +308,7 @@
               <Text size="title-sm" weight="medium" element="h2">
                 <a
                   href={localizeHref(`/resources/${post.slug}`)}
+                  data-resource-link="title"
                   class="
                     transition-opacity
                     hover:opacity-80
@@ -259,9 +318,14 @@
                 </a>
               </Text>
 
-              <Text size="lg" leading="none" class="text-ink-base">
+              <Text size="lg" class="text-ink-base">
                 {post.description}
               </Text>
+              {#if source}
+                <div class="text-primary-dark">
+                  <ExampleCounts {source} />
+                </div>
+              {/if}
             </div>
 
             <div

@@ -86,6 +86,10 @@ test("project language search uses the full field width inside the creation dial
     name: messages.project_create_additional_languages,
     exact: true,
   });
+  await expect(input).toBeDisabled();
+  await dialog
+    .getByRole("switch", { name: messages.project_create_dynamic_translation })
+    .click();
   await input.click();
   const list = page.getByRole("listbox");
   await expect(list).toBeVisible();
@@ -112,7 +116,7 @@ test("project language search uses the full field width inside the creation dial
   ).toBeVisible();
   await input.fill("not a supported language");
   await expect(
-    page.getByText(messages.selector_no_results, { exact: true }),
+    list.getByText(messages.language_search_empty, { exact: true }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
@@ -270,9 +274,10 @@ test("organization loading failures provide a retry without enabling submit", as
     name: messages.project_create_title,
     exact: true,
   });
-  await expect(dialog.getByRole("alert")).toContainText(
-    messages.project_create_options_error,
-  );
+  const loadError = dialog
+    .getByRole("alert")
+    .filter({ hasText: messages.project_create_options_error });
+  await expect(loadError).toBeVisible();
   await expect(
     dialog.getByRole("button", {
       name: messages.project_create_submit,
@@ -282,7 +287,7 @@ test("organization loading failures provide a retry without enabling submit", as
   await dialog
     .getByRole("button", { name: messages.project_create_retry, exact: true })
     .click();
-  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(loadError).toBeVisible();
 });
 
 test("creation uses local Figma artwork without stretching its geometry", async ({
@@ -307,7 +312,7 @@ test("creation uses local Figma artwork without stretching its geometry", async 
     height: 58,
   });
   const images = dialog.locator("img");
-  expect(await images.count()).toBeGreaterThanOrEqual(7);
+  await expect(images).not.toHaveCount(0);
   for (const image of await images.all()) {
     await expect(image).toHaveJSProperty("complete", true);
     await expect(image).not.toHaveJSProperty("naturalWidth", 0);

@@ -18,9 +18,8 @@
   import { accountSetup, readProfileUsername } from "#lib/api/account-setup.js";
   import {
     activeSessionOptions,
-    createConfiguredSessionClient,
-    deviceLogoutStorageKey,
     finishLogout,
+    getSessionClientFactory,
     logoutActiveSession,
     notifyDeviceLogout,
     readSessionForLogin,
@@ -53,6 +52,7 @@
     showReadRetry,
   } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
+  import { deviceLogoutStorageKey } from "#lib/api/session-context.js";
   import {
     guestOutcomeOptions,
     readPendingSignup,
@@ -158,7 +158,8 @@
       );
   if (dialogHistory) $effect(dialogHistory.observe);
   const draftSettingsEdits = provideDraftSettingsEdits();
-  let client = $state.raw<ReturnType<typeof createConfiguredSessionClient>>();
+  const getSessionClient = getSessionClientFactory();
+  let client = $state.raw<ReturnType<typeof getSessionClient>>();
   const liveRefresh = createLiveRefresh({
     getApiOrigin: () => client?.getConfig().baseUrl,
     onReportInvalidation(event) {
@@ -181,7 +182,7 @@
     });
   });
   onMount(() => {
-    if (!preview) client = createConfiguredSessionClient({ queryClient });
+    if (!preview) client = getSessionClient();
     const device = embedded || !client ? undefined : pendingDeletionDevice();
     if (device) {
       startDeletionCheck(device);
@@ -664,8 +665,11 @@
         : "pending";
     },
   });
+  type ManageIntent = "login" | "signup";
+  let retryManageIntent = $state<ManageIntent>();
   let signIn = $state.raw<
     Pick<WorkspaceLoginTarget, "opener" | "returnTo" | "resumeSubscription"> & {
+      initialIntent?: ManageIntent;
       resumeGuestAttempt?: string;
     }
   >();
@@ -683,6 +687,7 @@
   const loginToastId = "workspace-login";
   function cancelLogin() {
     intent++;
+    retryManageIntent = undefined;
     checkingOpener = undefined;
     window.clearTimeout(spinnerTimer);
     loadingLoginButton = undefined;
@@ -692,7 +697,15 @@
   beforeNavigate((navigation) => {
     if (dialogHistory?.handles(navigation)) return;
     const { from, to } = navigation;
-    if (from?.url.href !== to?.url.href) {
+    if (
+      from?.url.href !== to?.url.href ||
+      (navigation.type === "popstate" &&
+        !navigation.shallow &&
+        from?.route.id === manageRoute &&
+        (signIn?.initialIntent ||
+          retryManageIntent ||
+          checkingOpener === document.body))
+    ) {
       subscriptionOwner = undefined;
       if (to?.url.href !== postSignInDestination) cancelLogin();
       if (to) {
@@ -850,7 +863,8 @@
     returnTo,
     resumeSubscription,
     afterCheck,
-  }: WorkspaceLoginTarget) {
+    initialIntent,
+  }: WorkspaceLoginTarget & { initialIntent?: ManageIntent }) {
     if (
       !opener.isConnected ||
       !client ||
@@ -859,6 +873,7 @@
       signIn
     )
       return;
+    retryManageIntent = undefined;
     dismissToast(loginToastId);
     const current = ++intent;
     const hadFocus = document.activeElement === opener;
@@ -899,8 +914,18 @@
       if (outcome === "form") {
         if (!canLogin) return;
         const target = resolveFocusTarget(focusTarget);
-        if (target) signIn = { opener: target, returnTo, resumeSubscription };
+        if (target)
+          signIn = {
+            opener: target,
+            returnTo,
+            resumeSubscription,
+            initialIntent,
+          };
       } else {
+        if (initialIntent) {
+          if (outcome === "unreachable") retryManageIntent = initialIntent;
+          return;
+        }
         if (hadFocus && document.activeElement === document.body) {
           // A failed device check can replace the opener with recovery UI.
           const target =
@@ -1106,11 +1131,13 @@
   const initialCheckFailed = $derived(
     !session.data && session.errorUpdateCount > 0,
   );
-  // Only a keyless browser can safely use the visitor view after a failed
-  // check. Keep recovery in place through retries on a returning device.
   const identityStatus = $derived.by(() => {
     if (signingOut) return "checking";
-    if (blocked || (initialCheckFailed && client && !client.isKeyless()))
+    if (
+      blocked ||
+      (initialCheckFailed && client && !client.isKeyless()) ||
+      (retryManageIntent && !session.isSuccess)
+    )
       return "unavailable";
     return identityPending ? "checking" : "ready";
   });
@@ -1147,13 +1174,36 @@
       // The mounted observer exposes the failure and the section's Retry action.
     }
   }
-  async function consumeActivityLogin(href: string) {
+  function resumeManageIntent() {
+    const initialIntent = retryManageIntent;
+    if (!initialIntent || !session.isSuccess || session.isFetching || curtain)
+      return;
+    retryManageIntent = undefined;
+    if (canLogin && !pendingSignup && !navigating.to)
+      void login({ opener: document.body, initialIntent });
+  }
+  $effect(resumeManageIntent);
+
+  async function consumeLogin({
+    href,
+    manageIntent,
+  }: {
+    href: string;
+    manageIntent?: ManageIntent;
+  }) {
     function isCurrent(expectedHref: string) {
-      return page.url.href === expectedHref && !navigating.to && !pendingSignup;
+      return (
+        !lifetime.signal.aborted &&
+        page.url.href === expectedHref &&
+        !navigating.to &&
+        !pendingSignup &&
+        !signIn
+      );
     }
 
     const url = new URL(href);
     url.searchParams.delete("login");
+    if (manageIntent) url.searchParams.delete("signup");
     await tick();
     if (!isCurrent(href)) return;
     try {
@@ -1162,20 +1212,32 @@
       return;
     }
     if (!isCurrent(url.href)) return;
-    await login({ opener: document.body, returnTo: "current" });
+    if (manageIntent)
+      await login({ opener: document.body, initialIntent: manageIntent });
+    else await login({ opener: document.body, returnTo: "current" });
   }
 
   afterNavigate(({ from, to }) => {
     if (
-      (to?.route.id === "/(agora)/activity/[conversationSlugId]" ||
-        to?.route.id ===
-          "/(agora)/project/[projectAddress]/activity/[conversationSlugId]") &&
+      to &&
       from?.url.href !== to.url.href &&
-      to.url.searchParams.get("login") === "1" &&
       window.self === window.top &&
       !pendingSignup
     ) {
-      void consumeActivityLogin(to.url.href);
+      const { href, searchParams } = to.url;
+      const loginRequested = searchParams.get("login") === "1";
+      if (to.route.id === manageRoute) {
+        if (searchParams.get("signup") === "1")
+          void consumeLogin({ href, manageIntent: "signup" });
+        else if (loginRequested)
+          void consumeLogin({ href, manageIntent: "login" });
+      } else if (
+        loginRequested &&
+        (to.route.id === "/(agora)/activity/[conversationSlugId]" ||
+          to.route.id ===
+            "/(agora)/project/[projectAddress]/activity/[conversationSlugId]")
+      )
+        void consumeLogin({ href });
     }
     // The sidebar stays mounted. Check the cache's age on return, even if its
     // observer's stale timer hasn't run (for example after a suspended tab).
@@ -1307,6 +1369,16 @@
       gcTime: 0,
     };
   });
+  const initialProfilePending = $derived(
+    !!signedInUserId &&
+      profile.isEnabled &&
+      profile.isPending &&
+      profile.errorUpdateCount === 0,
+  );
+  function retryUsername() {
+    if (profile.isEnabled && !profile.isFetching)
+      void profile.refetch({ cancelRefetch: false });
+  }
   const account = $derived.by((): AccountSettingsUser | undefined => {
     const owner = signedInUserId;
     const ownerClient = client;
@@ -1317,7 +1389,10 @@
         return profile.data;
       },
       get retryUsername() {
-        return profile.isError ? () => void profile.refetch() : undefined;
+        return showReadRetry(profile) ? retryUsername : undefined;
+      },
+      get usernameFetching() {
+        return profile.isFetching;
       },
       settingsClient: ownerClient,
       sessionActions: {
@@ -1609,7 +1684,7 @@
           ? status
           : sessionRecovery
             ? accountRecovery
-            : identityStatus === "checking"
+            : identityStatus === "checking" || initialProfilePending
               ? "checking"
               : undefined,
       account,
@@ -1619,9 +1694,7 @@
               userId: guestUserId,
               username: profile.data,
               isGuest: true,
-              retryUsername: profile.isError
-                ? () => void profile.refetch()
-                : undefined,
+              retryUsername: profile.isError ? retryUsername : undefined,
             }
           : undefined,
       accountActions: account
@@ -1647,6 +1720,7 @@
   <SignInDialog
     {client}
     opener={signIn.opener}
+    initialIntent={signIn.initialIntent}
     resumeGuestAttempt={signIn.resumeGuestAttempt}
     returnTo={signIn.returnTo}
     activeUserId={signedInUserId}
@@ -1673,7 +1747,7 @@
       loading={recoveringSignup}
       onclick={recoverSignupOnReload}
     >
-      {m.auth_retry()}
+      {m.project_create_check_again()}
     </Button>
   </div>
 {/if}

@@ -39,7 +39,7 @@ async function prepareProject({
             access: "managing",
             directoryVisibility,
             managingOrganizationNames: [],
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
           },
         ],

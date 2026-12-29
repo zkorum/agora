@@ -47,7 +47,13 @@ async function discardErrorBody(response: Response) {
   }
 }
 
-/** Bound one SDK read, including device signing and consuming the body. */
+export type SdkRead<T> = (options: {
+  client: Client;
+  signal: AbortSignal;
+  fetch: typeof globalThis.fetch;
+  throwOnError: true;
+}) => Promise<T>;
+
 export async function boundedRead<T>({
   client,
   signal,
@@ -55,12 +61,7 @@ export async function boundedRead<T>({
 }: {
   client: Client;
   signal: AbortSignal;
-  read: (options: {
-    client: Client;
-    signal: AbortSignal;
-    fetch: typeof globalThis.fetch;
-    throwOnError: true;
-  }) => Promise<T>;
+  read: SdkRead<T>;
 }): Promise<T> {
   throwIfAborted(signal);
   const transport = client.getConfig().fetch;

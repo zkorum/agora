@@ -4,8 +4,8 @@ description: "اثبات‌های دانش صفر می‌توانند از خو�
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 [اثبات‌های دانش صفر](https://en.wikipedia.org/wiki/Zero-knowledge_proof) اغلب به‌عنوان پاسخ کامل به مسئله حریم خصوصی معرفی می‌شوند. در فناوری مدنی این وعده جذاب‌تر است: یک فرد می‌تواند ثابت کند واجد شرایط مشارکت است، یکتا است، از سنی مشخص بالاتر است یا در یک حوزه قضایی زندگی می‌کند، بدون آنکه محتوای کامل سند هویتی خود را افشا کند.

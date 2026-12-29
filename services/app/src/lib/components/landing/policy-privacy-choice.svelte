@@ -1,6 +1,7 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import Text from "$ui/shared/text.svelte";
   import type { SegmentedControlItem } from "$ui/shared/view-types.js";
@@ -230,14 +231,14 @@
                       {#if part.type === "text"}
                         {part.value}
                       {:else if part.type === "markup-standalone" && part.name === "network"}
-                        <a
+                        <ExternalTextLink
                           href="https://dds.xyz/"
-                          target="_blank"
-                          rel="noopener noreferrer"
                           class="
                             text-primary-dark underline underline-offset-2
-                          ">{m.landing_policy_public_network()}</a
+                          "
                         >
+                          {m.landing_policy_public_network()}
+                        </ExternalTextLink>
                       {/if}
                     {/each}
                   {:else}

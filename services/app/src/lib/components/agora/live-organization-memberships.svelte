@@ -11,9 +11,9 @@
   import { exploreOrganizationHref } from "$logic/agora/participant-paths.js";
   import { createCollectionLayout } from "$state/agora/collection-layout.svelte.js";
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
-  import Button from "$ui/shared/button.svelte";
   import CollectionToolbarSkeleton from "$ui/shared/collection-toolbar-skeleton.svelte";
   import NavigationRow from "$ui/shared/navigation-row.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import Skeleton from "$ui/shared/skeleton.svelte";
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
@@ -23,11 +23,11 @@
     organizationSettingsHref,
     profileHref,
   } from "./organization-links.js";
+  import OrganizationLogo from "./organization-logo.svelte";
   import OrganizationMembershipList from "./organization-membership-list.svelte";
   import OrganizationMembershipRole from "./organization-membership-role.svelte";
   import OrganizationUnavailable from "./organization-unavailable.svelte";
   import OrganizationWorkspaceTabs from "./organization-workspace-tabs.svelte";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
 
@@ -94,17 +94,12 @@
 
 {#snippet membershipContent()}
   {#if showRetry}
-    <div class="flex flex-wrap items-center gap-3">
-      <p role="status">{m.project_create_options_error()}</p>
-      <Button
-        variant="neutral"
-        size="control"
-        loading={query.isFetching}
-        disabled={refreshBlocked}
-        onclick={() => void query.refetch({ cancelRefetch: false })}
-        >{m.auth_retry()}</Button
-      >
-    </div>
+    <ReadRetry
+      message={m.project_create_options_error()}
+      loading={query.isFetching}
+      disabled={refreshBlocked}
+      retry={() => void query.refetch({ cancelRefetch: false })}
+    />
   {/if}
   {#if settings && organizationSlugId && session.userId}
     {#if canDelete && organization}
@@ -132,9 +127,10 @@
     {/key}
   {:else if organization}
     <div class="flex min-w-0 items-center gap-3">
-      <ParticipantCreditMark
-        credit={{ name: organization.name, image: organization.imageUrl }}
-        size="tile"
+      <OrganizationLogo
+        name={organization.name}
+        image={organization.imageUrl}
+        size="large"
       />
       <div class="grid min-w-0 justify-items-start gap-1 wrap-anywhere">
         {#if organization.organizationHandle}

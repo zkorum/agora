@@ -15,7 +15,7 @@ import {
 
 const invitationSlugId = "inviteFixture00000001A";
 const legacyId = "4bf263f2-fd00-8380-a21a-cd0bb2da4f44";
-const organizationSlugId = "organizationFixture00A";
+const organizationSlugId = "org000A";
 const reviewPath = "**/api/v1/organization/invitations/review";
 const respondPath = "**/api/v1/organization/invitations/respond";
 const pending = {

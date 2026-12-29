@@ -41,6 +41,7 @@ import { queueOpinionSourceChangedEvent } from "./realtimeEventOutbox.js";
 import { normalizeUserRichTextInput } from "./richText.js";
 import type { VoteBuffer } from "./voteBuffer.js";
 import { requireImmediateContributionPublication } from "./preModerationPolicy.js";
+import { recordInboxContribution } from "./inboxContribution.js";
 import type { PostgresTransaction } from "@/shared-backend/db.js";
 
 type EditOpinionResponse = z.infer<typeof Dto.editOpinionResponse>;
@@ -473,6 +474,13 @@ export async function editOpinion({
                     language: prepared.language,
                     publicId: participant?.newSourceVersion,
                 });
+                if (!opinion.isSeed)
+                    await recordInboxContribution({
+                        tx,
+                        conversationId: opinion.conversationId,
+                        contributionSlugId: opinion.slugId,
+                        edit: true,
+                    });
                 if (opinion.isSeed)
                     translationWorkIds.push(
                         ...(await createEagerContentTranslationWorkForOpinion({

@@ -23,14 +23,17 @@ import {
   postApiV1ConversationParticipantGatheringRead,
   postApiV1ConversationParticipantGatheringReport,
   postApiV1ConversationParticipantGatheringResponsesCheck,
+  postApiV1ConversationSubmissionRead,
   postApiV1GatheringResponsesList,
 } from "./generated/sdk.gen.js";
 import type {
   PostApiV1ConversationParticipantGatheringReadData,
+  PostApiV1ConversationParticipantGatheringReadResponse,
+  PostApiV1ConversationSubmissionReadResponse,
   PostApiV1ConversationSubmissionSaveData,
   PostApiV1GatheringResponsesListResponse,
 } from "./generated/types.gen.js";
-import { safeReadRetry } from "./safe-read-retry.js";
+import { isTransientReadFailure, safeReadRetry } from "./safe-read-retry.js";
 import { SessionChangedError } from "./session-changed-error.js";
 
 interface ReadScope {
@@ -135,6 +138,7 @@ export function gatheringFormatOptions({
         : skipToken,
     refetchInterval: (query) =>
       query.state.status === "success" ? publicGatheringRefreshInterval : false,
+    refetchOnReconnect: true,
     ...safeReadRetry,
   });
 }
@@ -442,10 +446,7 @@ export function ownGatheringResponseOptions({
   locale,
   getUserId,
   onSessionError,
-}: ReadScope & {
-  getUserId: () => string | undefined;
-  onSessionError: (error: unknown) => void;
-}) {
+}: Required<ReadScope>) {
   const userId = getUserId();
   const headers = apiLanguageHeaders(locale);
   return queryOptions({
@@ -457,7 +458,11 @@ export function ownGatheringResponseOptions({
     ],
     queryFn:
       client && userId
-        ? async ({ signal }) => {
+        ? async ({
+            signal,
+            queryKey,
+            client: cache,
+          }): Promise<PostApiV1ConversationParticipantGatheringReadResponse | null> => {
             try {
               const { data } =
                 await postApiV1ConversationParticipantGatheringRead({
@@ -471,15 +476,74 @@ export function ownGatheringResponseOptions({
               if (userId !== getUserId()) throw new SessionChangedError();
               return data;
             } catch (error) {
-              if (!signal.aborted && userId === getUserId())
+              if (!signal.aborted && userId === getUserId()) {
                 onSessionError(error);
+                if (!isTransientReadFailure(error))
+                  cache.setQueryData(queryKey, null);
+              }
               throw error;
             }
           }
         : skipToken,
-    // Private responses have no anonymous activity notification.
+    select: (response) => response ?? undefined,
+    refetchOnReconnect: true,
     refetchInterval: (query) =>
       client && userId && query.state.status === "success" ? 15000 : false,
+    ...safeReadRetry,
+  });
+}
+
+export interface GatheringReview {
+  latest:
+    | PostApiV1ConversationSubmissionReadResponse["submissions"][number]
+    | undefined;
+  approvalRequired: boolean;
+}
+
+export function gatheringReviewOptions({
+  client,
+  conversationSlugId,
+  getUserId,
+  onSessionError,
+}: Required<Omit<ReadScope, "locale">>) {
+  const userId = getUserId();
+  return queryOptions({
+    queryKey: ["gathering-review", userId, conversationSlugId],
+    notifyOnChangeProps: "all",
+    queryFn:
+      client && userId
+        ? async ({
+            signal,
+            queryKey,
+            client: cache,
+          }): Promise<GatheringReview | null> => {
+            try {
+              const { data } = await postApiV1ConversationSubmissionRead({
+                client,
+                signal,
+                cache: "no-store",
+                throwOnError: true,
+                body: { conversationSlugId, audience: "author" },
+              });
+              throwIfAborted(signal);
+              if (userId !== getUserId()) throw new SessionChangedError();
+              return {
+                latest: data.submissions.at(0),
+                approvalRequired: data.approvalRequired,
+              };
+            } catch (error) {
+              if (!signal.aborted && userId === getUserId()) {
+                onSessionError(error);
+                if (!isTransientReadFailure(error))
+                  cache.setQueryData(queryKey, null);
+              }
+              throw error;
+            }
+          }
+        : skipToken,
+    refetchInterval: (query) =>
+      client && userId && query.state.status === "success" ? 15000 : false,
+    refetchOnReconnect: true,
     ...safeReadRetry,
   });
 }

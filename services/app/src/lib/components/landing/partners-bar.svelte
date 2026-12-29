@@ -13,7 +13,7 @@
   import imgTournesol from "#lib/assets/partners/tournesol.png?enhanced";
   import imgUnesco from "#lib/assets/partners/unesco.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
-  import SectionHeading from "$ui/landing/section-heading.svelte";
+  import Text from "$ui/shared/text.svelte";
 
   const partners = [
     {
@@ -72,46 +72,41 @@
   ];
 </script>
 
-<section
-  id="partners"
-  class="
-    scroll-mt-24 px-4 py-20
-    sm:px-8
-  "
->
-  <div class="mx-auto max-w-280">
-    <SectionHeading label={m.partners_intro()} class="mb-8 text-center" />
+<section id="partners" class="mx-auto w-full max-w-280 scroll-mt-24">
+  <Text size="sm" class="mb-8 text-center text-muted-foreground">
+    {m.partners_intro()}
+  </Text>
 
-    <div
-      class="
-        flex flex-wrap items-center justify-center gap-6
-        sm:gap-10
-      "
-    >
-      {#each partners as partner (partner.alt)}
-        <a
-          href={partner.href}
-          aria-label={partner.alt}
-          target="_blank"
-          rel="external noopener noreferrer"
+  <div
+    class="
+      flex flex-wrap items-center justify-center gap-6
+      sm:gap-10
+    "
+  >
+    {#each partners as partner (partner.alt)}
+      <a
+        href={partner.href}
+        aria-label={partner.alt}
+        target="_blank"
+        rel="external noopener noreferrer"
+        class="
+          group grid min-h-11 place-items-center rounded-md
+          focus-visible:outline-2 focus-visible:outline-offset-4
+          focus-visible:outline-primary-base
+        "
+      >
+        <enhanced:img
+          src={partner.src}
+          alt=""
+          loading="lazy"
           class="
-            group grid min-h-11 place-items-center rounded-md
-            focus-visible:outline-2 focus-visible:outline-offset-4
-            focus-visible:outline-primary-base
+            h-10 w-auto max-w-32 object-contain opacity-70 grayscale
+            group-hover:opacity-100 group-hover:grayscale-0
+            group-focus-visible:opacity-100 group-focus-visible:grayscale-0
+            motion-safe:transition-[opacity,filter]
           "
-        >
-          <enhanced:img
-            src={partner.src}
-            alt=""
-            class="
-              h-10 w-auto max-w-32 object-contain opacity-70 grayscale
-              group-hover:opacity-100 group-hover:grayscale-0
-              group-focus-visible:opacity-100 group-focus-visible:grayscale-0
-              motion-safe:transition-[opacity,filter]
-            "
-          />
-        </a>
-      {/each}
-    </div>
+        />
+      </a>
+    {/each}
   </div>
 </section>

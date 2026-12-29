@@ -1,7 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import SectionHeading from "$ui/landing/section-heading.svelte";
-  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const topRow = [
@@ -23,15 +22,9 @@
   ];
 </script>
 
-<section
-  id="testimonials"
-  class="
-    px-4 py-20
-    sm:px-8
-  "
->
+<section id="testimonials" class="scroll-mt-24">
   <div class="mx-auto max-w-[1376px]">
-    <SectionHeading label={m.testimonials_label()} class="mb-8 text-center" />
+    <SectionHeading label={m.testimonials_label()} />
 
     <div class="relative overflow-hidden rounded-3xl bg-white">
       <div
@@ -42,6 +35,7 @@
       >
         <enhanced:img
           alt=""
+          loading="lazy"
           class="
             absolute top-[-0.04%] left-0 h-[100.08%] w-[105.25%] max-w-none
           "
@@ -56,7 +50,6 @@
           xl:p-[128px]
         "
       >
-        <!-- Top row: 3 cards -->
         <div
           class="
             grid grid-cols-1 gap-6
@@ -66,18 +59,40 @@
           {#each topRow as testimonial (testimonial.name)}
             <div
               class="
-                flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-card
-                sm:p-10
+                grid gap-6 rounded-2xl bg-white p-6 font-sans shadow-card
+                sm:p-8
+                lg:row-span-2 lg:grid-rows-subgrid lg:p-6
+                xl:p-8
               "
             >
-              <Text size="lg" weight="medium">
-                <GradientText>"{testimonial.quote()}"</GradientText>
+              <Text
+                size="lg"
+                class="
+                  leading-7 text-pretty text-foreground italic
+                  rtl:not-italic
+                  [:lang(hi)]:not-italic
+                  [:lang(ja)]:not-italic
+                  [:lang(zh)]:not-italic
+                "
+              >
+                <q class="[:lang(fr)]:[quotes:'«\00a0'_'\00a0»']"
+                  >{testimonial.quote()}</q
+                >
               </Text>
-              <div class="flex flex-col">
-                <Text size="base" weight="bold">
-                  <GradientText>{testimonial.name()}</GradientText>
+              <div class="min-w-0 wrap-anywhere">
+                <div
+                  aria-hidden="true"
+                  class="mb-3 h-0.5 w-8 rounded-full gradient-primary"
+                ></div>
+                <Text
+                  size="base"
+                  weight="semibold"
+                  leading="tight"
+                  class="text-foreground"
+                >
+                  {testimonial.name()}
                 </Text>
-                <Text size="base" class="text-secondary-foreground">
+                <Text size="sm" class="mt-0.5 text-secondary-foreground">
                   {testimonial.org()}
                 </Text>
               </div>

@@ -1,15 +1,18 @@
 import {
   type InfiniteData,
   infiniteQueryOptions,
+  type Query,
   type QueryClient,
+  replaceEqualDeep,
 } from "@tanstack/svelte-query";
 
 import type { Locale } from "#lib/paraglide/runtime.js";
 import { browser } from "$app/env";
 
 import { throwIfAborted } from "../../../../shared/src/browser/abort.js";
+import type { SSEEventDataByType } from "../../../../shared/src/types/sse.js";
 import { hasHttpStatus } from "./api-request-error.js";
-import { apiLanguageHeaders } from "./create-api-client.js";
+import { apiLanguageHeaders, boundedRead } from "./create-api-client.js";
 import type { Client } from "./generated/client/index.js";
 import {
   postApiV1ProjectParticipantPageConversationsFetch,
@@ -45,6 +48,61 @@ function isProjectDenied(cause: unknown) {
 }
 
 type ProjectCard = Conversations["data"]["conversations"][number];
+
+type ProjectStats = SSEEventDataByType["project_stats_updated"];
+
+export function applyProjectStats({
+  cache,
+  query,
+  stats,
+}: {
+  cache: QueryClient;
+  query: Query;
+  stats: ProjectStats;
+}) {
+  const entry = cache.getQueryData<InfiniteData<ProjectRead>>(query.queryKey);
+  const first = entry?.pages[0];
+  if (!entry || !first || !("data" in first)) return;
+  if (
+    first.kind === "overview"
+      ? first.data.project.sourceVersion !== stats.sourceVersion ||
+        first.data.project.directoryVisibility === "unlisted"
+      : query.queryKey[5] !== stats.sourceVersion
+  )
+    return;
+  const { participationCount, voteCount, conversationCount } = stats;
+  const updates = new Map(
+    stats.cards.map((card) => [card.contentVersion, card]),
+  );
+  const pages = entry.pages.map((page): ProjectRead => {
+    if (!("data" in page)) return page;
+    const conversations = page.data.conversations.map((card) => {
+      if (!card.isIndexed || card.method !== "polis") return card;
+      const update = updates.get(card.contentVersion);
+      if (!update) return card;
+      const { participantCount, opinionCount } = update;
+      return { ...card, stats: { participantCount, opinionCount } };
+    });
+    if (page.kind === "conversations")
+      return { ...page, data: { ...page.data, conversations } };
+    return {
+      ...page,
+      data: {
+        ...page.data,
+        conversations,
+        project: {
+          ...page.data.project,
+          participationCount,
+          voteCount,
+          conversationCount,
+        },
+      },
+    };
+  });
+  const updated = replaceEqualDeep(entry.pages, pages);
+  if (updated !== entry.pages)
+    query.setState({ data: { ...entry, pages: updated } });
+}
 
 function invitationSummary(card: ProjectCard): ProjectCard {
   if (!card.isIndexed) return card;
@@ -113,12 +171,15 @@ export async function fetchParticipantProjectFirstPage({
   // Appending activity cards updates the query timestamp, but not the banner.
   const readStartedAt = browser ? performance.now() : 0;
   try {
-    const { data } = await postApiV1ProjectParticipantPageFetch({
+    const { data } = await boundedRead({
       client,
-      headers: apiLanguageHeaders(locale),
-      body: { projectAddress },
       signal,
-      throwOnError: true,
+      read: (options) =>
+        postApiV1ProjectParticipantPageFetch({
+          ...options,
+          headers: apiLanguageHeaders(locale),
+          body: { projectAddress },
+        }),
     });
     return { kind: "overview", data, readStartedAt };
   } catch (cause) {

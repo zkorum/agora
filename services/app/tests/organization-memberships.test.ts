@@ -103,7 +103,7 @@ test("creation suggests a handle, preserves edits and opens the profile only aft
   await expect(create).toBeDisabled();
   await dialog.getByRole("button", { name: /@corner-2/ }).click();
   await create.click();
-  await expect(page).toHaveURL(/\/organizations\/[\w-]{22}\/profile$/);
+  await expect(page).toHaveURL(/\/organizations\/[\w-]{7}\/profile$/);
   expect(writes).toEqual([
     expect.objectContaining({
       displayName: "Corner Café",
@@ -129,7 +129,7 @@ test("filtered memberships keep the saved default, batch, focus and scroll on Ba
   await page.setViewportSize({ width: 375, height: 720 });
   const owner = {
     name: "Town hall",
-    organizationSlugId: "test-organization-slug",
+    organizationSlugId: "testOrg",
   };
   const { organizations }: PostApiV1OrganizationMembershipsListResponse = {
     organizations: [
@@ -142,7 +142,7 @@ test("filtered memberships keep the saved default, batch, focus and scroll on Ba
       },
       ...Array.from({ length: 26 }, (_, i) => ({
         name: `Town group ${String(i + 1)}`,
-        organizationSlugId: String(i).padStart(22, "a"),
+        organizationSlugId: String(i).padStart(7, "a"),
         organizationHandle: `town-${String(i)}`,
         role: "manager" as const,
       })),
@@ -290,11 +290,11 @@ test("recipient and co-ownership invitations are counted separately from members
           invitationSlugId: "ownerInviteFixture000A",
           projectTitle: "River Access",
           sender: {
-            organizationSlugId: "senderOrganization000A",
+            organizationSlugId: "senderA",
             name: "Council",
           },
           recipient: {
-            organizationSlugId: "targetOrganization000A",
+            organizationSlugId: "targetA",
             name: "City",
           },
           createdAt: invitation.createdAt,

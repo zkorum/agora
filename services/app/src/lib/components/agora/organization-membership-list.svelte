@@ -28,9 +28,9 @@
 
   import { organizationRoleHasCapability } from "../../../../../shared/src/organizationAccess.js";
   import { membershipHref, roleLabel } from "./organization-links.js";
+  import OrganizationLogo from "./organization-logo.svelte";
   import OrganizationMembershipRole from "./organization-membership-role.svelte";
   import OrganizationTile from "./organization-tile.svelte";
-  import ParticipantCreditMark from "./participant-credit-mark.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
 
   let {
@@ -369,8 +369,9 @@
               href={membershipHref(org.organizationSlugId)}
               label={m.org_open({ name: org.name })}
             >
-              <ParticipantCreditMark
-                credit={{ name: org.name, image: org.imageUrl }}
+              <OrganizationLogo
+                name={org.name}
+                image={org.imageUrl}
                 size="compact"
               />
               <span class="grid min-w-0 justify-items-start gap-1">
@@ -408,9 +409,10 @@
         about={org.description}
         label={m.org_open({ name: org.name })}
       >
-        {#snippet mark()}<ParticipantCreditMark
-            credit={{ name: org.name, image: org.imageUrl }}
-            size="tile"
+        {#snippet mark()}<OrganizationLogo
+            name={org.name}
+            image={org.imageUrl}
+            size="large"
           />{/snippet}
         {#snippet footer()}
           {#if org.organizationHandle}

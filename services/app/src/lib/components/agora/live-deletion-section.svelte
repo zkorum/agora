@@ -1,7 +1,10 @@
 <script lang="ts">
   import { createQuery } from "@tanstack/svelte-query";
 
-  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
+  import {
+    isTransientReadFailure,
+    showReadRetry,
+  } from "#lib/api/safe-read-retry.js";
   import {
     deletionReviewOptions,
     type DeletionTarget,
@@ -10,6 +13,7 @@
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import SettingsDangerZone from "$ui/agora/settings-danger-zone.svelte";
   import Button from "$ui/shared/button.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
 
   import { getProjectManagementSession } from "./project-management-session.js";
   import {
@@ -45,13 +49,15 @@
 
 {#if review.isPending || review.isError || (confirmed && confirmed.kind !== "removed")}
   <SettingsDangerZone>
-    {#if review.isPending}
+    {#if showReadRetry(review)}
+      <ReadRetry
+        message={m.deletion_review_load_failed()}
+        label={m.project_create_retry()}
+        loading={review.isFetching}
+        retry={() => void review.refetch({ cancelRefetch: false })}
+      />
+    {:else if review.isPending}
       <p role="status">{m.selector_loading()}</p>
-    {:else if review.isError}
-      <p role="status">{m.project_create_workspace_error()}</p>
-      <Button variant="neutral" onclick={() => void review.refetch()}
-        >{m.project_create_retry()}</Button
-      >
     {/if}
     {#if confirmed?.kind === "blocked"}
       <p id={blockedReasonId}>{m.project_delete_blocked()}</p>

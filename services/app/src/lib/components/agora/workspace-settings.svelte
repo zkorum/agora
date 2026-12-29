@@ -1,15 +1,17 @@
 <script lang="ts">
+  import { useQueryClient } from "@tanstack/svelte-query";
   import { type Snippet, tick } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
 
+  import { sessionKey } from "#lib/api/session-context.js";
   import * as m from "#lib/paraglide/messages.js";
   import {
     type Locale,
     locales,
     localizeHref,
   } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, beforeNavigate } from "$app/navigation";
-  import { page } from "$app/state";
+  import { afterNavigate, beforeNavigate, snapshot } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import {
     type AccountAction,
     getAccountAction,
@@ -17,6 +19,7 @@
     isAccountSettingsUrl,
   } from "$logic/agora/account-settings-url.js";
   import { getDisplayLanguageItems } from "$logic/shared/display-language.js";
+  import { getWorkspaceProjects } from "$state/agora/workspace-projects.svelte.js";
   import Button from "$ui/shared/button.svelte";
   import Combobox from "$ui/shared/combobox.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -33,6 +36,7 @@
   import EditorDialog from "./editor-dialog.svelte";
   import EmailSubscriptions from "./email-subscriptions.svelte";
   import MyAbuseReports from "./my-abuse-reports.svelte";
+  import { getProjectManagementSession } from "./project-management-session.js";
   import type { AccountDeletion, AccountSettingsUser } from "./view-types.js";
   import WorkspaceAccountDetails from "./workspace-account-details.svelte";
   import { workspaceFocusTarget } from "./workspace-focus.js";
@@ -71,8 +75,6 @@
     oncloseAccountLocation?: () => void;
   } = $props();
 
-  // A local settings opening must not follow an identity change or reopen
-  // later, even when the workspace returns to the same anonymous state.
   const settingsOwner = $derived(account?.userId ?? deletion);
   const usageHost = aiUsageDialogHost.provide();
   const ownerToken = $derived({ owner: settingsOwner });
@@ -92,11 +94,17 @@
         : "language",
   );
   const desktop = new MediaQuery(desktopMediaQueries.md);
-  let detail = $derived<"routed" | "local" | undefined>(
+  let detail = $derived<"routed" | "local" | "restored" | undefined>(
     accountPage ? "routed" : undefined,
   );
   const mobileIndex = $derived(!desktop.current && !detail);
   const formId = $props.id();
+  const target = $derived(newTabTarget());
+  const trailingIcon = $derived(
+    target
+      ? "icon-[lucide--external-link] size-4 shrink-0 text-ink-light"
+      : undefined,
+  );
   const legalLinks = $derived([
     {
       label: m.legal_and_privacy(),
@@ -115,6 +123,61 @@
       href: localizeHref("/legal/guidelines"),
     },
   ]);
+  const workspace = getWorkspaceProjects();
+  const session = getProjectManagementSession();
+  const cache = useQueryClient();
+  const legalReturn = [...sessionKey, "workspace-settings-legal"];
+  function legalReturnKey(token: string) {
+    const { accountStatus, userId } = workspace.participantSession.owner;
+    return [...legalReturn, accountStatus, userId, token];
+  }
+  let pendingLegal = $state<string>();
+  let legalOpener: string | undefined;
+  snapshot({
+    id: "workspace-settings-legal",
+    capture() {
+      if (
+        openedFor !== ownerToken ||
+        section !== "legal" ||
+        mobileIndex ||
+        accountLocation
+      )
+        return;
+      const destination = navigating.to?.url.pathname ?? legalOpener;
+      const link = legalLinks.find(({ href }) => href === destination);
+      if (!link) return;
+      const token = crypto.randomUUID();
+      cache.removeQueries({ queryKey: legalReturn });
+      cache.getQueryCache().build(cache, {
+        queryKey: legalReturnKey(token),
+        initialData: link.href,
+        gcTime: Infinity,
+      });
+      return token;
+    },
+    restore(saved) {
+      pendingLegal = saved;
+    },
+    reset() {
+      pendingLegal = undefined;
+    },
+  });
+  function restoreLegal() {
+    if (!pendingLegal || session.identityStatus === "checking") return;
+    const href = cache.getQueryData<string>(legalReturnKey(pendingLegal));
+    pendingLegal = undefined;
+    cache.removeQueries({ queryKey: legalReturn });
+    if (!href || session.identityStatus !== "ready" || accountLocation) return;
+    opener =
+      document.querySelector<HTMLElement>(
+        "[data-workspace-settings-control]",
+      ) ?? undefined;
+    legalOpener = href;
+    section = "legal";
+    detail = "restored";
+    openedFor = ownerToken;
+  }
+  $effect(restoreLegal);
   const navClass =
     "flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-start text-sm font-medium text-ink-light hover:bg-sky-lighter focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-base aria-[current=location]:bg-sky-lighter aria-[current=location]:text-ink-dark";
   const rowClass =
@@ -321,6 +384,7 @@
 
   function show(trigger: HTMLElement) {
     opener = trigger;
+    legalOpener = undefined;
     section = account ? "account" : "language";
     detail = undefined;
     openedFor = ownerToken;
@@ -448,6 +512,13 @@
         back();
       },
       onOpenAutoFocus(event: Event) {
+        if (section === "legal" && legalOpener) {
+          const selected = document.getElementById(`${formId}-${legalOpener}`);
+          if (selected) {
+            event.preventDefault();
+            selected.focus();
+          }
+        }
         if (accountLocation && focusAccountControl()) event.preventDefault();
       },
       onCloseAutoFocus(event: Event) {
@@ -514,14 +585,11 @@
               variant="unstyled"
               class={desktop.current ? navClass : rowClass}
               href={localizeHref("/activity/nRAynpw")}
-              target={newTabTarget()}
+              {target}
+              {trailingIcon}
               rel="noopener noreferrer"
             >
               {m.settings_product_roadmap()}
-              <span
-                class="icon-[lucide--external-link] size-4 shrink-0"
-                aria-hidden="true"
-              ></span>
             </Button>
             {#if deletion?.kind === "guest"}
               <hr class="col-span-full my-2 border-sky-lighter" />
@@ -591,12 +659,13 @@
             <div class="flex flex-col gap-1">
               {#each legalLinks as { href, label } (href)}
                 <Button
+                  id={`${formId}-${href}`}
                   variant="unstyled"
                   {href}
-                  target={newTabTarget()}
+                  {target}
                   rel="noopener noreferrer"
                   class={rowClass}
-                  trailingIcon="icon-[lucide--external-link] size-4 shrink-0 text-ink-light"
+                  {trailingIcon}
                 >
                   {label}
                 </Button>

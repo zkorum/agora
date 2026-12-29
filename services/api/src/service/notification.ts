@@ -4,6 +4,7 @@ import {
     conversationImportTable,
     emailTable,
     notificationNewOpinionTable,
+    notificationContributionDecisionTable,
     notificationOpinionVoteTable,
     notificationExportTable,
     notificationImportTable,
@@ -12,12 +13,8 @@ import {
     opinionTable,
     notificationTable,
     participantModerationTable as moderation,
-    organizationMembershipTable,
-    organizationTable,
     projectContentTable,
-    projectOrganizationOwnershipTable,
     projectTable,
-    projectPublicSlugTable,
     userTable,
 } from "@/shared-backend/schema.js";
 import {
@@ -36,20 +33,52 @@ import type {
 } from "@/shared/types/zod.js";
 import {
     and,
+    count,
     desc,
     eq,
     exists,
+    gt,
+    ilike,
+    isNotNull,
+    lte,
     inArray,
     isNull,
     lt,
     ne,
     notExists,
+    notLike,
     or,
+    sql,
+    type SQL,
 } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { literalSearch } from "./explore/directory.js";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { useCommonPost } from "./common.js";
-import { readDecisionTargets } from "./notificationDecision.js";
-import { activeManagementAccount } from "./authUtil.js";
+import {
+    decisionTargets,
+    readDecisionTargets,
+} from "./notificationDecision.js";
+import { legacyStatementPrefix } from "./legacyStatementNotification.js";
+import {
+    readInboxEvents,
+    acknowledgeInboxEvents,
+    unreadEventCount,
+} from "./inboxEvents.js";
+import {
+    inboxInvitations,
+    matchingSummaries,
+    selectInboxCategories,
+    unreadUpdates,
+} from "./inboxCategories.js";
+import { getProjectIdsWithCapability } from "./projectAccess.js";
+import {
+    acknowledgeSummaries,
+    inboxSources,
+    inboxTitleMatch,
+    readInboxSummaries,
+    unreadSummaryCount,
+} from "./inboxSummary.js";
 import {
     activeProjectContent,
     publishedConversation,
@@ -58,7 +87,6 @@ import { httpErrors } from "@fastify/sensible";
 import { log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
 import { generateRandomSlugId } from "@/crypto.js";
-import type { RealtimeSSEManager } from "./realtimeSSE.js";
 import {
     buildNotification,
     type NotificationContent,
@@ -219,7 +247,16 @@ function regularNotificationFilter({
                   ]),
                   legacyOpinionFilter(db),
               )
-            : ne(notificationTable.notificationType, "security_add_email"),
+            : and(
+                  ne(notificationTable.notificationType, "security_add_email"),
+                  or(
+                      ne(notificationTable.notificationType, "new_opinion"),
+                      notLike(
+                          notificationTable.slugId,
+                          `${legacyStatementPrefix}%`,
+                      ),
+                  ),
+              ),
     );
 }
 
@@ -227,7 +264,11 @@ type MarkNotificationsAsReadProps = {
     db: PostgresJsDatabase;
     userId: string;
 } & (
-    | { scope: "inbox" }
+    | {
+          scope: "inbox";
+          row?: z.infer<typeof Dto.markInboxReadRequest>;
+          selection?: z.infer<typeof Dto.inboxSelection>;
+      }
     | { scope: "legacy"; notificationSlugIds: readonly string[] }
 );
 
@@ -237,6 +278,76 @@ export async function markNotificationsAsRead(
     const { db, userId, scope } = input;
     try {
         const primary = getPrimaryDatabase(db);
+        if (input.scope === "inbox") {
+            const row = input.row;
+            await primary.transaction(
+                async (tx) => {
+                    const selection = input.selection;
+                    if (selection?.category === "action") return;
+                    if (selection || row?.slugId.startsWith("event:")) {
+                        await acknowledgeInboxEvents({
+                            tx,
+                            userId,
+                            selection,
+                            slugId: row?.slugId,
+                        });
+                        if (row) return;
+                    }
+                    if (
+                        selection?.category !== "personal" &&
+                        (!row || row.slugId.includes(":"))
+                    )
+                        await acknowledgeSummaries({
+                            tx,
+                            userId,
+                            row,
+                            selection,
+                        });
+                    if (selection?.category === "projects") return;
+                    const selected =
+                        selection &&
+                        (selection.projectSlugId ||
+                            selection.conversationSlugId)
+                            ? inboxSearchFilter({
+                                  tx,
+                                  userId,
+                                  projectIds: await getProjectIdsWithCapability(
+                                      {
+                                          db: tx,
+                                          userId,
+                                          capability: "conversation_moderate",
+                                      },
+                                  ),
+                                  ...selection,
+                                  searchTypes: [],
+                              })
+                            : undefined;
+                    if (!row?.slugId.includes(":"))
+                        await tx
+                            .update(notificationTable)
+                            .set({ isRead: true })
+                            .where(
+                                and(
+                                    regularNotificationFilter({
+                                        db: tx,
+                                        userId,
+                                        scope: "inbox",
+                                    }),
+                                    eq(notificationTable.isRead, false),
+                                    selected,
+                                    row
+                                        ? eq(
+                                              notificationTable.slugId,
+                                              row.slugId,
+                                          )
+                                        : undefined,
+                                ),
+                            );
+                },
+                { isolationLevel: "repeatable read" },
+            );
+            return;
+        }
         await primary
             .update(notificationTable)
             .set({
@@ -245,12 +356,10 @@ export async function markNotificationsAsRead(
             .where(
                 and(
                     regularNotificationFilter({ db: primary, userId, scope }),
-                    input.scope === "legacy"
-                        ? inArray(
-                              notificationTable.slugId,
-                              input.notificationSlugIds,
-                          )
-                        : undefined,
+                    inArray(
+                        notificationTable.slugId,
+                        input.notificationSlugIds,
+                    ),
                     eq(notificationTable.isRead, false),
                 ),
             );
@@ -354,20 +463,177 @@ export async function getNotifications({
     );
 }
 
+type InboxRequest = z.infer<typeof Dto.fetchInboxRequest>;
+
+function personalFilter(filter: InboxRequest["filter"]) {
+    const type = notificationTable.notificationType;
+    switch (filter) {
+        case "moderation":
+            return inArray(type, [
+                "participant_moderation",
+                "contribution_decision",
+            ]);
+        case "jobs":
+            return inArray(type, [...exportTypes, ...importTypes]);
+        case "votes":
+            return eq(type, "opinion_vote");
+        case "followUps":
+            return eq(type, "follow_up_published");
+        case "contributions":
+            return eq(type, "new_opinion");
+        case "milestones":
+            return sql`false`;
+    }
+}
+
 export async function getInbox({
     db,
     userId,
+    badgeOnly = false,
     lastSlugId,
-}: GetNotificationsProps): Promise<z.infer<typeof Dto.fetchInboxResponse>> {
+    unreadOnly = false,
+    search,
+    filter,
+    searchTypes = [],
+    category,
+    projectSlugId,
+    conversationSlugId,
+}: Omit<GetNotificationsProps, "lastSlugId"> &
+    z.infer<typeof Dto.fetchInboxRequest>): Promise<
+    z.infer<typeof Dto.fetchInboxResponse>
+> {
     return await getPrimaryDatabase(db).transaction(
         async (tx) => {
-            const { notifications, pageRows, nextCursor } =
+            const invitations =
+                category || badgeOnly
+                    ? await inboxInvitations({ db: tx, userId })
+                    : [];
+            const expiresAt = invitations.reduce(
+                (earliest, item) =>
+                    Math.min(earliest, Date.parse(item.expiresAt)),
+                Infinity,
+            );
+            function refreshAfterMs(now: number | undefined) {
+                return now !== undefined && Number.isFinite(expiresAt)
+                    ? Math.min(
+                          2_000_000_000,
+                          Math.max(1000, Math.ceil(expiresAt - now)),
+                      )
+                    : undefined;
+            }
+            if (badgeOnly) {
+                const projectIds = await getProjectIdsWithCapability({
+                    db: tx,
+                    userId,
+                    capability: "conversation_moderate",
+                });
+                const scope = { tx, userId, projectIds };
+                const summaries = await unreadSummaryCount(scope);
+                const events = await unreadEventCount(scope);
+                const personal = await readNotificationPage({
+                    db: tx,
+                    userId,
+                    scope: "inbox",
+                    lastSlugId: undefined,
+                    personalLimit: 0,
+                });
+                return {
+                    unreadCount:
+                        personal.unreadCount +
+                        summaries +
+                        events +
+                        invitations.length,
+                    stickyNotificationList:
+                        personal.notifications.stickyNotificationList,
+                    notificationList: [],
+                    refreshAfterMs: refreshAfterMs(personal.now),
+                };
+            }
+            const { projectIds, summaries } = await readInboxSummaries({
+                tx,
+                userId,
+                search,
+            });
+            const cursor = parseInboxCursor(lastSlugId);
+            const selection = {
+                category,
+                filter,
+                unreadOnly,
+                projectSlugId,
+                conversationSlugId,
+                search,
+                searchTypes,
+                lastSlugId,
+            };
+            const searchFilter = and(
+                personalFilter(filter),
+                search
+                    ? inboxSearchFilter({
+                          tx,
+                          userId,
+                          projectIds,
+                          search,
+                          searchTypes,
+                      })
+                    : undefined,
+                projectSlugId || conversationSlugId
+                    ? inboxSearchFilter({
+                          tx,
+                          userId,
+                          projectIds,
+                          projectSlugId,
+                          conversationSlugId,
+                          searchTypes: [],
+                      })
+                    : undefined,
+            );
+            const personalPage =
+                !category || category === "personal" || category === "all";
+            const { notifications, pageRows, unreadCount, now } =
                 await readNotificationPage({
                     db: tx,
                     userId,
-                    lastSlugId,
+                    lastSlugId: personalPage ? lastSlugId : undefined,
                     scope: "inbox",
+                    unreadOnly,
+                    searchFilter,
+                    personalLimit:
+                        category === "all" ? 4 : personalPage ? 21 : 0,
+                    cursor,
                 });
+            const events = category
+                ? await readInboxEvents({
+                      tx,
+                      userId,
+                      projectIds,
+                      page: search
+                          ? undefined
+                          : {
+                                projectSlugId,
+                                conversationSlugId,
+                                lastSlugId,
+                                cursor,
+                            },
+                  })
+                : [];
+            const matching = matchingSummaries({ summaries, selection });
+            const categories = category
+                ? selectInboxCategories({
+                      events,
+                      selection,
+                      matching,
+                      invitations,
+                      personalLength: pageRows.length,
+                      personalUnread: searchFilter
+                          ? await countMatchingPersonal({
+                                db: tx,
+                                userId,
+                                searchFilter,
+                            })
+                          : unreadCount,
+                  })
+                : undefined;
+            if (category === "all") pageRows.splice(3);
             type InboxRow = z.infer<
                 typeof Dto.fetchInboxResponse
             >["notificationList"][number];
@@ -422,13 +688,42 @@ export async function getInbox({
             const noticeIds = pageRows
                 .filter((row) => row.type === "participant_moderation")
                 .map((row) => row.id);
+            const other = alias(moderation, "overlapping_restriction");
             const notices = noticeIds.length
                 ? await tx
                       .select({
                           id: notificationTable.id,
                           lifted: moderation.liftNotificationId,
+                          remaining: sql<"all" | "contributions" | null>`${tx
+                              .select({ restriction: other.restriction })
+                              .from(other)
+                              .where(
+                                  and(
+                                      eq(
+                                          notificationTable.id,
+                                          moderation.liftNotificationId,
+                                      ),
+                                      eq(other.userId, userId),
+                                      eq(other.projectId, moderation.projectId),
+                                      ne(
+                                          other.projectWide,
+                                          moderation.projectWide,
+                                      ),
+                                      isNotNull(other.restriction),
+                                      lte(other.createdAt, moderation.liftedAt),
+                                      or(
+                                          isNull(other.liftedAt),
+                                          gt(
+                                              other.liftedAt,
+                                              moderation.liftedAt,
+                                          ),
+                                      ),
+                                  ),
+                              )
+                              .limit(1)}`,
                           restriction: moderation.restriction,
                           projectWide: moderation.projectWide,
+                          conversationSlugId: conversationTable.slugId,
                           projectTitle: projectContentTable.title,
                           activityTitle: conversationContentTable.title,
                           reason: moderation.reason,
@@ -478,7 +773,10 @@ export async function getInbox({
                       )
                 : [];
             const byId = new Map(notices.map((row) => [row.id, row]));
-            const notificationList = pageRows.flatMap((row): InboxRow[] => {
+            const destinations: Parameters<
+                typeof inboxSources
+            >[0]["destinations"] = [];
+            const personal = pageRows.flatMap((row): InboxRow[] => {
                 if (row.type === "follow_up_published")
                     return [
                         {
@@ -495,6 +793,11 @@ export async function getInbox({
                 if (row.type === "participant_moderation") {
                     const notice = byId.get(row.id);
                     if (!notice?.restriction) return [];
+                    destinations.push({
+                        slugId: row.slugId,
+                        conversationSlugId: notice.conversationSlugId,
+                        projectWide: notice.projectWide,
+                    });
                     return [
                         {
                             type: row.type,
@@ -510,6 +813,12 @@ export async function getInbox({
                                 notice.lifted === row.id
                                     ? "lifted"
                                     : notice.restriction,
+                            remainingRestriction:
+                                notice.lifted === row.id && notice.remaining
+                                    ? notice.projectWide
+                                        ? "activities"
+                                        : notice.remaining
+                                    : undefined,
                             reason: notice.reason,
                             explanation: notice.explanation,
                         },
@@ -538,13 +847,77 @@ export async function getInbox({
                     },
                 ];
             });
-            const destinations: {
-                conversationSlugId: string;
-                target: { publicSlug?: string };
-            }[] = [];
+            const bySlug = new Map(personal.map((item) => [item.slugId, item]));
+            const entries = [
+                ...[
+                    ...(categories?.events ?? []),
+                    ...(categories?.summaries ?? matching),
+                ].flatMap(({ item }) => {
+                    const time = Date.parse(item.createdAt);
+                    if (
+                        cursor &&
+                        (time > cursor.time ||
+                            (time === cursor.time &&
+                                !cursor.id &&
+                                item.slugId >= cursor.slug))
+                    )
+                        return [];
+                    return [{ item, time, id: 0, slug: item.slugId }];
+                }),
+                ...pageRows.map((row) => ({
+                    item: bySlug.get(row.slugId),
+                    time: row.createdAt.getTime(),
+                    id: row.id,
+                    slug: row.slugId,
+                })),
+            ].sort(
+                (a, b) =>
+                    b.time - a.time ||
+                    b.id - a.id ||
+                    (a.slug < b.slug ? 1 : -1),
+            );
+            let previewPersonal = 0;
+            const page =
+                category === "all"
+                    ? entries.filter(
+                          ({ item }) =>
+                              item?.type === "activity_summary" ||
+                              (item?.type === "inbox_event" &&
+                                  item.category === "projects") ||
+                              ++previewPersonal <= 3,
+                      )
+                    : categories && category !== "personal"
+                      ? entries
+                      : entries.slice(0, 20);
+            const end = page.at(-1);
+            const nextCursor =
+                category === "all"
+                    ? undefined
+                    : categories && category !== "personal"
+                      ? categories.nextCursor
+                      : end && entries.length > page.length
+                        ? `${String(end.time)}:${String(end.id)}:${end.slug}`
+                        : undefined;
+            const notificationList = page.flatMap((row) =>
+                row.item ? [row.item] : [],
+            );
             for (const item of notificationList) {
-                if ("target" in item && item.target) {
+                if (item.type === "activity_summary") {
                     destinations.push({
+                        slugId: item.slugId,
+                        conversationSlugId: item.conversationSlugId,
+                    });
+                } else if (
+                    item.type === "import_completed" &&
+                    item.routeTarget.conversationSlugId
+                ) {
+                    destinations.push({
+                        slugId: item.slugId,
+                        conversationSlugId: item.routeTarget.conversationSlugId,
+                    });
+                } else if ("target" in item && item.target) {
+                    destinations.push({
+                        slugId: item.slugId,
                         conversationSlugId: item.target.conversationSlugId,
                         target: item.target,
                     });
@@ -557,50 +930,66 @@ export async function getInbox({
                     item.type === "export_cancelled"
                 ) {
                     destinations.push({
+                        slugId: item.slugId,
                         conversationSlugId: item.routeTarget.conversationSlugId,
                         target: item,
                     });
                 }
             }
-            const addresses = destinations.length
-                ? await tx
-                      .select({
-                          id: conversationTable.slugId,
-                          slug: projectPublicSlugTable.slug,
+            const shown = new Set(notificationList.map((item) => item.slugId));
+            const suggestions =
+                search &&
+                category &&
+                !lastSlugId &&
+                !projectSlugId &&
+                !conversationSlugId
+                    ? await inboxSuggestions({
+                          tx,
+                          userId,
+                          projectIds,
+                          search,
+                          summaries,
+                          events,
                       })
-                      .from(conversationTable)
-                      .innerJoin(
-                          projectPublicSlugTable,
-                          and(
-                              eq(
-                                  projectPublicSlugTable.projectId,
-                                  conversationTable.projectId,
-                              ),
-                              eq(projectPublicSlugTable.isCurrent, true),
-                          ),
-                      )
-                      .innerJoin(
-                          projectTable,
-                          eq(projectTable.id, conversationTable.projectId),
-                      )
-                      .where(
-                          and(
-                              publishedConversation,
-                              inArray(
-                                  conversationTable.slugId,
-                                  destinations.map(
-                                      (row) => row.conversationSlugId,
-                                  ),
-                              ),
-                          ),
-                      )
-                : [];
-            const byConversation = new Map(
-                addresses.map((row) => [row.id, row.slug]),
-            );
-            for (const { target, conversationSlugId } of destinations)
-                target.publicSlug = byConversation.get(conversationSlugId);
+                    : undefined;
+            const sources = await inboxSources({
+                tx,
+                projectIds,
+                destinations: destinations.filter((d) => shown.has(d.slugId)),
+            });
             return {
+                suggestions,
+                refreshAfterMs: refreshAfterMs(now),
+                sources: [
+                    ...sources,
+                    ...events.flatMap((e) =>
+                        shown.has(e.item.slugId) && e.source ? [e.source] : [],
+                    ),
+                ],
+                ...(categories
+                    ? {
+                          counts: categories.counts,
+                          projectPreviews: categories.projectPreviews,
+                          moreCategories: categories.moreCategories,
+                          invitations: categories.invitations,
+                      }
+                    : {}),
+                unreadCount:
+                    unreadCount +
+                    unreadUpdates(events) +
+                    (categories
+                        ? categories.invitationCount +
+                          new Set(
+                              summaries
+                                  .filter((s) => s.item.kind === "review")
+                                  .map((s) => s.projectSlugId),
+                          ).size
+                        : 0) +
+                    summaries.filter(
+                        ({ item }) =>
+                            !item.isRead &&
+                            (!categories || item.kind !== "review"),
+                    ).length,
                 notificationList,
                 stickyNotificationList: notifications.stickyNotificationList,
                 nextCursor,
@@ -610,12 +999,358 @@ export async function getInbox({
     );
 }
 
+async function inboxSuggestions({
+    tx,
+    userId,
+    projectIds,
+    search,
+    summaries,
+    events,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    projectIds: number[];
+    search: string;
+    summaries: Awaited<ReturnType<typeof readInboxSummaries>>["summaries"];
+    events: Awaited<ReturnType<typeof readInboxEvents>>;
+}) {
+    const personal = personalInboxRows({ db: tx, userId });
+    const n = notificationTable;
+    const vote = notificationOpinionVoteTable;
+    const opinion = notificationNewOpinionTable;
+    const exp = notificationExportTable;
+    const imp = notificationImportTable;
+    const history = tx
+        .select({
+            id: sql<number>`coalesce(${n.followUpConversationId},${vote.conversationId},${opinion.conversationId},${exp.conversationId},${imp.conversationId},${moderation.conversationId})`,
+        })
+        .from(n)
+        .innerJoin(personal, eq(personal.id, n.id))
+        .leftJoin(vote, eq(vote.notificationId, n.id))
+        .leftJoin(opinion, eq(opinion.notificationId, n.id))
+        .leftJoin(exp, eq(exp.notificationId, n.id))
+        .leftJoin(
+            imp,
+            and(
+                eq(imp.notificationId, n.id),
+                eq(n.notificationType, "import_completed"),
+            ),
+        )
+        .leftJoin(
+            moderation,
+            and(
+                eq(moderation.projectWide, false),
+                or(
+                    eq(moderation.notificationId, n.id),
+                    eq(moderation.liftNotificationId, n.id),
+                ),
+            ),
+        )
+        .where(and(eq(personal.rank, 1), legacyOpinionFilter(tx)));
+    const pattern = literalSearch(search);
+    const title = conversationContentTable.title;
+    const projectTitle = projectContentTable.title;
+    const match = or(ilike(title, pattern), ilike(projectTitle, pattern));
+    const decisions = decisionTargets({
+        tx,
+        userId,
+        filter: match ?? sql`false`,
+    });
+    const activities = await tx
+        .select({
+            projectTitle,
+            projectSlugId: projectTable.slugId,
+            conversationTitle: title,
+            conversationSlugId: conversationTable.slugId,
+            conversationType: conversationTable.conversationType,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            conversationContentTable,
+            eq(conversationContentTable.id, conversationTable.currentContentId),
+        )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .where(
+            and(
+                publishedConversation,
+                match,
+                or(
+                    eq(projectTable.directoryVisibility, "listed"),
+                    inArray(projectTable.id, projectIds),
+                ),
+                or(
+                    inArray(conversationTable.id, history),
+                    inArray(conversationTable.slugId, [
+                        ...new Set(
+                            summaries
+                                .filter((s) => s.matchesSearch)
+                                .map((s) => s.item.conversationSlugId),
+                        ),
+                    ]),
+                    ...decisions.map(({ query }) => {
+                        const targets = query.as("inbox_decisions");
+                        return inArray(
+                            conversationTable.slugId,
+                            tx
+                                .select({ slug: targets.conversationSlugId })
+                                .from(targets),
+                        );
+                    }),
+                ),
+            ),
+        )
+        .orderBy(
+            desc(sql`lower(${title})=lower(${search})`),
+            desc(sql`lower(${projectTitle})=lower(${search})`),
+            desc(ilike(title, pattern)),
+            title,
+            conversationTable.id,
+        )
+        .limit(12);
+    const query = search.toLowerCase();
+    const suggestions = new Map<
+        string,
+        NonNullable<
+            z.infer<typeof Dto.fetchInboxResponse>["suggestions"]
+        >[number]
+    >();
+    for (const source of [
+        ...activities,
+        ...events.flatMap((e) => (e.source ? [e.source] : [])),
+    ]) {
+        const {
+            projectSlugId,
+            projectTitle,
+            conversationSlugId,
+            conversationTitle,
+        } = source;
+        if (
+            !projectTitle.toLowerCase().includes(query) &&
+            !conversationTitle?.toLowerCase().includes(query)
+        )
+            continue;
+        const key = conversationSlugId ?? projectSlugId;
+        if (!suggestions.has(key))
+            suggestions.set(key, {
+                projectSlugId,
+                projectTitle,
+                conversationSlugId,
+                conversationTitle,
+                conversationType:
+                    "conversationType" in source
+                        ? source.conversationType
+                        : undefined,
+            });
+    }
+    return [...suggestions.values()].slice(0, 12);
+}
+
+function parseInboxCursor(value?: string) {
+    const match = value?.match(/^(\d{1,15}):(\d{1,10}):(.+)$/);
+    if (!match?.[3]) return;
+    return { time: Number(match[1]), id: Number(match[2]), slug: match[3] };
+}
+
+function inboxSearchFilter({
+    tx,
+    userId,
+    projectIds,
+    search,
+    searchTypes,
+    projectSlugId,
+    conversationSlugId,
+}: {
+    tx: PostgresTransaction;
+    userId: string;
+    projectIds: number[];
+    search?: string;
+    projectSlugId?: string;
+    conversationSlugId?: string;
+    searchTypes: NonNullable<InboxRequest["searchTypes"]>;
+}) {
+    const title = and(
+        projectSlugId ? eq(projectTable.slugId, projectSlugId) : undefined,
+        conversationSlugId
+            ? eq(conversationTable.slugId, conversationSlugId)
+            : undefined,
+        projectSlugId || conversationSlugId
+            ? or(
+                  eq(projectTable.directoryVisibility, "listed"),
+                  inArray(projectTable.id, projectIds),
+              )
+            : undefined,
+        search ? inboxTitleMatch({ search, projectIds }) : undefined,
+    );
+    const matchingActivities = tx
+        .select({ id: conversationTable.id })
+        .from(conversationTable)
+        .innerJoin(
+            conversationContentTable,
+            eq(conversationContentTable.id, conversationTable.currentContentId),
+        )
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .where(and(publishedConversation, title));
+    const n = notificationTable;
+    const decisionKinds = (
+        ["approved", "rejected", "moved", "restored"] as const
+    ).filter((kind) => searchTypes.includes(kind));
+    const decisions = decisionTargets({
+        tx,
+        userId,
+        filter:
+            or(
+                title,
+                inArray(
+                    notificationContributionDecisionTable.decision,
+                    decisionKinds,
+                ),
+            ) ?? sql`false`,
+    });
+    const direct = (
+        [
+            "participant_moderation",
+            "opinion_vote",
+            "follow_up_published",
+            ...exportTypes,
+            ...importTypes,
+        ] as const
+    ).filter((type) => searchTypes.includes(type));
+    return or(
+        inArray(n.notificationType, direct),
+        searchTypes.includes("new_statements")
+            ? eq(n.notificationType, "new_opinion")
+            : undefined,
+        inArray(n.followUpConversationId, matchingActivities),
+        ...[
+            notificationExportTable,
+            notificationImportTable,
+            notificationOpinionVoteTable,
+            notificationNewOpinionTable,
+        ].map((detail) =>
+            and(
+                detail === notificationImportTable
+                    ? eq(n.notificationType, "import_completed")
+                    : undefined,
+                inArray(
+                    n.id,
+                    tx
+                        .select({ id: detail.notificationId })
+                        .from(detail)
+                        .where(
+                            inArray(detail.conversationId, matchingActivities),
+                        ),
+                ),
+            ),
+        ),
+        exists(
+            tx
+                .select({ id: moderation.decisionSlugId })
+                .from(moderation)
+                .where(
+                    and(
+                        or(
+                            eq(moderation.notificationId, n.id),
+                            eq(moderation.liftNotificationId, n.id),
+                        ),
+                        inArray(moderation.conversationId, matchingActivities),
+                        conversationSlugId
+                            ? eq(moderation.projectWide, false)
+                            : undefined,
+                    ),
+                ),
+        ),
+        ...decisions.map(({ query }) => {
+            const targets = query.as("inbox_decisions");
+            return inArray(
+                n.slugId,
+                tx.select({ slug: targets.slug }).from(targets),
+            );
+        }),
+    );
+}
+
+function personalInboxRows({
+    db,
+    userId,
+}: {
+    db: PostgresJsDatabase;
+    userId: string;
+}) {
+    const n = notificationTable;
+    const vote = notificationOpinionVoteTable;
+    const exp = notificationExportTable;
+    const imp = notificationImportTable;
+    return db
+        .select({
+            id: n.id,
+            isRead: n.isRead,
+            createdAt: n.createdAt,
+            rank: sql<number>`row_number() over (partition by ${vote.opinionId}, ${exp.exportSlugId}, ${imp.importId},
+            case when ${vote.opinionId} is null and ${exp.exportSlugId} is null and ${imp.importId} is null then ${n.id} end
+            order by ${n.id} desc)`.as("inbox_rank"),
+        })
+        .from(n)
+        .leftJoin(vote, eq(vote.notificationId, n.id))
+        .leftJoin(exp, eq(exp.notificationId, n.id))
+        .leftJoin(imp, eq(imp.notificationId, n.id))
+        .where(
+            and(
+                regularNotificationFilter({ db, userId, scope: "inbox" }),
+                or(isNull(vote.isSeed), eq(vote.isSeed, false)),
+            ),
+        )
+        .as("personal_inbox");
+}
+
+async function countMatchingPersonal({
+    db,
+    userId,
+    searchFilter,
+}: {
+    db: PostgresTransaction;
+    userId: string;
+    searchFilter: SQL;
+}) {
+    const personal = personalInboxRows({ db, userId });
+    const [row] = await db
+        .select({ total: count() })
+        .from(notificationTable)
+        .innerJoin(personal, eq(personal.id, notificationTable.id))
+        .where(
+            and(
+                eq(personal.rank, 1),
+                eq(personal.isRead, false),
+                searchFilter,
+                legacyOpinionFilter(db),
+            ),
+        );
+    return row.total;
+}
+
 async function readNotificationPage({
     db,
     userId,
     lastSlugId,
     scope,
-}: GetNotificationsProps & { scope: NotificationScope }) {
+    cursor,
+    unreadOnly,
+    searchFilter,
+    personalLimit,
+}: GetNotificationsProps & {
+    scope: NotificationScope;
+    cursor?: ReturnType<typeof parseInboxCursor>;
+    unreadOnly?: boolean;
+    searchFilter?: SQL;
+    personalLimit?: number;
+}) {
     const notificationItemList: z.infer<typeof zodInboxNotificationItem>[] = [];
 
     const stickyNotificationList: SecurityAddEmailNotification[] = [];
@@ -666,11 +1401,13 @@ async function readNotificationPage({
 
     let numNewNotifications = 0;
 
-    const lastCursor = await getNotificationSlugIdLastCursor({
-        db,
-        lastSlugId,
-        userId,
-    });
+    const lastCursor = cursor
+        ? { createdAt: new Date(cursor.time), id: cursor.id }
+        : await getNotificationSlugIdLastCursor({
+              db,
+              lastSlugId,
+              userId,
+          });
 
     const cursorFilter =
         lastCursor === undefined
@@ -683,22 +1420,71 @@ async function readNotificationPage({
                   ),
               );
 
-    const pageNotificationRows = await db
-        .select({
-            id: notificationTable.id,
-            slugId: notificationTable.slugId,
-            type: notificationTable.notificationType,
-            followUpConversationId: notificationTable.followUpConversationId,
-            createdAt: notificationTable.createdAt,
-            isRead: notificationTable.isRead,
-        })
-        .from(notificationTable)
-        .where(
-            and(regularNotificationFilter({ db, userId, scope }), cursorFilter),
-        )
-        .orderBy(desc(notificationTable.createdAt), desc(notificationTable.id))
-        .limit(fetchLimit + 1);
-    const pageRows = pageNotificationRows.slice(0, fetchLimit);
+    const personal = personalInboxRows({ db, userId });
+    const totals =
+        scope === "inbox"
+            ? await db
+                  .select({
+                      value: count(),
+                      now: sql<number>`extract(epoch from clock_timestamp()) * 1000`.mapWith(
+                          Number,
+                      ),
+                  })
+                  .from(personal)
+                  .where(and(eq(personal.rank, 1), eq(personal.isRead, false)))
+            : [];
+    const unreadCount = totals.at(0)?.value ?? 0;
+    const now = totals.at(0)?.now;
+    const pageNotificationRows =
+        personalLimit === 0
+            ? []
+            : await db
+                  .select({
+                      id: notificationTable.id,
+                      slugId: notificationTable.slugId,
+                      type: notificationTable.notificationType,
+                      followUpConversationId:
+                          notificationTable.followUpConversationId,
+                      createdAt: notificationTable.createdAt,
+                      isRead: notificationTable.isRead,
+                  })
+                  .from(notificationTable)
+                  .where(
+                      and(
+                          scope === "inbox"
+                              ? inArray(
+                                    notificationTable.id,
+                                    db
+                                        .select({ id: personal.id })
+                                        .from(personal)
+                                        .where(
+                                            and(
+                                                eq(personal.rank, 1),
+                                                unreadOnly
+                                                    ? eq(personal.isRead, false)
+                                                    : undefined,
+                                            ),
+                                        ),
+                                )
+                              : regularNotificationFilter({
+                                    db,
+                                    userId,
+                                    scope,
+                                }),
+                          cursorFilter,
+                          searchFilter,
+                          searchFilter ? legacyOpinionFilter(db) : undefined,
+                      ),
+                  )
+                  .orderBy(
+                      desc(notificationTable.createdAt),
+                      desc(notificationTable.id),
+                  )
+                  .limit(personalLimit ?? fetchLimit + 1);
+    const pageRows =
+        scope === "inbox"
+            ? pageNotificationRows
+            : pageNotificationRows.slice(0, fetchLimit);
     const nextCursor =
         pageNotificationRows.length > fetchLimit
             ? pageRows.at(-1)?.slugId
@@ -706,6 +1492,8 @@ async function readNotificationPage({
 
     if (pageRows.length === 0) {
         return {
+            now,
+            unreadCount,
             pageRows,
             nextCursor,
             notifications: {
@@ -1102,68 +1890,16 @@ async function readNotificationPage({
     );
 
     return {
+        now,
         pageRows,
         nextCursor,
+        unreadCount,
         notifications: {
             numNewNotifications,
             notificationList: notificationItemList,
             stickyNotificationList,
         },
     };
-}
-
-export async function getProjectNotificationRecipientIds({
-    db,
-    conversationId,
-    excludeUserId,
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    excludeUserId?: string;
-}): Promise<string[]> {
-    const recipients = await getPrimaryDatabase(db)
-        .selectDistinct({ userId: organizationMembershipTable.userId })
-        .from(conversationTable)
-        .innerJoin(
-            projectOrganizationOwnershipTable,
-            eq(
-                projectOrganizationOwnershipTable.projectId,
-                conversationTable.projectId,
-            ),
-        )
-        .innerJoin(
-            organizationTable,
-            eq(
-                organizationTable.id,
-                projectOrganizationOwnershipTable.organizationId,
-            ),
-        )
-        .innerJoin(
-            organizationMembershipTable,
-            and(
-                eq(
-                    organizationMembershipTable.organizationId,
-                    projectOrganizationOwnershipTable.organizationId,
-                ),
-                isNull(organizationMembershipTable.deletedAt),
-            ),
-        )
-        .innerJoin(
-            userTable,
-            eq(userTable.id, organizationMembershipTable.userId),
-        )
-        .where(
-            and(
-                eq(conversationTable.id, conversationId),
-                isNull(projectOrganizationOwnershipTable.deletedAt),
-                isNull(organizationTable.deletedAt),
-                activeManagementAccount(),
-                excludeUserId === undefined
-                    ? undefined
-                    : ne(userTable.id, excludeUserId),
-            ),
-        );
-    return recipients.map(({ userId }) => userId);
 }
 
 interface VoteNotice {
@@ -1180,15 +1916,14 @@ export interface VoteNotificationDelivery {
     notification: RegularNotificationItem;
 }
 
-export type StatementVoteMilestone = {
+export interface StatementVoteMilestone {
     opinionId: number;
     opinionSlugId: string;
     contentId: number;
     numVotes: number;
-} & (
-    | { isSeed: true; addedVoterIds: ReadonlySet<string> }
-    | { isSeed: false; authorId: string }
-);
+    isSeed: false;
+    authorId: string;
+}
 
 export async function createStatementVoteMilestoneNotifications({
     db,
@@ -1215,16 +1950,11 @@ export async function createStatementVoteMilestoneNotifications({
             ),
         );
     const bodies = new Map(contents.map(({ id, body }) => [id, body]));
-    const projectRecipients = milestones.some((milestone) => milestone.isSeed)
-        ? await getProjectNotificationRecipientIds({ db, conversationId })
-        : [];
     const notices = milestones.map((milestone) => {
         const body = bodies.get(milestone.contentId);
         if (body === undefined)
             throw new Error("Missing content for statement vote milestone");
-        const recipientUserIds = milestone.isSeed
-            ? projectRecipients.filter((id) => !milestone.addedVoterIds.has(id))
-            : [milestone.authorId];
+        const recipientUserIds = [milestone.authorId];
         return {
             recipientUserIds,
             opinionId: milestone.opinionId,
@@ -1326,107 +2056,4 @@ export async function createVoteNotifications({
     }
     if (pending.size > 0) await insertBatch();
     return deliveries;
-}
-
-interface CreateOpinionNotificationsProps {
-    db: PostgresJsDatabase;
-    recipientUserIds: string[];
-    opinionAuthorId: string;
-    opinionId: number;
-    conversationId: number;
-    conversationSlugId: string;
-    opinionSlugId: string;
-    opinionContent: string;
-    username: string;
-    realtimeSSEManager?: Pick<RealtimeSSEManager, "broadcastToUser">;
-}
-
-export async function createOpinionNotifications({
-    db,
-    recipientUserIds,
-    opinionAuthorId,
-    opinionId,
-    conversationId,
-    conversationSlugId,
-    opinionSlugId,
-    opinionContent,
-    username,
-    realtimeSSEManager,
-}: CreateOpinionNotificationsProps): Promise<void> {
-    const content: NotificationContent = {
-        type: "new_opinion",
-        message: useCommonPost().createCompactHtmlBody(opinionContent),
-        username,
-        routeTarget: {
-            type: "opinion",
-            conversationSlugId,
-            opinionSlugId,
-        },
-    };
-
-    const writer = getPrimaryDatabase(db);
-    async function sendBatch(userIds: string[]) {
-        let records;
-        try {
-            records = await writer.transaction(async (tx) => {
-                const inserted = await tx
-                    .insert(notificationTable)
-                    .values(
-                        userIds.map((userId) => ({
-                            userId,
-                            slugId: generateRandomSlugId(),
-                            notificationType: content.type,
-                        })),
-                    )
-                    .returning(notificationFields);
-                await tx.insert(notificationNewOpinionTable).values(
-                    inserted.map(({ id }) => ({
-                        notificationId: id,
-                        authorId: opinionAuthorId,
-                        opinionId,
-                        conversationId,
-                    })),
-                );
-                return inserted;
-            });
-        } catch (error) {
-            // Isolate a deleted recipient or slug collision only on confirmed rollback.
-            const cause = error instanceof Error ? error.cause : undefined;
-            if (
-                userIds.length > 1 &&
-                cause instanceof Error &&
-                "code" in cause &&
-                (cause.code === "23503" || cause.code === "23505")
-            ) {
-                const middle = Math.floor(userIds.length / 2);
-                await sendBatch(userIds.slice(0, middle));
-                await sendBatch(userIds.slice(middle));
-                return;
-            }
-            logApiError({
-                logger: log,
-                level: "error",
-                event: { event: "application_error", failure: "notificationBatch" },
-                error,
-            });
-            return;
-        }
-        for (const record of records) {
-            try {
-                realtimeSSEManager?.broadcastToUser(
-                    record.userId,
-                    buildNotification({ content, record }),
-                );
-            } catch (error) {
-                logApiError({
-                    logger: log,
-                    level: "error",
-                    event: { event: "application_error", failure: "notificationBroadcast" },
-                    error,
-                });
-            }
-        }
-    }
-    for (let i = 0; i < recipientUserIds.length; i += notificationBatchSize)
-        await sendBatch(recipientUserIds.slice(i, i + notificationBatchSize));
 }

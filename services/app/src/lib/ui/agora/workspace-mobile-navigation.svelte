@@ -21,6 +21,10 @@
     desktopToggle: HTMLElement | null;
   } = $props();
   let open = $state(false);
+  const badgeId = $props.id();
+  const notifications = $derived(
+    sidebarProps.navigation.find((item) => item.id === "notifications"),
+  );
   let trigger = $state.raw<HTMLButtonElement | HTMLAnchorElement | null>(null);
   let afterClose: ((opener: HTMLElement) => void) | undefined;
 </script>
@@ -29,12 +33,26 @@
   data-workspace-settings-control
   size="icon"
   variant="quiet"
+  class="relative"
   aria-label={m.nav_open_menu()}
+  aria-describedby={notifications?.badge ? badgeId : undefined}
   aria-expanded={open}
   bind:ref={trigger}
   onclick={() => (open = !open)}
 >
   <Icon name="menu" />
+  {#if notifications?.badge}
+    <span id={badgeId} class="sr-only"
+      >{notifications.label} ({notifications.badge})</span
+    >
+    <span
+      class="
+        absolute inset-e-0 top-0 rounded-full bg-primary-base px-1
+        text-[10px]/3.5 text-white
+      "
+      aria-hidden="true">{notifications.badge}</span
+    >
+  {/if}
 </Button>
 
 <MobileNavDrawer

@@ -17,6 +17,7 @@
   import Button from "$ui/shared/button.svelte";
   import Field from "$ui/shared/field.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
+  import ReadRetry from "$ui/shared/read-retry.svelte";
   import RequiredFieldsNote from "$ui/shared/required-fields-note.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
   import RichTextEditor from "$ui/shared/rich-text-editor.svelte";
@@ -30,7 +31,6 @@
   import ProjectLanguageFields from "./project-language-fields.svelte";
   import ProjectOwnerSelection from "./project-owner-selection.svelte";
   import { getProjectBodyEditorFeedback } from "./project-presentation.js";
-  import ProjectValidationSummary from "./project-validation-summary.svelte";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
   import SettingsSections from "./settings-sections.svelte";
 
@@ -69,6 +69,12 @@
   let dynamicTranslationEnabled = $state(false);
   let optionsStatus = $state<"loading" | "ready" | "error" | "retrying">(
     "loading",
+  );
+  const optionsFailed = $derived(
+    optionsStatus === "error" || optionsStatus === "retrying",
+  );
+  const showOwnerField = $derived(
+    optionsStatus !== "ready" || ownerItems.length > 0 || !!onnoowner,
   );
   const email = $derived(emailUpdates === "ask" ? contactEmail : undefined);
   const input = $derived({
@@ -114,12 +120,40 @@
   let failure = $state.raw<{
     input: typeof input;
     message: string;
+    ownerDenied?: boolean;
   }>();
   const error = $derived.by(() => {
     if (!failure) return undefined;
-    return failure.input === input ? failure.message : undefined;
+    return failure.input === input ? failure : undefined;
+  });
+  const ownerNotice = $derived.by(() => {
+    if (optionsFailed) return m.project_create_owner_heading();
+    if (error?.ownerDenied) return error.message;
+    if (optionsStatus === "ready" && !selectedOwners.length)
+      return ownerItems.length
+        ? m.project_create_choose_organization()
+        : m.project_create_no_organizations();
+    return undefined;
   });
   type NavigationSection = "details" | "authentication" | "email" | "languages";
+  interface FieldTarget {
+    section: NavigationSection;
+    targetId: string;
+  }
+  const ownerTarget: FieldTarget = {
+    section: "details",
+    targetId: `${id}-owners`,
+  };
+  const footerNotice = $derived.by(() => {
+    if (ownerNotice)
+      return {
+        label: ownerNotice,
+        alert: optionsFailed || error?.ownerDenied,
+        target: showOwnerField ? ownerTarget : undefined,
+      };
+    const target = validation?.sections[0];
+    return target ? { label: target.label, alert: true, target } : undefined;
+  });
   let activeSection = $state<NavigationSection>("details");
   const direction = $derived(dir ?? getTextDirection());
   let retired = false;
@@ -151,7 +185,14 @@
     });
   }
 
-  async function loadOptions(): Promise<void> {
+  function retryOptions() {
+    const retryButton = scroller
+      .findTarget(ownerTarget.targetId)
+      ?.querySelector<HTMLButtonElement>("button:focus");
+    void loadOptions(retryButton ?? undefined);
+  }
+
+  async function loadOptions(retryButton?: HTMLButtonElement): Promise<void> {
     optionsStatus = optionsStatus === "error" ? "retrying" : "loading";
     try {
       const options = await api.getCreationOptions();
@@ -173,12 +214,13 @@
             .filter((org) => selectedOwners.length === 1 || org.canManageOwners)
             .map((org) => org.organizationSlugId),
         );
-        // Never substitute the default or silently submit a subset after a denial.
         if (!selectedOwners.every((owner) => eligible.has(owner))) {
           selectedOwners = [];
         }
       }
       optionsStatus = "ready";
+      if (retryButton && document.activeElement === retryButton)
+        void focusField(ownerTarget);
     } catch {
       optionsStatus = "error";
     }
@@ -205,16 +247,24 @@
   async function refreshOwners() {
     await loadOptions();
     if (optionsStatus === "ready" && ownerItems.length)
-      failure = { input, message: m.project_create_organization_error() };
+      failure = {
+        input,
+        message: m.project_create_organization_error(),
+        ownerDenied: true,
+      };
   }
 
-  async function focusField(target: {
-    section: NavigationSection;
-    targetId: string;
-  }) {
+  async function focusField(target: FieldTarget) {
     await tick();
     if (retired || !open || fieldsDisabled) return;
     if (!scroller.reveal(target)) scroller.reveal({ section: target.section });
+    else if (target.targetId === ownerTarget.targetId)
+      scroller
+        .findTarget(target.targetId)
+        ?.querySelector<HTMLElement>(
+          "input:not([type=hidden]):enabled, button:enabled",
+        )
+        ?.focus({ preventScroll: true });
   }
 
   async function submit(event: SubmitEvent): Promise<void> {
@@ -253,8 +303,9 @@
       submitting = false;
       if (!retired && open && !recovery) {
         await tick();
-        const target = error ? "save-error" : "owner-action";
-        document.getElementById(`${id}-${target}`)?.focus();
+        if (error && !error.ownerDenied)
+          document.getElementById(`${id}-save-error`)?.focus();
+        else await focusField(ownerTarget);
       }
     }
   }
@@ -262,7 +313,7 @@
 
 <svelte:window
   ononline={() => {
-    if (optionsStatus === "error") void loadOptions();
+    if (optionsStatus === "error") retryOptions();
   }}
 />
 
@@ -321,32 +372,51 @@
             maxlength: projectTitleSchema.maxLength ?? undefined,
           }}
         />
-        {#if optionsStatus === "loading"}
-          <div class="flex min-h-20 items-center">
-            <LoadingStatus label={m.project_create_options_loading()} />
-          </div>
-        {:else if optionsStatus === "ready" && ownerItems.length}
-          <ProjectOwnerSelection
-            dir={direction}
-            organizations={ownerItems}
-            bind:value={selectedOwners}
-            disabled={fieldsDisabled}
-          />
-        {:else if optionsStatus === "ready" && onnoowner}
-          <Button
-            id={`${id}-owner-action`}
-            variant="neutral"
-            size="control"
-            class="self-start whitespace-normal"
-            disabled={fieldsDisabled}
-            onclick={(
-              event: MouseEvent & { currentTarget: HTMLButtonElement },
-            ) => {
-              requestOrganization(event.currentTarget);
-            }}
+        {#if showOwnerField}
+          <div
+            id={ownerTarget.targetId}
+            role="group"
+            aria-label={m.project_create_owner_heading()}
+            tabindex="-1"
+            class="flex min-w-0 flex-col"
           >
-            {m.org_create()}
-          </Button>
+            {#if optionsFailed}
+              <ReadRetry
+                error
+                message={m.project_create_options_error()}
+                label={m.project_create_retry()}
+                loading={optionsStatus === "retrying"}
+                disabled={fieldsDisabled}
+                retry={retryOptions}
+              />
+            {:else if optionsStatus === "loading"}
+              <div class="flex min-h-20 items-center">
+                <LoadingStatus label={m.project_create_options_loading()} />
+              </div>
+            {:else if optionsStatus === "ready" && ownerItems.length}
+              <ProjectOwnerSelection
+                dir={direction}
+                organizations={ownerItems}
+                bind:value={selectedOwners}
+                disabled={fieldsDisabled}
+              />
+            {:else if optionsStatus === "ready" && onnoowner}
+              <Button
+                id={`${id}-owner-action`}
+                variant="neutral"
+                size="control"
+                class="self-start whitespace-normal"
+                disabled={fieldsDisabled}
+                onclick={(
+                  event: MouseEvent & { currentTarget: HTMLButtonElement },
+                ) => {
+                  requestOrganization(event.currentTarget);
+                }}
+              >
+                {m.org_create()}
+              </Button>
+            {/if}
+          </div>
         {/if}
         <RichTextEditor
           id={`${id}-body`}
@@ -392,81 +462,102 @@
   </form>
   {#snippet footer(requestClose)}
     <div class="flex min-w-0 flex-1 flex-col gap-2">
-      <ProjectValidationSummary
-        sections={validation?.sections ?? []}
-        disabled={fieldsDisabled}
-        onSelect={focusField}
-      />
-      {#if error}<p
+      {#if error && !error.ownerDenied}<p
           class="m-0 text-sm leading-[1.4] text-red-darkest"
           role="alert"
           tabindex="-1"
           id={`${id}-save-error`}
         >
-          {error}
+          {error.message}
         </p>{/if}
       {#if recovery}
-        <p role="status">{m.project_create_check_pending()}</p>
-        <Button
-          variant="neutral"
-          size="control"
-          class="self-end"
-          loading={recovery.checking}
-          onclick={recovery.check}>{m.project_create_check_again()}</Button
-        >
-        {#if recovery.stop}
-          {@const stop = recovery.stop}
-          <Button
-            variant="quiet"
-            class="self-end"
-            disabled={recovery.checking}
-            onclick={() => {
-              stop();
-              void focusField({ section: "details", targetId: `${id}-name` });
-            }}
+        <div class="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+          <p role="status" class="m-0 me-auto min-w-0 text-sm wrap-anywhere"
+            >{m.project_create_check_pending()}</p
           >
-            {m.project_create_stop_checking()}
-          </Button>
+          <Button
+            variant="neutral"
+            size="control"
+            class="max-w-full wrap-anywhere whitespace-normal"
+            loading={recovery.checking}
+            onclick={recovery.check}>{m.project_create_check_again()}</Button
+          >
+          {#if recovery.stop}
+            {@const stop = recovery.stop}
+            <Button
+              variant="quiet"
+              size="control"
+              class="max-w-full wrap-anywhere whitespace-normal"
+              disabled={recovery.checking}
+              onclick={() => {
+                stop();
+                void focusField({ section: "details", targetId: `${id}-name` });
+              }}
+            >
+              {m.project_create_stop_checking()}
+            </Button>
+          {/if}
+        </div>
+      {/if}
+      <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+        {#if footerNotice}
+          {@const { alert, label, target } = footerNotice}
+          <div
+            class={[
+              "me-auto min-w-0 text-sm wrap-anywhere",
+              alert ? "text-red-darkest" : "text-ink-light",
+            ]}
+            role={alert ? "alert" : "status"}
+          >
+            {#if target}
+              <Button
+                href={`#${target.targetId}`}
+                variant="unstyled"
+                class="
+                  inline-flex min-h-8 items-center gap-1.5 text-start
+                  text-inherit underline underline-offset-2
+                "
+                disabled={fieldsDisabled}
+                onclick={(event: MouseEvent) => {
+                  event.preventDefault();
+                  void focusField(target);
+                }}
+              >
+                {#if alert}
+                  <span
+                    class="icon-[lucide--circle-alert] size-4 shrink-0"
+                    aria-hidden="true"
+                  ></span>
+                {/if}
+                {label}
+              </Button>
+            {:else}
+              {label}
+            {/if}
+          </div>
         {/if}
-      {/if}
-      {#if optionsStatus === "error" || optionsStatus === "retrying"}
-        <p class="m-0 text-sm leading-[1.4] text-red-darkest" role="alert">
-          {m.project_create_options_error()}
-        </p>
-        <Button
-          id={`${id}-owner-action`}
-          variant="neutral"
-          size="control"
-          class="self-end"
-          loading={optionsStatus === "retrying"}
-          onclick={() => loadOptions()}>{m.project_create_retry()}</Button
-        >
-      {:else if optionsStatus === "ready" && !selectedOwners.length}
-        <p class="m-0 text-base leading-[1.4] text-ink-light" role="status">
-          {ownerItems.length
-            ? m.project_create_choose_organization()
-            : m.project_create_no_organizations()}
-        </p>
-      {/if}
-      <div class="flex flex-wrap justify-end gap-3">
-        <Button
-          variant="neutral"
-          size="control"
-          disabled={submitting}
-          onclick={requestClose}>{m.project_create_cancel()}</Button
-        >
-        <Button
-          variant="solid"
-          size="control"
-          type="submit"
-          form={`${id}-form`}
-          loading={creating}
-          disabled={fieldsDisabled ||
-            optionsStatus !== "ready" ||
-            !selectedOwners.length}
-        >
-          {creating ? m.project_create_submitting() : m.project_create_submit()}
-        </Button>
+        <div class="flex flex-wrap justify-end gap-3">
+          <Button
+            variant="neutral"
+            size="control"
+            disabled={submitting}
+            onclick={requestClose}>{m.project_create_cancel()}</Button
+          >
+          <Button
+            variant="solid"
+            size="control"
+            type="submit"
+            form={`${id}-form`}
+            loading={creating}
+            disabled={fieldsDisabled ||
+              optionsStatus !== "ready" ||
+              !selectedOwners.length}
+          >
+            {creating
+              ? m.project_create_submitting()
+              : m.project_create_submit()}
+          </Button>
+        </div>
       </div>
     </div>
   {/snippet}

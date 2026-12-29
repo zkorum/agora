@@ -143,6 +143,7 @@ export interface AccountDeletion {
 }
 
 export interface AccountSettingsUser extends WorkspaceUser {
+  usernameFetching: boolean;
   settingsClient: Client;
   readContacts: (signal: AbortSignal) => Promise<{
     email?: string;

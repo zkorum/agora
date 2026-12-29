@@ -22,6 +22,7 @@
     onopen,
     opinion,
     rank,
+    lowerRanked = false,
     groups,
     total,
     scope,
@@ -32,6 +33,7 @@
     onopen: OpenAnalysisOpinion;
     opinion: PolisOpinion;
     rank?: number;
+    lowerRanked?: boolean;
     groups: readonly PolisOpinionGroup[];
     total: number;
     scope?: string;
@@ -80,16 +82,19 @@
 >
   <Button
     variant="unstyled"
-    class="
-      group grid w-full min-w-0 cursor-pointer
-      grid-cols-[minmax(0,1fr)_minmax(3rem,19%)_auto] items-center gap-x-2
-      gap-y-1.5 rounded-lg px-3 py-2.5 text-start leading-snug
-      hover:bg-sky-lightest
-      focus-visible:outline-2 focus-visible:outline-offset-2
-      focus-visible:outline-primary-base
-      @min-[30rem]/result:grid-cols-[minmax(0,1fr)_auto]
-      @min-[30rem]/result:px-3.5
-    "
+    class={[
+      lowerRanked && "bg-sky-lightest/60",
+      `
+        group grid w-full min-w-0 cursor-pointer
+        grid-cols-[minmax(0,1fr)_minmax(3rem,19%)_auto] items-center gap-x-2
+        gap-y-1.5 rounded-lg px-3 py-2.5 text-start leading-snug
+        hover:bg-sky-lightest
+        focus-visible:outline-2 focus-visible:outline-offset-2
+        focus-visible:outline-primary-base
+        @min-[30rem]/result:grid-cols-[minmax(0,1fr)_auto]
+        @min-[30rem]/result:px-3.5
+      `,
+    ]}
     aria-haspopup="dialog"
     aria-label={m.polis_analysis_opinion_open({ opinion: opinion.text })}
     aria-describedby={rank === undefined ? uid : `${uid}-rank ${uid}`}
@@ -112,10 +117,13 @@
         <bdi
           id={`${uid}-rank`}
           dir="ltr"
-          class="
-            me-1.5 inline-block rounded-md bg-sky-lightest px-1.5 text-sm
-            font-semibold text-ink-dark not-italic tabular-nums
-          ">#{fmt(rank)}</bdi
+          class={[
+            `
+              me-1.5 inline-block rounded-md bg-sky-lightest px-1.5 text-sm
+              font-semibold not-italic tabular-nums
+            `,
+            lowerRanked ? "text-ink-light" : "text-ink-dark",
+          ]}>#{fmt(rank)}</bdi
         >
       {/if}
       <span>{opinion.text}</span>

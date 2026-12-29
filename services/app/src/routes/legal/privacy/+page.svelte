@@ -11,6 +11,7 @@
   <LegalDocument
     id="privacy-policy-content"
     locale={data.locale}
+    update={data.update}
     englishTitle={data.english.title}
     translatedTitle={data.selected.title}
     notice={data.selected.automatedTranslationNotice}

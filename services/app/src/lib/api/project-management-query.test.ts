@@ -96,7 +96,7 @@ it("a navigation denial supersedes an older first project list read", async () =
             directoryVisibility: "unlisted",
             managingOrganizationNames: ["Town"],
             access: "managing",
-            managementOrganizationSlugIds: ["test-organization-slug"],
+            managementOrganizationSlugIds: ["testOrg"],
             conversationCount: 0,
           },
         ],
@@ -203,7 +203,7 @@ it.each([
       directoryVisibility: "unlisted",
       access: "managing",
       managingOrganizationNames: ["Town"],
-      managementOrganizationSlugIds: ["test-organization-slug"],
+      managementOrganizationSlugIds: ["testOrg"],
       conversationCount: 1,
     };
     // A separate owner keeps the other project in both localized lists.
@@ -212,7 +212,7 @@ it.each([
       projectSlugId: "rZf4Wsd",
       title: "Parks",
       managingOrganizationNames: ["Parks board"],
-      managementOrganizationSlugIds: ["park-organization-slug"],
+      managementOrganizationSlugIds: ["parkOrg"],
     };
     const moderated: ManagedProject = {
       ...project,
@@ -424,7 +424,7 @@ it.each([401, 403])(
         directoryVisibility: "unlisted",
         managingOrganizationNames: ["Town council"],
         access: "managing",
-        managementOrganizationSlugIds: ["test-organization-slug"],
+        managementOrganizationSlugIds: ["testOrg"],
         conversationCount: 0,
       },
     ];
@@ -482,7 +482,7 @@ it.each(["complete list", "denial"] as const)(
       directoryVisibility: "unlisted",
       managingOrganizationNames: [],
       access: "managing",
-      managementOrganizationSlugIds: ["test-organization-slug"],
+      managementOrganizationSlugIds: ["testOrg"],
       conversationCount: 0,
     };
     const client = createApiClient({

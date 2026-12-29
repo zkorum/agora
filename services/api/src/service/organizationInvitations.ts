@@ -1,3 +1,4 @@
+import { recordPersonalEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import {
     and,
@@ -520,7 +521,12 @@ export async function respondToOrganizationInvitation({
         }
         const offer = (
             await tx
-                .select({ role: invitation.role, emailId: emailTable.id })
+                .select({
+                    role: invitation.role,
+                    emailId: emailTable.id,
+                    inviter: invitation.createdByUserId,
+                    id: invitation.id,
+                })
                 .from(invitation)
                 .innerJoin(
                     emailTable,
@@ -586,6 +592,20 @@ export async function respondToOrganizationInvitation({
             );
         if (!resolved.count)
             throw httpErrors.notFound("Invitation unavailable");
+        if (offer.inviter)
+            await recordPersonalEvent({
+                tx,
+                actorId: userId,
+                entry: {
+                    userId: offer.inviter,
+                    organizationId: org.id,
+                    kind:
+                        decision === "accept"
+                            ? "invitation_accepted"
+                            : "invitation_declined",
+                    sourceKey: `membership:${offer.id}`,
+                },
+            });
         return { organizationSlug: org.slug };
     });
 }

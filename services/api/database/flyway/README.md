@@ -59,7 +59,7 @@ to READ COMMITTED. Never run old and new writers together.
 
 1. From `services/api`, run `pnpm db:info`. Expect successful history through
    V0136 and only V0138, V0138.1, V0139, V0140, V0140.1–V0140.4, V0141, V0141.0.1,
-   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0147.4 pending. Run
+   V0141.1, V0141.2, V0142, V0143, V0144 and V0144.1 through V0148.4 pending. Run
    `validate -ignoreMigrationPatterns='*:pending'` for this preflight only.
    Stop on V0137, superseded branch migrations, failed entries or checksum
    drift. Do not repair a database onto another branch's history.
@@ -79,7 +79,8 @@ to READ COMMITTED. Never run old and new writers together.
    analysis, scoring, credit voting, content translation, both retry workers,
    exports, Email Updates, the invitation sender, deletion and manual jobs.
    Drain long reads and open transactions.
-   Keep them offline through [V0147.4](#upgrade-from-v0144). Old writers are incompatible.
+    Keep them offline through [V0148.4](#activity-inbox). Old writers are incompatible.
+    Run the [collision checks](#short-organization-and-email-update-links) before migrating.
 5. Run the preflight below against the writer. Confirm project survey records
    are internal and every marked seed is disposable, including hidden, copied
    and soft-deleted seeds. Review the counts of references that will become
@@ -210,7 +211,7 @@ load on demand. Resume workers from the matching release before accepting import
 
 Verify a restorable backup and drain and stop the services and jobs in step 4
 of [Upgrade from V0136](#upgrade-from-v0136). From `services/api`, apply
-V0144.1 through V0147.4 together with `pnpm db:migrate`. Keep services offline if
+V0144.1 through [V0148.4](#activity-inbox) together with `pnpm db:migrate`. Keep services offline if
 any phase fails. Resolve the failure and retry before deploying matching
 API, worker and client builds. V0145 permanently drops Live selections and
 defaults. For rollback, follow the restore procedure below.
@@ -257,6 +258,48 @@ WHERE c.is_closed AND c.closed_finalized_at = x.finalized_at
   AND c.closing_target_revision = x.source_revision
   AND x.minimum_closing_result_revision > coalesce(x.served_result_revision, 0);
 ```
+
+## Activity inbox
+
+For upgrades from V0147.4, drain pending calculations, stop the API and workers
+and run the [collision checks](#short-organization-and-email-update-links) before
+`pnpm db:migrate` in `services/api`. Keep writers stopped through V0148.4,
+including during retries. Set a session lock timeout for the V0148 rewrites.
+V0148.1 counts eligible Gathering responses once and seeds milestone thresholds
+from current counts without creating historical notifications. Check that
+`conversation_inbox.milestone_at` is empty before restarting.
+
+Verify the API can read and write the four inbox tables and read `gathering_stats`.
+Gathering writers need to lock author rows with `FOR SHARE`. Account and Gathering
+writers need to read `gathering_response` and update and insert `gathering_stats`.
+Verify the deletion worker can remove `inbox_receipt` and `inbox_event` rows,
+and all writers publishing participation counts can read `conversation` and
+read and upsert `conversation_inbox` through the triggers.
+V0148.3 queues inbox refreshes through the realtime outbox.
+For V0148.4, verify that writers changing project content, addresses, contacts,
+attributions, document publication, published order or activity publication can read `project` and `project_content`
+and insert into `realtime_event_outbox`.
+Stop older API instances before enabling the triggers: older dispatchers
+disconnect clients on unknown events. Verify writers of notifications, email
+credentials, invitations, submissions, inbox receipts and participation milestones
+can insert into `realtime_event_outbox`. Invitation writers need read access to
+`email`, and email credential writers need read access to `organization_invitation`
+and `notification`. Deploy the matching API, deletion worker and Svelte app together.
+
+## Short organization and email update links
+
+V0147.5 stops on duplicate prefixes before V0148 shortens `slug_id` to its first seven characters in `organization`
+and `conversation_email_update`. Old management links stop working. Stop
+writers and check each table for duplicate prefixes before migrating:
+
+```sql
+SELECT left(slug_id, 7), count(*) FROM organization GROUP BY 1 HAVING count(*) > 1;
+SELECT left(slug_id, 7), count(*) FROM conversation_email_update GROUP BY 1 HAVING count(*) > 1;
+```
+
+If either query returns rows, resolve the collisions before upgrading.
+Allow time for both table rewrites. Deploy the matching API, web app,
+import worker and export worker before resuming traffic.
 
 ## Verify the upgrade
 

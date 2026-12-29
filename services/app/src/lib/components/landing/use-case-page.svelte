@@ -4,11 +4,11 @@
   import policymakingHero from "#lib/assets/use-cases/policymaking-hero-engraving.webp?enhanced";
   import civicEngagementHero from "#lib/assets/use-cases/public-consultations-hero-engraving.webp?enhanced";
   import * as m from "#lib/paraglide/messages.js";
-  import { localizeHref } from "#lib/paraglide/runtime.js";
   import LandingAction from "$ui/landing/landing-action.svelte";
   import PageHeading from "$ui/landing/page-heading.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import AppActions from "./app-actions.svelte";
   import CivicUseCase from "./civic-use-case.svelte";
   import EventsUseCase from "./events-use-case.svelte";
   import { workshopContactHref } from "./links.js";
@@ -74,10 +74,7 @@
           {useCase.intro()}
         </Text>
         <div class="mt-6 flex flex-wrap gap-3">
-          <LandingAction
-            href={localizeHref("/manage")}
-            label={m.landing_open_app()}
-          />
+          <AppActions placement="use-case" />
           {#if useCase.slug !== "communities-and-events"}
             <LandingAction
               href={workshopContactHref}

@@ -12,6 +12,8 @@
   import GradientLink from "$ui/shared/gradient-link.svelte";
   import Text from "$ui/shared/text.svelte";
 
+  import ExampleCounts from "./example-counts.svelte";
+  import { bloquonsTout } from "./example-source.js";
   import {
     facilitationSkillFilename,
     facilitationSkillHref,
@@ -19,6 +21,9 @@
   } from "./links.js";
   import UseCasePrivacy from "./use-case-privacy.svelte";
   import WatercolorOpinionMap from "./watercolor-opinion-map.svelte";
+
+  const agridelo = { projectAddress: "agriculture-eau-grand-sud-ouest" };
+  const amplify = { projectAddress: "sfcg-amplify-kg" };
 
   const waterProjectPartners = [
     { name: "AgroToulouse", logo: agroToulouseLogo },
@@ -360,8 +365,11 @@
       <Text size="base" class="mb-4 text-secondary-foreground">
         {m.landing_civic_water_description()}
       </Text>
+      <div class="mb-4 text-primary-dark">
+        <ExampleCounts source={agridelo} />
+      </div>
       <GradientLink
-        href={localizeHref("/project/agriculture-eau-grand-sud-ouest")}
+        href={localizeHref(`/project/${agridelo.projectAddress}`)}
         underline
       >
         {m.landing_view_agora_project()}
@@ -425,9 +433,12 @@
         <Text size="base" class="text-secondary-foreground">
           {m.landing_civic_kyrgyzstan_description()}
         </Text>
+        <div class="mt-3 text-primary-dark">
+          <ExampleCounts source={amplify} />
+        </div>
         <div class="mt-auto pt-4">
           <GradientLink
-            href={localizeHref("/project/sfcg-amplify-kg")}
+            href={localizeHref(`/project/${amplify.projectAddress}`)}
             underline
           >
             {m.landing_view_agora_project()}
@@ -450,9 +461,9 @@
         <Text size="base" class="text-secondary-foreground">
           {m.landing_civic_france_description()}
         </Text>
-        <Text size="sm" weight="semibold" class="mt-3 text-primary-dark">
-          {m.landing_civic_france_stats()}
-        </Text>
+        <div class="mt-3 text-primary-dark">
+          <ExampleCounts source={bloquonsTout} />
+        </div>
         <div class="mt-auto pt-4">
           <GradientLink
             href={localizeHref("/resources/bloquonstout")}

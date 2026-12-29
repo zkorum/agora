@@ -158,7 +158,11 @@ test("usernames render as text, not executable markup", async ({ page }) => {
     .click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText(name, { exact: true })).toBeVisible();
-  await expect(menu.locator("img[src^='data:image/svg+xml']")).toBeVisible();
+  await expect(
+    menu
+      .getByRole("menuitem", { name })
+      .locator("img[src^='data:image/svg+xml']"),
+  ).toBeVisible();
   await expect(page.locator("img[onerror]")).toHaveCount(0);
   expect(dialogs).toEqual([]);
   expect(errors).toEqual([]);

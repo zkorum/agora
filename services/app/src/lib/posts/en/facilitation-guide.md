@@ -12,9 +12,7 @@ Agora helps a group see where it stands and decide what matters most. Use it alo
 
 ## Three activity types
 
-- **Gathering** collects ideas in people's own words. Ask an open question and give people time to respond.
-- **Mapping** shows where people agree, where they differ, and which ideas draw support across groups. Participants vote **Agree**, **Disagree**, or **Unsure** on short statements and can add their own. Agora groups people with similar voting patterns.
-- **Prioritizing** gives you a ranked list. Participants compare proposals or spend voting credits, depending on the method you choose.
+<!-- conversation-type-guide -->
 
 For a quick brainstorm, start directly with **Mapping** to see where views differ or with **Prioritizing** to get a ranked list. Let people add ideas as they vote if that fits the session.
 

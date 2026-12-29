@@ -4,14 +4,16 @@
   import * as m from "#lib/paraglide/messages.js";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
-  import { prioritizationMethodChoices } from "$ui/agora/prioritization-method.js";
-  import Button from "$ui/shared/button.svelte";
+  import PrioritizationMethodPicker from "$components/shared/prioritization-method-picker.svelte";
+  import {
+    type PrioritizationMethod,
+    prioritizationMethods,
+  } from "$logic/agora/prioritization-method.js";
   import DialogBackButton from "$ui/shared/dialog-back-button.svelte";
   import HelpDialog from "$ui/shared/help-dialog.svelte";
-  import Icon from "$ui/shared/icon.svelte";
   import { showStatusToast } from "$ui/shared/toast.js";
 
+  import PrioritizationMethodChoices from "./prioritization-method-choices.svelte";
   import PrioritizationPracticeBallot from "./prioritization-practice-ballot.svelte";
 
   let {
@@ -22,7 +24,6 @@
     dir: "ltr" | "rtl";
   } = $props();
   const id = $props.id();
-  const methods = $derived(prioritizationMethodChoices());
   const open = $derived(
     page.state.prioritizationGuidePath === page.url.pathname,
   );
@@ -108,71 +109,21 @@
     : { kind: "index" }}
   bind:open={() => open, setOpen}
 >
-  <ul hidden={preview !== undefined} class="space-y-2">
-    {#each methods as method (method.value)}
-      {@const current = method.value === selectedMethod}
-      {@const labelId = `${id}-${method.value}`}
-      <li>
-        <Button
-          variant="unstyled"
-          class="
-            flex w-full cursor-pointer items-center gap-3 rounded-xl border
-            border-sky-lighter bg-sky-white p-3 text-start
-            hover:border-primary-base
-            focus-visible:outline-2 focus-visible:-outline-offset-2
-            focus-visible:outline-primary-base
-          "
-          aria-current={current ? "true" : undefined}
-          aria-labelledby={labelId}
-          aria-describedby={current
-            ? `${labelId}-status ${labelId}-description`
-            : `${labelId}-description`}
-          onclick={(event: MouseEvent & { currentTarget: HTMLElement }) => {
-            showPreview({ method: method.value, trigger: event.currentTarget });
-          }}
-        >
-          <Icon name={method.icon} size={20} />
-          <span class="min-w-0 flex-1 wrap-anywhere">
-            <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span id={labelId} class="font-semibold text-ink-dark">
-                {method.value === "pairwise"
-                  ? m.authoring_pair_short()
-                  : method.value === "bws"
-                    ? m.authoring_best_short()
-                    : method.label}
-              </span>
-              {#if current}
-                <span
-                  id={`${labelId}-status`}
-                  class="
-                    rounded-chip bg-primary-lightest px-2 py-0.5 text-xs
-                    font-medium text-primary-dark
-                  ">{m.authoring_selected_in_setup()}</span
-                >
-              {/if}
-            </span>
-            <span
-              id={`${labelId}-description`}
-              class="mt-1 block text-sm text-ink-light"
-            >
-              {method.value === "pairwise"
-                ? m.authoring_pair_help()
-                : method.value === "bws"
-                  ? m.authoring_best_help()
-                  : m.authoring_qv_guide()}
-            </span>
-          </span>
-          <Icon name="chevronForward" size={16} />
-        </Button>
-      </li>
-    {/each}
-  </ul>
-  {#each methods as method (method.value)}
-    {#if practice?.visited.includes(method.value)}
-      <div hidden={preview !== method.value} class="@container min-w-0">
+  <div hidden={preview !== undefined}>
+    <PrioritizationMethodPicker />
+    <PrioritizationMethodChoices
+      {id}
+      variant="guide"
+      {selectedMethod}
+      onpreview={showPreview}
+    />
+  </div>
+  {#each prioritizationMethods as method (method)}
+    {#if practice?.visited.includes(method)}
+      <div hidden={preview !== method} class="@container min-w-0">
         <PrioritizationPracticeBallot
-          method={method.value}
-          paused={preview !== method.value}
+          {method}
+          paused={preview !== method}
           onback={showMethods}
         />
       </div>

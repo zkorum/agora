@@ -1,7 +1,6 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
   import { getNotifications } from "$state/agora/notifications.svelte.js";
-  import NotificationEmailWarning from "$ui/agora/notification-email-warning.svelte";
 
   import NotificationFeed from "./notification-feed.svelte";
   import WorkspacePageHeading from "./workspace-page-heading.svelte";
@@ -25,10 +24,5 @@
       onrefresh={inbox ? async () => inbox.retry() : undefined}
     /></div
   >
-  {#if inbox?.hasEmailWarning}
-    <div class="sticky top-0 z-10 bg-sky-off-white pb-3">
-      <NotificationEmailWarning />
-    </div>
-  {/if}
   {#if inbox}{#key inbox}<NotificationFeed {inbox} />{/key}{/if}
 </div>

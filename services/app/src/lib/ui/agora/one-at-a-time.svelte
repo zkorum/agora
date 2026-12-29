@@ -33,6 +33,7 @@
       progressPercent: number;
       completion: ParticipationCompletion;
       forwardDisabled: boolean;
+      backwardDisabled?: boolean;
       advanceMs?: number;
       beforeNext?: (turn: Turn) => boolean;
       help?: Snippet;
@@ -144,6 +145,15 @@
     return !document.hidden && node.getClientRects().length > 0;
   }
 
+  export function focusCard() {
+    frame?.focus({ preventScroll: true });
+  }
+
+  export function advanceSaved() {
+    if (!paused && !nextDisabled)
+      navigate({ destination: position + 1, automatic: true });
+  }
+
   function navigate(turnRequest: Turn) {
     const { destination } = turnRequest;
     if (
@@ -172,6 +182,7 @@
         !canPresent(node) ||
         current?.id !== source ||
         (destination > position && comparison?.forwardDisabled) ||
+        (destination < position && comparison?.backwardDisabled) ||
         destination > statements.length
       ) {
         cancelAdvance();
@@ -402,7 +413,7 @@
           class="min-h-11 min-w-11"
           bind:ref={previousButton}
           aria-label={m.authoring_previous()}
-          disabled={position === 0}
+          disabled={position === 0 || comparison?.backwardDisabled}
           onclick={() => {
             navigate({ destination: position - 1, automatic: false });
           }}><Icon name="back" /></Button

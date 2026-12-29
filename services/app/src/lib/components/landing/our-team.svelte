@@ -4,7 +4,9 @@
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
   import SectionHeading from "$ui/landing/section-heading.svelte";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const members = [
@@ -25,9 +27,9 @@
   ];
 </script>
 
-<section id="team" class="px-8 py-20">
+<section id="team" class="scroll-mt-24">
   <div class="mx-auto max-w-[1120px]">
-    <SectionHeading label={m.team_label()} class="mb-12 text-center" />
+    <SectionHeading label={m.team_label()} />
 
     <div
       class="
@@ -53,9 +55,17 @@
           </div>
           <div class="mt-6 px-6">
             <Text size="lg" weight="medium" element="h3">
-              <GradientLink href={member.profileUrl} underline>
-                <bdi>{member.name()}</bdi>
-              </GradientLink>
+              <ExternalTextLink
+                href={member.profileUrl}
+                class="
+                  text-brand-purple transition-opacity
+                  hover:opacity-80
+                "
+              >
+                <GradientText class="underline decoration-brand-purple">
+                  <bdi>{member.name()}</bdi>
+                </GradientText>
+              </ExternalTextLink>
             </Text>
             <Text size="base" class="mt-1 text-secondary-foreground">
               {member.role()}

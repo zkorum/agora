@@ -26,52 +26,86 @@
   } = $props();
 </script>
 
-<HeroSection />
-<section
+<div
   class="
-    px-4 pt-12 text-center
-    sm:px-8 sm:pt-20
+    flex flex-col gap-18 px-4 pb-12
+    sm:gap-24 sm:px-8
+    lg:gap-32
   "
-  aria-labelledby="coordination-heading"
 >
-  <div class="mx-auto max-w-344">
-    <div class="relative z-10 mx-auto max-w-180 wrap-anywhere">
-      <h2
-        id="coordination-heading"
+  <HeroSection />
+  <section class="text-center" aria-labelledby="coordination-heading">
+    <div
+      class="
+        mx-auto max-w-344
+        lg:grid lg:grid-cols-1
+      "
+    >
+      <div
         class="
-          text-title-sm font-semibold text-balance text-ink-base
-          sm:text-title-md
+          z-10 col-start-1 row-start-1
+          lg:pb-[35%]
         "
       >
-        <span class="block">{m.landing_coordination_heading()}</span>
-        <GradientText>{m.landing_coordination_emphasis()}</GradientText>
-      </h2>
-      <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
-        {m.landing_coordination_description()}
-      </Text>
-      <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
-        {m.landing_coordination_resolution()}
-      </Text>
+        <div class="mx-auto max-w-3xl wrap-anywhere">
+          <h2
+            id="coordination-heading"
+            class="
+              text-title-sm leading-tight font-semibold text-balance
+              text-ink-base
+              sm:text-title-md
+            "
+          >
+            <span class="block">{m.landing_coordination_heading()}</span>
+            <GradientText>{m.landing_coordination_emphasis()}</GradientText>
+          </h2>
+          <Text
+            size="lg"
+            class="
+              mx-auto mt-4 max-w-165 text-start text-pretty
+              max-sm:text-base/6
+              sm:mt-6
+            "
+          >
+            {m.landing_coordination_description()}
+          </Text>
+          <Text
+            size="lg"
+            class="
+              mx-auto mt-3 max-w-165 text-start text-pretty
+              max-sm:text-base/6
+            "
+          >
+            {m.landing_coordination_resolution()}
+          </Text>
+        </div>
+      </div>
+      <div
+        class="
+          col-start-1 row-start-1 self-end
+          max-lg:mt-3
+        "
+      >
+        <enhanced:img
+          src="#lib/assets/citizens-illustration.png"
+          alt=""
+          loading="lazy"
+          sizes="min(1376px, 100vw)"
+          class="
+            h-auto w-full mask-t-from-80% mask-x-from-93% mask-b-from-86%
+            mix-blend-multiply
+          "
+        />
+      </div>
     </div>
-    <enhanced:img
-      src="#lib/assets/citizens-illustration.png"
-      alt=""
-      loading="lazy"
-      sizes="min(1376px, 100vw)"
-      class="
-        mt-[-23%] h-auto w-full mask-y-from-60% mask-x-from-93%
-        mix-blend-multiply
-        lg:mt-[-30%]
-      "
-    />
-  </div>
-</section>
-<HowItWorks {conversationBadge} />
-<PrivacySection />
-<UseCases />
-<Testimonials />
-<OurTeam />
-<CaseStudies />
-<FaqSection {prioritizationExamples} />
-<VideoSection />
-<PartnersBar />
+  </section>
+  <HowItWorks {conversationBadge} />
+  <PrivacySection />
+  <UseCases />
+  <Testimonials />
+  <OurTeam />
+  <CaseStudies />
+  <FaqSection {prioritizationExamples} />
+  <VideoSection />
+  <PartnersBar />
+</div>

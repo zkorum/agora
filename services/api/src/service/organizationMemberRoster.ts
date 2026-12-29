@@ -1,3 +1,4 @@
+import { recordPersonalEvent } from "./inboxEvents.js";
 import { httpErrors } from "@fastify/sensible";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -252,12 +253,24 @@ export async function changeOrganizationMemberRole({
 }: MemberTarget & { role: OrganizationRole }) {
     return await editMember({
         ...target,
-        apply: async ({ tx, membershipId }) => {
+        apply: async ({ tx, membershipId, targetUserId, organizationId }) => {
             if (target.expectedRole !== role) {
                 await tx
                     .update(membership)
                     .set({ role, updatedAt: new Date() })
                     .where(eq(membership.id, membershipId));
+                await recordPersonalEvent({
+                    tx,
+                    actorId: target.userId,
+                    entry: {
+                        userId: targetUserId,
+                        organizationId,
+                        previousRole: target.expectedRole,
+                        role,
+                        kind: "role_changed",
+                        sourceKey: `role:${String(membershipId)}`,
+                    },
+                });
             }
             return {
                 organizationMembershipSlugId:
@@ -314,6 +327,16 @@ export async function removeOrganizationMember(target: MemberTarget) {
         ...target,
         apply: async (locked) => {
             await endLockedMembership(locked);
+            await recordPersonalEvent({
+                tx: locked.tx,
+                actorId: target.userId,
+                entry: {
+                    userId: locked.targetUserId,
+                    organizationId: locked.organizationId,
+                    kind: "membership_removed",
+                    sourceKey: `removed:${String(locked.membershipId)}`,
+                },
+            });
             return {
                 organizationMembershipSlugId:
                     target.organizationMembershipSlugId,

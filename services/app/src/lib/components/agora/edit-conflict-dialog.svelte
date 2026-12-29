@@ -9,7 +9,6 @@
   import Dialog from "$ui/shared/dialog.svelte";
   import SelectionCard from "$ui/shared/selection-card.svelte";
 
-  // Mount for one review only. Dismissal discards choices, not the editor's draft.
   let {
     conflicts,
     renderValue,
@@ -21,7 +20,7 @@
       label: string;
       mineUnavailable?: string;
     })[];
-    renderValue: Snippet<[Value]>;
+    renderValue: Snippet<[Value, Key]>;
     oncancel: () => void;
     onresolve: (choices: ReadonlyMap<Key, EditChoice>) => void;
   } = $props();
@@ -53,7 +52,7 @@
         <legend class="mb-1 font-semibold">{conflict.label}</legend>
         <div class="mb-1 text-ink-light">
           <div class="font-medium">{m.editor_conflict_original()}</div>
-          {@render renderValue(conflict.original)}
+          {@render renderValue(conflict.original, conflict.key)}
         </div>
         {#each options as choice (choice)}
           <SelectionCard
@@ -72,7 +71,7 @@
                   : m.editor_conflict_mine()}
               </span>
             {/snippet}
-            {@render renderValue(conflict[choice])}
+            {@render renderValue(conflict[choice], conflict.key)}
           </SelectionCard>
         {/each}
         {#if conflict.mineUnavailable}

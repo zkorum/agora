@@ -104,6 +104,8 @@ uses the seed avatar and translated label.
   Show the empty state only after a successful read confirms it.
 - During a slow internal path change, the root layout keeps the current page
   visible and shows the navigation variant of `LoadingStatus` after 200 ms.
+  Landing links into the workspace show immediate feedback in the activated
+  button and omit the page-level indicator.
   Same-page filters and fragments use local feedback. Respect reduced motion
   for scrolling as well as animation.
 - Use `shared/loading-status.svelte` for a short check with a localized label

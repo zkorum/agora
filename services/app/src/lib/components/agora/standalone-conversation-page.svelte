@@ -13,6 +13,7 @@
     type InitialConversationPage,
   } from "#lib/api/conversation-page-query.js";
   import { postApiV1OpinionFetchCommentStatsByConversation } from "#lib/api/generated/sdk.gen.js";
+  import { createLiveRead } from "#lib/api/live-read.js";
   import {
     forgetParticipationStatus,
     type ParticipationEntry,
@@ -40,7 +41,7 @@
   import LiveMappingVote from "./live-mapping-vote.svelte";
   import LiveParticipationEntry from "./live-participation-entry.svelte";
   import LiveQvBallot from "./live-qv-ballot.svelte";
-  import { createLiveRead, getLiveRefresh } from "./live-refresh.js";
+  import { getLiveRefresh } from "./live-refresh.js";
   import type {
     ParticipantCounts,
     ParticipantReportHandle,
