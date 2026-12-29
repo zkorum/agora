@@ -5,6 +5,7 @@
   import agoraText from "#lib/assets/agora-text.svg";
   import * as m from "#lib/paraglide/messages.js";
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { afterNavigate, snapshot } from "$app/navigation";
   import { page } from "$app/state";
   import LanguageSwitcher from "$components/shared/language-switcher.svelte";
   import Button from "$ui/shared/button.svelte";
@@ -24,10 +25,29 @@
 
   let { hideOnScroll = false, variant = "default" }: Props = $props();
 
+  let topBar: { restore: (top: number) => void } | undefined;
   let expandedIndex = $state<number>();
   let logo = $state<HTMLElement | null>(null);
   let menuButton = $state<HTMLElement | null>(null);
   let mobileMenuOpen = $state(false);
+  let restoreMenuFocus = false;
+
+  snapshot({
+    id: "landing-header",
+    capture: () => window.scrollY,
+    restore: (top) => {
+      topBar?.restore(top);
+    },
+    reset: () => {
+      topBar?.restore(window.scrollY);
+    },
+  });
+
+  afterNavigate(() => {
+    restoreMenuFocus = false;
+    mobileMenuOpen = false;
+    expandedIndex = undefined;
+  });
 
   function buildNavLinks(placement: "desktop" | "drawer") {
     return [
@@ -79,7 +99,7 @@
   const drawerLinks = $derived(buildNavLinks("drawer"));
 </script>
 
-<TopBar {hideOnScroll} links={desktopLinks}>
+<TopBar bind:this={topBar} {hideOnScroll} links={desktopLinks}>
   {#snippet start()}
     <Button
       variant="unstyled"
@@ -112,7 +132,10 @@
         hover:bg-sky-lightest
         focus-visible:outline-2 focus-visible:outline-primary-base
       "
-      onclick={() => (mobileMenuOpen = true)}
+      onclick={() => {
+        restoreMenuFocus = true;
+        mobileMenuOpen = true;
+      }}
       aria-label={m.nav_open_menu()}
       aria-expanded={mobileMenuOpen}
     >
@@ -124,6 +147,7 @@
       contentProps={{
         onCloseAutoFocus(event: Event) {
           event.preventDefault();
+          if (!restoreMenuFocus) return;
           (desktop ? logo : menuButton)?.focus({ preventScroll: true });
         },
       }}

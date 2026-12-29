@@ -1,6 +1,7 @@
 import * as m from "#lib/paraglide/messages.js";
 import type { locales } from "#lib/paraglide/runtime.js";
 import { toLocale } from "#lib/paraglide/runtime.js";
+import type { ConversationViewKind } from "$ui/shared/conversation-kinds.js";
 
 import { getComparisonFaq } from "./faq-comparison-content.js";
 import { facilitationSkillHref } from "./links.js";
@@ -20,12 +21,20 @@ export interface FaqItem {
 }
 
 export interface FaqComparison {
+  paidPlan: string;
+  notApplicable: string;
+  limitation: string;
   firstColumnLabel: string;
   columns: readonly [string, string];
   rows: readonly FaqComparisonRow[];
 }
 
 export interface FaqComparisonRow {
+  target?: string;
+  groupHeading?: string;
+  label?: string;
+  icon?: string;
+  kind?: ConversationViewKind;
   feature: string;
   values: readonly [string, string];
 }

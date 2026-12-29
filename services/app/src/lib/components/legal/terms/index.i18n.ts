@@ -31,8 +31,6 @@ export interface TermsOfServiceContent {
   automatedTranslationNotice: string;
   viewAuthoritativeEnglishVersion: string;
   viewTranslation: string;
-  lastUpdatedLabel: string;
-  lastUpdatedDate: string;
   introduction: readonly TermsText[];
   sections: readonly TermsSection[];
 }
@@ -45,8 +43,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "This translation was generated automatically. If there is any discrepancy, inconsistency, or conflict, the English version exclusively prevails and is the authoritative version.",
     viewAuthoritativeEnglishVersion: "View authoritative English version",
     viewTranslation: "View translation",
-    lastUpdatedLabel: "Last updated on",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: 'Welcome to Agora Citizen Network ("Agora")! These Terms and Conditions ("Terms") govern your access to and use of the Agora platform, including our website, mobile applications and other services (collectively, the "Services"). By accessing or using the Services, you agree to be bound by these Terms. If you do not agree, you may not access or use the Services.',
@@ -838,8 +834,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "Diese Übersetzung wurde automatisch generiert. Sollte es zu Abweichungen, Inkonsistenzen oder Widersprüchen kommen, hat die englische Version Vorrang und ist die maßgebliche Version.",
     viewAuthoritativeEnglishVersion: "Verbindliche englische Fassung ansehen",
     viewTranslation: "Übersetzung anzeigen",
-    lastUpdatedLabel: "Zuletzt aktualisiert am",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: 'Willkommen im Agora Citizen Network ("Agora")! Diese Allgemeinen Geschäftsbedingungen ("AGB") regeln Ihren Zugang zu und die Nutzung der Agora-Plattform, einschließlich unserer Website, mobiler Anwendungen und anderer Dienste (gemeinsam die "Dienste"). Durch den Zugriff auf oder die Nutzung der Dienste erklären Sie sich mit diesen AGB einverstanden. Wenn Sie nicht einverstanden sind, dürfen Sie die Dienste nicht nutzen.',
@@ -1645,8 +1639,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "यह अनुवाद स्वचालित रूप से किया गया है। यदि कोई विसंगति, असंगति या टकराव है, तो अंग्रेजी संस्करण ही मान्य और आधिकारिक संस्करण होगा।",
     viewAuthoritativeEnglishVersion: "प्रामाणिक अंग्रेज़ी संस्करण देखें",
     viewTranslation: "अनुवाद देखें",
-    lastUpdatedLabel: "अंतिम बार अपडेट किया गया:",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: 'Agora Citizen Network ("Agora") में आपका स्वागत है! ये नियम और शर्तें ("नियम") Agora प्लेटफॉर्म तक आपकी पहुँच और उपयोग को नियंत्रित करते हैं, जिसमें हमारी वेबसाइट, मोबाइल एप्लिकेशन और अन्य सेवाएँ शामिल हैं (सामूहिक रूप से, "सेवाएँ")। सेवाओं तक पहुँचने या उनका उपयोग करने पर, आप इन नियमों से बंधे रहने के लिए सहमत होते हैं। यदि आप सहमत नहीं हैं, तो आप सेवाओं तक पहुँच या उनका उपयोग नहीं कर सकते।',
@@ -2442,8 +2434,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "أُنشئت هذه الترجمة آليًا. وفي حال وجود أي اختلاف أو عدم اتساق أو تعارض، تكون للنسخة الإنجليزية وحدها الأولوية، وهي النسخة المعتمدة.",
     viewAuthoritativeEnglishVersion: "عرض النسخة الإنجليزية المعتمدة",
     viewTranslation: "عرض الترجمة",
-    lastUpdatedLabel: "تاريخ آخر تحديث",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "مرحبًا بك في Agora Citizen Network («Agora»)! تحكم هذه الشروط والأحكام («الشروط») وصولك إلى منصة Agora واستخدامك لها، بما في ذلك موقعنا الإلكتروني وتطبيقاتنا للأجهزة المحمولة والخدمات الأخرى (ويُشار إليها مجتمعة باسم «الخدمات»). وبوصولك إلى الخدمات أو استخدامها، فإنك توافق على الالتزام بهذه الشروط. وإذا لم توافق، فلا يجوز لك الوصول إلى الخدمات أو استخدامها.",
@@ -3329,8 +3319,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "Esta traducción se ha generado automáticamente. En caso de discrepancia, incoherencia o conflicto, prevalece exclusivamente la versión en inglés, que es la versión autorizada.",
     viewAuthoritativeEnglishVersion: "Ver la versión autorizada en inglés",
     viewTranslation: "Ver traducción",
-    lastUpdatedLabel: "Última actualización",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "¡Bienvenido a Agora Citizen Network («Agora»)! Estas condiciones generales («Condiciones») rigen su acceso a la plataforma Agora y su uso, incluidos nuestro sitio web, nuestras aplicaciones móviles y otros servicios (conjuntamente, los «Servicios»). Al acceder a los Servicios o utilizarlos, acepta quedar vinculado por estas Condiciones. Si no las acepta, no podrá acceder a los Servicios ni utilizarlos.",
@@ -4216,8 +4204,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "این ترجمه به‌صورت خودکار تولید شده است. در صورت هرگونه مغایرت، ناسازگاری یا تعارض، منحصراً نسخهٔ انگلیسی ملاک و نسخهٔ معتبر است.",
     viewAuthoritativeEnglishVersion: "مشاهدهٔ نسخهٔ انگلیسی معتبر",
     viewTranslation: "مشاهدهٔ ترجمه",
-    lastUpdatedLabel: "آخرین به‌روزرسانی",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "به Agora Citizen Network («Agora») خوش آمدید! این شرایط و ضوابط («شرایط») بر دسترسی شما به پلتفرم Agora و استفاده از آن، از جمله وب‌سایت، برنامه‌های تلفن همراه و دیگر خدمات ما (مجموعاً «خدمات») حاکم است. با دسترسی به خدمات یا استفاده از آن‌ها، تعهد به این شرایط را می‌پذیرید. اگر موافق نیستید، مجاز به دسترسی به خدمات یا استفاده از آن‌ها نیستید.",
@@ -5104,8 +5090,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
     viewAuthoritativeEnglishVersion:
       "Consulter la version anglaise faisant foi",
     viewTranslation: "Voir la traduction",
-    lastUpdatedLabel: "Dernière mise à jour le",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "Bienvenue sur Agora Citizen Network (« Agora ») ! Les présentes conditions générales d’utilisation (les « Conditions ») régissent votre accès à la plateforme Agora et son utilisation, notamment notre site web, nos applications mobiles et nos autres services (ensemble, les « Services »). En accédant aux Services ou en les utilisant, vous acceptez d’être lié par les présentes Conditions. Si vous ne les acceptez pas, vous n’êtes pas autorisé à accéder aux Services ni à les utiliser.",
@@ -5991,8 +5975,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "תרגום זה נוצר באופן אוטומטי. במקרה של אי־התאמה, חוסר עקביות או סתירה כלשהם, הנוסח באנגלית הוא הנוסח המחייב והוא בלבד גובר.",
     viewAuthoritativeEnglishVersion: "הצגת הנוסח המחייב באנגלית",
     viewTranslation: "הצגת התרגום",
-    lastUpdatedLabel: "עודכן לאחרונה בתאריך",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: 'ברוכים הבאים ל־Agora Citizen Network ("Agora")! תנאים אלה (להלן: "התנאים") מסדירים את גישתכם לפלטפורמת Agora ואת השימוש שלכם בה, לרבות אתר האינטרנט, היישומים למכשירים ניידים ושירותים אחרים שלנו (יחד, להלן: "השירותים"). בגישה לשירותים או בשימוש בהם, אתם מסכימים להיות מחויבים לתנאים אלה. אם אינכם מסכימים, אינכם רשאים לגשת לשירותים או להשתמש בהם.',
@@ -6878,8 +6860,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "この翻訳は自動的に生成されたものです。相違、不一致または抵触がある場合には、英語版のみが優先して適用され、正文となります。",
     viewAuthoritativeEnglishVersion: "正文である英語版を表示",
     viewTranslation: "翻訳を表示",
-    lastUpdatedLabel: "最終更新日",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "Agora Citizen Network（「Agora」）へようこそ。本利用規約（「本規約」）は、当社のウェブサイト、モバイルアプリケーションおよびその他のサービス（総称して「本サービス」）を含むAgoraプラットフォームへのアクセスおよび利用に適用されます。本サービスにアクセスし、またはこれを利用することにより、利用者は本規約に拘束されることに同意するものとします。同意しない場合、本サービスにアクセスし、またはこれを利用することはできません。",
@@ -7766,8 +7746,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
     viewAuthoritativeEnglishVersion:
       "Расмий күчкө ээ англис тилиндеги нусканы көрүү",
     viewTranslation: "Котормону көрүү",
-    lastUpdatedLabel: "Акыркы жаңыртылган күнү",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "Agora Citizen Network («Agora») тармагына кош келиңиз! Бул жоболор жана шарттар («Шарттар») Agora платформасына, анын ичинде биздин вебсайтка, мобилдик тиркемелерге жана башка кызматтарга (чогуу «Кызматтар») кирүүңүздү жана аларды пайдаланууңузду жөнгө салат. Кызматтарга кирүү же аларды пайдалануу менен бул Шарттарды аткарууга макул болосуз. Макул болбосоңуз, Кызматтарга кирүүгө же аларды пайдаланууга болбойт.",
@@ -8654,8 +8632,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
     viewAuthoritativeEnglishVersion:
       "Открыть юридически определяющую английскую версию",
     viewTranslation: "Показать перевод",
-    lastUpdatedLabel: "Дата последнего обновления",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "Добро пожаловать в Agora Citizen Network («Agora»)! Настоящие условия («Условия») регулируют ваш доступ к платформе Agora и её использование, включая наш веб-сайт, мобильные приложения и другие услуги (совместно — «Сервисы»). Получая доступ к Сервисам или используя их, вы соглашаетесь соблюдать настоящие Условия. Если вы не согласны, вы не вправе получать доступ к Сервисам или использовать их.",
@@ -9541,8 +9517,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "本译文由自动翻译生成。如有任何差异、不一致或冲突，仅以英文版本为准，英文版本具有权威效力。",
     viewAuthoritativeEnglishVersion: "查看具有权威效力的英文版本",
     viewTranslation: "查看译文",
-    lastUpdatedLabel: "最后更新日期",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "欢迎使用 Agora Citizen Network（“Agora”）！本条款及条件（“条款”）规范您对 Agora 平台的访问和使用，包括我们的网站、移动应用程序及其他服务（统称为“服务”）。访问或使用服务即表示您同意受本条款约束。如不同意，您不得访问或使用服务。",
@@ -10428,8 +10402,6 @@ export const termsOfServiceContent: Record<Locale, TermsOfServiceContent> = {
       "本翻譯係自動產生。如有任何差異、不一致或衝突，一律以英文版本為準，且英文版本為具權威效力的版本。",
     viewAuthoritativeEnglishVersion: "查看具權威效力的英文版本",
     viewTranslation: "查看譯文",
-    lastUpdatedLabel: "最後更新日期",
-    lastUpdatedDate: "2026/10/14 (YYYY/MM/DD)",
     introduction: [
       {
         text: "歡迎使用 Agora Citizen Network（「Agora」）！本條款及條件（「本條款」）規範您對 Agora 平台的存取及使用，包括我們的網站、行動應用程式及其他服務（合稱「本服務」）。存取或使用本服務，即表示您同意受本條款拘束。如您不同意，則不得存取或使用本服務。",

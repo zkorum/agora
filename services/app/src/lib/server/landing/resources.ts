@@ -5,6 +5,7 @@ import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 
+import * as m from "#lib/paraglide/messages.js";
 import {
   baseLocale,
   type locales,
@@ -12,6 +13,10 @@ import {
   toLocale,
 } from "#lib/paraglide/runtime.js";
 import { SITE_ORIGIN } from "#lib/seo.js";
+import {
+  comparisonMessages,
+  comparisonSlug,
+} from "$components/landing/faq-comparison-content.js";
 import {
   type ResourcePost,
   type ResourcePostMeta,
@@ -25,32 +30,54 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function localizeResourceHref({
-  href,
+function prepareResourceLink({
+  properties,
+  children,
   locale,
 }: {
-  href: string;
+  properties: Record<string, unknown>;
+  children: unknown[];
   locale: Locale;
-}): string {
-  const isRootRelative = href.startsWith("/") && !href.startsWith("//");
+}): void {
+  const { href } = properties;
+  if (typeof href !== "string" || properties.download !== undefined) return;
   let url: URL;
 
   try {
     url = new URL(href, SITE_ORIGIN);
   } catch {
-    return href;
+    return;
   }
 
-  if (!isRootRelative && url.origin !== SITE_ORIGIN) return href;
+  if (url.protocol !== "https:" && url.protocol !== "http:") return;
+  if (url.origin !== SITE_ORIGIN) {
+    properties.target = "_blank";
+    properties.rel = ["noopener", "noreferrer"];
+    properties["aria-description"] = m.project_credits_external_hint(
+      {},
+      { locale },
+    );
+    children.push({ type: "text", value: "\u00a0" });
+    children.push({
+      type: "element",
+      tagName: "span",
+      properties: {
+        ariaHidden: "true",
+        className: "icon-[lucide--external-link] size-[0.9em] align-[-0.05em]",
+      },
+      children: [],
+    });
+    return;
+  }
 
   if (
     url.pathname !== "/home" &&
     !/^\/(resources|activity|project)\/[^/]/.test(url.pathname)
   ) {
-    return href;
+    return;
   }
 
-  return localizeHref(href, { locale });
+  properties.href = localizeHref(href, { locale });
 }
 
 function localizeResourceLinks({
@@ -64,11 +91,8 @@ function localizeResourceLinks({
 
   if (node.type === "element" && node.tagName === "a") {
     const properties = node.properties;
-    if (isRecord(properties) && typeof properties.href === "string") {
-      properties.href = localizeResourceHref({
-        href: properties.href,
-        locale,
-      });
+    if (isRecord(properties) && Array.isArray(node.children)) {
+      prepareResourceLink({ properties, children: node.children, locale });
     }
   }
 
@@ -166,6 +190,20 @@ function loadResourceSources() {
 
 const resourceSources = loadResourceSources();
 
+function comparisonMeta(locale: Locale): ResourcePostMeta {
+  const { title, description } = comparisonMessages[locale];
+  return {
+    slug: comparisonSlug,
+    type: "comparison",
+    title,
+    description,
+    author: "Agora Citizen Network",
+    date: new Date("2026-12-28T00:00:00Z"),
+    thumbnail: "/images/agora-vs-polis.png",
+    image: undefined,
+  };
+}
+
 export function getResourcePosts({
   locale,
 }: {
@@ -175,9 +213,10 @@ export function getResourcePosts({
   for (const [slug, source] of resourceSources.get(baseLocale) ?? []) {
     if (!posts.has(slug)) posts.set(slug, source);
   }
-  return Array.from(posts.values(), ({ meta }) => meta).sort(
-    (a, b) => b.date.getTime() - a.date.getTime(),
-  );
+  return [
+    comparisonMeta(locale),
+    ...Array.from(posts.values(), ({ meta }) => meta),
+  ].sort((a, b) => b.date.getTime() - a.date.getTime());
 }
 
 export async function renderResourceMarkdown({
@@ -205,6 +244,8 @@ export async function getResourcePost({
   slug: string;
   locale: Locale;
 }): Promise<ResourcePost | null> {
+  if (slug === comparisonSlug)
+    return { ...comparisonMeta(locale), content: "" };
   const source =
     resourceSources.get(locale)?.get(slug) ??
     resourceSources.get(baseLocale)?.get(slug);
@@ -220,7 +261,7 @@ export async function getResourcePost({
 }
 
 export function getAllSlugs(): string[] {
-  const slugs = new Set<string>();
+  const slugs = new Set<string>([comparisonSlug]);
   for (const posts of resourceSources.values()) {
     for (const slug of posts.keys()) slugs.add(slug);
   }

@@ -1,12 +1,15 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { type Snippet, tick } from "svelte";
 
   import type { Locale } from "#lib/paraglide/runtime.js";
   import Button from "$ui/shared/button.svelte";
 
+  import { type LegalUpdate, legalUpdateLabels } from "./legal-dates.js";
+
   let {
     id,
     locale,
+    update,
     englishTitle,
     translatedTitle,
     notice,
@@ -17,6 +20,7 @@
       | "terms-document"
       | "community-guidelines-content";
     locale: Locale;
+    update?: LegalUpdate;
     englishTitle: string;
     translatedTitle: string;
     notice: {
@@ -34,7 +38,19 @@
     locale === "en" || (guidelines ? toggled : !toggled),
   );
   const language = $derived(english ? "en" : locale);
+  const dateSeparator = $derived(
+    ["ja", "zh-hans", "zh-hant"].includes(language) ? "" : " ",
+  );
   const showNotice = $derived(guidelines || !english);
+
+  async function toggleTranslation(event: MouseEvent) {
+    const button = event.currentTarget;
+    toggled = !toggled;
+    await tick();
+    if (button instanceof HTMLElement) {
+      button.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }
 </script>
 
 <h1 lang={language} dir={english ? "ltr" : undefined}>
@@ -66,10 +82,10 @@
       type="button"
       variant="outline"
       size="control"
-      class="max-w-full text-start"
+      class="max-w-full scroll-mb-4 text-start"
       aria-controls={id}
       aria-pressed={guidelines ? english : undefined}
-      onclick={() => (toggled = !toggled)}
+      onclick={toggleTranslation}
     >
       <span class="whitespace-normal"
         >{english ? notice.viewTranslation : notice.viewEnglish}</span
@@ -102,5 +118,13 @@
     [&_ul]:my-4 [&_ul]:list-disc [&_ul]:ps-6
   "
 >
+  {#if update}
+    <p>
+      <strong>{legalUpdateLabels[language]}</strong>{dateSeparator}<time
+        datetime={update.iso}
+        >{english ? update.english : update.translated}</time
+      >
+    </p>
+  {/if}
   {@render children(english)}
 </article>

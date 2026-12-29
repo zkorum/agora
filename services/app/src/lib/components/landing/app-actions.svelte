@@ -35,8 +35,10 @@
       !primary && "after:animate-[fade-out_0s_4s_forwards]",
     ],
     placement !== "header" && [
-      "max-w-full text-center wrap-anywhere [&&]:h-auto [&&]:py-2 [&&]:whitespace-normal",
-      placement === "drawer" ? "[&&]:min-h-11" : "max-sm:w-full [&&]:min-h-10",
+      "max-w-full text-center wrap-anywhere [&&]:h-auto [&&]:whitespace-normal",
+      placement === "drawer"
+        ? "[&&]:min-h-11 [&&]:py-2"
+        : "max-sm:w-full [&&]:min-h-10 [&&]:py-1.5",
     ],
   ]);
 </script>
@@ -68,7 +70,7 @@
     <Button
       bind:ref={login}
       href={localizeHref("/manage?login=1")}
-      variant="secondary"
+      variant="neutral"
       {size}
       class={buttonClass}
       onclick={track}

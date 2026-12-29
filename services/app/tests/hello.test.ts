@@ -134,6 +134,34 @@ test("a keyboard vote advances inside the FAQ preview and Back restores the meth
   await expect(method).toBeFocused();
 });
 
+test("Back restores the open FAQ and its comparison link on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#faq");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const faq = page.locator("#faq");
+  const question = page.locator("summary").filter({ hasText: "Pol.is" });
+  await faq
+    .locator("details")
+    .filter({ has: question })
+    .first()
+    .locator(":scope > summary")
+    .click();
+  await question.click();
+  const link = faq.locator('a[href$="/agora-vs-polis#moderation"]:visible');
+  await link.scrollIntoViewIfNeeded();
+  await link.press("Enter");
+  const section = page.locator("#moderation");
+  await expect(section).toBeInViewport();
+  await expect(section.locator("table")).toBeVisible();
+  await page.goBack();
+  await expect(link).toBeFocused();
+  await expect(link).toBeInViewport();
+  await page.goForward();
+  await expect(section).toBeInViewport();
+});
+
 test("landing mobile drawer traps focus, restores it and closes at desktop width", async ({
   page,
 }) => {

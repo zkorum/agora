@@ -3,7 +3,8 @@
   import photoYuting from "#lib/assets/team/yuting.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
   import SectionHeading from "$ui/landing/section-heading.svelte";
-  import GradientLink from "$ui/shared/gradient-link.svelte";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   const members = [
@@ -52,9 +53,17 @@
           </div>
           <div class="mt-6 px-6">
             <Text size="lg" weight="medium" element="h3">
-              <GradientLink href={member.profileUrl} underline>
-                <bdi>{member.name()}</bdi>
-              </GradientLink>
+              <ExternalTextLink
+                href={member.profileUrl}
+                class="
+                  text-brand-purple transition-opacity
+                  hover:opacity-80
+                "
+              >
+                <GradientText class="underline decoration-brand-purple">
+                  <bdi>{member.name()}</bdi>
+                </GradientText>
+              </ExternalTextLink>
             </Text>
             <Text size="base" class="mt-1 text-secondary-foreground">
               {member.role()}

@@ -11,7 +11,7 @@
   let { children }: LayoutProps = $props();
 </script>
 
-<header class="border-b border-sky-lighter">
+<header class="sticky top-0 z-30 border-b border-sky-lighter bg-background">
   <div
     class="
       mx-auto flex max-w-3xl items-center justify-between gap-4 px-5 py-4
@@ -38,8 +38,9 @@
   id="main-content"
   tabindex="-1"
   class="
-    mx-auto max-w-3xl px-5 pt-8 pb-20 wrap-anywhere
+    mx-auto max-w-3xl scroll-mt-24 px-5 pt-8 pb-20 wrap-anywhere
     sm:px-8 sm:pt-14 sm:pb-28
+    [&_:where(a,button,[id],[tabindex])]:scroll-mt-24
     [&_h1]:text-title-md [&_h1]:font-bold [&_h1]:text-balance
     [&_h1]:text-ink-darkest
     sm:[&_h1]:text-title-lg

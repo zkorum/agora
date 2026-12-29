@@ -2,6 +2,7 @@
   import { NavigationMenu } from "bits-ui";
   import type { Snippet } from "svelte";
 
+  import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { createScrollVisibility } from "$logic/shared/scroll-visibility.svelte.js";
 
@@ -32,7 +33,19 @@
 
   let { hideOnScroll = false, start, end, menu, links }: Props = $props();
 
-  const scrollVisibility = createScrollVisibility();
+  const scrollVisibility = createScrollVisibility({
+    threshold: 250,
+    hideDistance: 100,
+  });
+  let restoreTarget = $state<number>();
+  let lastPosition = 0;
+
+  export function restore(top: number) {
+    lastPosition = window.scrollY;
+    restoreTarget = top;
+    scrollVisibility.reveal(lastPosition);
+  }
+
   let openMenu = $state("");
   let availableWidth = $state(0);
   let rowWidth = $state(0);
@@ -43,14 +56,29 @@
 
   const headerClass = $derived(
     hideOnScroll && scrollVisibility.hidden
-      ? "-translate-y-full lg:translate-y-0"
+      ? "-translate-y-full"
       : "translate-y-0",
   );
 </script>
 
 <svelte:window
   onscroll={() => {
-    if (hideOnScroll) scrollVisibility.update(window.scrollY);
+    if (!hideOnScroll) return;
+    const top = window.scrollY;
+    if (
+      restoreTarget !== undefined &&
+      top >= lastPosition &&
+      top <= restoreTarget
+    ) {
+      lastPosition = top;
+      scrollVisibility.reveal(top);
+      return;
+    }
+    restoreTarget = undefined;
+    scrollVisibility.update(top);
+  }}
+  onscrollend={() => {
+    restoreTarget = undefined;
   }}
 />
 
@@ -59,8 +87,13 @@
     `
       fixed inset-x-0 top-0 z-50 bg-background/95
       focus-within:translate-y-0 focus-within:transition-none
-      motion-safe:transition-transform motion-safe:duration-300
+      has-aria-expanded:translate-y-0
     `,
+    restoreTarget === undefined &&
+      `
+        motion-safe:transition-transform motion-safe:duration-200
+        motion-safe:ease-out
+      `,
     headerClass,
     overflowing && "overflow-x-clip",
   ]}
@@ -86,6 +119,7 @@
         {@render start?.()}
         <NavigationMenu.Root
           bind:value={openMenu}
+          aria-label={m.app_nav_main()}
           delayDuration={120}
           orientation="horizontal"
           dir={getTextDirection()}
@@ -111,7 +145,8 @@
                 {#if link.submenu}
                   <NavigationMenu.Trigger
                     onclick={(event) => {
-                      if (event.detail > 0 && openMenu === link.label) {
+                      if (event.detail === 0) return;
+                      if (openMenu === link.label) {
                         event.preventDefault();
                       }
                       if (link.scrollTargetId) {

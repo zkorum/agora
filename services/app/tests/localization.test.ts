@@ -32,6 +32,20 @@ test("activity advice in the FAQ links to the AI skill and facilitation guide", 
   ).toBeVisible();
 });
 
+test("switching to Kyrgyz localizes the privacy date without changing it", async ({
+  page,
+}) => {
+  await page.goto("/ky/legal/privacy");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const date = page.locator("main time");
+  await expect(date).toHaveAttribute("datetime", /^\d{4}-\d{2}-\d{2}$/);
+  const iso = await date.getAttribute("datetime");
+  await expect(date).toHaveText(/[A-Za-z]/);
+  await page.locator('button[aria-controls="privacy-policy-content"]').click();
+  await expect(date).toHaveText(/[а-я]/i);
+  expect(await date.getAttribute("datetime")).toBe(iso);
+});
+
 for (const locale of locales) {
   test(`${locale}: localized FAQ and case study work on mobile`, async ({
     page,

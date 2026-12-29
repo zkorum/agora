@@ -2,9 +2,13 @@
   import agoraIcon from "#lib/assets/agora-icon.svg";
   import agoraText from "#lib/assets/agora-text.svg";
   import * as m from "#lib/paraglide/messages.js";
-  import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import {
+    comparisonMessages,
+    comparisonPath,
+  } from "$components/landing/faq-comparison-content.js";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientLink from "$ui/shared/gradient-link.svelte";
-  import { newTabTarget } from "$ui/shared/link-target.js";
   import SocialIcons from "$ui/shared/social-icons.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -66,7 +70,12 @@
         <SocialIcons />
       </div>
 
-      <!-- Copyright -->
+      <Text size="sm" weight="medium" element="span" class="mt-4 wrap-anywhere">
+        <GradientLink href={localizeHref(comparisonPath)} underline>
+          {comparisonMessages[getLocale()].title}
+        </GradientLink>
+      </Text>
+
       <Text size="sm" weight="medium" class="mt-4">
         {m.footer_copyright()}
       </Text>
@@ -84,25 +93,25 @@
             {#if part.type === "text"}
               {part.value}
             {:else if part.type === "markup-standalone" && part.name === "trustchain"}
-              <a
+              <ExternalTextLink
                 href="https://trustchain.ngi.eu/"
-                target={newTabTarget()}
-                rel="noopener noreferrer"
                 class="
                   underline transition-opacity
                   hover:opacity-70
-                ">NGI TRUSTCHAIN</a
+                "
               >
+                NGI TRUSTCHAIN
+              </ExternalTextLink>
             {:else if part.type === "markup-standalone" && part.name === "sargasso"}
-              <a
+              <ExternalTextLink
                 href="https://ngisargasso.eu/"
-                target={newTabTarget()}
-                rel="noopener noreferrer"
                 class="
                   underline transition-opacity
                   hover:opacity-70
-                ">NGI SARGASSO</a
+                "
               >
+                NGI SARGASSO
+              </ExternalTextLink>
             {/if}
           {/each}
         </Text>

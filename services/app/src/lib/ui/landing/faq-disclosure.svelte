@@ -1,24 +1,25 @@
 <script lang="ts">
   import { Collapsible } from "bits-ui";
-  import type { Snippet } from "svelte";
+  import { type Snippet, untrack } from "svelte";
 
   let {
     level,
     label,
+    initialOpen = false,
     heading,
     children,
   }: {
     level: "group" | "question";
     label: string;
+    initialOpen?: boolean;
     heading: Snippet;
     children: Snippet;
   } = $props();
 
   let element: HTMLDetailsElement;
-  let open = $state(false);
+  const initiallyOpen = untrack(() => initialOpen);
+  let open = $state(initiallyOpen);
 
-  // The native element remains the source of truth, including clicks before
-  // hydration and browser find-in-page revealing a previously closed answer.
   function attachDetails(node: HTMLDetailsElement): void {
     element = node;
     open = node.open;
@@ -44,6 +45,7 @@
   {#snippet child({ props: rootProps })}
     <details
       {...rootProps}
+      {...initiallyOpen ? { open: true } : {}}
       {@attach attachDetails}
       ontoggle={(event) => {
         open = event.currentTarget.open;

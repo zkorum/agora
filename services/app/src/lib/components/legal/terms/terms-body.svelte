@@ -1,5 +1,6 @@
 <script lang="ts">
   import { localizeHref } from "#lib/paraglide/runtime.js";
+  import ExternalTextLink from "$ui/shared/external-text-link.svelte";
 
   import type { TermsOfServiceContent, TermsText } from "./index.i18n.js";
 
@@ -10,11 +11,11 @@
   {#each parts as part (part)}
     {#if part.kind === "strong"}
       <strong>{part.text}</strong>
+    {:else if part.kind === "link" && part.external}
+      <ExternalTextLink href={part.href}>{part.text}</ExternalTextLink>
     {:else if part.kind === "link"}
-      <a
-        href={part.href.startsWith("/") ? localizeHref(part.href) : part.href}
-        target={part.external ? "_blank" : undefined}
-        rel={part.external ? "noopener noreferrer" : undefined}>{part.text}</a
+      <a href={part.href.startsWith("/") ? localizeHref(part.href) : part.href}
+        >{part.text}</a
       >
     {:else}
       {part.text}
@@ -22,7 +23,6 @@
   {/each}
 {/snippet}
 
-<p><strong>{content.lastUpdatedLabel}</strong>: {content.lastUpdatedDate}</p>
 <p>{@render inline(content.introduction)}</p>
 
 {#each content.sections as section (section.heading)}
