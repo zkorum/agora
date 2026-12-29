@@ -33,6 +33,7 @@
     story: m.contribute_people_puja,
   };
   const featured = [jeanLou, puja];
+  const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
   const people = [
     {
       name: "Bestian Tang",
@@ -101,7 +102,12 @@
       label: m.contribute_people_community,
       href: "https://www.linkedin.com/in/tony-elkington/",
     },
-  ];
+    {
+      name: "Eugene Leventhal",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/eugene-leventhal/",
+    },
+  ].sort((a, b) => nameCollator.compare(a.name, b.name));
 </script>
 
 {#snippet contributionCard({
