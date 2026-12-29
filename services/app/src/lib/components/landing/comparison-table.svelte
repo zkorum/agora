@@ -106,18 +106,10 @@
           scope="col"
           class={[
             `
-              px-3 py-4 text-start font-semibold
+              w-[56%] px-2 py-4 text-start font-semibold
               sm:px-5
             `,
-            table.rows.some((row) => row.kind)
-              ? `
-                w-[55%]
-                sm:w-[48%]
-              `
-              : `
-                w-[42%]
-                sm:w-[36%]
-              `,
+            table.rows.some((row) => row.kind) ? "sm:w-[48%]" : "sm:w-[36%]",
           ]}
         >
           {table.firstColumnLabel}
@@ -246,8 +238,8 @@
             <th
               colspan="3"
               class="
-                bg-gradient-light-purple/55 px-3 py-2 text-start text-sm
-                font-semibold text-primary-dark
+                bg-gradient-light-purple/55 p-2 text-start text-sm font-semibold
+                text-primary-dark
                 sm:px-5
               "
             >
@@ -265,7 +257,7 @@
           <th
             scope="row"
             class="
-              p-3 text-start font-medium
+              px-2 py-3 text-start font-medium
               sm:px-5
             "
           >
@@ -289,21 +281,26 @@
         {#if !compact}
           <tr class={["border-t border-border", "sm:hidden", linkStyle]}>
             <td colspan="3">
-              <div class="p-3 font-semibold">{@render rowHeading()}</div>
+              <div class="px-2 py-3 font-semibold">{@render rowHeading()}</div>
               <dl>
                 {#each row.values as value, i (table.columns[i])}
                   <div
                     class={[
-                      "grid grid-cols-[auto_1fr] gap-3 px-3 py-2.5",
+                      "grid grid-cols-[auto_1fr] gap-3 px-2 py-2.5",
                       i === 0 && "bg-gradient-light-purple/55",
                     ]}
                   >
                     <dt class="min-w-12 font-medium"
                       ><bdi>{table.columns[i]}</bdi></dt
                     >
-                    <dd class="text-secondary-foreground"
-                      >{@render result(value)}</dd
+                    <dd
+                      class={[
+                        "text-secondary-foreground",
+                        isCompactValue(value) && "text-center",
+                      ]}
                     >
+                      {@render result(value)}
+                    </dd>
                   </div>
                 {/each}
               </dl>

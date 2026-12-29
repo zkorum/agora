@@ -366,6 +366,10 @@
   --tw-prose-counters: var(--foreground);
   --tw-prose-bullets: var(--foreground);
   --tw-prose-captions: var(--secondary-foreground);
+
+  .text-center > img + p {
+    @apply text-start;
+  }
 }
 
 .resource-comparison {
@@ -388,7 +392,7 @@
   }
 
   span {
-    @apply block text-sm;
+    @apply block text-start text-sm;
   }
 }
 

@@ -62,7 +62,7 @@
           <Text
             size="lg"
             class="
-              mx-auto mt-4 max-w-165 text-pretty
+              mx-auto mt-4 max-w-165 text-start text-pretty
               max-sm:text-base/6
               sm:mt-6
             "
@@ -72,7 +72,7 @@
           <Text
             size="lg"
             class="
-              mx-auto mt-3 max-w-165 text-pretty
+              mx-auto mt-3 max-w-165 text-start text-pretty
               max-sm:text-base/6
             "
           >

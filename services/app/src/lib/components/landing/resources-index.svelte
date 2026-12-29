@@ -188,7 +188,7 @@
           </Text>
         </div>
 
-        <Text size="lg" leading="none" class="max-w-[491px] text-ink-base">
+        <Text size="lg" class="max-w-[491px] text-ink-base">
           {featuredPost.description}
         </Text>
 
@@ -318,7 +318,7 @@
                 </a>
               </Text>
 
-              <Text size="lg" leading="none" class="text-ink-base">
+              <Text size="lg" class="text-ink-base">
                 {post.description}
               </Text>
               {#if source}
