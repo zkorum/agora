@@ -4,8 +4,8 @@ description: "零知识证明可以保护凭证证明本身，但公民平台还
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 [零知识证明](https://en.wikipedia.org/wiki/Zero-knowledge_proof)常被描述成隐私保护的完整答案。在公民科技中，这个承诺尤其有吸引力：一个人可以证明自己有资格参与、是唯一的真实个体、超过某个年龄，或居住在某个司法辖区，而无需透露任何可识别个人身份的信息（PII）。

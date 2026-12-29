@@ -4,8 +4,8 @@ description: "הוכחות אפס ידע יכולות להגן על ההוכחה
 author: "Nicolas Gimenez"
 date: "2024-09-01"
 type: "tech"
-thumbnail: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
-image: "https://lh7-us.googleusercontent.com/docs/AHkbwyK44xfmb0zN95CAfiTWJ5ULJ_-8DpfWRTy8r23dsV6kahSE4C4X-cZ8W4Ed-n2MT0jfWuolbqR77m1-rt_yXV4xcoojPDahscs3bQ=w1200-h630-p"
+thumbnail: "/images/resources/why-zk-proofs-alone-arent-enough.png"
+image: "/images/resources/why-zk-proofs-alone-arent-enough.png"
 ---
 
 [הוכחות אפס ידע](https://en.wikipedia.org/wiki/Zero-knowledge_proof) מוצגות לעיתים קרובות כתשובה מלאה לפרטיות. בטכנולוגיה אזרחית ההבטחה מפתה במיוחד: אדם יכול להוכיח שהוא זכאי להשתתף, שהוא ייחודי, שהוא מעל גיל מסוים או שהוא מתגורר בתחום שיפוט מסוים, בלי לחשוף את כל מסמך הזהות שלו.
