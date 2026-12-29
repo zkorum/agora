@@ -22,6 +22,23 @@ test("the first keyboard link skips public navigation to the localized resources
   await expect(main.getByRole("link").first()).toBeFocused();
 });
 
+test("clicking landing content leaves page focus available for keyboard navigation", async ({
+  page,
+}) => {
+  await page.goto("/fr#how-it-works");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const main = page.getByRole("main");
+  await page.locator("#how-it-works h2").click();
+  await page.keyboard.press("Shift");
+  await expect(main).not.toBeFocused();
+  await page.getByRole("link", { name: fr.nav_skip_to_content }).press("Enter");
+  await expect(main).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(main.getByRole("button").first()).toBeFocused();
+  await page.locator("#how-it-works h2").click();
+  await expect(main).not.toBeFocused();
+});
+
 test("a hidden mobile header is immediately visible when tabbing into it", async ({
   page,
 }) => {
@@ -237,7 +254,7 @@ test("landing mobile drawer traps focus, restores it and closes at desktop width
   await expect(trigger).toBeFocused();
 });
 
-test("long navigation labels keep the language picker reachable at tablet width", async ({
+test("the landing header keeps navigation and language controls accessible across breakpoints", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -248,17 +265,85 @@ test("long navigation labels keep the language picker reachable at tablet width"
   await header.getByRole("button", { name: de.nav_open_menu }).click();
   const drawer = page.getByRole("dialog", { name: de.mobile_nav_title });
   await expect(drawer).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.setViewportSize({ width: 768, height: 1024 });
   await expect(
     drawer.getByRole("button", { name: de.language_label }),
   ).toBeInViewport();
 
-  await page.setViewportSize({ width: 1440, height: 768 });
+  await page.setViewportSize({ width: 1024, height: 768 });
   await expect(drawer).toBeHidden();
   await expect(header.getByRole("link", { name: de.brand_name })).toBeFocused();
   await expect(
     header.getByRole("button", { name: de.language_label }),
   ).toBeInViewport();
+  await expect(
+    header.getByRole("button", { name: de.nav_usecases }),
+  ).toBeInViewport();
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(
+    header.getByRole("button", { name: de.language_label }),
+  ).toBeInViewport();
+  await expect(
+    header.getByRole("link", { name: de.landing_try_now }),
+  ).toBeInViewport();
+  await expect(
+    header.getByRole("button", { name: de.nav_open_menu }),
+  ).toBeInViewport();
+});
+
+test("switching to French keeps desktop links and actions visible", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const header = page.getByRole("banner");
+  await header.getByRole("button", { name: messages.language_label }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Français", exact: true })
+    .click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "fr");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(
+    header.getByRole("button", { name: fr.nav_usecases }),
+  ).toBeInViewport();
+  const discover = header.getByRole("button", { name: fr.nav_discover });
+  await discover.press("Enter");
+  const contribute = header.getByRole("link", { name: fr.nav_contribute });
+  await expect(contribute).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(discover).toBeHidden();
+  await expect(contribute).toBeInViewport();
+  await expect(header.getByRole("link", { name: fr.brand_name })).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(discover).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    header.getByRole("link", { name: fr.landing_try_now }),
+  ).toBeInViewport();
+  await expect(
+    header.getByRole("link", { name: fr.app_account_login }),
+  ).toBeInViewport();
+  await expect(
+    header.getByRole("button", { name: fr.language_label }),
+  ).toBeInViewport();
+});
+
+test("Tab leaves the scrollable navigation menu in landscape", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 300 });
+  await page.goto("/fr");
+  await expect(page.locator("#svelte-announcer")).toBeAttached();
+  const header = page.getByRole("banner");
+  await header.getByRole("button", { name: fr.nav_discover }).press("Enter");
+  await header.getByRole("link", { name: fr.nav_contribute }).focus();
+  await page.keyboard.press("Tab");
+  await expect(
+    header.getByRole("button", { name: fr.nav_usecases }),
+  ).toBeFocused();
 });
 
 test("the production app does not emit Storybook data", async () => {
