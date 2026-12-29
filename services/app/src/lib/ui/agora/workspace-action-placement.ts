@@ -1,3 +1,46 @@
+const participantMotion = `
+  motion-safe:transition-[margin-top,padding-top,margin-bottom,padding-bottom]
+  motion-safe:duration-200 motion-safe:ease-out
+  group-data-restoring/participant:transition-none
+  group-has-[[data-participant-sticky]_:focus-visible]/participant:transition-none
+  group-data-header-hidden/participant:group-not-has-[[data-participant-sticky]_:is(:focus-visible,[aria-expanded=true],[aria-busy=true])]/participant:[--participant-away:1]
+`;
+
+export const participantHeaderMotion = `${participantMotion}
+  mt-[calc(-1*var(--participant-away,0)*(var(--header-height,0px)+var(--participant-stack-height,0px)))]
+`;
+
+export const participantPaneMotion = `${participantMotion}
+  [&>:first-child]:mt-[calc(var(--participant-away,0)*var(--participant-stack-height,0px))]
+  [&>:first-child]:[transition:inherit]
+`;
+
+export function observeParticipantStickyRow(row: HTMLElement) {
+  const shell = row.closest<HTMLElement>("[data-participant-shell]");
+  if (!shell) return;
+  const measure = () => {
+    let height = 0;
+    for (const bar of shell.querySelectorAll<HTMLElement>(
+      "main [data-participant-sticky]",
+    )) {
+      if (!bar.offsetHeight) continue;
+      const style = getComputedStyle(bar);
+      if (style.position === "sticky")
+        height = Math.max(
+          height,
+          (parseFloat(style.top) || 0) + bar.offsetHeight,
+        );
+    }
+    shell.style.setProperty("--participant-stack-height", `${height}px`);
+  };
+  const observer = new ResizeObserver(measure);
+  observer.observe(row, { box: "border-box" });
+  return () => {
+    observer.disconnect();
+    queueMicrotask(measure);
+  };
+}
+
 export const workspaceActionPlacement = `
   group/workspace
   max-md:[--workspace-action-bottom:calc(15px+env(safe-area-inset-bottom,0px))]

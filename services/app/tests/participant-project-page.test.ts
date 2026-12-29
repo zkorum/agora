@@ -7714,12 +7714,14 @@ test("opening Analysis deep in Statements reveals the first load and preserves b
   await main
     .getByText("Statement 15", { exact: true })
     .scrollIntoViewIfNeeded();
-  const { statementTop, height } = await main.evaluate((pane) => ({
-    statementTop: pane.scrollTop,
-    height: pane.scrollHeight,
-  }));
+  await expect(analysis).not.toBeInViewport();
+  const statementTop = await main.evaluate((pane) => {
+    pane.scrollTop -= 30;
+    return pane.scrollTop;
+  });
+  await expect(analysis).toBeInViewport({ ratio: 1 });
   expect(statementTop).toBeGreaterThan(1000);
-  // Keep the old scroll range so shrinking the list can't hide a missed scroll.
+  const height = await main.evaluate((pane) => pane.scrollHeight);
   const space = await page.addStyleTag({
     content: `main > div { min-height: ${String(height)}px; }`,
   });
@@ -7763,7 +7765,7 @@ test("opening Analysis deep in Statements reveals the first load and preserves b
   ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", loadingTop);
   const analysisTop = await main.evaluate((pane) => {
-    pane.scrollTop += 200;
+    pane.scrollTop += 80;
     return pane.scrollTop;
   });
   expect(analysisTop).toBeGreaterThan(loadingTop);
@@ -7791,7 +7793,8 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
       const bar = pane.querySelector("[data-participant-action-bar]");
       if (!bar) throw new Error("Missing activity tabs");
       return Math.abs(
-        bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+        bar.getBoundingClientRect().top -
+          Math.max(0, pane.getBoundingClientRect().top),
       );
     });
   await expect(analysis).toBeVisible();

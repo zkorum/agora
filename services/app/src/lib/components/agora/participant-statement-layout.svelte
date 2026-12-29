@@ -6,6 +6,7 @@
   import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
+  import { observeParticipantStickyRow } from "$ui/agora/workspace-action-placement.js";
   import Button from "$ui/shared/button.svelte";
   import Select from "$ui/shared/select.svelte";
 
@@ -144,6 +145,8 @@
 {#if controls && showToolbar}
   <div
     id={toolbarId}
+    data-participant-sticky
+    {@attach pinnedHeight > 0 && observeParticipantStickyRow}
     {dir}
     class={[
       `
@@ -153,13 +156,6 @@
       `,
       pinnedHeight > 0 &&
         "sticky top-(--analysis-sticky-top) z-10 bg-sky-off-white",
-      listUnderToolbar &&
-        !filterOpen &&
-        `
-          max-md:group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:pointer-events-none
-          max-md:group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:opacity-0
-          max-md:motion-safe:not-has-focus-visible:transition-opacity
-        `,
       listUnderToolbar ? "md:border-sky-light" : "md:border-transparent",
     ]}
   >

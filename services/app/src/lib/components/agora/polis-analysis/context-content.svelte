@@ -3,6 +3,7 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import { getTextDirection } from "#lib/paraglide/runtime.js";
+  import { observeParticipantStickyRow } from "$ui/agora/workspace-action-placement.js";
   import Select from "$ui/shared/select.svelte";
 
   import { portTop, scrollPort } from "./scroll-port.js";
@@ -37,22 +38,19 @@
     const inset = () => parseFloat(getComputedStyle(selector).top) || 0;
     context = { content, port, inset };
     let pending: number | undefined;
-    function measure() {
+    const measure = () => {
       pending = undefined;
-      const top = portTop(port) + inset();
+      const stickyInset = inset();
+      const top = portTop(port) + stickyInset;
       const bounds = content.getBoundingClientRect();
       pinned = bounds.top <= top + 1 && bounds.bottom > top;
       const heading = content.querySelector("[data-scope-heading]");
       merged =
         pinned &&
-        Boolean(
-          heading &&
-          selector &&
-          heading.getBoundingClientRect().top <=
-            selector.getBoundingClientRect().bottom,
-        );
-      height = port.clientHeight - inset();
-    }
+        heading !== null &&
+        heading.getBoundingClientRect().top <= top + selector.offsetHeight;
+      height = port.clientHeight - stickyInset;
+    };
     const update = () => {
       pending ??= requestAnimationFrame(measure);
     };
@@ -112,6 +110,8 @@
 >
   <div
     data-context-row
+    data-participant-sticky
+    {@attach observeParticipantStickyRow}
     class={[
       `
         sticky top-(--analysis-sticky-top,0px) z-10 min-w-0 items-center
