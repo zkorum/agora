@@ -47,6 +47,7 @@ API container. It uses the running API's database and storage configuration.
 
 ```sh
 docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js
+docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js --diagnose
 docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js --apply
 ```
 
@@ -56,6 +57,11 @@ without downloading files. Check that `IMAGES_SERVICE_BASE_URL` points to
 trusted public artwork. Imports accept HTTPS images under that base and on
 `agora-org-logos.s3.eu-west-1.amazonaws.com`. Other origins are skipped.
 Redirects, invalid images and oversized files fail without replacing the source.
+
+Use `--diagnose` alone to group remaining references by skip or failure reason.
+It downloads eligible images and renders variants in memory without writing to
+S3 or the database. It cannot verify uploads or attachment. Both `--diagnose`
+and `--apply` report counts without URLs and exit nonzero on failures.
 
 Run one copy at a time. Applying incurs storage reads and writes, preserves
 originals and skips completed work. On failure the command exits nonzero;

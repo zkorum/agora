@@ -392,18 +392,22 @@ it("publishes only attached images and preserves a concurrent cover change", asy
                 sortOrder: 1,
             })
             .returning();
-        const legacyInput = { db, storage: media, baseImageServiceUrl };
+        const legacyInput = { db, baseImageServiceUrl };
         const download = vi
             .spyOn(globalThis, "fetch")
             .mockImplementation(
                 async () => new Response(new Uint8Array(bytes)),
             );
         expect(
-            await importLegacyImages({ ...legacyInput, apply: false }),
+            await importLegacyImages({ ...legacyInput, mode: "inspect" }),
         ).toMatchObject({ eligible: 1, imported: 0 });
         expect(download).not.toHaveBeenCalled();
         expect(
-            await importLegacyImages({ ...legacyInput, apply: true }),
+            await importLegacyImages({
+                ...legacyInput,
+                mode: "apply",
+                storage: media,
+            }),
         ).toMatchObject({ imported: 1, failed: 0 });
         const published = await fetchProjectAttributions(credit);
         const url = published.find(
@@ -411,7 +415,11 @@ it("publishes only attached images and preserves a concurrent cover change", asy
         )?.imageUrl;
         expect(url).toContain(`${origin}/api/v1/media/images/`);
         expect(
-            await importLegacyImages({ ...legacyInput, apply: true }),
+            await importLegacyImages({
+                ...legacyInput,
+                mode: "apply",
+                storage: media,
+            }),
         ).toMatchObject({ eligible: 0 });
         expect(download).toHaveBeenCalledTimes(1);
         const [content] = await db
@@ -467,14 +475,46 @@ it("publishes only attached images and preserves a concurrent cover change", asy
             description: "",
             imagePath: "de.png",
         });
+        const beforeDiagnosis = storage.size;
+        download.mockResolvedValueOnce(new Response(null, { status: 404 }));
+        download.mockResolvedValueOnce(new Response(null, { status: 302 }));
+        download.mockResolvedValueOnce(new Response("invalid image"));
+        const diagnosis = await importLegacyImages({
+            ...legacyInput,
+            mode: "diagnose",
+        });
+        expect(diagnosis.outcomes).toEqual(
+            new Map([
+                ["missing", 1],
+                ["redirect", 1],
+                ["invalid", 1],
+                ["valid", 2],
+                ["origin", 1],
+            ]),
+        );
+        expect(storage.size).toBe(beforeDiagnosis);
+        expect(download).toHaveBeenCalledTimes(6);
         download.mockRejectedValueOnce(new Error("Interrupted"));
+        const interrupted = await importLegacyImages({
+            ...legacyInput,
+            mode: "apply",
+            storage: media,
+        });
+        expect(interrupted).toMatchObject({
+            eligible: 5,
+            imported: 4,
+            failed: 1,
+            skipped: 1,
+        });
+        expect(interrupted.outcomes.get("network")).toBe(1);
         expect(
-            await importLegacyImages({ ...legacyInput, apply: true }),
-        ).toEqual({ eligible: 5, imported: 4, failed: 1, skipped: 1 });
-        expect(
-            await importLegacyImages({ ...legacyInput, apply: true }),
-        ).toEqual({ eligible: 1, imported: 1, failed: 0, skipped: 1 });
-        expect(download).toHaveBeenCalledTimes(7);
+            await importLegacyImages({
+                ...legacyInput,
+                mode: "apply",
+                storage: media,
+            }),
+        ).toMatchObject({ eligible: 1, imported: 1, failed: 0, skipped: 1 });
+        expect(download).toHaveBeenCalledTimes(12);
         const translated = await fetchProjectAttributions({
             ...credit,
             presentation: "legacy",
@@ -548,7 +588,11 @@ it("publishes only attached images and preserves a concurrent cover change", asy
             return new Response(new Uint8Array(bytes));
         });
         expect(
-            await importLegacyImages({ ...legacyInput, apply: true }),
+            await importLegacyImages({
+                ...legacyInput,
+                mode: "apply",
+                storage: media,
+            }),
         ).toMatchObject({ failed: 1, imported: 0 });
         expect(
             await db
