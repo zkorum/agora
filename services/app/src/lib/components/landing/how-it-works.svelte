@@ -39,7 +39,8 @@
       href: facilitationSkillHref,
       download: facilitationSkillFilename,
       icon: "icon-[lucide--sparkles]",
-      surface: "gradient-secondary border-gradient-border-light-purple",
+      surface:
+        "gradient-secondary hover:gradient-secondary-hover border-gradient-border-light-purple",
       accent: "text-primary-dark",
     },
     {

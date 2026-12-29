@@ -539,17 +539,16 @@
   }
 }
 
-/* Secondary/inverse gradient (light backgrounds) */
 @utility gradient-secondary {
   background: linear-gradient(
     153.64deg,
     var(--gradient-light-purple) 46.449%,
     var(--gradient-light-blue) 100.1%
   );
-  transition: background 150ms ease-out;
-  &:hover {
-    background: linear-gradient(153.64deg, #e5e1f7 46.449%, #dbe9fc 100.1%);
-  }
+}
+
+@utility gradient-secondary-hover {
+  background: linear-gradient(153.64deg, #e5e1f7 46.449%, #dbe9fc 100.1%);
 }
 
 /* Project banners share the same stops in cards, headers and swatches. */
