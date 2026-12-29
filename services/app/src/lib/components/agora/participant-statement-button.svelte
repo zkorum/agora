@@ -1,40 +1,53 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import WorkspaceCreateButton from "$ui/agora/workspace-create-button.svelte";
+  import Button from "$ui/shared/button.svelte";
 
   import type { ParticipantStatementControls } from "./view-types.js";
 
   let {
     add,
-    mobile = false,
     composerTrigger = $bindable(null),
     class: className,
   }: {
     add: NonNullable<ParticipantStatementControls["add"]>;
-    mobile?: boolean;
     composerTrigger?: HTMLElement | null;
     class?: string;
   } = $props();
-
-  const label = $derived(
-    add.resume
-      ? m.participant_statement_draft_resume()
-      : m.participant_statement_add(),
-  );
 </script>
 
-<WorkspaceCreateButton
-  {label}
-  mobile={mobile
-    ? { label: add.resume ? label : m.authoring_statement() }
-    : undefined}
-  icon={add.resume ? "pencil" : "plus"}
-  class={["min-h-11", className]}
-  data-resume-statement={add.resume ? "" : undefined}
+<Button
+  variant="solid"
+  size="control"
+  aria-haspopup="dialog"
+  aria-label={m.participant_statement_add()}
+  class={[
+    `
+      min-h-11 max-w-full min-w-0
+      max-md:gap-1.5 max-md:px-3
+    `,
+    className,
+  ]}
+  data-statement-trigger=""
   bind:ref={composerTrigger}
   disabled={add.disabled}
   loading={add.busy}
   onclick={(event: MouseEvent & { currentTarget: HTMLButtonElement }) => {
     add.open(event.currentTarget);
   }}
-/>
+>
+  {#if !add.busy}
+    <span class="icon-[lucide--plus] size-4 shrink-0" aria-hidden="true"></span>
+  {/if}
+  <span
+    class="
+      min-w-0 wrap-anywhere whitespace-normal
+      md:hidden
+    ">{m.authoring_statement()}</span
+  >
+  <span
+    class="
+      min-w-0 wrap-anywhere whitespace-normal
+      max-md:hidden
+    ">{m.participant_statement_add()}</span
+  >
+</Button>

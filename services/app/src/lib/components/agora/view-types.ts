@@ -102,7 +102,6 @@ export interface ParticipantStatementControls {
   add?: {
     disabled?: boolean;
     busy?: boolean;
-    resume?: boolean;
     open: (trigger: HTMLButtonElement) => void;
   };
 }

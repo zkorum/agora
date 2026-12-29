@@ -124,7 +124,6 @@
     if (!hasDraft && (!enabled || (closed && method === "comparisons")))
       return undefined;
     return {
-      resume: hasDraft,
       disabled: !hasDraft && (closed || !canSubmit),
       busy: opening === "checking",
       open: (opener) => void begin(opener),
@@ -133,10 +132,10 @@
 
   function focusFallback() {
     if (hasDraft) {
-      const resume = document.querySelector<HTMLElement>(
-        "[data-resume-statement]",
+      const statementTrigger = document.querySelector<HTMLElement>(
+        "[data-statement-trigger]:enabled",
       );
-      if (resume) return resume;
+      if (statementTrigger) return statementTrigger;
     }
     return document.querySelector<HTMLElement>("[data-statement-return]");
   }

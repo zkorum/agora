@@ -4042,7 +4042,7 @@ test("a merged guest draft keeps its publication check across close and resume",
   await page.route("**/participant/onboarding/status", (route) =>
     route.fulfill({ json: { status: "ready" } }),
   );
-  await openMappingOnboarding({ page, projectApi });
+  const { add } = await openMappingOnboarding({ page, projectApi });
   await page.getByRole("textbox").fill("Keep the footpath open.");
   await page.keyboard.press("Escape");
   await page
@@ -4078,10 +4078,7 @@ test("a merged guest draft keeps its publication check across close and resume",
         : { published: false },
     });
   });
-  const resume = page.getByRole("button", {
-    name: en.participant_statement_draft_resume,
-  });
-  await resume.click();
+  await add.click();
   await page
     .getByRole("button", { name: en.participant_statement_submit })
     .click();
@@ -4092,7 +4089,7 @@ test("a merged guest draft keeps its publication check across close and resume",
   });
   await expect(check).toBeVisible();
   await page.keyboard.press("Escape");
-  await resume.click();
+  await add.click();
   confirmed = true;
   await check.click();
   await expect(
@@ -4108,7 +4105,7 @@ test("a merged guest draft keeps its publication check across close and resume",
       signedInSession.userId,
     ),
   ).toBeNull();
-  await expect(resume).toHaveCount(0);
+  await expect(add).toBeEnabled();
 });
 
 test("a writer can save, reopen and discard a Mapping draft after live closure", async ({
@@ -4139,12 +4136,9 @@ test("a writer can save, reopen and discard a Mapping draft after live closure",
   await page
     .getByRole("button", { name: en.participant_statement_draft_save })
     .click();
-  const resume = page.getByRole("button", {
-    name: en.participant_statement_draft_resume,
-  });
-  await expect(resume).toBeFocused();
+  await expect(add).toBeFocused();
   await page.reload();
-  await resume.click();
+  await add.click();
   await expect(field).toHaveText("Keep the footpath open.");
   await expect(submit).toBeDisabled();
   const discard = en.participant_statement_draft_discard;
@@ -4153,7 +4147,7 @@ test("a writer can save, reopen and discard a Mapping draft after live closure",
     .getByRole("dialog", { name: discard })
     .getByRole("button", { name: discard })
     .click();
-  await expect(resume).toHaveCount(0);
+  await expect(add).toHaveCount(0);
   expect(checks).toBe(1);
 });
 
