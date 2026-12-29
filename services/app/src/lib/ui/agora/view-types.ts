@@ -224,7 +224,7 @@ export interface AppShellProps extends WorkspaceNavigationProps {
   scroll?: ReturnType<typeof createWorkspaceScroll>;
   headerStart?: Snippet;
   headerCenter?: Snippet;
-  header?: Snippet | { actions: Snippet; edits: Snippet };
+  header?: Snippet;
   contentRef?: HTMLElement | null;
   children: Snippet;
   participant?: boolean;

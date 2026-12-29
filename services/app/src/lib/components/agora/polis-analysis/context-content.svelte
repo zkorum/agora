@@ -3,7 +3,7 @@
   import { SvelteMap } from "svelte/reactivity";
 
   import { getTextDirection } from "#lib/paraglide/runtime.js";
-  import { observeParticipantStickyRow } from "$ui/agora/workspace-action-placement.js";
+  import { observeWorkspaceStickyRow } from "$ui/agora/workspace-action-placement.js";
   import Select from "$ui/shared/select.svelte";
 
   import { portTop, scrollPort } from "./scroll-port.js";
@@ -110,8 +110,8 @@
 >
   <div
     data-context-row
-    data-participant-sticky
-    {@attach observeParticipantStickyRow}
+    data-workspace-sticky
+    {@attach observeWorkspaceStickyRow}
     class={[
       `
         sticky top-(--analysis-sticky-top,0px) z-10 min-w-0 items-center

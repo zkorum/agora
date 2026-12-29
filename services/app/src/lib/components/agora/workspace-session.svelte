@@ -1497,6 +1497,7 @@
   {@const ended = sessionEnded && signedOut && !blocked && !signingOut}
   {#if !online || ended}
     <div
+      data-keep-header-visible=""
       class="
         flex max-h-1/3 shrink-0 flex-wrap items-center justify-center gap-x-4
         overflow-auto px-3 py-1 text-sm wrap-anywhere text-ink-dark

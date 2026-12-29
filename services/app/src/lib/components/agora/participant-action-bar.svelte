@@ -11,7 +11,7 @@
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import ConversationAction from "$ui/agora/conversation-action.svelte";
   import CountExclusions from "$ui/agora/count-exclusions.svelte";
-  import { observeParticipantStickyRow } from "$ui/agora/workspace-action-placement.js";
+  import { observeWorkspaceStickyRow } from "$ui/agora/workspace-action-placement.js";
   import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
@@ -62,8 +62,8 @@
 <div
   {id}
   data-participant-action-bar
-  data-participant-sticky
-  {@attach pinnedHeight > 0 && observeParticipantStickyRow}
+  data-workspace-sticky
+  {@attach pinnedHeight > 0 && observeWorkspaceStickyRow}
   {@attach observePinning}
   class={[
     `

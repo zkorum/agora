@@ -6,7 +6,7 @@
   import { postApiV1ConversationParticipantFeedback } from "#lib/api/generated/sdk.gen.js";
   import { safeReadRetry } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { observeParticipantStickyRow } from "$ui/agora/workspace-action-placement.js";
+  import { observeWorkspaceStickyRow } from "$ui/agora/workspace-action-placement.js";
   import Button from "$ui/shared/button.svelte";
   import Select from "$ui/shared/select.svelte";
 
@@ -145,8 +145,8 @@
 {#if controls && showToolbar}
   <div
     id={toolbarId}
-    data-participant-sticky
-    {@attach pinnedHeight > 0 && observeParticipantStickyRow}
+    data-workspace-sticky
+    {@attach pinnedHeight > 0 && observeWorkspaceStickyRow}
     {dir}
     class={[
       `
