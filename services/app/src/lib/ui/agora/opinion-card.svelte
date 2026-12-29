@@ -29,17 +29,16 @@
         ? "Awaiting review · not visible to participants"
         : "Hidden from participants"}
     </p>
+  {:else if onvote === undefined && voteBreakdown !== undefined}
+    <OpinionVoteBar {voteBreakdown} />
   {:else}
-    {#if onvote !== undefined || voteBreakdown === undefined}<OpinionVoteControls
-        label={text}
-        {activation}
-        {selected}
-        {onvote}
-        {disabled}
-      />{/if}
-    {#if voteBreakdown}<OpinionVoteBar
-        {voteBreakdown}
-        aligned={onvote !== undefined}
-      />{/if}
+    <OpinionVoteControls
+      label={text}
+      {activation}
+      {selected}
+      {onvote}
+      {disabled}
+      {voteBreakdown}
+    />
   {/if}
 </StatementCard>

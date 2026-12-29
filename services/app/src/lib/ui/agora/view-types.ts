@@ -315,6 +315,7 @@ export interface ContentCardProps {
 
 export interface OpinionVoteControlsProps {
   label: string;
+  voteBreakdown?: readonly OpinionVoteBreakdown[];
   selected: OpinionVoteChoice | undefined;
   onvote: ((choice: OpinionVoteChoice) => void) | undefined;
   disabled?: boolean;
@@ -328,7 +329,6 @@ export interface OpinionCardProps extends Omit<
   text: string;
   identity: StatementIdentity;
   edited?: boolean;
-  voteBreakdown?: readonly OpinionVoteBreakdown[];
   visibilityNotice?: "pending" | "hidden";
   actions?: Snippet;
 }
