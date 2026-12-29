@@ -230,21 +230,158 @@ test("leaving a fixed composer asks before discarding and keeps the sent scope",
   expect(writes).toEqual([]);
 });
 
+const garden = {
+  key: "b".repeat(64),
+  projectKey: "b".repeat(64),
+  title: "Jardin partagé",
+  projectTitle: "Jardin partagé",
+  choice: "on",
+  enabled: true,
+  available: true,
+  activity: false,
+} satisfies PostApiV1EmailSettingsReadResponse["items"][number];
+
+test("a confirmed email choice survives a lost save response and failed refresh", async ({
+  page,
+}) => {
+  let writes = 0;
+  let reference: string | undefined;
+  await page.route("**/api/v1/email-settings/save", async (route) => {
+    writes++;
+    reference = z
+      .object({ reference: z.uuid() })
+      .parse(route.request().postDataJSON()).reference;
+    await route.abort();
+  });
+  await page.route("**/api/v1/email-settings/outcome", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({ reference });
+    await route.fulfill({ json: { confirmed: true } });
+  });
+  await page.route("**/api/v1/email-settings/read", async (route) => {
+    if (writes) return route.fulfill({ status: 503, json: {} });
+    await route.fulfill({
+      json: { paused: false, verified: true, items: [garden] },
+    });
+  });
+  await page.goto("/fr/manage?settings=account&accountAction=email-updates");
+  const dialog = page.getByRole("dialog");
+  const project = dialog.getByRole("button", { name: garden.title });
+  await project.click();
+  await dialog.getByRole("radio", { name: fr.email_updates_off }).click();
+  const retry = dialog.getByRole("button", {
+    name: fr.project_create_retry,
+    exact: true,
+  });
+  await expect(retry).toBeVisible();
+  await expect(dialog.getByText(fr.email_done)).toBeVisible();
+  await expect(project).toContainText(fr.email_updates_off);
+  expect(writes).toBe(1);
+});
+
+test("email preferences distinguish unavailable updates from the saved choice", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const title = "Jardin partagé et aménagement des espaces publics du quartier";
+  await page.route("**/api/v1/email-settings/read", (route) =>
+    route.fulfill({
+      json: {
+        paused: false,
+        verified: true,
+        items: [
+          {
+            ...garden,
+            title,
+            projectTitle: title,
+            choice: "off",
+            enabled: false,
+            available: false,
+          },
+        ],
+      } satisfies PostApiV1EmailSettingsReadResponse,
+    }),
+  );
+  await page.goto("/fr/manage?settings=account&accountAction=email-updates");
+  const dialog = page.getByRole("dialog");
+  const row = dialog.getByRole("button", { name: title });
+  await expect(row).toContainText(fr.email_updates_off);
+  await expect(row).toContainText(fr.email_unavailable);
+  const unsubscribe = dialog.getByRole("button", {
+    name: fr.email_unsubscribe_project,
+  });
+  await expect(unsubscribe).toBeHidden();
+  await row.press("Enter");
+  await expect(unsubscribe).toBeVisible();
+  await expect(
+    dialog.getByRole("radio", { name: fr.email_updates_on, exact: true }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole("radio", { name: fr.email_updates_off }),
+  ).toBeChecked();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await row.press("Space");
+  await expect(unsubscribe).toBeHidden();
+});
+
+test("returning from activities restores the project search and keyboard focus", async ({
+  page,
+}) => {
+  const { projectKey, projectTitle } = garden;
+  await page.route("**/api/v1/email-settings/read", (route) => {
+    const { target } = z
+      .object({ target: z.object({ kind: z.string() }) })
+      .parse(route.request().postDataJSON());
+    const group = target.kind === "group";
+    return route.fulfill({
+      json: {
+        paused: false,
+        verified: true,
+        items: [
+          {
+            key: group ? "c".repeat(64) : projectKey,
+            projectKey,
+            projectTitle,
+            title: group ? activity.title : projectTitle,
+            activity: group,
+            choice: group ? "inherit" : "on",
+            enabled: true,
+            available: true,
+          },
+        ],
+      } satisfies PostApiV1EmailSettingsReadResponse,
+    });
+  });
+  await page.goto("/fr/manage?settings=account&accountAction=email-updates");
+  const dialog = page.getByRole("dialog");
+  const search = dialog.getByRole("searchbox", { name: fr.history_search });
+  await search.fill("Jardin");
+  await search.press("Enter");
+  const project = dialog.getByRole("button", { name: projectTitle });
+  await project.press("Enter");
+  await dialog
+    .getByRole("button", { name: fr.project_create_conversations, exact: true })
+    .press("Enter");
+  const back = dialog.getByRole("button", {
+    name: fr.participant_activity_back,
+    exact: true,
+  });
+  await expect(back).toBeFocused();
+  await expect(
+    dialog.getByRole("button", { name: activity.title }),
+  ).toContainText(fr.email_updates_on);
+  await back.press("Enter");
+  await expect(project).toBeFocused();
+  await expect(project).toHaveAttribute("aria-expanded", "true");
+  await expect(search).toHaveValue("Jardin");
+});
+
 test("searching email preferences keeps the pause switch and search field in place", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   const results = Promise.withResolvers<undefined>();
-  const project = {
-    key: "garden",
-    projectKey: "garden",
-    title: "Jardin partagé",
-    projectTitle: "Jardin partagé",
-    choice: "on",
-    enabled: true,
-    available: true,
-    activity: false,
-  } satisfies PostApiV1EmailSettingsReadResponse["items"][number];
   const queries: string[] = [];
   let appliedFilter: string | undefined;
   await page.route("**/api/v1/email-settings/read", async (route) => {
@@ -255,7 +392,7 @@ test("searching email preferences keeps the pause switch and search field in pla
     queries.push(search);
     if (search) await results.promise;
     await route.fulfill({
-      json: { paused: true, verified: true, items: search ? [] : [project] },
+      json: { paused: true, verified: true, items: search ? [] : [garden] },
     });
   });
   await page.goto("/fr/manage?settings=account&accountAction=email-updates");
@@ -263,7 +400,7 @@ test("searching email preferences keeps the pause switch and search field in pla
   const pause = dialog.getByRole("switch", { name: fr.email_pause });
   const search = dialog.getByRole("searchbox", { name: fr.history_search });
   await expect(pause).toBeChecked();
-  await expect(dialog.getByText(project.title)).toBeVisible();
+  await expect(dialog.getByText(garden.title)).toBeVisible();
   await search.click({ trial: true });
   const searchTop = () =>
     search.evaluate((input) => input.getBoundingClientRect().top);
@@ -281,13 +418,13 @@ test("searching email preferences keeps the pause switch and search field in pla
   await expect(dialog.getByText(fr.settings_email_empty)).toBeVisible();
   expect(await searchTop()).toBe(top);
   await search.clear();
-  await expect(dialog.getByText(project.title)).toBeVisible();
+  await expect(dialog.getByText(garden.title)).toBeVisible();
   const filters = dialog.getByRole("button", { name: fr.collection_filters });
   await filters.click();
   const statuses = page.getByRole("radiogroup", { name: fr.collection_status });
   await statuses
     .getByRole("radio", {
-      name: fr.project_create_dynamic_translation_on,
+      name: fr.email_updates_on,
       exact: true,
     })
     .click();

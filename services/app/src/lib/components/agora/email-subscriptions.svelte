@@ -4,7 +4,8 @@
     type InfiniteData,
     useQueryClient,
   } from "@tanstack/svelte-query";
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
+  import { SvelteSet } from "svelte/reactivity";
 
   import type { Client } from "#lib/api/generated/client/index.js";
   import {
@@ -26,6 +27,7 @@
   import Button from "$ui/shared/button.svelte";
   import { collectionFilter } from "$ui/shared/collection-filter.js";
   import CollectionFilters from "$ui/shared/collection-filters.svelte";
+  import Disclosure from "$ui/shared/disclosure.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
@@ -34,6 +36,7 @@
   import Spinner from "$ui/shared/spinner.svelte";
   import type { SegmentedControlItem } from "$ui/shared/view-types.js";
   type Read = PostApiV1EmailSettingsReadData["body"];
+  type Choice = PostApiV1EmailSettingsReadResponse["items"][number]["choice"];
   type Change = PostApiV1EmailSettingsSaveData["body"]["change"];
   let {
     client,
@@ -54,20 +57,34 @@
     lifetime.abort();
   });
   const { signal } = lifetime;
-  let group = $state<string>();
-  let draft = $state("");
-  let search = $state("");
-  let filter = $state<Read["filter"]>("all");
+  const id = $props.id();
+  interface ListState {
+    draft: string;
+    search: string;
+    filter: Read["filter"];
+    expanded: SvelteSet<string>;
+  }
+  function newList(): ListState {
+    return { draft: "", search: "", filter: "all", expanded: new SvelteSet() };
+  }
+  const accountList = $state(newList());
+  let group = $state<{ projectKey: string; list: ListState }>();
+  const list = $derived(group?.list ?? accountList);
   let saving = $state.raw<Change | "check">();
   const busy = $derived(saving !== undefined);
-  let pending = $state<string>();
+  interface Submission {
+    reference: string;
+    change: Change;
+    resume: boolean;
+  }
+  let pending = $state.raw<Submission>();
   let notice = $state("");
 
   const request = $derived({
-    target: group ? { kind: "group", projectKey: group } : target,
+    target: group ? { kind: "group", projectKey: group.projectKey } : target,
     language: displayLanguageCode(getLocale()),
-    filter,
-    search,
+    filter: list.filter,
+    search: list.search,
   } satisfies Read);
   function firstCursor(): string | undefined {
     return undefined;
@@ -121,17 +138,38 @@
   const empty = $derived(
     !!pages && !items.length && !settings.hasNextPage && !showRetry,
   );
-  const filtered = $derived(filter !== "all" || search !== "");
+  const filtered = $derived(list.filter !== "all" || list.search !== "");
   const emptyAccount = $derived(
     empty && request.target.kind === "account" && !filtered,
   );
   const labels = $derived({
-    on: m.project_create_dynamic_translation_on(),
-    off: m.project_create_dynamic_translation_off(),
+    on: m.email_updates_on(),
+    off: m.email_updates_off(),
     inherit: m.email_follow_project(),
   });
+  function applyConfirmed({
+    page,
+    submission: { change, resume },
+  }: {
+    page: PostApiV1EmailSettingsReadResponse;
+    submission: Submission;
+  }): PostApiV1EmailSettingsReadResponse {
+    if (change.kind === "global") return { ...page, paused: change.paused };
+    if (change.value === "inherit") return page;
+    const choice = change.value === "unsubscribe" ? "off" : change.value;
+    return {
+      ...page,
+      paused: resume ? false : page.paused,
+      items: page.items.map((item) =>
+        item.key === change.key &&
+        item.activity === (change.kind === "activity")
+          ? { ...item, choice, enabled: choice === "on" }
+          : item,
+      ),
+    };
+  }
   async function save(change?: Change) {
-    if (busy || (change && pending) || (!change && !pending)) return;
+    if (busy || (change && pending)) return;
     const resume =
       change?.kind === "global"
         ? !change.paused
@@ -143,7 +181,14 @@
       !window.confirm(m.email_unsubscribe_project())
     )
       return;
-    const reference = pending ?? crypto.randomUUID();
+    const submission = change
+      ? { reference: crypto.randomUUID(), change, resume }
+      : pending;
+    if (!submission) return;
+    const { reference } = submission;
+    const owner = userId;
+    const isCurrent = () => !signal.aborted && userId === owner;
+    const queries = { queryKey: ["email-settings", owner] };
     saving = change ?? "check";
     notice = "";
     try {
@@ -171,22 +216,24 @@
             })
           ).data.confirmed,
       });
-      if (signal.aborted) return;
-      pending = confirmed ? undefined : reference;
+      if (!isCurrent()) return;
+      pending = confirmed ? undefined : submission;
       notice = confirmed ? m.email_done() : m.settings_change_unconfirmed();
-      const queries = { queryKey: ["email-settings", userId] };
-      if (confirmed && (change?.kind === "global" || resume)) {
-        const confirmedPaused =
-          change?.kind === "global" ? change.paused : false;
+      if (
+        confirmed &&
+        (submission.change.kind === "global" ||
+          submission.change.value !== "inherit")
+      ) {
+        await cache.cancelQueries(queries);
+        if (!isCurrent()) return;
         cache.setQueriesData<InfiniteData<PostApiV1EmailSettingsReadResponse>>(
           queries,
           (data) =>
             data && {
               ...data,
-              pages: data.pages.map((page) => ({
-                ...page,
-                paused: confirmedPaused,
-              })),
+              pages: data.pages.map((page) =>
+                applyConfirmed({ page, submission }),
+              ),
             },
         );
       }
@@ -197,22 +244,26 @@
       saving = undefined;
     }
   }
-  function show(key?: string) {
-    group = key;
-    draft = "";
-    search = "";
-    filter = "all";
+  function triggerId(key: string) {
+    return `${id}-subscription-${key}`;
+  }
+  async function show(projectKey?: string) {
+    const origin = group?.projectKey;
+    group = projectKey ? { projectKey, list: newList() } : undefined;
     notice = "";
+    await tick();
+    const control = document.getElementById(
+      origin ? triggerId(origin) : `${id}-back`,
+    );
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView({ block: "nearest" });
   }
 </script>
 
 <div class="grid min-w-0 grid-cols-1 gap-4">
   {#if target.kind === "account" && group}
-    <Button
-      variant="neutral"
-      onclick={() => {
-        show();
-      }}>{m.participant_activity_back()}</Button
+    <Button id={`${id}-back`} variant="neutral" onclick={() => void show()}
+      >{m.participant_activity_back()}</Button
     >
   {/if}
   {#if account?.paused === true || (target.kind === "account" && !group && (showRetry || account))}
@@ -232,28 +283,28 @@
     />
   {/if}
   {#if target.kind === "account"}
-    {#if !!group || filtered || !!draft || (account && !emptyAccount)}
+    {#if !!group || filtered || !!list.draft || (account && !emptyAccount)}
       <div class="flex min-w-0 flex-wrap items-center gap-3">
         <SearchForm
           label={group ? m.participant_project_search() : m.history_search()}
           maxlength={200}
-          bind:value={draft}
+          bind:value={list.draft}
           onsubmit={() => {
-            search = draft.trim();
+            list.search = list.draft.trim();
           }}
         />
         <CollectionFilters
           filters={[
             collectionFilter({
               label: m.collection_status(),
-              value: filter,
+              value: list.filter,
               items: [
                 { value: "all", label: m.resources_filter_all() },
                 { value: "on", label: labels.on },
                 { value: "off", label: labels.off },
               ],
               onchange: (next) => {
-                filter = next;
+                list.filter = next;
               },
             }),
           ]}
@@ -298,105 +349,125 @@
   {#each items as item (item.key)}
     {@const choice =
       !item.activity && item.choice === "inherit" ? "off" : item.choice}
-    {@const canEnable = item.available && account?.verified}
-    {@const savingValue =
-      saving !== "check" &&
-      saving?.kind === (item.activity ? "activity" : "project") &&
-      saving.key === item.key
-        ? saving.value
-        : undefined}
-    <article
-      class={[
-        "grid min-w-0 grid-cols-1 gap-2 wrap-anywhere",
-        !standalone && "border-b border-sky-lighter pb-4",
-      ]}
-    >
-      {#if !standalone}
-        <h3 class="font-semibold" dir="auto">{item.title}</h3>
-      {/if}
-      {#if !item.activity}<p class="text-sm text-ink-light"
-          >{m.email_project_default()}</p
-        >{/if}
-      {#if !item.available}<p>{m.email_unavailable()}</p>{/if}
-      <SegmentedControl
-        appearance="list"
-        label={item.title}
-        value={choice}
-        rootProps={{
-          dir: getTextDirection(),
-          readonly: busy || !!pending,
-          "aria-busy":
-            savingValue !== undefined && savingValue !== "unsubscribe",
-        }}
-        items={[
-          {
-            value: "on",
-            label: labels.on,
-            disabled: choice !== "on" && !canEnable,
-          },
-          { value: "off", label: labels.off },
-          ...(item.activity
-            ? [
-                {
-                  value: "inherit",
-                  label:
-                    choice === "inherit"
-                      ? `${labels.inherit} (${item.enabled ? labels.on : labels.off})`
-                      : labels.inherit,
-                },
-              ]
-            : []),
-        ]}
-        onchange={(value: string) => {
-          if (value === "on" && !canEnable) return;
-          if (value === "on" || value === "off")
-            void save({
-              kind: item.activity ? "activity" : "project",
-              key: item.key,
-              value,
-            });
-          else if (item.activity && value === "inherit")
-            void save({ kind: "activity", key: item.key, value });
-        }}
-      >
-        {#snippet itemContent(option: SegmentedControlItem)}
-          <span class="min-w-0">{option.label}</span>
-          {#if savingValue === option.value}
-            <Spinner />
-          {/if}
-        {/snippet}
-      </SegmentedControl>
-      {#if !item.activity}
-        <div
-          class="
-            flex flex-wrap gap-2
-            [&_button]:h-auto [&_button]:min-h-8 [&_button]:max-w-full
-            [&_button]:py-1 [&_button]:whitespace-normal
-            pointer-coarse:[&_button]:min-h-11
-          "
+    {@const current =
+      choice === "inherit"
+        ? m.email_updates_inherited({
+            status: item.enabled ? labels.on : labels.off,
+          })
+        : labels[choice]}
+    {#snippet controls()}
+      {@const canEnable = item.available && account?.verified}
+      {@const savingValue =
+        saving !== "check" &&
+        saving?.kind === (item.activity ? "activity" : "project") &&
+        saving.key === item.key
+          ? saving.value
+          : undefined}
+      {@const options = [
+        {
+          value: "on",
+          label: labels.on,
+          disabled: choice !== "on" && !canEnable,
+        },
+        { value: "off", label: labels.off },
+        ...(item.activity
+          ? [
+              {
+                value: "inherit",
+                label: choice === "inherit" ? current : labels.inherit,
+              } satisfies SegmentedControlItem<Choice>,
+            ]
+          : []),
+      ] satisfies SegmentedControlItem<Choice>[]}
+      <div class="grid min-w-0 grid-cols-1 gap-2 wrap-anywhere">
+        {#if !item.activity}<p class="text-sm text-ink-light"
+            >{m.email_project_default()}</p
+          >{/if}
+        {#if standalone && !item.available}<p>{m.email_unavailable()}</p>{/if}
+        <SegmentedControl
+          appearance="list"
+          label={item.title}
+          value={choice}
+          rootProps={{
+            dir: getTextDirection(),
+            readonly: busy || !!pending,
+            "aria-busy":
+              savingValue !== undefined && savingValue !== "unsubscribe",
+          }}
+          items={options}
+          onchange={(value: Choice) => {
+            if (value === "on" && !canEnable) return;
+            if (item.activity)
+              void save({ kind: "activity", key: item.key, value });
+            else if (value !== "inherit")
+              void save({ kind: "project", key: item.key, value });
+          }}
         >
-          {#if target.kind === "account"}<Button
-              variant="neutral"
-              size="sm"
-              onclick={() => {
-                show(item.key);
-              }}>{m.project_create_conversations()}</Button
-            >{/if}
-          <Button
-            variant="neutral"
-            size="sm"
-            loading={savingValue === "unsubscribe"}
-            disabled={savingValue !== "unsubscribe" && (busy || !!pending)}
-            onclick={() =>
-              void save({
-                kind: "project",
-                key: item.key,
-                value: "unsubscribe",
-              })}>{m.email_unsubscribe_project()}</Button
-          >
-        </div>
-      {/if}
-    </article>
+          {#snippet itemContent(option: SegmentedControlItem<Choice>)}
+            <span class="min-w-0">{option.label}</span>
+            {#if savingValue === option.value}
+              <Spinner />
+            {/if}
+          {/snippet}
+        </SegmentedControl>
+        {#if !item.activity}
+          <div class="flex flex-wrap gap-2">
+            {#if target.kind === "account"}<Button
+                variant="outline"
+                size="control"
+                onclick={() => void show(item.key)}
+                ><span class="whitespace-normal"
+                  >{m.project_create_conversations()}</span
+                ></Button
+              >{/if}
+            <Button
+              variant="quiet"
+              size="control"
+              loading={savingValue === "unsubscribe"}
+              disabled={savingValue !== "unsubscribe" && (busy || !!pending)}
+              onclick={() =>
+                void save({
+                  kind: "project",
+                  key: item.key,
+                  value: "unsubscribe",
+                })}
+              ><span class="whitespace-normal"
+                >{m.email_unsubscribe_project()}</span
+              ></Button
+            >
+          </div>
+        {/if}
+      </div>
+    {/snippet}
+    {#if standalone}
+      {@render controls()}
+    {:else}
+      <article class="min-w-0 border-b border-sky-lighter pb-2">
+        <Disclosure
+          variant="row"
+          heading="h3"
+          triggerId={triggerId(item.key)}
+          label={item.title}
+          bind:open={
+            () => list.expanded.has(item.key),
+            (open: boolean) => {
+              if (open) list.expanded.add(item.key);
+              else list.expanded.delete(item.key);
+            }
+          }
+        >
+          {#snippet summary()}
+            {current}
+            {#if !item.available}
+              <span class="block font-medium text-ink-dark"
+                >{m.email_unavailable()}</span
+              >
+            {/if}
+          {/snippet}
+          {@render controls()}
+        </Disclosure>
+      </article>
+    {/if}
   {/each}
   {#if (settings.isPending || settings.isPlaceholderData) && !showRetry}
     <div
