@@ -51,6 +51,7 @@
       ),
     },
     { label: m.nav_faq(), href: localizeHref("/#faq") },
+    { label: m.nav_partners(), href: localizeHref("/#partners") },
     { label: m.nav_contribute(), href: localizeHref("/contribute") },
   ]);
 </script>

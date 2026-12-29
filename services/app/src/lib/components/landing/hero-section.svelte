@@ -1,14 +1,15 @@
 <script lang="ts">
   import { prefersReducedMotion } from "svelte/motion";
-  import { fade } from "svelte/transition";
 
   import * as m from "#lib/paraglide/messages.js";
+  import { getLocale } from "#lib/paraglide/runtime.js";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
   import AppActions from "./app-actions.svelte";
 
-  const topics = [
+  const isChinese = $derived(["zh-hans", "zh-hant"].includes(getLocale()));
+  const allTopics = [
     m.landing_hero_climate,
     m.landing_hero_roadmaps,
     m.landing_hero_ai,
@@ -16,6 +17,14 @@
     m.landing_hero_community,
     m.landing_hero_research,
   ];
+  const topics = $derived(
+    isChinese
+      ? allTopics.filter(
+          (topic) =>
+            topic !== m.landing_hero_climate && topic !== m.landing_hero_cities,
+        )
+      : allTopics,
+  );
 
   let topicIndex = $state(0);
 
@@ -50,7 +59,15 @@
       <div>
         <h1
           class="
-            text-[clamp(2rem,3vw,2.25rem)] leading-tight font-bold text-balance
+            max-w-[13em] text-[clamp(2rem,3vw,2.25rem)] leading-tight font-bold
+            text-balance
+            max-lg:mx-auto
+            max-sm:text-[min(2rem,calc((100vw-4.5rem)/var(--line-width,11)))]
+            [:lang(ar),:lang(fa)]:max-w-[6.5em]
+            [:lang(ar),:lang(fa),:lang(he),:lang(zh)]:[--line-width:7.5]
+            [:lang(he),:lang(zh)]:max-w-[8em]
+            [:lang(ja),:lang(zh)]:break-keep
+            [&:lang(ru)]:[--line-width:13]
           "
         >
           <GradientText>{m.landing_hero_heading()}</GradientText>
@@ -58,7 +75,8 @@
         <Text
           size="lg"
           class="
-            mt-4
+            mt-4 max-w-[26em] text-balance whitespace-pre-line
+            max-lg:mx-auto
             lg:max-xl:text-base
           "
         >
@@ -68,33 +86,30 @@
             {@const parts = m.landing_hero_intro.parts()}
             <span class="sr-only">{m.landing_hero_description()}</span>
             <span aria-hidden="true">
-              {#each parts as part, position (part)}
+              {#each parts as part (part)}
                 {#if part.type === "text"}
                   {part.value}
                 {:else if part.type === "markup-standalone" && part.name === "topic"}
-                  {#if position < parts.length - 1}
-                    <span class="select-none" {@attach rotateTopics}>
-                      {#key topicIndex}
-                        <em in:fade={{ duration: 300 }}
-                          >{topics[topicIndex]()}</em
-                        >
-                      {/key}
-                    </span>
-                  {:else}
-                    <span class="inline-grid max-w-full" {@attach rotateTopics}>
-                      {#each topics as topic, index (topic)}
-                        <em
-                          class={[
-                            `
-                              col-start-1 row-start-1 select-none
-                              motion-safe:transition-opacity motion-safe:duration-300
-                            `,
-                            index !== topicIndex && "opacity-0",
-                          ]}>{topic()}</em
-                        >
-                      {/each}
-                    </span>
-                  {/if}
+                  <span
+                    class={[
+                      "max-w-full",
+                      isChinese ? "inline-grid text-start" : "grid",
+                    ]}
+                    {@attach rotateTopics}
+                  >
+                    {#each topics as topic, index (topic)}
+                      <em
+                        class={[
+                          `
+                            col-start-1 row-start-1 select-none
+                            motion-safe:transition-opacity
+                            motion-safe:duration-300
+                          `,
+                          index !== topicIndex && "opacity-0",
+                        ]}>{topic()}</em
+                      >
+                    {/each}
+                  </span>
                 {/if}
               {/each}
             </span>

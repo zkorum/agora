@@ -35,33 +35,57 @@
 >
   <HeroSection />
   <section class="text-center" aria-labelledby="coordination-heading">
-    <div class="mx-auto grid max-w-344 grid-cols-1">
-      <div class="z-10 col-start-1 row-start-1 pb-[35%]">
-        <div
-          class="
-            mx-auto max-w-205 px-5 wrap-anywhere
-            sm:px-12
-          "
-        >
+    <div
+      class="
+        mx-auto max-w-344
+        lg:grid lg:grid-cols-1
+      "
+    >
+      <div
+        class="
+          z-10 col-start-1 row-start-1
+          lg:pb-[35%]
+        "
+      >
+        <div class="mx-auto max-w-3xl wrap-anywhere">
           <h2
             id="coordination-heading"
             class="
-              text-[clamp(1.75rem,3vw,2.5rem)] leading-tight font-semibold
-              text-balance text-ink-base
+              text-title-sm leading-tight font-semibold text-balance
+              text-ink-base
+              sm:text-title-md
             "
           >
             <span class="block">{m.landing_coordination_heading()}</span>
             <GradientText>{m.landing_coordination_emphasis()}</GradientText>
           </h2>
-          <Text size="lg" class="mx-auto mt-6 max-w-165 text-pretty">
+          <Text
+            size="lg"
+            class="
+              mx-auto mt-4 max-w-165 text-pretty
+              max-sm:text-base/6
+              sm:mt-6
+            "
+          >
             {m.landing_coordination_description()}
           </Text>
-          <Text size="lg" class="mx-auto mt-3 max-w-165 text-pretty">
+          <Text
+            size="lg"
+            class="
+              mx-auto mt-3 max-w-165 text-pretty
+              max-sm:text-base/6
+            "
+          >
             {m.landing_coordination_resolution()}
           </Text>
         </div>
       </div>
-      <div class="col-start-1 row-start-1 self-end">
+      <div
+        class="
+          col-start-1 row-start-1 self-end
+          max-lg:mt-3
+        "
+      >
         <enhanced:img
           src="#lib/assets/citizens-illustration.png"
           alt=""

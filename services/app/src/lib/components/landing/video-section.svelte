@@ -5,7 +5,7 @@
 
 <section>
   <div class="mx-auto max-w-[1120px]">
-    <div class="overflow-hidden rounded-2xl">
+    <div class="aspect-video overflow-hidden rounded-2xl">
       <LiteYoutube
         videoid="FHpcdHiyCXw"
         videotitle={m.video_title()}
