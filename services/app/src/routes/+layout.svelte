@@ -123,10 +123,18 @@
       return;
     const main = document.getElementById("main-content");
     if (!main) return;
-    // Keep this a focus change, not a navigation (notably on gated routes).
     event.preventDefault();
+    if (!main.hasAttribute("tabindex")) {
+      main.tabIndex = -1;
+      main.addEventListener(
+        "blur",
+        () => {
+          main.removeAttribute("tabindex");
+        },
+        { once: true },
+      );
+    }
     main.focus({ preventScroll: true });
-    // The workspace scrolls inside main; the public site scrolls the page.
     main.scrollTo({ top: 0, behavior: "instant" });
     main.scrollIntoView({ block: "start", behavior: "instant" });
   }

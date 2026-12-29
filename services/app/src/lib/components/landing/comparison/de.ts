@@ -59,13 +59,11 @@ export const de = {
   ownership: "Mehrere Organisationen als Miteigentümerinnen eines Projekts",
   communication: "Teilnehmende auf dem Laufenden halten",
   message: "E-Mail-Updates für Abonnenten schreiben",
-  returnTitle: "Direkter Kontakt.",
-  returnDetail:
-    "In Agora erhalten Abonnenten E-Mails direkt von den Moderierenden und können darauf antworten. Bei Pol.is können Erinnerungs-E-Mails im Abstand von nur zwei Stunden eintreffen und dann trotz neuer Aussagen ausbleiben.",
   optIn: "E-Mail-Updates abonnieren",
-  sending: "Wer entscheidet, wann eine E-Mail verschickt wird?",
-  facilitator: "Die Moderierenden",
-  reminders: "Automatische Erinnerungen je nach Beteiligung",
+  sending: "Wann werden E-Mails verschickt?",
+  facilitator: "Wenn die Moderierenden es entscheiden",
+  reminders:
+    "Automatische Erinnerungen können im Abstand von nur zwei Stunden eintreffen und dann trotz neuer Aussagen ausbleiben.",
   reply: "Mit einer Antwort auf ein Update das Organisationsteam erreichen",
   audience: "Abonnenten mehrerer Aktivitäten gleichzeitig anschreiben",
   unsubscribe: "E-Mail-Updates abbestellen",
@@ -138,7 +136,7 @@ export const de = {
   rates:
     "In manchen Berichtsansichten ja. Für den zugrunde liegenden Wert zählen beide Stimmen gleich.",
   notApplicable: "Nicht zutreffend",
-  limitation: "Einschränkung",
+  limitation: "Zu beachten",
   moderation: "Analyse nach Moderation, Löschung oder Rücknahme einer Stimme",
   consistency: "Wie sorgt Agora für konsistente Ergebnisse?",
   moderationImpact:

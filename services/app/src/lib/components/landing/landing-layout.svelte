@@ -22,7 +22,7 @@
     "
   >
     <Header {hideOnScroll} variant={isResources ? "resources" : "default"} />
-    <main id="main-content" tabindex="-1" class="mt-24 flex-1 scroll-mt-24">
+    <main id="main-content" class="mt-24 flex-1 scroll-mt-24">
       {@render children()}
     </main>
     <Footer showFunding={!isResources} />
