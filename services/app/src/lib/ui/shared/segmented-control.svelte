@@ -18,7 +18,7 @@
 </script>
 
 <RadioGroup.Root
-  orientation="horizontal"
+  orientation={appearance === "list" ? "vertical" : "horizontal"}
   {...rootProps}
   bind:ref
   {disabled}
@@ -27,7 +27,13 @@
   class={[
     appearance !== "unstyled" &&
       appearance !== "stretch" &&
+      appearance !== "list" &&
       "flex w-fit max-w-full flex-wrap items-center",
+    appearance === "list" &&
+      `
+        flex w-full min-w-0 flex-col divide-y divide-sky-lighter overflow-hidden
+        rounded-xl border border-sky-light
+      `,
     appearance === "stretch" &&
       "flex w-full items-stretch rounded-full bg-sky-lighter p-0.5",
     appearance === "underline" && "border-b border-sky-lighter",
@@ -46,12 +52,25 @@
       aria-label={appearance === "icon" ? item.label : undefined}
       class={[
         `
-          inline-flex cursor-pointer items-center justify-center gap-1.75
-          text-sm text-ink-light
-          focus-visible:outline-3 focus-visible:outline-offset-2
-          focus-visible:outline-primary-light
+          inline-flex cursor-pointer items-center text-sm
+          focus-visible:outline-3 focus-visible:outline-primary-light
           disabled:cursor-not-allowed disabled:opacity-60
         `,
+        appearance === "list"
+          ? `
+            min-h-11 w-full justify-start gap-3 px-4 py-2.5 text-start
+            wrap-anywhere whitespace-normal text-ink-dark
+            before:size-4 before:shrink-0 before:rounded-full before:border-2
+            before:border-ink-light before:bg-clip-content before:p-0.5
+            focus-visible:-outline-offset-3
+            aria-checked:bg-ink-dark/5
+            aria-checked:before:border-ink-dark aria-checked:before:bg-ink-dark
+            enabled:aria-[checked=false]:hover:bg-sky-lightest
+          `
+          : `
+            justify-center gap-1.75 text-ink-light
+            focus-visible:outline-offset-2
+          `,
         appearance === "stretch" &&
           `
             min-h-9 flex-1 rounded-full px-2 text-base

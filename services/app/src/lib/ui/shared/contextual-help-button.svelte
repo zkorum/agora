@@ -27,10 +27,12 @@
       focus-visible:outline-2 focus-visible:-outline-offset-2
       focus-visible:outline-primary-base
       disabled:cursor-not-allowed disabled:opacity-60
+      @max-md/contextual-help:min-w-11
     `,
     className,
   ]}
 >
   <span aria-hidden="true" class="icon-[lucide--circle-help] size-3.5 shrink-0"
-  ></span>{m.analysis_learn_more()}
+  ></span>
+  <span class="@max-md/contextual-help:hidden">{m.analysis_learn_more()}</span>
 </Button>

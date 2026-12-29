@@ -1353,6 +1353,10 @@
       {@attach restoreEye}
       variant="neutral"
       size="icon"
+      class="
+        size-11
+        @min-[90rem]/workspace-header:w-auto @min-[90rem]/workspace-header:px-4
+      "
       bind:ref={previewButton}
       aria-haspopup="dialog"
       aria-label={m.activity_preview_title()}
@@ -1360,8 +1364,18 @@
       disabled={!preview.available || editorBusy}
       onclick={() => {
         preview.show();
-      }}><Icon name="eye" /></Button
+      }}
     >
+      <Icon name="eye" />
+      <span
+        class="
+          hidden
+          @min-[90rem]/workspace-header:inline
+        "
+      >
+        {m.activity_preview_title()}
+      </span>
+    </Button>
     <Button
       {@attach restoreSettings}
       href={activitySettings}

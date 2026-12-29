@@ -16,7 +16,7 @@
   const uid = $props.id();
 </script>
 
-<div class="grid gap-2">
+<div class="grid min-w-0 grid-cols-1 gap-2">
   <Label.Root for={id ?? uid}
     ><FieldLabel text={label} required={input.required === true} /></Label.Root
   >
@@ -34,9 +34,10 @@
     }
     class={[
       `
-        max-w-36 rounded-lg border border-sky-lighter bg-sky-white px-4 py-3
+        max-w-36 rounded-lg border border-sky-lighter bg-sky-white py-3
         text-base
         focus-visible:outline-primary-base
+        [:where(&)]:px-4
       `,
       input.class,
     ]}

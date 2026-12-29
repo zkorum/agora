@@ -31,7 +31,11 @@ export function projectSurveyEditImpact({
       questionSlugId: q.id,
       ...surveyChoiceConfig(q),
     })) ?? [];
-  return surveyImpact({ previous: questions(previous), next: questions(next) });
+  return surveyImpact({
+    scope: "project",
+    previous: questions(previous),
+    next: questions(next),
+  });
 }
 
 export function projectSurveysMatch({

@@ -97,13 +97,13 @@
     type ProjectSettingsLink,
     type ProjectSettingsTarget,
   } from "./project-settings-target.js";
-  import ProjectSurveyDialog from "./project-survey-dialog.svelte";
   import {
     pinnedQuestion,
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
   import { createSettingsSectionScroller } from "./settings-section-scroller.js";
   import SettingsSections from "./settings-sections.svelte";
+  import SurveyEditorDialog from "./survey-editor-dialog.svelte";
   import SurveyImpactDialog from "./survey-impact-dialog.svelte";
 
   let {
@@ -695,6 +695,7 @@
         });
         if (
           (impact.required.length ||
+            impact.clearedWriteIns.length ||
             impact.removed.length ||
             (current.survey && impact.optional.length)) &&
           !(await confirmImpact({
@@ -954,7 +955,7 @@
   }
   function stagedProjectSurveyEditor(
     opening: Draft,
-  ): ComponentProps<typeof ProjectSurveyDialog>["editor"] {
+  ): ComponentProps<typeof SurveyEditorDialog>["editor"] {
     return {
       action: "edit",
       scope: "project",
@@ -1007,7 +1008,7 @@
       <p role="status">{m.plural_source_unavailable()}</p>
     {:else}
       {#key `${surveyEditorEpoch}:${inSettings ? "" : page.url.search}`}
-        <ProjectSurveyDialog
+        <SurveyEditorDialog
           initialQuestion={inSettings ? undefined : surveyPin}
           questionSlugIds={opening.baseline.surveyQuestionSlugIds}
           editor={stagedProjectSurveyEditor(opening)}

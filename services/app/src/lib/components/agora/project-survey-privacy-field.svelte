@@ -3,6 +3,7 @@
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
+  import ContextualHelpButton from "$ui/shared/contextual-help-button.svelte";
   import Dialog from "$ui/shared/dialog.svelte";
 
   import { PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD } from "../../../../../shared/src/shared.js";
@@ -18,6 +19,15 @@
   } = $props();
 
   const id = $props.id();
+  const label = $derived(
+    m.project_survey_privacy_label({
+      maxHiddenResponses: formatExactAmount(
+        PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD - 1,
+      ),
+    }),
+  );
+  const showLock = $derived(enabled && !disabled);
+  let helpOpen = $state(false);
   let confirming = $state(false);
 
   function requestChange(next: boolean) {
@@ -27,24 +37,38 @@
   }
 </script>
 
-<div>
+<div
+  class="@container/contextual-help grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2"
+>
   <CheckboxField
     {id}
-    label={m.project_survey_privacy_label({
-      maxHiddenResponses: formatExactAmount(
-        PUBLIC_AGGREGATE_SUPPRESSION_THRESHOLD - 1,
-      ),
-    })}
-    aria-describedby={`${id}-help`}
+    {label}
+    aria-describedby={showLock ? `${id}-lock ${id}-help` : `${id}-help`}
     {disabled}
     bind:checked={() => enabled, requestChange}
   />
-  <div id={`${id}-help`} class="grid gap-1 text-sm text-ink-light">
-    <p>{m.project_survey_privacy_help()}</p>
-    {#if enabled && !disabled}
-      <p>{m.project_survey_privacy_confirm()}</p>
-    {/if}
-  </div>
+  <ContextualHelpButton
+    type="button"
+    topic={label}
+    class="peer disabled:hidden"
+    aria-expanded={helpOpen}
+    aria-controls={`${id}-help`}
+    onclick={() => (helpOpen = !helpOpen)}
+  />
+  {#if showLock}
+    <p id={`${id}-lock`} class="col-span-full text-sm text-ink-light">
+      {m.project_survey_privacy_lock()}
+    </p>
+  {/if}
+  <p
+    id={`${id}-help`}
+    class={[
+      "col-span-full text-sm text-ink-light peer-disabled:block",
+      !helpOpen && "hidden",
+    ]}
+  >
+    {m.project_survey_privacy_help()}
+  </p>
 </div>
 <Dialog
   internal

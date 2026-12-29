@@ -176,7 +176,6 @@ export interface DialogProps {
   footerInset?: "action";
   /** Visual treatment only; the dialog title keeps its semantic heading level. */
   headingRole?: "compact" | "confirmation" | "hidden";
-  /** Full-window practice Preview supplies its own toolbar and exit action. */
   variant?:
     | "editor"
     | "settings"
@@ -184,12 +183,14 @@ export interface DialogProps {
     | "help"
     | "preview"
     | "composer"
+    | "survey-editor"
     | "survey"
     | "survey-question"
     | "reader"
     | "participant-action"
     | "participant-menu"
     | { toolbar: Snippet; exit: Snippet };
+  previewExit?: Snippet;
   /** A local step owns a shallow visit. Routed flows supply their own control. */
   backAction?: Snippet | (DialogVisit & { label: string; id?: string });
   closeLabel?: string;
@@ -227,7 +228,7 @@ export interface SegmentedControlProps {
   value: string;
   onchange: (value: string) => void;
   appearance?:
-    "pill" | "stretch" | "underline" | "unstyled" | "filter" | "icon";
+    "pill" | "stretch" | "underline" | "unstyled" | "filter" | "icon" | "list";
   itemContent?: Snippet<[SegmentedControlItem]>;
   disabled?: boolean;
   rootProps?: Omit<

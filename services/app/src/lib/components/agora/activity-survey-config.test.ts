@@ -1,9 +1,12 @@
 import { expect, test } from "vitest";
 
+import { projectSurveysMatch } from "$logic/agora/project-survey.js";
+
 import {
   finalizeSurveyEdit,
   SurveyPrivacyProtectionError,
 } from "../../../../../shared/src/projectSurvey.js";
+import { surveyImpact } from "../../../../../shared/src/surveyChoice.js";
 import { draftSurveyField } from "./activity-survey-config.js";
 
 type Config = NonNullable<Parameters<typeof draftSurveyField>[0]["source"]>;
@@ -21,6 +24,79 @@ const protectedQuestion: Config["questions"][number] = {
     { optionSlugId: "south", displayOrder: 1, optionText: "South" },
   ],
 };
+
+test("applying an unchanged survey with write-ins disabled leaves it clean", () => {
+  const field = draftSurveyField({
+    source: {
+      questions: [
+        {
+          ...protectedQuestion,
+          options: protectedQuestion.options.map((option) => ({
+            ...option,
+            allowsText: false,
+          })),
+        },
+      ],
+    },
+  });
+  if (!field.survey) throw new Error("Missing survey");
+  const survey = finalizeSurveyEdit({
+    survey: field.survey,
+    confirmedSurvey: field.confirmedSurvey,
+  });
+  expect(projectSurveysMatch({ from: field.confirmedSurvey, to: survey })).toBe(
+    true,
+  );
+});
+
+const questionWithWriteIns = {
+  ...protectedQuestion,
+  options: [
+    { ...protectedQuestion.options[0], allowsText: true },
+    protectedQuestion.options[1],
+  ],
+};
+
+test("retiring a conversation survey preserves write-ins, removing a question clears them", () => {
+  const previous = [questionWithWriteIns];
+  const next = [{ ...protectedQuestion, questionSlugId: "other" }];
+  expect(
+    surveyImpact({ scope: "conversation", previous, next: [] }).clearedWriteIns,
+  ).toEqual([]);
+  expect(
+    surveyImpact({ scope: "conversation", previous, next }).clearedWriteIns,
+  ).toEqual(["Where? — North"]);
+  expect(
+    surveyImpact({ scope: "project", previous, next: [] }).clearedWriteIns,
+  ).toEqual(["Where? — North"]);
+});
+
+test("disabling a saved write-in sends false and warns without invalidating selections", () => {
+  const previous = [questionWithWriteIns];
+  const field = draftSurveyField({ source: { questions: previous } });
+  if (!field.survey) throw new Error("Missing survey");
+  const edited = structuredClone(field.survey);
+  edited.questions[0].options[0].allowsText = false;
+  const survey = finalizeSurveyEdit({
+    survey: edited,
+    confirmedSurvey: field.confirmedSurvey,
+  });
+  const staged = field.stage({ survey, displays: field.displays });
+  if (!staged?.submitted) throw new Error("Missing edit");
+  expect(staged.submitted.questions[0].options[0].allowsText).toBe(false);
+  expect(
+    surveyImpact({
+      scope: "conversation",
+      previous,
+      next: staged.submitted.questions,
+    }),
+  ).toEqual({
+    clearedWriteIns: ["Where? — North"],
+    required: [],
+    optional: [],
+    removed: [],
+  });
+});
 
 test("switching a saved single choice to multiple does not carry over a limit of one", () => {
   const field = draftSurveyField({

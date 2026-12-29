@@ -113,6 +113,9 @@
   );
   const showRetry = $derived(showReadRetry(settings));
   const items = $derived(pages?.flatMap((page) => page.items) ?? []);
+  const standalone = $derived(
+    target.kind === "activity" || target.kind === "project",
+  );
   const empty = $derived(
     !!pages && !items.length && !settings.hasNextPage && !showRetry,
   );
@@ -301,17 +304,20 @@
         ? saving.value
         : undefined}
     <article
-      class="
-        @container grid min-w-0 grid-cols-1 gap-2 border-b border-sky-lighter
-        pb-4 wrap-anywhere
-      "
+      class={[
+        "grid min-w-0 grid-cols-1 gap-2 wrap-anywhere",
+        !standalone && "border-b border-sky-lighter pb-4",
+      ]}
     >
-      <h3 class="font-semibold" dir="auto">{item.title}</h3>
+      {#if !standalone}
+        <h3 class="font-semibold" dir="auto">{item.title}</h3>
+      {/if}
       {#if !item.activity}<p class="text-sm text-ink-light"
           >{m.email_project_default()}</p
         >{/if}
       {#if !item.available}<p>{m.email_unavailable()}</p>{/if}
       <SegmentedControl
+        appearance="list"
         label={item.title}
         value={choice}
         rootProps={{
@@ -319,10 +325,6 @@
           readonly: busy || !!pending,
           "aria-busy":
             savingValue !== undefined && savingValue !== "unsubscribe",
-          class: [
-            "justify-center [&_button]:max-w-full [&_button]:whitespace-normal pointer-coarse:[&_button]:min-h-11",
-            item.activity && "@max-md:rounded-2xl",
-          ],
         }}
         items={[
           {
@@ -356,15 +358,10 @@
         }}
       >
         {#snippet itemContent(option: SegmentedControlItem)}
+          <span class="min-w-0">{option.label}</span>
           {#if savingValue === option.value}
             <Spinner />
-          {:else if choice === option.value}
-            <span
-              class="icon-[lucide--check] size-4 shrink-0"
-              aria-hidden="true"
-            ></span>
           {/if}
-          <span class="min-w-0 wrap-anywhere">{option.label}</span>
         {/snippet}
       </SegmentedControl>
       {#if !item.activity}

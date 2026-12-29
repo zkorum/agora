@@ -1069,7 +1069,7 @@ test("published QV reviews Settings together and confirms a lost save only by re
   // A manager landing directly on Moderation has no cached Setup admission.
   await page.goto(`${setupPath}/moderation`);
   await expect(
-    page.getByRole("button", { name: messages.abuse_reported }),
+    page.getByRole("radio", { name: messages.abuse_reported }),
   ).toBeVisible();
   await openSettings.click();
   await expect(discovery).toBeChecked();
@@ -1079,11 +1079,27 @@ test("published QV reviews Settings together and confirms a lost save only by re
   await page.goto(`${setupPath}/analysis?surveyQuestion=area&surveyVersion=3`);
   await expect(prompt).toHaveValue(original);
   await prompt.fill(correction);
+  const surveyEditor = page.getByRole("dialog", {
+    name: messages.activity_survey_title,
+  });
+  const previewSurvey = surveyEditor.getByRole("button", {
+    name: messages.authoring_preview,
+    exact: true,
+  });
+  await previewSurvey.click();
+  const surveyPreview = page.getByRole("dialog", {
+    name: messages.authoring_preview,
+  });
+  await expect(surveyPreview).toContainText(correction);
+  await surveyPreview
+    .getByRole("button", { name: messages.activity_preview_exit })
+    .click();
+  await expect(previewSurvey).toBeFocused();
+  await expect(prompt).toHaveValue(correction);
   await page
     .getByRole("checkbox", { name: messages.survey_invalidate_question })
     .check();
-  await page
-    .getByRole("dialog", { name: messages.activity_survey_title })
+  await surveyEditor
     .getByRole("button", { name: messages.authoring_done, exact: true })
     .click();
   await discovery.click();

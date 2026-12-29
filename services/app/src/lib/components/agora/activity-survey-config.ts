@@ -72,7 +72,7 @@ export function activitySurveyFromConfig({
           id,
           label: option.optionText,
           textChangeIsSemantic: keys && option.textChangeIsSemantic,
-          allowsText: option.allowsText,
+          allowsText: option.allowsText ? true : undefined,
         })),
       };
       const field: ProjectSurveyQuestion = isSingleChoice(question.constraints)
@@ -254,7 +254,8 @@ export function activitySurveyToConfig({
           return {
             optionSlugId: originalOption?.optionSlugId,
             optionText: option.label,
-            allowsText: option.allowsText,
+            allowsText:
+              option.allowsText ?? (savedOption?.allowsText ? false : undefined),
             displayOrder,
             textChangeIsSemantic: option.textChangeIsSemantic
               ? true

@@ -3,7 +3,6 @@
   import { SvelteSet } from "svelte/reactivity";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { projectSurveyEditImpact } from "$logic/agora/project-survey.js";
   import { createProjectSurveyExample } from "$logic/agora/project-survey-examples.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
@@ -28,41 +27,36 @@
     MAX_LENGTH_SURVEY_OPTION,
     MAX_LENGTH_SURVEY_QUESTION,
   } from "../../../../../shared/src/shared.js";
-  import type { SurveyImpact } from "../../../../../shared/src/surveyChoice.js";
   import type { SurveyGeography } from "../../../../../shared/src/surveyGeography.js";
   import type { ChoiceDisplays } from "./activity-survey-config.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import PreviewExitLabel from "./preview-exit-label.svelte";
   import ProjectSurveyNavigation from "./project-survey-navigation.svelte";
   import ProjectSurveyPreview from "./project-survey-preview.svelte";
   import ProjectSurveyPrivacyField from "./project-survey-privacy-field.svelte";
   import ProjectSurveyProgress from "./project-survey-progress.svelte";
   import { pinnedQuestion } from "./ranking-source-navigation.js";
   import SurveyGeographyEditor from "./survey-geography-editor.svelte";
-  import SurveyImpactDialog from "./survey-impact-dialog.svelte";
   import SurveyMeaningChangeField from "./survey-meaning-change-field.svelte";
+  import SurveyOptionEditor from "./survey-option-editor.svelte";
+  import SurveyQuestionEditor from "./survey-question-editor.svelte";
 
   type SurveyValue = ProjectSurvey | undefined;
   type DraftField =
     ProjectSurveyQuestion | ProjectSurveyQuestion["options"][number];
-  type Editor = { action: "edit" } & (
+  type Editor = {
+    action: "edit";
+    survey: SurveyValue;
+    confirmedSurvey: SurveyValue;
+  } & (
     | {
-        scope: "project";
-        survey: SurveyValue;
-        save: (change: {
-          survey: SurveyValue;
-          expectedSurvey: SurveyValue;
-        }) => Promise<boolean>;
-      }
-    | {
-        scope: "activity";
-        survey: SurveyValue;
-        confirmedSurvey: SurveyValue;
+        scope: "conversation";
+        displays: ChoiceDisplays;
+        saveLabel: string;
         apply: (value: SurveyValue, displays: ChoiceDisplays) => void;
       }
     | {
         scope: "project";
-        survey: SurveyValue;
-        confirmedSurvey: SurveyValue;
         apply: (value: SurveyValue) => void;
         saveOnNavigation: (value: SurveyValue) => Promise<boolean | undefined>;
         discardOnNavigation: () => void;
@@ -74,34 +68,37 @@
   type SurveyControl =
     | Editor
     | { action: "link"; scope: "project"; survey: SurveyValue; href: string }
-    | { action: "view"; scope: "activity" | "project"; survey: SurveyValue };
+    | {
+        action: "view";
+        scope: "conversation";
+        survey: SurveyValue;
+        displays: ChoiceDisplays;
+      };
   let {
     editor,
     dir,
     disabled,
     initialQuestion,
     questionSlugIds,
-    displays,
-    activitySaveLabel,
     lockMessage,
     readFeedback,
   }: {
     editor: SurveyControl;
-    activitySaveLabel?: string;
     lockMessage?: string;
     readFeedback?: Snippet;
     dir: "rtl" | "ltr";
     disabled: boolean;
     initialQuestion?: { questionId: string; version: number };
     questionSlugIds?: Readonly<Record<string, string>>;
-    displays?: ChoiceDisplays;
   } = $props();
   const { scope, survey } = $derived(editor);
+  const actionGroup =
+    "flex min-w-0 flex-wrap [&_button]:min-h-11 [&_button]:min-w-0 [&_button]:max-w-full [&_button]:wrap-anywhere [&_button]:whitespace-normal";
   const readOnly = $derived(editor.action !== "edit");
   const saveDisabled = $derived(disabled || readOnly);
   const questionCount = $derived(survey?.questions.length ?? 0);
-  const stagesProjectSurvey = $derived(
-    editor.action === "edit" && editor.scope === "project" && "apply" in editor,
+  const displays = $derived(
+    editor.scope === "conversation" ? editor.displays : undefined,
   );
   const focusQuestion = $derived(
     pinnedQuestion({ survey, pin: initialQuestion, questionSlugIds }),
@@ -120,10 +117,6 @@
   let opener: HTMLButtonElement | undefined;
   let previewForm = $state.raw<{ canAdvance(): boolean }>();
   let view = $state.raw<View>();
-  let review = $state.raw<{
-    impact: SurveyImpact;
-    saveProject: () => Promise<boolean>;
-  }>();
   const confirmation = $derived(view?.kind === "remove");
   let baseline = $state.raw<{
     editor: Editor;
@@ -131,14 +124,12 @@
     openingQuestions: string;
   }>();
   const stagedProjectEditor = $derived(
-    baseline?.editor.scope === "project" && "apply" in baseline.editor
-      ? baseline.editor
-      : undefined,
+    baseline?.editor.scope === "project" ? baseline.editor : undefined,
   );
   let questions = $state<ProjectSurveyQuestion[]>([]);
-  let choices = $state<ChoiceDisplays>({});
+  const expandedQuestions = new SvelteSet<string>();
+  let choiceDisplays = $state<ChoiceDisplays>({});
   let saveFailed = $state(false);
-  let pending = $state(false);
   // Only controls present at the last attempt should show live validation.
   // Removed questions and options need not stay in the editor's bookkeeping.
   let attemptedFields = $state.raw<WeakSet<DraftField>>();
@@ -197,12 +188,13 @@
       ]),
     ),
   );
-  const formats = $derived([
-    { value: "single", label: m.project_survey_single() },
-    { value: "multiple", label: m.project_survey_multiple() },
-    { value: "geography", label: m.survey_geography() },
-  ] as const);
-  type Format = (typeof formats)[number]["value"];
+  const formats = $derived({
+    single: { value: "single", label: m.project_survey_single() },
+    multiple: { value: "multiple", label: m.project_survey_multiple() },
+    geography: { value: "geography", label: m.survey_geography() },
+  } as const);
+  type Format = keyof typeof formats;
+  const formatItems = $derived(Object.values(formats));
   const examples = $derived([
     { kind: "age", label: m.project_survey_age() },
     { kind: "sexAtBirth", label: m.project_survey_sex_at_birth() },
@@ -228,12 +220,12 @@
     question: ProjectSurveyQuestion;
     value: Format | undefined;
   }) {
-    if (!value || readOnly || pending) return;
+    if (!value || readOnly) return;
     if (!!question.geography !== (value === "geography")) {
       const previous = alternateFormats.get(question);
       alternateFormats.set(question, {
         format: { ...question },
-        display: choices[question.id],
+        display: choiceDisplays[question.id],
       });
       delete question.maxSelections;
       question.minSelections = 1;
@@ -246,15 +238,15 @@
           outside: false,
         };
         question.options = previous?.format.options ?? [];
-        if (displays) choices[question.id] = "dropdown";
+        if (scope === "conversation") choiceDisplays[question.id] = "dropdown";
         return;
       }
       delete question.geography;
       question.options = previous?.format.options ?? [newOption(), newOption()];
-      if (previous?.display) choices[question.id] = previous.display;
+      if (previous?.display) choiceDisplays[question.id] = previous.display;
       else {
-        const { [question.id]: _, ...remaining } = choices;
-        choices = remaining;
+        const { [question.id]: _, ...remaining } = choiceDisplays;
+        choiceDisplays = remaining;
       }
       if (previous?.format.multiple && value === "multiple") {
         question.multiple = true;
@@ -282,7 +274,7 @@
   }
 
   function startPreview(event?: MouseEvent) {
-    if (disabled || pending || view || !survey?.questions.length) return;
+    if (disabled || view || !survey?.questions.length) return;
     if (event?.currentTarget instanceof HTMLButtonElement)
       opener = event.currentTarget;
     view = { kind: "preview", survey, page: 0, fromEditor: false };
@@ -300,20 +292,26 @@
       };
     else if (editor.action === "edit") startEdit();
   });
+  function questionSignature() {
+    return JSON.stringify(
+      questions.map((question) => ({
+        question,
+        display: choiceDisplays[question.id] ?? "auto",
+      })),
+    );
+  }
+
   function startEdit(event?: MouseEvent) {
-    if (disabled || pending || view || editor.action !== "edit") return;
+    if (disabled || view || editor.action !== "edit") return;
     if (event?.currentTarget instanceof HTMLButtonElement)
       opener = event.currentTarget;
-    // The working copy may already include staged activity edits. Compare it
-    // to what was confirmed when editing began, including on save retries.
     questions = survey ? $state.snapshot(survey.questions) : [newQuestion()];
-    choices = { ...displays };
+    if (focusQuestion) expandedQuestions.add(focusQuestion.id);
+    choiceDisplays = { ...displays };
     baseline = {
       editor,
-      confirmedSurvey: $state.snapshot(
-        "confirmedSurvey" in editor ? editor.confirmedSurvey : editor.survey,
-      ),
-      openingQuestions: JSON.stringify({ questions, choices }),
+      confirmedSurvey: $state.snapshot(editor.confirmedSurvey),
+      openingQuestions: questionSignature(),
     };
     view = { kind: "edit" };
     saveFailed = false;
@@ -321,16 +319,18 @@
 
   function close() {
     cancelPaste();
-    review = undefined;
     view = undefined;
     baseline = undefined;
     questions = [];
+    expandedQuestions.clear();
     attemptedFields = undefined;
     saveFailed = false;
   }
 
   async function focusField(fieldId: string) {
     const current = view;
+    if (questions.some(({ id }) => id === fieldId))
+      expandedQuestions.add(fieldId);
     await tick();
     if (view !== current) return;
     const field = document.getElementById(`${id}-${fieldId}`);
@@ -341,8 +341,16 @@
 
   function addQuestion() {
     const question = newQuestion();
+    keepUnfinishedQuestionsOpen();
     questions.push(question);
     void focusField(question.id);
+  }
+
+  function keepUnfinishedQuestionsOpen() {
+    for (const question of questions) {
+      if (question.prompt.trim()) expandedQuestions.delete(question.id);
+      else if (questions.length === 1) expandedQuestions.add(question.id);
+    }
   }
 
   function addOption(question: ProjectSurveyQuestion) {
@@ -411,8 +419,7 @@
 
   function addPastedOptions() {
     const question = pasteTarget;
-    if (!question || pending || readOnly || pasteError || !pastedLabels.length)
-      return;
+    if (!question || readOnly || pasteError || !pastedLabels.length) return;
     const empty = question.options.filter((option) =>
       canFillOption({ question, option }),
     );
@@ -443,7 +450,6 @@
   function addExample(kind: Parameters<typeof createProjectSurveyExample>[0]) {
     const question = createProjectSurveyExample(kind);
     const starter = questions.at(0);
-    // Replace only the untouched initial placeholder, not partially configured questions.
     if (
       !baseline?.editor.survey &&
       questions.length === 1 &&
@@ -459,7 +465,10 @@
       )
     ) {
       questions = [question];
-    } else questions.push(question);
+    } else {
+      keepUnfinishedQuestionsOpen();
+      questions.push(question);
+    }
     void focusField(question.id);
   }
 
@@ -472,7 +481,8 @@
     index: number;
     questionId?: string;
   }) {
-    items.splice(index, 1);
+    const [removed] = items.splice(index, 1);
+    if (!questionId) expandedQuestions.delete(removed.id);
     const next = items.at(index) ?? items.at(-1);
     if (next)
       void focusField(questionId ? `${questionId}-${next.id}` : next.id);
@@ -480,6 +490,8 @@
 
   async function focusInvalidField() {
     const current = view;
+    const firstInvalid = questions.find((_, index) => questionErrors?.[index]);
+    if (firstInvalid) expandedQuestions.add(firstInvalid.id);
     attemptedFields = new WeakSet(
       questions.flatMap((question) => [question, ...question.options]),
     );
@@ -521,9 +533,17 @@
     view?.kind === "remove" || (view?.kind === "preview" && view.fromEditor),
   );
   const surveyTitle = $derived(
-    scope === "activity"
+    scope === "conversation"
       ? m.activity_survey_title()
       : m.project_survey_heading(),
+  );
+  const editHelp = $derived(
+    baseline?.editor.scope === "conversation"
+      ? m.activity_survey_stage_help({
+          done: m.authoring_done(),
+          save: baseline.editor.saveLabel,
+        })
+      : m.project_survey_stage_help(),
   );
 
   function advancePreview() {
@@ -533,99 +553,38 @@
     else back();
   }
 
-  const projectImpact = $derived.by(() => {
-    if (
-      view?.kind !== "edit" ||
-      baseline?.editor.scope !== "project" ||
-      "apply" in baseline.editor ||
-      !parsedDraft.success
-    )
-      return;
-    try {
-      const impact = projectSurveyEditImpact({
-        previous: baseline.confirmedSurvey,
-        next: finalizeSurveyEdit({
-          confirmedSurvey: baseline.confirmedSurvey,
-          survey: parsedDraft.data,
-        }),
-      });
-      if (
-        impact.required.length ||
-        impact.removed.length ||
-        (baseline.confirmedSurvey && impact.optional.length)
-      )
-        return impact;
-    } catch {
-      return "invalid";
-    }
-  });
-  async function save(source: "edit" | "remove" | "review") {
-    if (
-      saveDisabled ||
-      pending ||
-      !baseline ||
-      !view ||
-      (review ? source !== "review" : view.kind !== source)
-    )
-      return false;
+  function applyDraft(source: "edit" | "remove") {
+    if (saveDisabled || !baseline || view?.kind !== source) return false;
     saveFailed = false;
     let survey: SurveyValue;
     if (source === "edit") {
       if (!parsedDraft.success) {
-        await focusInvalidField();
+        void focusInvalidField();
         return false;
       }
       survey = parsedDraft.data;
     }
-    pending = true;
+    const { editor: target, confirmedSurvey } = baseline;
     try {
-      let saveProject: () => Promise<boolean>;
-      if (review) {
-        saveProject = review.saveProject;
-      } else {
-        const { editor: target, confirmedSurvey: expectedSurvey } = baseline;
-        if (target.scope === "activity") {
-          // A ranking selected before the outer settings save must pin the
-          // version that save will confirm, not the pre-edit question version.
-          target.apply(
-            survey &&
-              finalizeSurveyEdit({ confirmedSurvey: expectedSurvey, survey }),
-            $state.snapshot(choices),
-          );
-          return true;
-        }
-        if ("apply" in target) {
-          target.apply(survey);
-          return true;
-        }
-        saveProject = () => target.save({ survey, expectedSurvey });
-        if (projectImpact === "invalid") {
-          saveFailed = true;
-          return false;
-        }
-        if (projectImpact) {
-          review = { impact: projectImpact, saveProject };
-          return false;
-        }
-      }
-      if (await saveProject()) return true;
-      saveFailed = true;
+      if (target.scope === "conversation") {
+        target.apply(
+          survey && finalizeSurveyEdit({ confirmedSurvey, survey }),
+          $state.snapshot(choiceDisplays),
+        );
+      } else target.apply(survey);
+      return true;
     } catch {
       saveFailed = true;
-    } finally {
-      pending = false;
+      return false;
     }
-    return false;
   }
-  async function submit(source: "edit" | "remove" | "review") {
-    if (await save(source)) close();
-    else if (saveFailed && !review) void focusField("error");
+  function submit(source: "edit" | "remove") {
+    if (applyDraft(source)) close();
+    else if (saveFailed) void focusField("error");
   }
   async function saveOnExit(exitingThroughNavigation: boolean) {
     if (saveDisabled) return false;
-    if (!stagedProjectEditor) return save("edit");
-    // Closing just the survey editor never writes. Only the outer leave
-    // decision can commit the full project draft.
+    if (!stagedProjectEditor) return applyDraft("edit");
     if (!exitingThroughNavigation) return undefined;
     if (view?.kind === "remove")
       return stagedProjectEditor.saveOnNavigation(undefined);
@@ -635,7 +594,7 @@
   }
 </script>
 
-{#snippet orderControls(
+{#snippet moveControls(
   name: string,
   index: number,
   length: number,
@@ -645,8 +604,9 @@
     <Button
       variant="quiet"
       size="icon"
+      class="size-11"
       aria-label={m.authoring_move_statement_up({ name })}
-      disabled={index === 0 || pending}
+      disabled={index === 0}
       onclick={() => {
         change(-1);
       }}
@@ -656,8 +616,9 @@
     <Button
       variant="quiet"
       size="icon"
+      class="size-11"
       aria-label={m.authoring_move_statement_down({ name })}
-      disabled={index === length - 1 || pending}
+      disabled={index === length - 1}
       onclick={() => {
         change(1);
       }}
@@ -741,19 +702,23 @@
   </div>
 {/if}
 
+{#snippet previewExit()}
+  <PreviewExitLabel />
+{/snippet}
+
 <EditorDialog
   internal
   reopen={baseline ? startEdit : startPreview}
-  variant={view?.kind === "preview" ? "survey-question" : undefined}
+  variant={view?.kind === "preview" ? "survey-question" : "survey-editor"}
+  previewExit={view?.kind === "preview" ? previewExit : undefined}
   headingRole={confirmation
     ? "confirmation"
-    : view?.kind === "preview" && view.page > 0
+    : view?.kind === "preview"
       ? "hidden"
       : undefined}
   dirty={!!baseline &&
-    (JSON.stringify({ questions, choices }) !== baseline.openingQuestions ||
+    (questionSignature() !== baseline.openingQuestions ||
       (!!stagedProjectEditor && view?.kind === "remove"))}
-  busy={pending}
   saveConfirmation={stagedProjectEditor?.saveConfirmation}
   onNavigationDiscard={stagedProjectEditor?.discardOnNavigation}
   saveOnExit={stagedProjectEditor
@@ -769,10 +734,7 @@
         getErrorMessage: stagedProjectEditor.navigationError,
         navigationOnly: true,
       }
-    : view?.kind === "edit" &&
-        baseline &&
-        (baseline.editor.scope === "activity" || baseline.editor.survey) &&
-        !projectImpact
+    : view?.kind === "edit"
       ? {
           save: saveOnExit,
           validate: () => parsedDraft.success,
@@ -793,25 +755,8 @@
     : view?.kind === "remove"
       ? m.survey_remove()
       : surveyTitle}
-  description={view?.kind === "preview"
-    ? view.page === 0
-      ? m.project_survey_preview_help()
-      : undefined
-    : view?.kind === "edit"
-      ? scope === "activity"
-        ? displays
-          ? m.activity_survey_stage_help({
-              done: m.authoring_done(),
-              save: activitySaveLabel ?? m.activity_survey_save(),
-            })
-          : m.activity_survey_edit_help()
-        : stagesProjectSurvey
-          ? m.project_survey_stage_help()
-          : m.activity_survey_project_help()
-      : undefined}
   closeLabel={m.workspace_dialog_close()}
   footerInset="action"
-  wide={!confirmation}
   bind:open={
     () => view !== undefined,
     (value: boolean) => {
@@ -835,12 +780,6 @@
         }
       }
     },
-    class:
-      view?.kind === "preview"
-        ? undefined
-        : confirmation
-          ? "bg-sky-white"
-          : "h-[min(880px,calc(var(--viewport-height)-32px))] rounded-xl bg-sky-white md:px-8 [&>header]:border-b [&>header]:border-sky-lighter [&>header]:pb-4 [&_[data-dialog-scroll-body]]:flex-1",
     onCloseAutoFocus: (event: Event) => {
       if (view) {
         event.preventDefault();
@@ -865,43 +804,62 @@
     {#if lockMessage}<p role="status">{lockMessage}</p>{/if}
     {@render readFeedback?.()}
   {/if}
-  <!-- Keep native number inputs mounted behind removal confirmation: browsers
-       do not expose partial text such as "-" for reconstruction on Back. -->
   {#if view && baseline}
+    {@const showActionsFirst =
+      !baseline.editor.survey && questions.length === 1}
     <form
       id={`${id}-form`}
       hidden={view.kind !== "edit"}
-      class={["min-w-0 grid-cols-1 gap-4", view.kind === "edit" && "grid"]}
+      class={[
+        "@container/survey min-w-0 grid-cols-1 gap-3 pt-3",
+        view.kind === "edit" && "grid",
+      ]}
       novalidate
-      aria-busy={pending}
-      aria-describedby={`${id}-requirements`}
+      aria-describedby={`${id}-edit-help`}
       onsubmit={(event) => {
         event.preventDefault();
-        void submit("edit");
+        submit("edit");
       }}
     >
       <div class="grid gap-1">
-        <p class="text-sm text-ink-base" id={`${id}-requirements`}>
-          {m.survey_authoring_requirements()}
-        </p>
+        <p id={`${id}-edit-help`} class="text-sm text-ink-light">{editHelp}</p>
         <RequiredFieldsNote />
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="font-medium">{m.project_survey_suggestions()}</span>
-        {#each examples as example (example.kind)}
+      {#snippet questionActions()}
+        <div class={[actionGroup, "items-center gap-2"]}>
           <Button
             variant="neutral"
-            size="sm"
-            class="rounded-full border-0 bg-sky-lightest"
-            disabled={pending || readOnly}
-            onclick={() => {
-              addExample(example.kind);
-            }}
+            size="control"
+            disabled={readOnly}
+            onclick={addQuestion}
           >
-            {example.label}<Icon name="plus" size={14} />
+            <Icon name="plus" size={16} />{m.project_survey_add_question()}
           </Button>
-        {/each}
-      </div>
+          <div
+            role="group"
+            aria-labelledby={`${id}-suggestions`}
+            class="flex min-w-0 flex-wrap items-center gap-2"
+          >
+            <span id={`${id}-suggestions`} class="font-medium"
+              >{m.project_survey_suggestions()}</span
+            >
+            {#each examples as example (example.kind)}
+              <Button
+                variant="neutral"
+                size="control"
+                class="rounded-full"
+                disabled={readOnly}
+                onclick={() => {
+                  addExample(example.kind);
+                }}
+              >
+                {example.label}<Icon name="plus" size={14} />
+              </Button>
+            {/each}
+          </div>
+        </div>
+      {/snippet}
+      {#if showActionsFirst}{@render questionActions()}{/if}
       {#each questions as question, qi (question.id)}
         {@const original = confirmedQuestions.get(question.id)}
         {@const confirmed = original?.question}
@@ -918,407 +876,359 @@
         {@const name = m.project_survey_question({
           number: formatExactAmount(qi + 1),
         })}
-        <fieldset
-          aria-label={name}
-          disabled={pending || readOnly}
-          class="
-            grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-sky-lighter
-            bg-sky-lightest p-4
-            md:gap-4 md:p-6
-          "
-        >
-          {#if scope === "activity" && questions.length > 1}
-            {@render orderControls(name, qi, questions.length, (offset) => {
-              move({
-                items: questions,
-                index: qi,
-                offset,
-                fieldId: question.id,
-              });
-            })}
-          {/if}
-          <div class="relative">
-            <Field
-              label={name}
-              error={promptError}
-              bind:value={
-                () => question.prompt,
-                (prompt: string) => {
-                  question.prompt = prompt;
-                  if (prompt.trim() === confirmed?.prompt.trim())
-                    delete question.textChangeIsSemantic;
-                }
+        {@const format = question.geography
+          ? formats.geography
+          : question.multiple
+            ? formats.multiple
+            : formats.single}
+        {@const expanded =
+          questions.length === 1 || expandedQuestions.has(question.id)}
+        <SurveyQuestionEditor
+          {scope}
+          index={qi}
+          prompt={question.prompt}
+          format={format.label}
+          {expanded}
+          invalid={!!errors}
+          disabled={readOnly}
+          ontoggle={() => {
+            if (expanded) expandedQuestions.delete(question.id);
+            else expandedQuestions.add(question.id);
+          }}
+          onremove={questions.length > 1
+            ? () => {
+                removeItem({ items: questions, index: qi });
               }
-              inputProps={{
-                id: fieldId,
-                maxlength: MAX_LENGTH_SURVEY_QUESTION,
-                required: true,
-              }}
-            />
-            {#if questions.length > 1}
-              <Button
-                variant="quiet"
-                size="icon"
-                class="absolute inset-e-0 -top-2"
-                aria-label={m.project_survey_remove_question({
-                  number: formatExactAmount(qi + 1),
-                })}
-                onclick={() => {
-                  removeItem({ items: questions, index: qi });
-                }}
-                ><span class="icon-[lucide--trash-2] size-4" aria-hidden="true"
-                ></span></Button
-              >
+            : undefined}
+        >
+          {#snippet orderControls()}
+            {#if scope === "conversation"}
+              {@render moveControls(name, qi, questions.length, (offset) => {
+                move({
+                  items: questions,
+                  index: qi,
+                  offset,
+                  fieldId: question.id,
+                });
+              })}
             {/if}
-          </div>
+          {/snippet}
+          <Field
+            label={name}
+            hideLabel={questions.length > 1}
+            error={promptError}
+            bind:value={
+              () => question.prompt,
+              (prompt: string) => {
+                question.prompt = prompt;
+                if (prompt.trim() === confirmed?.prompt.trim())
+                  delete question.textChangeIsSemantic;
+              }
+            }
+            inputProps={{
+              id: fieldId,
+              maxlength: MAX_LENGTH_SURVEY_QUESTION,
+              required: true,
+            }}
+          />
           {#if confirmed && question.prompt.trim() !== confirmed.prompt.trim()}
             <SurveyMeaningChangeField
               label={m.survey_invalidate_question()}
               hint={m.survey_invalidate_question_hint()}
-              disabled={pending}
+              disabled={readOnly}
               bind:textChangeIsSemantic={question.textChangeIsSemantic}
             />
           {/if}
-          <div class="flex flex-wrap items-end gap-x-4 gap-y-1">
-            <div class="w-60 max-w-full min-w-0">
+          <div
+            class="
+              grid min-w-0 grid-cols-1 items-start gap-4
+              @2xl/survey:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]
+              @2xl/survey:grid-rows-[auto_1fr] @2xl/survey:gap-x-5
+              @2xl/survey:gap-y-2
+            "
+          >
+            <div class="grid min-w-0 grid-cols-1 gap-2">
               <Select
                 type="single"
                 variant="field"
                 {dir}
-                disabled={pending || readOnly}
-                items={formats}
+                disabled={readOnly}
+                items={formatItems}
                 label={m.gathering_format_preset()}
                 placeholder={m.gathering_format_preset()}
-                value={question.geography
-                  ? "geography"
-                  : question.multiple
-                    ? "multiple"
-                    : "single"}
+                value={format.value}
                 onValueChange={(value: Format | undefined) => {
                   changeFormat({ question, value });
                 }}
               />
-            </div>
-            {#if displays && !question.geography}
-              <Select
-                type="single"
-                variant="field"
-                {dir}
-                disabled={pending || readOnly}
-                label={m.activity_survey_display()}
-                placeholder={m.activity_survey_auto()}
-                items={[
-                  { value: "auto", label: m.activity_survey_auto() },
-                  { value: "list", label: m.collection_list() },
-                  { value: "dropdown", label: m.activity_survey_dropdown() },
-                ]}
-                value={choices[question.id] ?? "auto"}
-                onValueChange={(value: string | undefined) => {
-                  if (
-                    value === "list" ||
-                    value === "dropdown" ||
-                    value === "auto"
-                  )
-                    choices[question.id] = value;
-                }}
+              {#if scope === "conversation" && !question.geography}
+                <Select
+                  type="single"
+                  variant="field"
+                  {dir}
+                  disabled={readOnly}
+                  label={m.activity_survey_display()}
+                  placeholder={m.activity_survey_auto()}
+                  items={[
+                    { value: "auto", label: m.activity_survey_auto() },
+                    { value: "list", label: m.collection_list() },
+                    { value: "dropdown", label: m.activity_survey_dropdown() },
+                  ]}
+                  value={choiceDisplays[question.id] ?? "auto"}
+                  onValueChange={(value: string | undefined) => {
+                    if (
+                      value === "list" ||
+                      value === "dropdown" ||
+                      value === "auto"
+                    )
+                      choiceDisplays[question.id] = value;
+                  }}
+                />
+              {/if}
+              <CheckboxField
+                label={m.survey_participant_answer_required()}
+                disabled={readOnly}
+                bind:checked={question.required}
               />
-            {/if}
-            <CheckboxField
-              label={m.survey_participant_answer_required()}
-              disabled={pending}
-              bind:checked={question.required}
-            />
-          </div>
-          {#if question.multiple && !question.geography}
-            <fieldset
+              {#if question.multiple && !question.geography}
+                <fieldset class="w-full min-w-0">
+                  <legend class="text-sm font-medium text-ink-dark">
+                    {m.project_survey_selection_limits()}
+                  </legend>
+                  <div
+                    class="
+                      grid grid-cols-2 items-end gap-3 pt-2 text-sm
+                      wrap-anywhere text-ink-base
+                    "
+                  >
+                    <NumberField
+                      label={m.project_survey_limit_min()}
+                      class="
+                        min-h-11 w-full min-w-0 px-2.5 text-base
+                        aria-invalid:border-red-darkest
+                      "
+                      required
+                      min={1}
+                      max={question.options.length}
+                      step={1}
+                      aria-invalid={invalidMin || undefined}
+                      aria-describedby={invalidMin
+                        ? `${fieldId}-limits-error`
+                        : undefined}
+                      value={displayLimit(question.minSelections)}
+                      oninput={(event: LimitInputEvent) => {
+                        question.minSelections =
+                          event.currentTarget.valueAsNumber;
+                      }}
+                    />
+                    <NumberField
+                      label={m.project_survey_limit_max()}
+                      class="
+                        min-h-11 w-full min-w-0 px-2.5 text-base
+                        aria-invalid:border-red-darkest
+                      "
+                      placeholder={m.project_survey_no_limit()}
+                      min={displayLimit(question.minSelections) ?? 1}
+                      max={question.options.length}
+                      step={1}
+                      aria-invalid={invalidMax || undefined}
+                      aria-describedby={invalidMax
+                        ? `${fieldId}-limits-error`
+                        : undefined}
+                      value={displayLimit(question.maxSelections)}
+                      oninput={(event: LimitInputEvent) => {
+                        question.maxSelections = readMaximum(
+                          event.currentTarget,
+                        );
+                      }}
+                    />
+                  </div>
+                  {#if invalidMin || invalidMax}
+                    {@render fieldError(
+                      `${fieldId}-limits-error`,
+                      m.project_survey_limits_invalid(),
+                    )}
+                  {/if}
+                </fieldset>
+              {/if}
+            </div>
+            <div
               class="
-                w-full max-w-xs min-w-0 rounded-lg border border-sky-lighter
-                px-3 pb-3
+                @container/answers grid min-w-0 grid-cols-1 gap-2 border-t
+                border-sky-lighter pt-3
+                @2xl/survey:row-span-2 @2xl/survey:border-t-0 @2xl/survey:pt-0
               "
             >
-              <legend class="px-1 text-sm font-medium text-ink-dark">
-                {m.project_survey_selection_limits()}
-              </legend>
-              <div
-                class="
-                  grid grid-cols-2 items-end gap-3 pt-2 text-sm wrap-anywhere
-                  text-ink-base
-                  [&_input]:px-2.5
-                "
-              >
-                <NumberField
-                  label={m.project_survey_limit_min()}
-                  class="
-                    min-h-11 w-full min-w-0 text-base
-                    aria-invalid:border-red-darkest
-                  "
-                  required
-                  min={1}
-                  max={question.options.length}
-                  step={1}
-                  aria-invalid={invalidMin || undefined}
-                  aria-describedby={invalidMin
-                    ? `${fieldId}-limits-error`
-                    : undefined}
-                  value={displayLimit(question.minSelections)}
-                  oninput={(event: LimitInputEvent) => {
-                    question.minSelections = event.currentTarget.valueAsNumber;
+              {#if question.geography}
+                <SurveyGeographyEditor
+                  {dir}
+                  disabled={readOnly}
+                  geography={question.geography}
+                  invalid={!!errors?.geography || !!errors?.options}
+                  onapply={(configuration: SurveyGeography) => {
+                    question.geography = configuration;
+                    question.options = [];
                   }}
                 />
-                <NumberField
-                  label={m.project_survey_limit_max()}
-                  class="
-                    min-h-11 w-full min-w-0 text-base
-                    aria-invalid:border-red-darkest
-                  "
-                  placeholder={m.project_survey_no_limit()}
-                  min={displayLimit(question.minSelections) ?? 1}
-                  max={question.options.length}
-                  step={1}
-                  aria-invalid={invalidMax || undefined}
-                  aria-describedby={`${fieldId}-max-hint${invalidMax ? ` ${fieldId}-limits-error` : ""}`}
-                  value={displayLimit(question.maxSelections)}
-                  oninput={(event: LimitInputEvent) => {
-                    question.maxSelections = readMaximum(event.currentTarget);
-                  }}
-                />
-              </div>
-              <p class="mt-1 text-sm text-ink-light" id={`${fieldId}-max-hint`}>
-                {m.project_survey_max_hint()}
-              </p>
-              {#if invalidMin || invalidMax}
-                {@render fieldError(
-                  `${fieldId}-limits-error`,
-                  m.project_survey_limits_invalid(),
-                )}
-              {/if}
-            </fieldset>
-          {/if}
-          <ProjectSurveyPrivacyField
-            {dir}
-            disabled={pending ||
-              readOnly ||
-              confirmed?.isPublicAggregateSuppressionEnabled === true}
-            bind:enabled={question.isPublicAggregateSuppressionEnabled}
-          />
-          {#if question.geography}
-            <SurveyGeographyEditor
-              {dir}
-              disabled={pending || readOnly}
-              geography={question.geography}
-              invalid={!!errors?.geography || !!errors?.options}
-              onapply={(configuration: SurveyGeography) => {
-                question.geography = configuration;
-                question.options = [];
-              }}
-            />
-          {:else}
-            <FieldLabel
-              text={m.project_survey_answer_options()}
-              size="base"
-              required
-            />
-            {#each question.options as option, oi (option.id)}
-              {@const confirmedOption = original?.optionsById.get(option.id)}
-              {@const optionName = m.project_survey_option({
-                number: formatExactAmount(oi + 1),
-              })}
-              {@const optionId = `${fieldId}-${option.id}`}
-              {@const clearWarningId =
-                confirmedOption?.allowsText && !option.allowsText
-                  ? `${optionId}-clear-warning`
-                  : undefined}
-              {@const optionError = surveyTextError({
-                field: "label",
-                issue: attemptedFields?.has(option)
-                  ? errors?.options?.items?.[oi]?.properties?.label?.errors[0]
-                  : undefined,
-              })}
-              <div class="flex items-center gap-1">
-                <div
-                  class="
-                    relative min-w-0 flex-1
-                    [&_label]:sr-only
-                  "
-                >
-                  <Field
-                    label={optionName}
-                    placeholder={optionName}
-                    bind:value={
-                      () => option.label,
-                      (label: string) => {
-                        option.label = label;
-                        if (label.trim() === confirmedOption?.label.trim())
-                          delete option.textChangeIsSemantic;
-                      }
-                    }
-                    inputProps={{
-                      id: optionId,
-                      "aria-invalid": optionError ? true : undefined,
-                      "aria-describedby": optionError
-                        ? `${optionId}-error`
-                        : undefined,
-                      class: "ps-11 pe-12",
-                      maxlength: MAX_LENGTH_SURVEY_OPTION,
-                      onpaste: (event: ClipboardEvent) => {
-                        if (!canFillOption({ question, option })) return;
-                        const text = event.clipboardData?.getData("text/plain");
-                        if (!text || !/[\r\n]/.test(text.trim())) return;
-                        event.preventDefault();
-                        pasteText = text;
-                        pasteTarget = question;
-                      },
-                      required: true,
-                    }}
-                  />
-                  <span
-                    aria-hidden="true"
-                    class={[
-                      `
-                        pointer-events-none absolute inset-s-4 top-1/2 size-5
-                        -translate-y-1/2 border border-sky-base
-                      `,
-                      question.multiple ? `rounded-sm` : `rounded-full`,
-                    ]}
-                  ></span>
-                  {#if question.options.length > 2}
-                    <Button
-                      variant="quiet"
-                      size="icon"
-                      class="absolute inset-e-1 top-1/2 -translate-y-1/2"
-                      aria-label={m.project_survey_remove_option({
-                        number: formatExactAmount(oi + 1),
-                      })}
-                      onclick={() => {
-                        removeItem({
-                          items: question.options,
-                          index: oi,
-                          questionId: question.id,
-                        });
-                      }}
-                      ><span
-                        class="icon-[lucide--trash-2] size-4"
-                        aria-hidden="true"
-                      ></span></Button
-                    >
-                  {/if}
-                </div>
-                {#if scope === "activity"}
-                  {@render orderControls(
-                    optionName,
-                    oi,
-                    question.options.length,
-                    (offset) => {
-                      move({
-                        items: question.options,
-                        index: oi,
-                        offset,
-                        fieldId: `${question.id}-${option.id}`,
-                      });
-                    },
-                  )}
-                {/if}
-              </div>
-              {#if optionError}
-                {@render fieldError(`${optionId}-error`, optionError)}
-              {/if}
-              <div class="-mt-2 min-w-0 ps-4 text-sm wrap-anywhere">
-                <CheckboxField
-                  label={m.survey_allow_option_text()}
-                  aria-label={`${m.survey_allow_option_text()} · ${optionName}`}
-                  aria-describedby={clearWarningId}
-                  disabled={pending}
-                  bind:checked={
-                    () => option.allowsText ?? false,
-                    (checked: boolean) => {
-                      // Dirty tracking distinguishes an omitted flag from false.
-                      if (!checked && confirmedOption?.allowsText === undefined)
-                        delete option.allowsText;
-                      else option.allowsText = checked;
-                    }
-                  }
-                />
-                {#if clearWarningId}
+              {:else}
+                <FieldLabel text={m.project_survey_answer_options()} required />
+                {#if !question.options.some((option) => option.allowsText)}
                   <p
-                    id={clearWarningId}
-                    role="status"
-                    class="ps-7 text-red-darkest"
+                    class="
+                      hidden items-center gap-2 text-sm text-ink-light
+                      pointer-coarse:flex
+                    "
                   >
-                    {m.survey_option_text_clear_warning()}
+                    <span
+                      class="icon-[lucide--text-cursor-input] size-5 shrink-0"
+                      aria-hidden="true"
+                    ></span>
+                    {m.survey_allow_option_text()}
                   </p>
                 {/if}
-              </div>
-              {#if confirmedOption && option.label.trim() !== confirmedOption.label.trim()}
-                <SurveyMeaningChangeField
-                  label={m.survey_invalidate_option()}
-                  hint={m.survey_invalidate_option_hint()}
-                  disabled={pending}
-                  bind:textChangeIsSemantic={option.textChangeIsSemantic}
-                />
+                {#each question.options as option, oi (option.id)}
+                  {@const confirmedOption = original?.optionsById.get(
+                    option.id,
+                  )}
+                  {@const optionName = m.project_survey_option({
+                    number: formatExactAmount(oi + 1),
+                  })}
+                  {@const optionId = `${fieldId}-${option.id}`}
+                  {@const optionError = surveyTextError({
+                    field: "label",
+                    issue: attemptedFields?.has(option)
+                      ? errors?.options?.items?.[oi]?.properties?.label
+                          ?.errors[0]
+                      : undefined,
+                  })}
+                  <SurveyOptionEditor
+                    bind:option={question.options[oi]}
+                    {confirmedOption}
+                    {optionId}
+                    index={oi}
+                    multiple={question.multiple}
+                    disabled={readOnly}
+                    error={optionError}
+                    onpaste={(event: ClipboardEvent) => {
+                      if (!canFillOption({ question, option })) return;
+                      const text = event.clipboardData?.getData("text/plain");
+                      if (!text || !/[\r\n]/.test(text.trim())) return;
+                      event.preventDefault();
+                      pasteText = text;
+                      pasteTarget = question;
+                    }}
+                    onremove={question.options.length > 2
+                      ? () => {
+                          removeItem({
+                            items: question.options,
+                            index: oi,
+                            questionId: question.id,
+                          });
+                        }
+                      : undefined}
+                  >
+                    {#snippet orderControls()}
+                      {#if scope === "conversation"}
+                        {@render moveControls(
+                          optionName,
+                          oi,
+                          question.options.length,
+                          (offset) => {
+                            move({
+                              items: question.options,
+                              index: oi,
+                              offset,
+                              fieldId: `${question.id}-${option.id}`,
+                            });
+                          },
+                        )}
+                      {/if}
+                    {/snippet}
+                  </SurveyOptionEditor>
+                {/each}
+                <div class={[actionGroup, "gap-2"]}>
+                  <Button
+                    variant="neutral"
+                    size="control"
+                    onclick={() => {
+                      addOption(question);
+                    }}
+                  >
+                    <Icon
+                      name="plus"
+                      size={16}
+                    />{m.project_survey_add_option()}
+                  </Button>
+                  <Button
+                    variant="neutral"
+                    size="control"
+                    onclick={() => {
+                      addOther(question);
+                    }}
+                  >
+                    <Icon name="plus" size={16} />{m.survey_add_other()}
+                  </Button>
+                  <Button
+                    variant="neutral"
+                    size="control"
+                    aria-haspopup="dialog"
+                    onclick={() => {
+                      pasteTarget = question;
+                    }}
+                  >
+                    {m.survey_paste_options()}
+                  </Button>
+                </div>
               {/if}
-            {/each}
-            <div class="flex flex-wrap gap-2">
-              <Button
-                variant="neutral"
-                size="control"
-                onclick={() => {
-                  addOption(question);
-                }}
-              >
-                <Icon name="plus" size={16} />{m.project_survey_add_option()}
-              </Button>
-              <Button
-                variant="neutral"
-                size="control"
-                onclick={() => {
-                  addOther(question);
-                }}
-              >
-                <Icon name="plus" size={16} />{m.survey_add_other()}
-              </Button>
-              <Button
-                variant="neutral"
-                size="control"
-                aria-haspopup="dialog"
-                onclick={() => {
-                  pasteTarget = question;
-                }}
-              >
-                {m.survey_paste_options()}
-              </Button>
             </div>
-          {/if}
-        </fieldset>
+            <div class="min-w-0">
+              <ProjectSurveyPrivacyField
+                {dir}
+                disabled={readOnly ||
+                  confirmed?.isPublicAggregateSuppressionEnabled === true}
+                bind:enabled={question.isPublicAggregateSuppressionEnabled}
+              />
+            </div>
+          </div>
+        </SurveyQuestionEditor>
       {/each}
-      <div class="flex flex-wrap gap-2">
-        <Button
-          variant="neutral"
-          size="control"
-          disabled={pending || readOnly}
-          onclick={addQuestion}
-        >
-          <Icon name="plus" size={16} />{m.project_survey_add_question()}
-        </Button>
+      {#if !showActionsFirst}{@render questionActions()}{/if}
+      <div class={[actionGroup, "items-center justify-between gap-4"]}>
         <Button
           id={`${id}-open-preview`}
           variant="neutral"
-          size="control"
-          disabled={pending}
+          size="icon"
+          class="
+            size-11
+            @2xl/survey:w-auto @2xl/survey:px-4
+          "
+          aria-label={m.authoring_preview()}
+          title={m.authoring_preview()}
           onclick={preview}
         >
-          {m.authoring_preview()}
+          <Icon name="eye" />
+          <span
+            class="
+              hidden
+              @2xl/survey:inline
+            "
+          >
+            {m.activity_preview_title()}
+          </span>
         </Button>
         {#if baseline.editor.survey}
           <Button
             id={`${id}-open-remove`}
             variant="danger"
             size="control"
-            disabled={pending || readOnly}
+            disabled={readOnly}
             onclick={() => {
               view = { kind: "remove" };
               saveFailed = false;
               void focusField("remove");
-            }}>{m.survey_remove()}</Button
+            }}
+            ><span class="icon-[lucide--trash-2] size-4" aria-hidden="true"
+            ></span>{m.survey_remove()}</Button
           >
         {/if}
       </div>
@@ -1338,7 +1248,7 @@
     <div class="pt-2">
       <ProjectSurveyPreview
         bind:this={previewForm}
-        displays={view.fromEditor ? choices : displays}
+        displays={view.fromEditor ? choiceDisplays : displays}
         question={view.survey.questions.at(view.page)}
         page={view.page}
         {id}
@@ -1347,11 +1257,16 @@
       />
     </div>
   {:else if view?.kind === "remove"}
-    <p id={`${id}-remove`} tabindex="-1" class="mt-4"
-      >{scope === "activity"
-        ? m.activity_survey_remove_confirm()
-        : m.project_survey_remove_confirm()}</p
-    >
+    <div id={`${id}-remove`} tabindex="-1" class="grid gap-2">
+      <p
+        >{scope === "conversation"
+          ? m.activity_survey_remove_confirm()
+          : m.project_survey_remove_confirm()}</p
+      >
+      {#if stagedProjectEditor}
+        <p class="text-sm text-ink-light">{m.project_survey_stage_help()}</p>
+      {/if}
+    </div>
   {/if}
   <Dialog
     internal
@@ -1388,26 +1303,14 @@
       <Button
         variant="solid"
         size="control"
-        disabled={pending || readOnly || !!pasteError || !pastedLabels.length}
+        disabled={readOnly || !!pasteError || !pastedLabels.length}
         onclick={addPastedOptions}
       >
         {m.survey_add_options({ count: pastedLabels.length })}
       </Button>
     {/snippet}
   </Dialog>
-  <SurveyImpactDialog
-    scope="project"
-    impact={review?.impact}
-    {pending}
-    disabled={saveDisabled}
-    error={saveFailed ? m.project_survey_save_error() : undefined}
-    oncancel={() => {
-      review = undefined;
-      saveFailed = false;
-    }}
-    onconfirm={() => submit("review")}
-  />
-  {#if saveFailed && !review}
+  {#if saveFailed}
     <p
       id={`${id}-error`}
       tabindex="-1"
@@ -1419,11 +1322,8 @@
   {/if}
   {#snippet footer(requestClose)}
     {#if view?.kind === "edit"}
-      <Button
-        variant="neutral"
-        size="control"
-        disabled={pending}
-        onclick={requestClose}>{m.project_create_cancel()}</Button
+      <Button variant="neutral" size="control" onclick={requestClose}
+        >{m.project_create_cancel()}</Button
       >
       <Button
         type="submit"
@@ -1432,14 +1332,9 @@
         disabled={saveDisabled}
         variant="solid"
         size="control"
-        loading={pending}
-        >{stagesProjectSurvey
+        >{stagedProjectEditor
           ? m.project_survey_apply()
-          : scope === "activity"
-            ? m.authoring_done()
-            : baseline?.editor.survey
-              ? m.project_survey_save()
-              : m.project_survey_create()}</Button
+          : m.authoring_done()}</Button
       >
     {:else if view?.kind === "preview"}
       {@const current = view}
@@ -1455,18 +1350,18 @@
         }}
       />
     {:else if view?.kind === "remove"}
-      <Button variant="neutral" size="control" disabled={pending} onclick={back}
+      <Button variant="neutral" size="control" onclick={back}
         >{m.project_survey_back()}</Button
       >
       <Button
         variant="danger"
         size="control"
-        loading={pending}
-        onclick={() => submit("remove")}
+        onclick={() => {
+          submit("remove");
+        }}
         disabled={saveDisabled}
-        >{stagesProjectSurvey
-          ? m.project_survey_apply()
-          : m.survey_remove()}</Button
+        ><span class="icon-[lucide--trash-2] size-4" aria-hidden="true"
+        ></span>{m.survey_remove()}</Button
       >
     {/if}
   {/snippet}
