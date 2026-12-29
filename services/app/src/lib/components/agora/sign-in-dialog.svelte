@@ -152,7 +152,9 @@
   const phoneAvailable = $derived(countries.length > 0);
   const methodItems = $derived([
     { value: "email", label: m.email_label() },
-    ...(phoneAvailable ? [{ value: "phone", label: m.auth_phone() }] : []),
+    ...(phoneAvailable
+      ? [{ value: "phone" as const, label: m.auth_phone() }]
+      : []),
   ] as const);
   // The entry defaults back to email when the available methods change.
   // A challenge already issued to a recipient does not follow that choice.
@@ -970,9 +972,7 @@
             items={methodItems}
             value={entryMethod}
             disabled={busy}
-            onchange={(value: string) => {
-              if (value === "email" || value === "phone") changeMethod(value);
-            }}
+            onchange={changeMethod}
           />
         {/if}
         {#if entryMethod === "email"}

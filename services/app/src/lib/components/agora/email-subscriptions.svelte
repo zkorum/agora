@@ -24,6 +24,8 @@
   import { getLocale, getTextDirection } from "#lib/paraglide/runtime.js";
   import { displayLanguageCode } from "$logic/shared/display-language.js";
   import Button from "$ui/shared/button.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
+  import CollectionFilters from "$ui/shared/collection-filters.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
   import SearchForm from "$ui/shared/search-form.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
@@ -127,7 +129,6 @@
     on: m.project_create_dynamic_translation_on(),
     off: m.project_create_dynamic_translation_off(),
     inherit: m.email_follow_project(),
-    all: m.resources_filter_all(),
   });
   async function save(change?: Change) {
     if (busy || (change && pending) || (!change && !pending)) return;
@@ -241,20 +242,21 @@
             search = draft.trim();
           }}
         />
-        <SegmentedControl
-          appearance="filter"
-          label={m.collection_filter()}
-          rootProps={{ dir: getTextDirection() }}
-          value={filter}
-          items={[
-            { value: "all", label: labels.all },
-            { value: "on", label: labels.on },
-            { value: "off", label: labels.off },
+        <CollectionFilters
+          filters={[
+            collectionFilter({
+              label: m.collection_status(),
+              value: filter,
+              items: [
+                { value: "all", label: m.resources_filter_all() },
+                { value: "on", label: labels.on },
+                { value: "off", label: labels.off },
+              ],
+              onchange: (next) => {
+                filter = next;
+              },
+            }),
           ]}
-          onchange={(value: string) => {
-            if (value === "all" || value === "on" || value === "off")
-              filter = value;
-          }}
         />
       </div>
     {/if}

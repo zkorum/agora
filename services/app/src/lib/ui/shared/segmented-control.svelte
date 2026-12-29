@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="Value extends string">
   import { RadioGroup } from "bits-ui";
 
   import { formatAmount } from "$logic/shared/format-amount.js";
@@ -14,7 +14,13 @@
     rootProps = {},
     ref = $bindable(null),
     itemContent,
-  }: SegmentedControlProps = $props();
+  }: SegmentedControlProps<Value> = $props();
+
+  function select(next: string) {
+    if (disabled || rootProps.readonly || next === value) return;
+    const item = items.find((item) => item.value === next);
+    if (item && !item.disabled) onchange(item.value);
+  }
 </script>
 
 <RadioGroup.Root
@@ -22,7 +28,7 @@
   {...rootProps}
   bind:ref
   {disabled}
-  bind:value={() => value, onchange}
+  bind:value={() => value, select}
   aria-label={label}
   class={[
     appearance !== "unstyled" &&
@@ -36,9 +42,8 @@
       `,
     appearance === "stretch" &&
       "flex w-full items-stretch rounded-full bg-sky-lighter p-0.5",
-    appearance === "underline" && "border-b border-sky-lighter",
-    (appearance === "filter" || appearance === "pill") && "gap-1",
-    appearance === "pill" && "rounded-full bg-sky-lighter p-0.75",
+    appearance === "underline" && "min-w-0 border-b border-sky-lighter",
+    appearance === "pill" && "gap-1 rounded-full bg-sky-lighter p-0.75",
     appearance === "icon" &&
       "gap-0.5 rounded-lg border border-sky-lighter bg-sky-white p-1",
     rootProps.class,
@@ -86,14 +91,10 @@
           `,
         appearance === "underline" &&
           `
-            border-b-2 border-transparent bg-transparent px-3 py-2.25
-            aria-checked:border-primary-base aria-checked:text-ink-dark
-          `,
-        appearance === "filter" &&
-          `
-            rounded-full bg-sky-lighter px-3.5 py-1.5
-            aria-checked:bg-primary-base aria-checked:text-sky-white
-            aria-checked:shadow-[0_1px_3px_#33323808]
+            min-h-11 max-w-full flex-wrap border-b-2 border-transparent px-2.5
+            py-2 wrap-anywhere whitespace-normal
+            hover:text-ink-darker
+            aria-checked:border-current aria-checked:text-ink-darker
           `,
         appearance === "pill" &&
           `

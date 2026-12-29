@@ -4,7 +4,11 @@
   import agoraBgGradient from "#lib/assets/agora-bg-gradient.png";
   import resourcesHeroIllustration from "#lib/assets/resources-hero-illustration.png";
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import {
+    getLocale,
+    getTextDirection,
+    localizeHref,
+  } from "#lib/paraglide/runtime.js";
   import { goto, snapshot } from "$app/navigation";
   import { page } from "$app/state";
   import { comparisonMessages } from "$components/landing/faq-comparison-content.js";
@@ -12,11 +16,10 @@
     ResourcePostMeta,
     ResourceType,
   } from "$logic/landing/resource-types.js";
-  import { formatAmount } from "$logic/shared/format-amount.js";
   import { formatResourceDate } from "$logic/shared/resource-date.js";
-  import Button from "$ui/shared/button.svelte";
   import GradientButton from "$ui/shared/gradient-button.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
+  import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import Text from "$ui/shared/text.svelte";
 
   import ExampleCounts from "./example-counts.svelte";
@@ -228,42 +231,20 @@
       <GradientText>{m.resources_recent()}</GradientText>
     </Text>
 
-    <div
-      class="
-        mb-14 flex flex-wrap justify-center gap-3
-        sm:gap-4
-      "
-      role="group"
-      aria-label={m.resources_filter_label()}
-    >
-      {#each resourceFilters as filter (filter.value)}
-        <Button
-          variant="unstyled"
-          type="button"
-          aria-pressed={selectedType === filter.value}
-          onclick={() => {
-            selectType(filter.value);
-          }}
-          class="
-            inline-flex min-h-11 max-w-full cursor-pointer items-center gap-2
-            rounded-full border px-4 py-2 text-sm font-semibold wrap-anywhere
-            transition-colors
-            hover:border-primary-base hover:bg-sky-lightest
-            focus-visible:ring-2 focus-visible:ring-primary-base
-            focus-visible:ring-offset-2
-            aria-pressed:border-primary-base aria-pressed:bg-sky-lightest
-            aria-pressed:text-primary-base
-          "
-        >
-          <span>{filter.label}</span>
-          <span
-            class="rounded-full bg-white/80 px-2 py-0.5 text-xs text-ink-light"
-          >
-            {formatAmount(getFilterCount(filter.value))}
-          </span>
-        </Button>
-      {/each}
-    </div>
+    <SegmentedControl
+      appearance="underline"
+      label={m.resources_filter_label()}
+      rootProps={{
+        dir: getTextDirection(),
+        class: "mx-auto mb-14 justify-center",
+      }}
+      items={resourceFilters.map((filter) => ({
+        ...filter,
+        count: getFilterCount(filter.value),
+      }))}
+      value={selectedType}
+      onchange={selectType}
+    />
 
     <div bind:this={results} class="flex flex-col gap-16">
       {#each filteredPosts as post (post.slug)}

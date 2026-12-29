@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { Snippet } from "svelte";
 
   import { prioritizationItemTexts } from "#lib/mock-data.js";
@@ -25,6 +25,16 @@
     content: prioritizationItemTexts[1],
     label: "Choose this statement",
   };
+  const longItems = [
+    {
+      ...walking,
+      content:
+        "<p>We should improve everyday walking routes with <strong>safer crossings</strong>, accessible pavements and places to rest. Residents should be involved in choosing the first routes to improve.</p>".repeat(
+          8,
+        ),
+    },
+    transit,
+  ];
 
   const { Story } = defineMeta<Snippet<[Args, unknown]>, typeof ChoiceGroup>({
     title: "Agora/Choice card",
@@ -59,20 +69,10 @@
 <Story name="Unselected" {template} />
 <Story name="Selected" args={{ selected: walking.value }} {template} />
 <Story name="Disabled" args={{ disabled: true }} {template} />
+<Story name="Long statement" args={{ items: longItems }} {template} />
 <Story
-  name="Long statement"
-  args={{
-    items: [
-      {
-        ...walking,
-        content:
-          "<p>We should improve everyday walking routes with <strong>safer crossings</strong>, accessible pavements and places to rest. Residents should be involved in choosing the first routes to improve.</p>".repeat(
-            8,
-          ),
-      },
-      transit,
-    ],
-  }}
+  name="Disabled long statement"
+  args={{ items: longItems, disabled: true }}
   {template}
 />
 <Story name="RTL" args={{ dir: "rtl" }} {template} />

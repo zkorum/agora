@@ -730,10 +730,10 @@
               { value: "specific", label: m.linked_picker_specific() },
             ]}
             value={scope}
-            onchange={(value: string) => {
+            onchange={(value: LinkedConversation["selection"]) => {
               if (value === "specific" && scope === "all")
                 ids = [...availableIds];
-              if (value === "all" || value === "specific") scope = value;
+              scope = value;
             }}
           />
           {#if scope === "all"}<p>{m.linked_picker_all_help()}</p>{/if}

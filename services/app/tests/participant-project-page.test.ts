@@ -6579,7 +6579,7 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
     .click();
   await expect(page.getByText("Trail option 0", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/view=statements/);
-  await page.getByRole("button", { name: en.mapping_list_filters }).click();
+  await page.getByRole("button", { name: en.collection_filters }).click();
   await page.getByRole("radio", { name: en.mapping_list_unvoted }).click();
   await expect(page.getByText(/^Trail option \d$/)).toHaveText([
     "Trail option 0",
@@ -6587,6 +6587,7 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
   await page
     .getByRole("button", { name: en.selector_clear, exact: true })
     .click();
+  await page.keyboard.press("Escape");
   await expect(page.getByText(/^Trail option \d$/)).toHaveCount(6);
 
   // A full analysis can arrive while someone is browsing the statements.

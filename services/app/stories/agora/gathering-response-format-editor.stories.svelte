@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { Snippet } from "svelte";
   import { gatheringFormat } from "#lib/mock-data.js";
   import GatheringResponseFormatEditor from "$components/agora/gathering-response-format-editor.svelte";

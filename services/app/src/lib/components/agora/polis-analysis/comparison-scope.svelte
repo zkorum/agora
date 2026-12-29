@@ -81,10 +81,10 @@
 {:else if presentation === "segments"}
   <SegmentedControl
     label={m.polis_analysis_scope()}
-    appearance="filter"
+    rootProps={{ dir: getTextDirection() }}
     {items}
     value={selected}
-    onchange={choose}
+    {onchange}
   />
 {:else}
   <div

@@ -4,10 +4,8 @@
   import * as m from "#lib/paraglide/messages.js";
   import { getTextDirection } from "#lib/paraglide/runtime.js";
   import type { PolisOpinion } from "$logic/agora/polis-analysis.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
-  import Button from "$ui/shared/button.svelte";
-  import Popover from "$ui/shared/popover.svelte";
-  import SegmentedControl from "$ui/shared/segmented-control.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
+  import CollectionFilters from "$ui/shared/collection-filters.svelte";
   import Select from "$ui/shared/select.svelte";
 
   import { mappingOpinionList, mappingSortOptions } from "./analysis-list.js";
@@ -26,7 +24,6 @@
 
   type Options = Parameters<typeof mappingOpinionList>[0];
   const dir = $derived(getTextDirection());
-  let filtersOpen = $state(false);
   const getReading = analysisListReading();
   const reading = $derived(getReading(false));
   const {
@@ -45,9 +42,6 @@
       : selectedSort,
   );
   const votes = $derived(hasSnapshot ? selectedVotes : "all");
-  const filterCount = $derived(
-    Number(votes !== "all") + Number(origin !== "all"),
-  );
   const rows = $derived(mappingOpinionList({ opinions, sort, votes, origin }));
   const sortOptions = $derived(mappingSortOptions(hasSnapshot));
 </script>
@@ -56,7 +50,7 @@
   {rows}
   text={(opinion: PolisOpinion) => opinion.text}
   compact={false}
-  filtered={filterCount > 0}
+  filtered={votes !== "all" || origin !== "all"}
   resetKey={`${sort}:${votes}:${origin}`}
   {children}
 >
@@ -69,7 +63,7 @@
       placeholder={m.mapping_list_sort()}
       triggerProps={{ "aria-label": m.mapping_list_sort() }}
       onValueChange={(next: Options["sort"] | undefined) => {
-        if (next) changeFilters({ sort: next });
+        if (next && next !== sort) changeFilters({ sort: next });
       }}
     >
       {#snippet leading()}
@@ -79,85 +73,34 @@
         ></span>
       {/snippet}
     </Select>
-    <Popover
-      bind:open={filtersOpen}
-      label={m.mapping_list_filters()}
-      contentProps={{ dir, class: "grid w-80 gap-4 p-4" }}
-    >
-      {#snippet triggerButton({ props })}
-        <Button
-          {...props}
-          variant={filterCount ? "tinted-outline" : "neutral"}
-          size="control"
-          class="
-            whitespace-normal
-            pointer-coarse:min-h-11
-          "
-        >
-          <span
-            class="icon-[lucide--list-filter] size-4 shrink-0"
-            aria-hidden="true"
-          ></span>
-          {m.mapping_list_filters()}
-          {#if filterCount}
-            <span
-              class="
-                rounded-full bg-primary-base px-1.5 text-xs text-sky-white
-              "
-            >
-              {formatExactAmount(filterCount)}
-            </span>
-          {/if}
-        </Button>
-      {/snippet}
-      <div class="grid gap-2">
-        <p class="text-sm font-semibold">{m.mapping_list_votes()}</p>
-        <SegmentedControl
-          label={m.mapping_list_votes()}
-          rootProps={{ dir }}
-          appearance="filter"
-          disabled={!hasSnapshot}
-          items={[
+    <CollectionFilters
+      filters={[
+        collectionFilter({
+          label: m.mapping_list_votes(),
+          disabled: !hasSnapshot,
+          items: [
             { value: "all", label: m.mapping_list_all() },
             { value: "voted", label: m.mapping_list_voted() },
             { value: "unvoted", label: m.mapping_list_unvoted() },
-          ]}
-          value={votes}
-          onchange={(value: string) => {
-            if (value === "all" || value === "voted" || value === "unvoted")
-              changeFilters({ votes: value });
-          }}
-        />
-      </div>
-      <div class="grid gap-2">
-        <p class="text-sm font-semibold">{m.mapping_list_origin()}</p>
-        <SegmentedControl
-          label={m.mapping_list_origin()}
-          rootProps={{ dir }}
-          appearance="filter"
-          items={[
+          ],
+          value: votes,
+          onchange: (next) => {
+            changeFilters({ votes: next });
+          },
+        }),
+        collectionFilter({
+          label: m.mapping_list_origin(),
+          items: [
             { value: "all", label: m.mapping_list_all() },
             { value: "seed", label: m.mapping_list_seed() },
             { value: "participant", label: m.mapping_list_participant() },
-          ]}
-          value={origin}
-          onchange={(value: string) => {
-            if (value === "all" || value === "seed" || value === "participant")
-              changeFilters({ origin: value });
-          }}
-        />
-      </div>
-      <Button
-        variant="ghost"
-        size="control"
-        disabled={!filterCount}
-        onclick={() => {
-          changeFilters({ votes: "all", origin: "all" });
-          filtersOpen = false;
-        }}
-      >
-        {m.selector_clear()}
-      </Button>
-    </Popover>
+          ],
+          value: origin,
+          onchange: (next) => {
+            changeFilters({ origin: next });
+          },
+        }),
+      ]}
+    />
   {/snippet}
 </AnalysisList>

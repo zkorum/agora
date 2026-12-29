@@ -675,15 +675,10 @@
                 { value: "list", label: m.collection_list() },
                 { value: "grid", label: m.collection_grid() },
               ]}
-              onchange={(next: string) => {
-                if (next === "list" || next === "grid") layout = next;
-              }}
+              onchange={(next: typeof layout) => (layout = next)}
             >
-              {#snippet itemContent(item: SegmentedControlItem)}
-                <Icon
-                  name={item.value === "grid" ? "grid" : "list"}
-                  size={20}
-                />
+              {#snippet itemContent(item: SegmentedControlItem<typeof layout>)}
+                <Icon name={item.value} size={20} />
               {/snippet}
             </SegmentedControl>
             {#if overview.publishedCount + overview.draftCount > 1}

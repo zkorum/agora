@@ -99,7 +99,7 @@ test("statements remain readable when pairwise voting is disabled", async ({
 }) => {
   await page.setViewportSize({ width: 375, height: 740 });
   await page.goto(
-    "/iframe.html?id=agora-choice-card--long-statement&viewMode=story&args=disabled:true",
+    "/iframe.html?id=agora-choice-card--disabled-long-statement&viewMode=story",
   );
   const choice = page.getByRole("radio", { name: /safer crossings/ });
   await expect(choice).toBeDisabled();

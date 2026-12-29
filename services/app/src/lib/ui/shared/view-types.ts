@@ -2,6 +2,7 @@ import type { Button, Dialog, RadioGroup } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
 
+import type { CollectionFilter } from "./collection-filter.js";
 import type { DialogHost } from "./dialog-views.js";
 
 export type CollectionTextSnippet = Snippet<
@@ -134,14 +135,13 @@ export interface SelectItem<Value extends string = string> {
   searchText?: string;
 }
 
-export interface CollectionToolbarProps<Filter extends string> {
+export interface CollectionToolbarProps {
   label: string;
   hideLayout?: boolean;
   searchRef?: HTMLInputElement | null;
   searchSubmit?: { label: string; onsubmit: () => void };
   query?: string;
-  filter?: NoInfer<Filter>;
-  filters?: readonly SelectItem<Filter>[];
+  filters?: readonly CollectionFilter[];
   dir?: "ltr" | "rtl";
   layout: "grid" | "list";
   onlayoutchange: (layout: "grid" | "list") => void;
@@ -222,14 +222,13 @@ export interface MobileNavDrawerProps {
   contentRef?: Dialog.ContentProps["ref"];
 }
 
-export interface SegmentedControlProps {
+export interface SegmentedControlProps<Value extends string> {
   label: string;
-  items: readonly SegmentedControlItem[];
-  value: string;
-  onchange: (value: string) => void;
-  appearance?:
-    "pill" | "stretch" | "underline" | "unstyled" | "filter" | "icon" | "list";
-  itemContent?: Snippet<[SegmentedControlItem]>;
+  items: readonly SegmentedControlItem<Value>[];
+  value: NoInfer<Value> | "";
+  onchange: (value: NoInfer<Value>) => void;
+  appearance?: "pill" | "stretch" | "underline" | "unstyled" | "icon" | "list";
+  itemContent?: Snippet<[SegmentedControlItem<Value>]>;
   disabled?: boolean;
   rootProps?: Omit<
     RadioGroup.RootProps,
@@ -238,8 +237,8 @@ export interface SegmentedControlProps {
   ref?: RadioGroup.RootProps["ref"];
 }
 
-export interface SegmentedControlItem {
-  value: string;
+export interface SegmentedControlItem<Value extends string = string> {
+  value: Value;
   label: string;
   disabled?: boolean;
   count?: number;

@@ -1,7 +1,9 @@
 <script lang="ts">
   import * as m from "#lib/paraglide/messages.js";
-  import Button from "$ui/shared/button.svelte";
+  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import SearchForm from "$ui/shared/search-form.svelte";
+  import SegmentedControl from "$ui/shared/segmented-control.svelte";
+  import type { SegmentedControlItem } from "$ui/shared/view-types.js";
 
   import ModerationCount from "./moderation-count.svelte";
 
@@ -47,22 +49,23 @@
       search = draft.trim();
     }}
   />
-  <div class="flex flex-wrap gap-2">
-    {#each choices as choice (choice)}
-      <Button
-        size="control"
-        class="max-w-full flex-wrap wrap-anywhere whitespace-normal"
-        variant={choice === value ? "solid" : "neutral"}
-        aria-pressed={choice === value}
-        onclick={() => {
-          onchange(choice);
-        }}
-      >
-        {labels[choice]}
-        {#if counts}
-          <ModerationCount count={counts[choice]} active={choice === value} />
-        {/if}
-      </Button>
-    {/each}
-  </div>
+  <SegmentedControl
+    appearance="underline"
+    label={m.opinion_feed_title()}
+    rootProps={{ dir: getTextDirection() }}
+    {value}
+    items={choices.map((choice) => ({
+      value: choice,
+      label: labels[choice],
+      count: counts?.[choice],
+    }))}
+    {onchange}
+  >
+    {#snippet itemContent(item: SegmentedControlItem<Filter>)}
+      {item.label}
+      {#if item.count !== undefined}
+        <ModerationCount count={item.count} active={item.value === value} />
+      {/if}
+    {/snippet}
+  </SegmentedControl>
 </div>

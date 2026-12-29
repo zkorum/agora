@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { ComponentProps, Snippet } from "svelte";
 
   import Combobox from "$ui/shared/combobox.svelte";

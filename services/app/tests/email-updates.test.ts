@@ -246,10 +246,12 @@ test("searching email preferences keeps the pause switch and search field in pla
     activity: false,
   } satisfies PostApiV1EmailSettingsReadResponse["items"][number];
   const queries: string[] = [];
+  let appliedFilter: string | undefined;
   await page.route("**/api/v1/email-settings/read", async (route) => {
-    const { search } = z
-      .object({ search: z.string() })
+    const { search, filter } = z
+      .object({ search: z.string(), filter: z.string() })
       .parse(route.request().postDataJSON());
+    appliedFilter = filter;
     queries.push(search);
     if (search) await results.promise;
     await route.fulfill({
@@ -280,4 +282,17 @@ test("searching email preferences keeps the pause switch and search field in pla
   expect(await searchTop()).toBe(top);
   await search.clear();
   await expect(dialog.getByText(project.title)).toBeVisible();
+  const filters = dialog.getByRole("button", { name: fr.collection_filters });
+  await filters.click();
+  const statuses = page.getByRole("radiogroup", { name: fr.collection_status });
+  await statuses
+    .getByRole("radio", {
+      name: fr.project_create_dynamic_translation_on,
+      exact: true,
+    })
+    .click();
+  await expect.poll(() => appliedFilter).toBe("on");
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  await expect(pause).toBeChecked();
 });

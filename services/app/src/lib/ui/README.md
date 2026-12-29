@@ -218,6 +218,16 @@ sanitized output.
 
 ## Selection controls
 
+Use `CollectionToolbar` for a searchable list with a layout switch. Pass one
+`collectionFilter` per independent criterion, with the unfiltered choice first.
+The list owns the selected values and applies changes immediately. For lists
+with custom controls such as sorting, place `CollectionFilters` in a wrapping
+flex row. Both versions show removable chips for active criteria.
+
+Use `Tabs` for separate content panels. Keep frequently switched queues with
+counts visible using `SegmentedControl` with `appearance="underline"`. Use
+the neutral pill for mode switches and the list appearance for radio choices.
+
 Use `shared/setting-row.svelte` for a labelled on/off setting with explanatory
 text. The whole row is one switch, including the icon and padding. Do not add
 a click handler around it: pointer and keyboard input should toggle the same

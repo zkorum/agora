@@ -22,6 +22,7 @@
   import OrganizationDefaultBadge from "$ui/agora/organization-default-badge.svelte";
   import OrganizationDefaultMenu from "$ui/agora/organization-default-menu.svelte";
   import Button from "$ui/shared/button.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
   import CollectionPrimaryLink from "$ui/shared/collection-primary-link.svelte";
   import CollectionTable from "$ui/shared/collection-table.svelte";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
@@ -57,7 +58,7 @@
   const isActive = () => mounted && session.userId === userId;
   type Membership = OrganizationMemberships[number];
   type Filter = Membership["role"] | "all";
-  const filters = $derived([
+  const roleItems = $derived([
     { value: "all", label: m.org_all_roles() },
     { value: "admin", label: roleLabel.admin() },
     { value: "manager", label: roleLabel.manager() },
@@ -292,8 +293,14 @@
   label={m.project_ownership_search()}
   bind:query={() => query, setQuery}
   bind:searchRef={search}
-  bind:filter={() => filter, setFilter}
-  {filters}
+  filters={[
+    collectionFilter({
+      label: m.collection_my_role(),
+      items: roleItems,
+      value: filter,
+      onchange: setFilter,
+    }),
+  ]}
   layout={layout.value}
   onlayoutchange={layout.set}
 />

@@ -286,9 +286,7 @@
             ]}
             value={format}
             disabled={requesting}
-            onchange={(value: string) => {
-              if (value === "xlsx" || value === "parquet") format = value;
-            }}
+            onchange={(value: ExportOptions["format"]) => (format = value)}
           />
           {#if canIncludeVotes}
             <CheckboxField

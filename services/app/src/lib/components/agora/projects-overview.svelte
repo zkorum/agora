@@ -32,11 +32,11 @@
   import type { ProjectView } from "$ui/agora/view-types.js";
   import WorkspaceCreateButton from "$ui/agora/workspace-create-button.svelte";
   import Button from "$ui/shared/button.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
   import LoadingStatus from "$ui/shared/loading-status.svelte";
   import ReadRetry from "$ui/shared/read-retry.svelte";
-  import SegmentedControl from "$ui/shared/segmented-control.svelte";
   import type { CollectionTextSnippet } from "$ui/shared/view-types.js";
 
   import { generateRandomSlugId } from "../../../../../shared/src/slugId.js";
@@ -45,8 +45,11 @@
   import OrganizationCreateDialog from "./organization-create-dialog.svelte";
   import ProjectCreateDialog from "./project-create-dialog.svelte";
   import {
+    projectRoleOptions,
+    projectVisibilityOptions,
+  } from "./project-list-options.js";
+  import {
     getProjectManagementList,
-    type ProjectListFilters,
     projectManagementResults,
   } from "./project-management-list.js";
   import ProjectManagementResults from "./project-management-results.svelte";
@@ -273,14 +276,6 @@
   const accountFilters = $derived(projectManagement.accountFilters);
   let searchInput = $state<HTMLInputElement | null>(null);
   const layout = createCollectionLayout("projects");
-  const filters = $derived([
-    { value: "all", label: m.resources_filter_all() },
-    { value: "listed", label: m.project_workspace_published() },
-    { value: "unlisted", label: m.collection_unlisted() },
-  ] as const satisfies readonly {
-    value: ProjectListFilters["visibility"];
-    label: string;
-  }[]);
   async function updateQuery(query: string) {
     const filters = accountFilters;
     if (!filters) return;
@@ -537,36 +532,28 @@
         {@render loading()}
       {/if}
     {:else if projects.length > 0}
-      <div
-        class="
-          mt-7 mb-6 grid max-w-full gap-4 border-b border-sky-lighter pb-6
-        "
-      >
-        <SegmentedControl
-          appearance="filter"
-          label={m.project_create_projects_heading()}
-          value={accountFilters.access}
-          items={[
-            { value: "all", label: m.resources_filter_all() },
-            { value: "managing", label: m.project_list_managing() },
-            { value: "moderating", label: m.project_list_moderating() },
-          ]}
-          onchange={(value: string) => {
-            if (
-              value === "all" ||
-              value === "managing" ||
-              value === "moderating"
-            )
-              accountFilters.access = value;
-          }}
-        />
+      <div class="mt-7 mb-6 max-w-full border-b border-sky-lighter pb-6">
         <CollectionToolbar
           label={m.history_search()}
           bind:query={() => accountFilters.query, updateQuery}
           hideLayout={!!accountFilters.search}
           bind:searchRef={searchInput}
-          bind:filter={accountFilters.visibility}
-          {filters}
+          filters={[
+            collectionFilter({
+              ...projectRoleOptions(),
+              value: accountFilters.access,
+              onchange: (next) => {
+                accountFilters.access = next;
+              },
+            }),
+            collectionFilter({
+              ...projectVisibilityOptions(),
+              value: accountFilters.visibility,
+              onchange: (next) => {
+                accountFilters.visibility = next;
+              },
+            }),
+          ]}
           layout={layout.value}
           onlayoutchange={layout.set}
         />

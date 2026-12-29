@@ -9,16 +9,32 @@ test("the collection filter stays compact on desktop and fits on mobile", async 
   await page.goto(
     "/iframe.html?id=shared-collection-toolbar--grid&viewMode=story",
   );
-  const filter = page.getByRole("combobox", {
-    name: messages.collection_filter,
-    exact: true,
+  const filter = page.getByRole("button", {
+    name: messages.collection_filters,
   });
   await expect(filter).toBeEnabled();
-  expect((await filter.boundingBox())?.height).toBe(42);
+  expect((await filter.boundingBox())?.height).toBeLessThanOrEqual(44);
   await page.setViewportSize({ width: 375, height: 667 });
   await filter.click();
-  await page.getByRole("option", { name: "Listed", exact: true }).click();
-  await expect(filter).toHaveText("Listed");
+  await page
+    .getByRole("radio", { name: messages.project_list_managing })
+    .click();
+  await page
+    .getByRole("radio", { name: messages.project_workspace_published })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(filter).toBeFocused();
+  await expect(filter).toContainText("2");
+  await page.getByRole("button", { name: "Remove Listed in Explore" }).click();
+  await expect(filter).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: "Remove Managing" }),
+  ).toBeVisible();
+  await filter.click();
+  await page.getByRole("button", { name: messages.selector_clear }).click();
+  await expect(
+    page.getByRole("radio", { checked: true, name: /^All / }),
+  ).toHaveCount(2);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
