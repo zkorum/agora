@@ -261,7 +261,11 @@ test("comparison sections share localized links without adding history entries",
       name: /Copier le lien.*Communication et mobilisation/,
     })
     .click();
-  await expect(page.getByText(fr.participant_share_copied)).toBeAttached();
+  await expect(
+    page
+      .getByRole("region", { name: fr.project_workspace_notifications })
+      .getByText(fr.participant_share_copied),
+  ).toBeInViewport();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toBe(new URL(`${article}#communication`, address).href);
   await expect(page.locator("#communication")).toBeVisible();

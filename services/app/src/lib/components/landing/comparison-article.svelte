@@ -2,7 +2,11 @@
   import type { Snippet } from "svelte";
 
   import * as m from "#lib/paraglide/messages.js";
-  import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
+  import {
+    getLocale,
+    getTextDirection,
+    localizeHref,
+  } from "#lib/paraglide/runtime.js";
   import { afterNavigate, goto, snapshot } from "$app/navigation";
   import { navigating, page } from "$app/state";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
@@ -15,6 +19,7 @@
   import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
+  import Toaster from "$ui/shared/toaster.svelte";
 
   import AppActions from "./app-actions.svelte";
   import ComparisonTable from "./comparison-table.svelte";
@@ -71,7 +76,10 @@
       );
     }
     const active = sectionOrder.at(-1);
-    const hash = active ? `#${active}` : "";
+    replaceSectionHash(active ? `#${active}` : "");
+  }
+
+  function replaceSectionHash(hash: string) {
     if (hash !== location.hash) {
       void goto(`${location.pathname}${location.search}${hash}`, {
         state: page.state,
@@ -82,14 +90,14 @@
   }
 
   let disclosures: HTMLCollectionOf<HTMLDetailsElement>;
-  snapshot({
+  snapshot<{ open: boolean[]; order?: string[]; top: number }>({
     id: "comparison-article",
     capture: () => ({
       open: Array.from(disclosures, (item) => item.open),
       order: [...sectionOrder],
       top: window.scrollY,
     }),
-    restore: ({ open, order, top }) => {
+    restore: ({ open, order = [], top }) => {
       if (navigating.type !== "popstate") return;
       sectionOrder = [...order];
       Array.from(disclosures).forEach((item, index) => {
@@ -176,7 +184,10 @@
     <ComparisonTable
       table={comparison.summary}
       caption={comparison.title}
-      onTarget={openSection}
+      onTarget={(hash: string) => {
+        openSection(hash);
+        if (page.url.hash === hash) replaceSectionHash(hash);
+      }}
     />
   </div>
 
@@ -187,58 +198,43 @@
     content: Snippet,
     initialOpen = false,
   )}
-    <div
-      class="
-        grid grid-cols-1 border-t border-border
-        first:border-t-0
-        [&_summary]:items-center
-        [&>details]:col-start-1 [&>details]:row-span-2 [&>details]:row-start-1
-        [&>details]:grid [&>details]:grid-cols-1 [&>details]:grid-rows-subgrid
-      "
+    <FaqDisclosure
+      level="question"
+      {label}
+      {initialOpen}
+      onManualToggle={(details: HTMLDetailsElement) => {
+        toggleSection({ id, details });
+      }}
     >
-      <FaqDisclosure
-        level="question"
-        {label}
-        {initialOpen}
-        onManualToggle={(details: HTMLDetailsElement) => {
-          toggleSection({ id, details });
-        }}
-      >
-        {#snippet heading()}
-          <span class="flex min-w-0 flex-1 items-center gap-3 pe-11">
-            {@render title()}
-            <span
-              aria-hidden="true"
-              class="
-                ms-auto icon-[lucide--chevron-down] size-5 shrink-0
-                text-muted-foreground
-                motion-safe:transition-transform
-                [[open]>summary>span>&]:rotate-180
-              "
-            ></span>
-          </span>
-        {/snippet}
-        <div {id} data-comparison-section class="scroll-mt-44 pt-4">
-          {@render content()}
+      {#snippet heading()}
+        <span class="flex min-w-0 flex-1 items-center gap-3">
+          {@render title()}
+          <span
+            aria-hidden="true"
+            class="
+              ms-auto icon-[lucide--chevron-down] size-5 shrink-0
+              text-muted-foreground
+              motion-safe:transition-transform
+              [[open]>summary>span>&]:rotate-180
+            "
+          ></span>
+        </span>
+      {/snippet}
+      <div {id} data-comparison-section tabindex="-1" class="scroll-mt-44 pt-1">
+        <div
+          class="
+            @container mb-2
+            noscript:hidden
+          "
+        >
+          <CopyLinkButton
+            url={`${page.url.origin}${page.url.pathname}#${id}`}
+            label={`${m.project_workspace_copy_link()} · ${label}`}
+          />
         </div>
-      </FaqDisclosure>
-      <div
-        class="
-          relative col-start-1 row-start-1 self-center justify-self-end
-          pointer-fine:pointer-events-none pointer-fine:opacity-0
-          noscript:hidden
-          [:focus-within>&]:pointer-events-auto [:focus-within>&]:opacity-100
-          [:hover>&]:pointer-events-auto [:hover>&]:opacity-100
-          [details[open]+&]:pointer-events-auto [details[open]+&]:mt-5
-          [details[open]+&]:opacity-100
-        "
-      >
-        <CopyLinkButton
-          url={`${page.url.origin}${page.url.pathname}#${id}`}
-          label={`${m.project_workspace_copy_link()} · ${label}`}
-        />
+        {@render content()}
       </div>
-    </div>
+    </FaqDisclosure>
   {/snippet}
 
   {#snippet activity(kind: ConversationViewKind, id: string, content: Snippet)}
@@ -362,3 +358,4 @@
     </div>
   </footer>
 </article>
+<Toaster dir={getTextDirection()} />

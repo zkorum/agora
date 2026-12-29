@@ -1,3 +1,7 @@
+<script module lang="ts">
+  let latestCopyAttempt = 0;
+</script>
+
 <script lang="ts">
   import { onDestroy } from "svelte";
 
@@ -6,6 +10,7 @@
   import Button from "./button.svelte";
   import Dialog from "./dialog.svelte";
   import Field from "./field.svelte";
+  import { showSuccessToast } from "./toast.js";
 
   let { url, label }: { url: string; label: string } = $props();
 
@@ -23,19 +28,30 @@
 
   async function copy() {
     if (pending) return;
+    const attempt = ++latestCopyAttempt;
     const link = url;
+    const canShowResult = () =>
+      attempt === latestCopyAttempt &&
+      link === url &&
+      trigger?.isConnected &&
+      !trigger.closest("details:not([open])");
+
     pending = true;
     clearTimeout(reset);
     copiedUrl = undefined;
     try {
       await navigator.clipboard.writeText(link);
-      if (!trigger?.isConnected || link !== url) return;
+      if (!canShowResult()) return;
       copiedUrl = link;
+      showSuccessToast({
+        id: "clipboard-copy",
+        message: m.participant_share_copied(),
+      });
       reset = setTimeout(() => {
         copiedUrl = undefined;
       }, 2000);
     } catch {
-      if (trigger?.isConnected && link === url) open = true;
+      if (canShowResult()) open = true;
     } finally {
       pending = false;
     }
@@ -43,8 +59,14 @@
 </script>
 
 <Button
-  variant="quiet"
+  variant="ghost"
   size="icon"
+  class="
+    max-w-full
+    hover:text-primary-dark
+    active:bg-primary-base/15 active:text-primary-dark
+    @3xs:size-auto @3xs:min-h-10 @3xs:gap-1.5 @3xs:whitespace-normal
+  "
   title={label}
   aria-label={label}
   bind:ref={trigger}
@@ -52,18 +74,18 @@
   onclick={copy}
 >
   {#if copied}
-    <span
-      class="icon-[lucide--check] size-4 text-primary-base"
-      aria-hidden="true"
+    <span class="icon-[lucide--check] size-4 shrink-0" aria-hidden="true"
     ></span>
   {:else}
-    <span class="icon-[lucide--link] size-4 text-ink-base" aria-hidden="true"
-    ></span>
+    <span class="icon-[lucide--link] size-4 shrink-0" aria-hidden="true"></span>
   {/if}
+  <span
+    class="
+      hidden min-w-0 text-start wrap-anywhere
+      @3xs:inline
+    ">{m.project_workspace_copy_link()}</span
+  >
 </Button>
-<span class="sr-only" aria-live="polite">
-  {copied ? m.participant_share_copied() : ""}
-</span>
 
 {#if open !== undefined}
   <Dialog
