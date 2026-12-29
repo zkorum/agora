@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { withReplicas } from "drizzle-orm/pg-core";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -25,6 +26,12 @@ import {
     fetchOpinionsByPostSlugId,
 } from "../src/service/comment.js";
 import { readDbFixtureSql } from "./dbFixture.js";
+import {
+    readMappingBallot,
+    readMappingPage,
+    readMappingTurn,
+    readMappingVotes,
+} from "../src/service/mappingParticipation.js";
 import { createTestPostgres } from "./testPostgres.js";
 
 process.env.TESTCONTAINERS_RYUK_DISABLED ??= "true";
@@ -300,6 +307,7 @@ describe("opinion paging and unanswered progress", () => {
     it("returns server-owned authorship and conversation facts without exposing author IDs", async () => {
         const targets = await fetchOpinionTargetsBySlugIdList({
             db,
+            audience: "participant",
             opinionSlugIdList: ["opinion1", "opinion2"],
             displayContentViewerPreferences: {
                 viewerUserId: authorId,
@@ -323,6 +331,7 @@ describe("opinion paging and unanswered progress", () => {
         }
         const anonymous = await fetchOpinionTargetsBySlugIdList({
             db,
+            audience: "participant",
             opinionSlugIdList: ["opinion2"],
             displayContentViewerPreferences: {
                 viewerUserId: undefined,
@@ -345,6 +354,7 @@ describe("opinion paging and unanswered progress", () => {
             .where(eq(opinionTable.id, opinionIds.opinion3));
         const targets = await fetchOpinionTargetsBySlugIdList({
             db,
+            audience: "participant",
             opinionSlugIdList: ["opinion2", "opinion3", "missing"],
             displayContentViewerPreferences: {
                 viewerUserId: authorId,
@@ -353,6 +363,34 @@ describe("opinion paging and unanswered progress", () => {
             },
         });
         expect(targets).toEqual([]);
+    });
+
+    it("distinguishes an empty ballot from lost access to a project", async () => {
+        const request = { conversationSlugId, opinionSlugIds: ["opinion1"] };
+        const viewer = { db, userId: readerId };
+        const totals = () => readMappingBallot({ ...viewer, ...request });
+        const confirmation = () => readMappingVotes({ ...viewer, request });
+        expect(await totals()).toEqual({
+            totalCount: 3,
+            votedCount: 0,
+            votes: [],
+        });
+        expect(await confirmation()).toEqual([]);
+        await db.update(projectContentTable).set({ deletedAt: new Date() });
+        await expect(totals()).rejects.toMatchObject({ statusCode: 404 });
+        await expect(confirmation()).rejects.toMatchObject({ statusCode: 404 });
+        expect(
+            await fetchOpinionTargetsBySlugIdList({
+                db,
+                audience: "participant",
+                opinionSlugIdList: request.opinionSlugIds,
+                displayContentViewerPreferences: {
+                    viewerUserId: readerId,
+                    displayLanguage: "en",
+                    spokenLanguages: ["en"],
+                },
+            }),
+        ).toEqual([]);
     });
 
     it("uses stable ID tie-breaking when My statements share a creation timestamp", async () => {
@@ -573,6 +611,90 @@ describe("opinion paging and unanswered progress", () => {
             currentContentId: null,
         });
         expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(2);
+        const ballot = (opinionSlugIds = ["opinion2"]) =>
+            readMappingBallot({
+                db,
+                conversationSlugId,
+                userId: readerId,
+                opinionSlugIds,
+            });
+        expect(await ballot([])).toEqual({
+            totalCount: 3,
+            votedCount: 1,
+            votes: [],
+        });
+        expect(await ballot(["opinion1"])).toEqual({
+            totalCount: 3,
+            votedCount: 1,
+            votes: [],
+        });
+        const original = await ballot();
+        expect(original).toMatchObject({
+            totalCount: 3,
+            votedCount: 1,
+            votes: [{ opinionSlugId: "opinion2", votingAction: "pass" }],
+        });
+        expect(
+            await readMappingBallot({
+                db,
+                conversationSlugId,
+                userId: undefined,
+                opinionSlugIds: ["opinion2"],
+            }),
+        ).toEqual({ totalCount: 3, votedCount: 0, votes: [] });
+        const page = async ({
+            viewerUserId,
+            filter = "new",
+        }: {
+            viewerUserId: string | undefined;
+            filter?: "new" | "my_votes" | "discover";
+        }) => {
+            const result = await readMappingPage({
+                db,
+                userId: viewerUserId,
+                request: { conversationSlugId, filter, cursor: null },
+                limit: 2,
+                resolveDisplayContentPreferences: async () => ({
+                    displayLanguage: "en",
+                    targetLanguage: "en",
+                    spokenLanguages: ["en"],
+                    translationAllowed: false,
+                }),
+            });
+            return [...result.items.values()].map((item) => item.viewerVote);
+        };
+        expect(await page({ viewerUserId: readerId })).toEqual([
+            undefined,
+            "pass",
+        ]);
+        expect(
+            await page({ viewerUserId: readerId, filter: "my_votes" }),
+        ).toEqual(["pass"]);
+        expect(await page({ viewerUserId: authorId })).toEqual([
+            undefined,
+            undefined,
+        ]);
+        expect(await page({ viewerUserId: undefined })).toEqual([
+            undefined,
+            undefined,
+        ]);
+        const turn = () =>
+            readMappingTurn({
+                db,
+                userId: readerId,
+                request: {
+                    conversationSlugId,
+                    order: "new",
+                    excludedOpinionSlugIds: ["opinion3", "opinion1"],
+                },
+                resolveDisplayContentPreferences: async () => ({
+                    displayLanguage: "en",
+                    targetLanguage: "en",
+                    spokenLanguages: ["en"],
+                    translationAllowed: false,
+                }),
+            });
+        expect(await turn()).toEqual({ status: "caught_up" });
         expect(
             await countUnansweredOpinions({
                 db,
@@ -607,6 +729,81 @@ describe("opinion paging and unanswered progress", () => {
             moderationReason: "spam",
         });
         expect(await remaining({ db, excludedOpinionSlugIds: [] })).toBe(1);
+        expect(await ballot()).toMatchObject({
+            totalCount: 2,
+            votes: [{ opinionSlugId: "opinion2" }],
+        });
+        const targetVote = async (reader: PostgresJsDatabase) => {
+            const [target] = await fetchOpinionTargetsBySlugIdList({
+                db: reader,
+                audience: "participant",
+                opinionSlugIdList: ["opinion2"],
+                displayContentViewerPreferences: {
+                    viewerUserId: readerId,
+                    displayLanguage: "en",
+                    spokenLanguages: ["en"],
+                },
+            });
+            return target.opinion.viewerVote;
+        };
+        await db.transaction(
+            async (staleReader) => {
+                expect(await targetVote(staleReader)).toBe("pass");
+                await db
+                    .update(voteTable)
+                    .set({ currentContentId: null })
+                    .where(eq(voteTable.id, vote.id));
+                expect(
+                    await targetVote(withReplicas(db, [staleReader])),
+                ).toBeUndefined();
+                expect(await targetVote(staleReader)).toBe("pass");
+            },
+            { isolationLevel: "repeatable read", accessMode: "read only" },
+        );
+        expect(await ballot()).toEqual({
+            totalCount: 2,
+            votedCount: 0,
+            votes: [],
+        });
+        await db
+            .update(voteTable)
+            .set({ currentContentId: content.id })
+            .where(eq(voteTable.id, vote.id));
+        const [revision] = await db
+            .insert(opinionContentTable)
+            .values({
+                opinionId: opinionIds.opinion2,
+                conversationContentId: 1,
+                content: "Revised wording",
+                sourceLanguageCode: "en",
+            })
+            .returning({ id: opinionContentTable.id });
+        await db
+            .update(opinionTable)
+            .set({ currentContentId: revision.id })
+            .where(eq(opinionTable.id, opinionIds.opinion2));
+        expect(await ballot()).toEqual({
+            totalCount: 2,
+            votedCount: 0,
+            votes: [],
+        });
+        expect(
+            await page({ viewerUserId: readerId, filter: "my_votes" }),
+        ).toEqual([]);
+        expect(
+            await readMappingVotes({
+                db,
+                userId: readerId,
+                request: { conversationSlugId, opinionSlugIds: ["opinion2"] },
+            }),
+        ).toEqual(original.votes);
+        expect(
+            await page({ viewerUserId: readerId, filter: "discover" }),
+        ).toEqual([undefined, undefined]);
+        expect(await turn()).toMatchObject({
+            status: "ready",
+            opinion: { opinionSlugId: "opinion2" },
+        });
     });
 });
 

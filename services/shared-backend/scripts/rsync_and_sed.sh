@@ -95,6 +95,7 @@ rsync -a --delete --delete-excluded \
     --include='/valkey.ts' \
     --include='/processFailure.ts' \
     --include='/managedImageStorage.ts' \
+    --include='/projectImageReferences.ts' \
     --include='/qvAccountLifecycle.ts' \
     --include='/qvStatsRefresh.ts' \
     --include='/retainedParticipantEligibility.ts' \

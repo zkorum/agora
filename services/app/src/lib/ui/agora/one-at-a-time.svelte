@@ -18,6 +18,7 @@
     statementLabel,
     card,
     requestedPosition = $bindable(0),
+    mappingProgress,
     comparison,
     paused = false,
     liveEnd,
@@ -26,10 +27,11 @@
     statementLabel?: (item: Item) => string;
     card: Snippet<[Item, (ready?: boolean) => void, () => boolean]>;
     requestedPosition?: number;
+    mappingProgress?: { votedCount: number; totalCount: number };
     comparison?: {
       method: RankingMode;
       prompt: string;
-      instruction: string;
+      instruction?: string;
       progressPercent: number;
       completion: ParticipationCompletion;
       forwardDisabled: boolean;
@@ -53,11 +55,26 @@
   const percentFormat = $derived(
     new Intl.NumberFormat(getLocale(), { style: "percent" }),
   );
-  const progressText = $derived(
-    comparison
-      ? percentFormat.format(comparison.progressPercent / 100)
-      : undefined,
-  );
+  const progress = $derived.by(() => {
+    if (comparison)
+      return {
+        max: 100,
+        value: comparison.progressPercent,
+        label: m.participant_comparison_progress(),
+        valueText: percentFormat.format(comparison.progressPercent / 100),
+      };
+    if (!mappingProgress || mappingProgress.totalCount <= 0) return undefined;
+    const { votedCount, totalCount } = mappingProgress;
+    const voted = formatExactAmount(votedCount);
+    const total = formatExactAmount(totalCount);
+    return {
+      max: totalCount,
+      value: votedCount,
+      label: m.polis_filter_my_votes_help(),
+      valueText: m.mapping_voting_progress({ voted, total }),
+      counts: `${voted}/${total}`,
+    };
+  });
   const instructionId = $props.id();
   const advanceDelayMs = $derived(comparison?.advanceMs ?? 850);
   let countdown = $state.raw<{
@@ -263,29 +280,6 @@
   }}
 />
 
-{#snippet cardPrompt()}
-  {#if comparison}
-    <h3
-      class={[
-        "font-semibold text-ink-dark",
-        pairwise
-          ? `
-            text-xl/6 tracking-ui
-            @md/one-at-a-time:text-title-sm
-          `
-          : "text-base",
-      ]}>{prompt}</h3
-    >
-    <p
-      id={instructionId}
-      class={pairwise ? "sr-only" : "text-sm text-ink-light"}
-      >{comparison.instruction}</p
-    >
-  {:else}
-    <p class="font-semibold text-ink-dark">{prompt}</p>
-  {/if}
-{/snippet}
-
 <div
   {@attach paused ? cancelAdvance : undefined}
   onfocusout={(event) => {
@@ -299,25 +293,25 @@
       cancelAdvance();
   }}
   class={[
-    "@container/one-at-a-time rounded-xl",
-    pairwise ? "bg-sky-lightest" : `border border-sky-lighter bg-sky-white`,
+    "@container/one-at-a-time",
+    comparison && "rounded-xl bg-sky-lightest",
   ]}
 >
   <div
     class={[
       "grid",
-      pairwise
+      comparison
         ? `
-          gap-4 p-3
-          @md/one-at-a-time:gap-5 @md/one-at-a-time:p-6
+          p-3
+          @md/one-at-a-time:p-6
         `
-        : `
-          gap-4 p-1.5
-          @xs/one-at-a-time:p-4
-          @md/one-at-a-time:gap-6 @md/one-at-a-time:p-6
+        : "gap-2",
+      pairwise &&
+        `
+          gap-4
+          @md/one-at-a-time:gap-5
         `,
-      comparison?.method === "bws" &&
-        `compact-ballot:gap-1.5 compact-ballot:p-2`,
+      comparison?.method === "bws" && "gap-1",
     ]}
   >
     <header
@@ -331,75 +325,41 @@
           : "justify-between gap-x-2",
       ]}
     >
-      {#if comparison}
-        <div
-          class={[
-            "flex items-center gap-2",
-            pairwise
-              ? `min-w-0 flex-[1_1_4rem]`
-              : `
-                w-full
-                compact-ballot:min-w-0 compact-ballot:flex-[1_1_4rem]
-              `,
-          ]}
-        >
-          <ProgressBar
-            max={100}
-            value={comparison.progressPercent}
-            label={m.participant_comparison_progress()}
-            valueText={progressText}
-          />
+      {#if progress}
+        {@const { counts, ...bar } = progress}
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <ProgressBar {...bar} />
           <span
-            aria-live="polite"
-            aria-atomic="true"
+            dir={comparison ? undefined : "ltr"}
+            aria-hidden={comparison ? undefined : true}
+            aria-live={comparison ? "polite" : undefined}
+            aria-atomic={comparison ? true : undefined}
             class="
               shrink-0 text-xs font-normal whitespace-nowrap text-ink-light
               tabular-nums
-            ">{progressText}</span
+            ">{counts ?? bar.valueText}</span
           >
-        </div>
-        {#if current}
-          <div
-            class={[
-              "min-w-0 basis-full",
-              pairwise
-                ? "order-last pt-1.5"
-                : `
-                  @xl/one-at-a-time:flex-1
-                  compact-ballot:order-last compact-ballot:flex-[1_0_100%]
-                `,
-            ]}
-          >
-            {@render cardPrompt()}
-          </div>
-        {/if}
-      {:else}
-        <div class="min-w-0 flex-auto basis-36">
-          <p
-            class="text-sm text-ink-light"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            {#if current && !liveEnd}{m.mapping_preview_position({
-                current: formatExactAmount(position + 1),
-                total: formatExactAmount(statements.length),
-              })}{/if}
-            {#if countdown}<span class="ms-1"
-                >{m.mapping_preview_next_in_second()}</span
-              >{/if}
-          </p>
-          {#if current}{@render cardPrompt()}{/if}
         </div>
       {/if}
-      {#if comparison?.help}
-        <div
-          class="
-            me-auto min-w-0
-            @xl/one-at-a-time:me-0
-          "
+      {#if !comparison}
+        <p
+          class={[
+            "min-w-0 text-sm wrap-anywhere text-ink-light",
+            progress ? "sr-only" : "flex-1",
+          ]}
+          aria-live="polite"
+          aria-atomic="true"
         >
-          {@render comparison.help()}
-        </div>
+          {#if current && !liveEnd && !progress}
+            {m.mapping_preview_position({
+              current: formatExactAmount(position + 1),
+              total: formatExactAmount(statements.length),
+            })}
+          {/if}
+          {#if countdown}
+            {m.mapping_preview_next_in_second()}
+          {/if}
+        </p>
       {/if}
       <div
         class={[
@@ -444,14 +404,57 @@
           </Button>
         {/if}
       </div>
+      {#if comparison && (current ?? comparison.help)}
+        <div class="min-w-0 basis-full">
+          <div
+            class="
+              @container/contextual-help flex items-center justify-between gap-2
+            "
+          >
+            {#if current}
+              <h3
+                class={[
+                  "min-w-0 font-semibold text-ink-dark",
+                  pairwise
+                    ? `
+                      text-xl/6 tracking-ui
+                      @md/one-at-a-time:text-title-sm
+                    `
+                    : "text-base",
+                ]}>{prompt}</h3
+              >
+            {/if}
+            {#if comparison.help}
+              <div class="ms-auto max-w-2/5 shrink-0">
+                {@render comparison.help()}
+              </div>
+            {/if}
+          </div>
+          {#if current}
+            <p
+              id={instructionId}
+              class={pairwise || comparison.instruction === undefined
+                ? "sr-only"
+                : "text-sm text-ink-light"}
+            >
+              {comparison.instruction ??
+                (pairwise
+                  ? m.participant_comparison_pairwise_advance()
+                  : m.participant_comparison_bws_advance())}
+            </p>
+          {/if}
+        </div>
+      {/if}
     </header>
     <div
       {@attach attachFrame}
-      class="
-        min-w-0 rounded-xl
-        focus-visible:outline-2 focus-visible:outline-primary-dark
-        [&>article]:shadow-sm
-      "
+      class={[
+        `
+          min-w-0 rounded-xl
+          focus-visible:outline-2 focus-visible:outline-primary-dark
+        `,
+        comparison && "[&>article]:shadow-sm",
+      ]}
       role="group"
       aria-describedby={current && comparison ? instructionId : undefined}
       aria-label={current

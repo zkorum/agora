@@ -11,8 +11,7 @@
   } from "$state/agora/workspace-projects.svelte.js";
   import ConversationActionMenu from "$ui/agora/conversation-action-menu.svelte";
   import { signInEntry } from "$ui/agora/sign-in-entry.js";
-  import { workspaceActionPlacement } from "$ui/agora/workspace-action-placement.js";
-  import { createWorkspaceScroll } from "$ui/agora/workspace-scroll.svelte.js";
+  import WorkspaceScrollPane from "$ui/agora/workspace-scroll-pane.svelte";
   import Button from "$ui/shared/button.svelte";
 
   import {
@@ -48,7 +47,6 @@
   const href = $derived(
     activityHref ?? participantConversationHref({ conversationSlugId }),
   );
-  const scroll = createWorkspaceScroll();
   const loginLabel = $derived(signInEntry(auth.guest !== undefined).label);
   const identity = $derived(
     auth.account?.username ??
@@ -58,29 +56,11 @@
   );
 </script>
 
-<main
-  id="main-content"
-  tabindex="-1"
-  dir={getTextDirection()}
-  inert={preview}
-  data-scrolling-away={scroll.hideAction ? "" : undefined}
-  onscroll={(event) => {
-    scroll.update({ pane: event.currentTarget });
-  }}
-  class={[
-    `
-      relative h-(--viewport-height) overflow-auto bg-sky-off-white
-      text-ink-dark
-      max-md:has-data-workspace-floating-action:pb-(--workspace-action-padding)
-      any-pointer-coarse:overscroll-y-contain
-    `,
-    workspaceActionPlacement,
-  ]}
->
+<WorkspaceScrollPane dir={getTextDirection()} {preview}>
   <header
     class="
-      mx-auto flex max-w-240 flex-wrap items-center gap-2 border-b
-      border-sky-light px-4 py-2
+      mx-auto flex max-w-240 flex-wrap items-center gap-1 border-b
+      border-sky-light px-3 py-0.5 text-sm
     "
   >
     <Button
@@ -93,7 +73,7 @@
     >
       {m.brand_name()} ↗
     </Button>
-    <LanguageSwitcher variant="header" />
+    <LanguageSwitcher variant="compact" />
     {#if !auth.accountStatus && !auth.sessionUnavailable && !participantOwner?.userId}
       <Button
         variant="quiet"
@@ -161,4 +141,4 @@
     </p>
   {/if}
   {@render children()}
-</main>
+</WorkspaceScrollPane>

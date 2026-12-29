@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { Snippet } from "svelte";
 
   import { navigation, workspaceUser } from "#lib/mock-data.js";
@@ -26,7 +26,6 @@
       account: workspaceUser,
       dir: "ltr",
       collapsed: false,
-      ontoggle: () => undefined,
       onfollow: () => undefined,
       projects: workspaceProjects,
     },

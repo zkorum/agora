@@ -407,6 +407,7 @@ export async function readParticipantFeedback({
                     : [];
                 const opinions = await fetchOpinionsByOpinionSlugIdList({
                     db: tx,
+                    audience: "participant",
                     opinionSlugIdList: targets,
                     displayContentViewerPreferences: {
                         displayLanguage,

@@ -40,10 +40,12 @@
   } from "$logic/agora/linked-conversation.js";
   import ProjectConversationCard from "$ui/agora/project-conversation-card.svelte";
   import type { CloseActionMenu } from "$ui/agora/view-types.js";
+  import { observeWorkspaceStickyRow } from "$ui/agora/workspace-action-placement.js";
   import AnimatedAmount from "$ui/shared/animated-amount.svelte";
   import Button from "$ui/shared/button.svelte";
   import Icon from "$ui/shared/icon.svelte";
   import InfiniteScroll from "$ui/shared/infinite-scroll.svelte";
+  import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
   import ReadRetry from "$ui/shared/read-retry.svelte";
   import RefreshButton from "$ui/shared/refresh-button.svelte";
   import SegmentedControl from "$ui/shared/segmented-control.svelte";
@@ -85,6 +87,10 @@
     projectSlugId: routeProjectSlugId,
     settingsOpen,
   }: { projectSlugId: string; settingsOpen: boolean } = $props();
+  let canPinActivities = $state(false);
+  const observePinning = observePinnedHeight(
+    (height) => (canPinActivities = height > 0),
+  );
   // The parent keys the editor by user and project. Keep its links valid if
   // SvelteKit clears the route params before teardown, but track settingsOpen.
   const projectSlugId = untrack(() => routeProjectSlugId);
@@ -600,12 +606,21 @@
       "
     >
       <header
-        class="
-          flex flex-wrap items-center justify-between gap-3 border-b
-          border-sky-lighter pb-3
-          md:sticky md:top-0 md:z-10 md:-mt-3 md:bg-sky-off-white md:pt-3
-          md:[&~*_:is(a,button)]:scroll-mt-36
-        "
+        data-workspace-sticky
+        {@attach observePinning}
+        {@attach canPinActivities && observeWorkspaceStickyRow}
+        class={[
+          `
+            flex flex-wrap items-center justify-between gap-3 border-b
+            border-sky-lighter pb-3
+            md:-mt-3 md:bg-sky-off-white md:pt-3
+          `,
+          canPinActivities &&
+            `
+              md:sticky md:top-0 md:z-10
+              md:[&~*_:is(a,button)]:scroll-mt-36
+            `,
+        ]}
       >
         <div
           class="
@@ -660,15 +675,10 @@
                 { value: "list", label: m.collection_list() },
                 { value: "grid", label: m.collection_grid() },
               ]}
-              onchange={(next: string) => {
-                if (next === "list" || next === "grid") layout = next;
-              }}
+              onchange={(next: typeof layout) => (layout = next)}
             >
-              {#snippet itemContent(item: SegmentedControlItem)}
-                <Icon
-                  name={item.value === "grid" ? "grid" : "list"}
-                  size={20}
-                />
+              {#snippet itemContent(item: SegmentedControlItem<typeof layout>)}
+                <Icon name={item.value} size={20} />
               {/snippet}
             </SegmentedControl>
             {#if overview.publishedCount + overview.draftCount > 1}

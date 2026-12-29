@@ -3,12 +3,12 @@
 
   import type { QvPluralConfiguration } from "#lib/api/qv-plural-management.js";
   import * as m from "#lib/paraglide/messages.js";
-  import { getTextDirection } from "#lib/paraglide/runtime.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
   import Button from "$ui/shared/button.svelte";
   import CheckboxField from "$ui/shared/checkbox-field.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
+  import CollectionFilters from "$ui/shared/collection-filters.svelte";
   import SearchField from "$ui/shared/search-field.svelte";
-  import Select from "$ui/shared/select.svelte";
   import { createSelectionSearch } from "$ui/shared/selection.js";
 
   import {
@@ -38,7 +38,7 @@
   const pageSize = 50;
   let query = $state("");
   let onlySelected = $state(false);
-  let filter = $state("all");
+  let filter = $state<QvPluralSource["kind"] | "all">("all");
   let searchField = $state.raw<HTMLInputElement | null>(null);
   const labels = $derived(qvPluralSourceLabels());
   const keys = $derived(new Set(selected.map(qvPluralSourceKey)));
@@ -68,12 +68,10 @@
     }),
   ]);
   const kinds = $derived([...new Set(rows.map(({ source }) => source.kind))]);
-  const filters = $derived([
-    { value: "all", label: m.resources_filter_all() },
-    ...kinds.map((kind) => ({ value: kind, label: labels[kind] })),
-  ]);
   const scope = $derived(
-    filters.some(({ value }) => value === filter) ? filter : "all",
+    kinds.length > 1 && filter !== "all" && kinds.includes(filter)
+      ? filter
+      : "all",
   );
   const search = $derived(createSelectionSearch(rows));
   const matches = $derived(
@@ -143,20 +141,6 @@
     >{m.plural_source_minimum()}
     {m.plural_source_limit({ limit: formatExactAmount(rankingSourceLimit) })}</p
   >
-  {#if kinds.length > 1}
-    <Select
-      type="single"
-      items={filters}
-      dir={getTextDirection()}
-      triggerProps={{ "aria-label": m.collection_filter() }}
-      placeholder={m.collection_filter()}
-      value={scope}
-      onValueChange={(next: string | undefined) => {
-        filter = next ?? "all";
-        limit = pageSize;
-      }}
-    />
-  {/if}
   <SearchField
     label={`${m.explore_search()}: ${m.plural_sources()}`}
     onkeydown={focusFirstMatch}
@@ -170,6 +154,24 @@
     }
   />
   <div class="flex flex-wrap items-center justify-between gap-2">
+    {#if kinds.length > 1}
+      <CollectionFilters
+        filters={[
+          collectionFilter({
+            label: m.plural_sources(),
+            value: scope,
+            items: [
+              { value: "all", label: m.resources_filter_all() },
+              ...kinds.map((kind) => ({ value: kind, label: labels[kind] })),
+            ],
+            onchange: (next) => {
+              filter = next;
+              limit = pageSize;
+            },
+          }),
+        ]}
+      />
+    {/if}
     <CheckboxField
       label={m.plural_selected_only()}
       bind:checked={

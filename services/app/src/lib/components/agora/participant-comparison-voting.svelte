@@ -163,12 +163,12 @@
   );
   const instruction = $derived(
     method === "pairwise"
-      ? m.participant_comparison_pairwise_advance()
+      ? undefined
       : dirty
         ? m.participant_comparison_edit_hint()
         : reviewingBws
           ? m.participant_comparison_saved_hint()
-          : m.participant_comparison_bws_advance(),
+          : undefined,
   );
 
   let deck = $state.raw<{

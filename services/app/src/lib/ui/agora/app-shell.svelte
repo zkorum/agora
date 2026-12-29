@@ -12,9 +12,8 @@
   import AccountMenu from "./account-menu.svelte";
   import ConversationBadge from "./conversation-badge.svelte";
   import type { AppShellProps, WorkspacePageIdentity } from "./view-types.js";
-  import { workspaceActionPlacement } from "./workspace-action-placement.js";
   import WorkspaceMobileNavigation from "./workspace-mobile-navigation.svelte";
-  import { createWorkspaceScroll } from "./workspace-scroll.svelte.js";
+  import WorkspaceScrollPane from "./workspace-scroll-pane.svelte";
   import WorkspaceSidebar from "./workspace-sidebar.svelte";
   const id = $props.id();
   let {
@@ -22,8 +21,8 @@
     active = "home",
     headerStart,
     headerCenter,
-    header: headerGroup,
-    scroll = createWorkspaceScroll(),
+    header,
+    scroll,
     contentRef = $bindable(null),
     children,
     dir,
@@ -50,18 +49,8 @@
         navigation?: never;
         onsettings?: never;
       }) = $props();
-  const header = $derived(
-    typeof headerGroup === "function" ? headerGroup : headerGroup?.actions,
-  );
-  const headerEdits = $derived(
-    typeof headerGroup === "object" ? headerGroup.edits : undefined,
-  );
   const largeDesktop = new MediaQuery(desktopMediaQueries.lg);
   const desktop = new MediaQuery(desktopMediaQueries.md);
-  let headerHeight = $state(0);
-  const hideHeader = $derived(
-    scroll.hideHeader && (participant || (!header && !headerCenter)),
-  );
   let mounted = $state(false);
   let mediumExpanded = $state(false);
   let largeExpanded = $state(true);
@@ -81,12 +70,6 @@
       !hasWorkspaceStart &&
       !compactPage,
   );
-  const contentFrame = `
-    rounded-2xl border border-sky-lighter
-    bg-(--app-shell-content-background,var(--sky-off-white))
-    max-md:rounded-b-none max-md:border-b-0
-    max-md:has-data-workspace-floating-action:pb-(--workspace-action-padding)
-  `;
 
   // Keep the server and hydration markup consistent, including the toggle icon.
   onMount(() => {
@@ -99,13 +82,6 @@
     } else {
       mediumExpanded = !mediumExpanded;
     }
-  }
-
-  function attachContent(node: HTMLElement): () => void {
-    contentRef = node;
-    return () => {
-      contentRef = null;
-    };
   }
 
   function preserveBannerFocus(banner: HTMLElement) {
@@ -230,30 +206,15 @@
       />
     </aside>
   {/if}
-  <div
-    class={[
-      "flex min-w-0 flex-1 flex-col overflow-clip",
-      participant && "@container/participant-shell",
-      noDesktopTopbar && "md:pt-4",
-    ]}
+  <WorkspaceScrollPane
+    {scroll}
+    bind:contentRef
+    {participant}
+    {noDesktopTopbar}
+    status={workspaceStatus}
+    {children}
   >
-    <div
-      bind:offsetHeight={headerHeight}
-      style:--header-height={`${headerHeight}px`}
-      class={[
-        `
-          @container/workspace-header shrink-0
-          focus-within:mt-0 focus-within:transition-none
-        `,
-        scroll.restoring
-          ? "transition-none"
-          : `
-            motion-safe:transition-[margin-top] motion-safe:duration-200
-            motion-safe:ease-out
-          `,
-        hideHeader && "-mt-(--header-height)",
-      ]}
-    >
+    {#snippet topbar()}
       <header
         {@attach preserveBannerFocus}
         class={[
@@ -263,25 +224,15 @@
             [&_:is(a[href],button,input,select,textarea,summary,label,[tabindex],[contenteditable=true])]:pointer-events-auto
           `,
           headerCenter
-            ? [
-                `
-                  grid shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]
-                  items-center
-                  max-xl:grid-cols-[minmax(0,1fr)_auto]
-                  max-md:gap-x-2 max-md:px-2
-                `,
-                headerEdits
-                  ? `
-                    gap-2 py-3
-                    max-md:py-2
-                  `
-                  : `
-                    h-[66px] gap-3 pt-4 pb-3
-                    max-xl:h-auto max-xl:grid-rows-[auto_auto] max-xl:gap-y-1.5
-                    max-md:grid-rows-[minmax(48px,auto)_auto] max-md:gap-y-1
-                    max-md:pt-1 max-md:pb-2
-                  `,
-              ]
+            ? `
+              grid h-[66px] shrink-0
+              grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3
+              pt-4 pb-3
+              max-xl:h-auto max-xl:grid-cols-[minmax(0,1fr)_auto]
+              max-xl:grid-rows-[auto_auto] max-xl:gap-y-1.5
+              max-md:grid-rows-[minmax(48px,auto)_auto] max-md:gap-x-2
+              max-md:gap-y-1 max-md:px-2 max-md:pt-1 max-md:pb-2
+            `
             : [
                 `
                   shrink-0 items-center justify-end
@@ -457,10 +408,9 @@
             class={[
               `
                 min-w-0 justify-self-center
-                max-xl:col-span-full
+                max-xl:col-span-full max-xl:row-start-2
                 max-md:justify-self-stretch
               `,
-              headerEdits ? "max-xl:row-start-3" : "max-xl:row-start-2",
               hasWorkspaceStart && "@max-[18em]/workspace-header:order-last",
               headerStart &&
                 header &&
@@ -471,34 +421,21 @@
           </div>{/if}
         {#if headerCenter && header}
           <div
-            class={headerEdits
-              ? `
-                contents
-                xl:flex xl:min-w-0 xl:items-center xl:justify-end xl:gap-2
-              `
-              : `
-                min-w-0
-                max-xl:col-start-2 max-xl:row-start-1
-                xl:@container/workspace-actions
-              `}
+            class="
+              min-w-0
+              max-xl:col-start-2 max-xl:row-start-1
+              xl:@container/workspace-actions
+            "
           >
             <div
               class="
-                col-start-2 row-start-1 flex items-center justify-end gap-2
+                flex items-center justify-end gap-2
                 @max-[27em]/workspace-header:gap-1
                 @max-[20em]/workspace-header:flex-wrap
               "
             >
               {@render header()}
             </div>
-            {#if headerEdits}<div
-                class="
-                  col-span-full row-start-2 flex min-w-0 items-stretch
-                  justify-end gap-2
-                "
-              >
-                {@render headerEdits()}
-              </div>{/if}
           </div>
         {:else if header}<div
             class={[
@@ -516,7 +453,6 @@
             ]}
           >
             {@render header()}
-            {@render headerEdits?.()}
           </div>{/if}
         {#if participant}
           <AccountMenu
@@ -531,38 +467,6 @@
           />
         {/if}
       </header>
-    </div>
-    {@render workspaceStatus?.()}
-    <main
-      id="main-content"
-      tabindex="-1"
-      data-scrolling-away={scroll.hideAction ? "" : undefined}
-      onscroll={(event) => {
-        scroll.update({ pane: event.currentTarget, headerHeight });
-      }}
-      class={[
-        "relative min-h-0 flex-1 overflow-auto overscroll-contain",
-        !participant && contentFrame,
-        workspaceActionPlacement,
-      ]}
-      {@attach attachContent}
-    >
-      {#if participant}
-        <!-- Frame spacing scrolls with the content, not beneath sticky actions. -->
-        <div
-          class="
-            grid min-h-[calc(100%+var(--analysis-scroll-offset,0px))]
-            grid-cols-1
-            md:px-6 md:pb-6
-          "
-        >
-          <div class={["mx-auto w-full max-w-[960px]", contentFrame]}>
-            {@render children()}
-          </div>
-        </div>
-      {:else}
-        {@render children()}
-      {/if}
-    </main>
-  </div>
+    {/snippet}
+  </WorkspaceScrollPane>
 </div>

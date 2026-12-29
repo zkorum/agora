@@ -45,19 +45,30 @@ test("dropping a question or making it optional does not require another walkthr
     required: [],
     optional: [],
     removed: [removed.prompt],
+    clearedWriteIns: [],
   });
   expect(
     projectSurveyEditImpact({
       previous: reduced,
       next: { questions: [question, removed] },
     }),
-  ).toEqual({ required: [], optional: [removed.prompt], removed: [] });
+  ).toEqual({
+    required: [],
+    optional: [removed.prompt],
+    removed: [],
+    clearedWriteIns: [],
+  });
   expect(
     projectSurveyEditImpact({
       previous: reduced,
       next: { questions: [{ ...question, required: true }] },
     }),
-  ).toEqual({ required: [question.prompt], optional: [], removed: [] });
+  ).toEqual({
+    required: [question.prompt],
+    optional: [],
+    removed: [],
+    clearedWriteIns: [],
+  });
 });
 
 test("staged option invalidation advances the question once, and reverting the wording clears it", () => {

@@ -45,14 +45,17 @@ interface EditableQuestion {
     options: readonly {
         optionSlugId?: string;
         optionText: string;
+        allowsText?: boolean;
         textChangeIsSemantic?: boolean;
     }[];
 }
 
 export function surveyImpact({
+    scope,
     previous,
     next,
 }: {
+    scope: "project" | "conversation";
     previous: readonly EditableQuestion[];
     next: readonly EditableQuestion[];
 }) {
@@ -60,6 +63,7 @@ export function surveyImpact({
     const required: string[] = [];
     const optional: string[] = [];
     const removed: string[] = [];
+    const clearedWriteIns: string[] = [];
     for (const question of next) {
         const id = question.questionSlugId;
         const original = id ? originals.get(id) : undefined;
@@ -68,14 +72,27 @@ export function surveyImpact({
         else if (edit.askAgain) optional.push(question.questionText);
         if (!original) continue;
         originals.delete(id);
-        const retained = new Set(question.options.map((o) => o.optionSlugId));
-        for (const option of original.options)
-            if (!retained.has(option.optionSlugId))
-                removed.push(`${original.questionText} — ${option.optionText}`);
+        const retained = new Map(
+            question.options.map((option) => [option.optionSlugId, option]),
+        );
+        for (const option of original.options) {
+            const updated = retained.get(option.optionSlugId);
+            const label = `${original.questionText} — ${option.optionText}`;
+            if (!updated) removed.push(label);
+            if (option.allowsText && (!updated || updated.allowsText === false))
+                clearedWriteIns.push(label);
+        }
     }
-    for (const question of originals.values())
+    for (const question of originals.values()) {
         removed.push(question.questionText);
-    return { required, optional, removed };
+        if (scope === "conversation" && !next.length) continue;
+        for (const option of question.options)
+            if (option.allowsText)
+                clearedWriteIns.push(
+                    `${question.questionText} — ${option.optionText}`,
+                );
+    }
+    return { required, optional, removed, clearedWriteIns };
 }
 
 export type SurveyImpact = ReturnType<typeof surveyImpact>;

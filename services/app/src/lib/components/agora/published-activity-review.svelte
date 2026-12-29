@@ -255,7 +255,10 @@
 
   function requestSave(event: MouseEvent) {
     if (!active() || busy || confirming) return;
-    if (!receipt && impact?.required.length) {
+    if (
+      !receipt &&
+      (impact?.required.length || impact?.clearedWriteIns.length)
+    ) {
       if (event.currentTarget instanceof HTMLButtonElement)
         event.currentTarget.focus({ preventScroll: true });
       confirming = true;

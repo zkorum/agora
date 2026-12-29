@@ -112,7 +112,6 @@
           });
         })}
       collapsed={false}
-      ontoggle={() => undefined}
       onfollow={() => (open = false)}
     />
   {/snippet}

@@ -1,59 +1,27 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
-  import type { Snippet } from "svelte";
+  import { defineMeta } from "@storybook/sveltekit";
 
-  import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
-  import type { CollectionToolbarProps } from "$ui/shared/view-types.js";
+  import CollectionToolbarFixture from "./collection-toolbar-fixture.svelte";
 
-  import FixtureState from "../fixture-state.svelte";
-  import type { FixtureStateView } from "../view-types.js";
-
-  type Args = Omit<CollectionToolbarProps<string>, "onlayoutchange"> & {
-    dir?: "ltr" | "rtl";
-  };
-
-  const { Story } = defineMeta<
-    Snippet<[Args, unknown]>,
-    typeof CollectionToolbar
-  >({
+  const { Story } = defineMeta({
     title: "Shared/Collection toolbar",
-    component: CollectionToolbar,
+    component: CollectionToolbarFixture,
     args: {
-      label: "Search projects",
-      query: "",
       layout: "grid",
-      filters: [
-        { value: "all", label: "All" },
-        { value: "listed", label: "Listed" },
-      ],
+      query: "",
+      role: "all",
+      visibility: "all",
+      criteria: "both",
     },
   });
 </script>
 
-{#snippet template({ dir = "ltr", ...args }: Args)}
-  <FixtureState initial={() => args.layout}>
-    {#snippet children({
-      value: layout,
-      set,
-    }: FixtureStateView<"grid" | "list">)}
-      <div {dir}>
-        <CollectionToolbar
-          {...args}
-          {dir}
-          {layout}
-          onlayoutchange={(next: "grid" | "list") => {
-            set(next);
-          }}
-        />
-      </div>
-    {/snippet}
-  </FixtureState>
-{/snippet}
-
-<Story name="Grid" {template} />
+<Story name="Grid" />
+<Story name="List with search" args={{ layout: "list", query: "Riverside" }} />
 <Story
-  name="List with search"
-  args={{ layout: "list", query: "Riverside" }}
-  {template}
+  name="Active filters"
+  args={{ role: "managing", visibility: "listed" }}
 />
-<Story name="RTL" args={{ dir: "rtl" }} {template} />
+<Story name="Single criterion" args={{ criteria: "role" }} />
+<Story name="No filters" args={{ criteria: "none" }} />
+<Story name="RTL" args={{ dir: "rtl", role: "moderating" }} />

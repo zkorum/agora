@@ -1230,6 +1230,8 @@ export const mediaAssetTable = pgTable(
         slugId: varchar("slug_id", { length: 22 }).notNull().unique(),
         uploadedByUserId: uuid("uploaded_by_user_id").references(() => userTable.id),
         uploaderPurged: boolean("uploader_purged").notNull().default(false),
+        importedFromLegacy: boolean("imported_from_legacy").notNull().default(false),
+        displayVariants: text("display_variants").array(),
         organizationId: integer("organization_id").references((): AnyPgColumn => organizationTable.id),
         projectId: integer("project_id").references((): AnyPgColumn => projectTable.id),
         expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -1240,7 +1242,10 @@ export const mediaAssetTable = pgTable(
     },
     (table) => [
         check("media_asset_slug_id_format", urlIdFormat(table.slugId)),
-        check("media_asset_uploader_check", actorOrPurged(table.uploadedByUserId, table.uploaderPurged)),
+        check("media_asset_uploader_check", sqlOr(
+            sqlAnd(eq(table.importedFromLegacy, false), actorOrPurged(table.uploadedByUserId, table.uploaderPurged)),
+            sqlAnd(eq(table.importedFromLegacy, true), isNull(table.uploadedByUserId), eq(table.uploaderPurged, false)),
+        )),
         check("media_asset_scope_xor", sql`num_nonnulls(${table.organizationId}, ${table.projectId}) = 1`),
         index("media_asset_pending_cleanup_idx").on(table.expiresAt).where(isNull(table.deletedAt)),
     ],
@@ -1573,6 +1578,7 @@ export const projectContentBannerLocalizationTable = pgTable(
             .references(() => projectContentTable.id),
         languageCode: displayLanguageCodeEnum("language_code").notNull(),
         bannerPath: text("banner_path").notNull(),
+        bannerMediaAssetId: integer("banner_media_asset_id").references(() => mediaAssetTable.id),
         bannerIsFullPath: boolean("banner_is_full_path")
             .notNull()
             .default(false),
@@ -1594,6 +1600,7 @@ export const projectContentBannerLocalizationTable = pgTable(
         uniqueIndex("project_content_banner_localization_active_unique")
             .on(table.projectContentId, table.languageCode)
             .where(isNull(table.deletedAt)),
+        index("project_banner_localization_media_idx").on(table.bannerMediaAssetId).where(isNotNull(table.bannerMediaAssetId)),
     ],
 );
 
@@ -1866,6 +1873,7 @@ export const projectExternalOrganizationLocalizationTable = pgTable(
         }).notNull(),
         websiteUrl: text("website_url"),
         imagePath: text("image_path"),
+        logoMediaAssetId: integer("logo_media_asset_id").references(() => mediaAssetTable.id),
         isFullImagePath: boolean("is_full_image_path").notNull().default(false),
         createdAt: timestamp("created_at", {
             mode: "date",
@@ -1885,6 +1893,7 @@ export const projectExternalOrganizationLocalizationTable = pgTable(
         uniqueIndex("project_external_org_loc_active_unique")
             .on(table.externalOrganizationId, table.languageCode)
             .where(isNull(table.deletedAt)),
+        index("project_external_org_loc_media_idx").on(table.logoMediaAssetId).where(isNotNull(table.logoMediaAssetId)),
     ],
 );
 

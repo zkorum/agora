@@ -16,18 +16,19 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { setTimeout as sleep } from "node:timers/promises";
 import postgres from "postgres";
 import { z } from "zod";
-import { managedImageObjectKey } from "./shared-backend/managedImageStorage.js";
+import {
+  managedImageObjectKey,
+  managedImageVariantKey,
+  managedImageVariants,
+} from "./shared-backend/managedImageStorage.js";
 import { expireAbuseReports } from "./abuseReportRetention.js";
 import {
   mediaAssetTable as media,
   abuseEvidenceTable as evidence,
   organizationLocalizationTable as localization,
   organizationTable as organization,
-  projectContentTable as content,
-  projectExternalOrganizationTable as external,
-  projectOrganizationAttributionTable as credit,
-  projectTable as project,
 } from "./shared-backend/schema.js";
+import { projectImageReferences } from "./shared-backend/projectImageReferences.js";
 
 const mode = z.enum(["once", "worker"]).parse(process.argv[2]);
 const env = z
@@ -56,22 +57,13 @@ const stop = () => controller.abort();
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);
 
+const { banners, logos } = projectImageReferences(db);
 const hasNoReferences = and(
   notExists(
     db.select({ id: evidence.reportId }).from(evidence)
       .where(and(eq(evidence.mediaAssetId, media.id), isNull(evidence.releasedAt)))
   ),
-  notExists(
-    db.select({ id: content.id })
-      .from(project)
-      .innerJoin(content, eq(content.id, project.currentContentId))
-      .where(and(
-        eq(media.projectId, project.id),
-        eq(content.bannerMediaAssetId, media.id),
-        isNull(project.deletedAt),
-        isNull(content.deletedAt)
-      ))
-  ),
+  notExists(banners),
   notExists(
     db
       .select({ id: organization.id })
@@ -89,19 +81,7 @@ const hasNoReferences = and(
       .from(localization)
       .where(eq(localization.logoMediaAssetId, media.id))
   ),
-  notExists(
-    db.select({ id: credit.id })
-      .from(external)
-      .innerJoin(credit, eq(credit.externalOrganizationId, external.id))
-      .innerJoin(project, eq(project.id, credit.projectId))
-      .where(and(
-        eq(media.projectId, project.id),
-        eq(external.logoMediaAssetId, media.id),
-        isNull(external.deletedAt),
-        isNull(credit.deletedAt),
-        isNull(project.deletedAt)
-      ))
-  )
+  notExists(logos)
 );
 
 async function sweep() {
@@ -155,25 +135,33 @@ async function sweep() {
         return claimed;
       });
       if (!asset) continue;
-      // Repeating a delete of this immutable key is safe after a lost reply.
-      await dependencyCall({
-        dependency: "s3",
-        operation: "DeleteObject",
-        purpose: "managed_media",
-        region: env.MANAGED_MEDIA_S3_REGION,
-        run: () => storage.send(
-          new DeleteObjectCommand({
-            Bucket: env.MANAGED_MEDIA_S3_BUCKET,
-            Key: managedImageObjectKey(asset.slugId),
-          }),
-          {
-            abortSignal: AbortSignal.any([
-              controller.signal,
-              AbortSignal.timeout(30_000),
-            ]),
-          }
+      const assetSlugId = asset.slugId;
+      const keys = [
+        ...managedImageVariants.map((variant) =>
+          managedImageVariantKey({ assetSlugId, variant })
         ),
-      });
+        managedImageObjectKey(assetSlugId),
+      ];
+      for (const key of keys) {
+        await dependencyCall({
+          dependency: "s3",
+          operation: "DeleteObject",
+          purpose: "managed_media",
+          region: env.MANAGED_MEDIA_S3_REGION,
+          run: () => storage.send(
+            new DeleteObjectCommand({
+              Bucket: env.MANAGED_MEDIA_S3_BUCKET,
+              Key: key,
+            }),
+            {
+              abortSignal: AbortSignal.any([
+                controller.signal,
+                AbortSignal.timeout(30_000),
+              ]),
+            }
+          ),
+        });
+      }
       await db
         .update(media)
         .set({ deletedAt: new Date() })

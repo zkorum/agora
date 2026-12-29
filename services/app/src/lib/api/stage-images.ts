@@ -1,26 +1,26 @@
 import { hasHttpStatus } from "./api-request-error.js";
 
-// Keep large multipart requests bounded and reuse confirmed uploads on retry.
-export async function stageImages({
+export async function stageImages<Image extends object>({
   files,
   stagedAssets,
   upload,
   verifyScope,
 }: {
-  files: readonly File[];
-  stagedAssets: WeakMap<File, string>;
-  upload: (file: File) => Promise<string>;
+  files: readonly Image[];
+  stagedAssets: WeakMap<Image, string>;
+  upload: (image: Image) => Promise<string>;
   verifyScope: () => void;
 }) {
-  const pending = [...new Set(files)].filter((file) => !stagedAssets.has(file));
+  const pending = [...new Set(files)].filter(
+    (image) => !stagedAssets.has(image),
+  );
   for (let i = 0; i < pending.length; i += 2) {
     verifyScope();
     const results = await Promise.all(
-      pending.slice(i, i + 2).map(async (file) => {
+      pending.slice(i, i + 2).map(async (image) => {
         try {
-          return { file, assetSlugId: await upload(file) };
+          return { image, assetSlugId: await upload(image) };
         } catch (error) {
-          // Revoke access immediately, even if another upload is stalled.
           if (hasHttpStatus(error, [401, 403, 404])) throw error;
           return { error };
         }
@@ -29,7 +29,7 @@ export async function stageImages({
     verifyScope();
     for (const result of results) {
       if ("error" in result) continue;
-      stagedAssets.set(result.file, result.assetSlugId);
+      stagedAssets.set(result.image, result.assetSlugId);
     }
     const failed = results.find((result) => "error" in result);
     if (failed) throw failed.error;

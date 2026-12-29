@@ -81,9 +81,6 @@
   const isPrivate = $derived(visibility === "private");
   const details = $derived(isPrivate ? privateDetails : publicDetails);
   const contexts = $derived(isPrivate ? privateContexts : publicContexts);
-  function selectVisibility(value: string) {
-    if (value === "private" || value === "public") visibility = value;
-  }
 </script>
 
 <div class="mt-6">
@@ -98,7 +95,7 @@
     ]}
     appearance="unstyled"
     value={visibility}
-    onchange={selectVisibility}
+    onchange={(value: Visibility) => (visibility = value)}
     rootProps={{
       dir: getTextDirection(),
       class: [
@@ -109,7 +106,7 @@
       ],
     }}
   >
-    {#snippet itemContent(item: SegmentedControlItem)}
+    {#snippet itemContent(item: SegmentedControlItem<Visibility>)}
       <span
         class="
           size-5 shrink-0

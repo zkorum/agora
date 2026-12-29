@@ -19,7 +19,8 @@ interface MappingChoice {
   choice: SavedVote["votingAction"] | undefined;
 }
 
-interface Receipt extends BallotUpdate {
+interface Receipt extends MappingChoice {
+  phase: "buffered" | "checking" | "unconfirmed" | "confirmed";
   recordedAt: number;
   awaitingVote: MappingChoice["choice"];
 }
@@ -37,14 +38,44 @@ function matches({
         saved.votingAction === receipt.choice;
 }
 
-export interface BallotUpdate extends MappingChoice {
-  phase:
-    | "admitting"
-    | "sending"
-    | "buffered"
-    | "checking"
-    | "unconfirmed"
-    | "confirmed";
+export type BallotUpdate =
+  (MappingChoice & { phase: "admitting" | "sending" }) | Receipt;
+
+export function mappingProgress({
+  snapshot,
+  savedChoice,
+  changes,
+}: {
+  snapshot:
+    | {
+        totalCount: number;
+        votedCount: number;
+        requested: ReadonlySet<string>;
+        startedAt: number;
+      }
+    | undefined
+    | null;
+  savedChoice: (slug: string) => MappingChoice["choice"];
+  changes: ReadonlyMap<string, BallotUpdate>;
+}) {
+  if (!snapshot?.totalCount) return undefined;
+  const { totalCount } = snapshot;
+  let votedCount = snapshot.votedCount;
+  for (const [slug, update] of changes) {
+    if (update.phase === "unconfirmed" || update.phase === "checking") continue;
+    if (
+      update.phase === "confirmed" &&
+      update.recordedAt <= snapshot.startedAt &&
+      !snapshot.requested.has(slug)
+    )
+      continue;
+    votedCount +=
+      Number(update.choice !== undefined) -
+      Number(savedChoice(slug) !== undefined);
+  }
+  return votedCount < 0 || votedCount > totalCount
+    ? undefined
+    : { votedCount, totalCount };
 }
 
 type Denial = Extract<PostApiV1VoteCastResponse, { success: false }>;
@@ -132,7 +163,7 @@ export function createMappingBallot({
     if (stopped() || checking || !checks.size) return;
     checking = true;
     const batch = [...checks.keys()].slice(0, 100);
-    const snapshot = new Map(receipts);
+    const snapshot = new Map(batch.map((slug) => [slug, receipts.get(slug)]));
     try {
       const votes = await boundedBallotRequest({
         signal,
@@ -311,16 +342,18 @@ export function createMappingBallot({
       update(slug, undefined);
     },
     observeHistory({
-      votes,
+      persisted,
+      requested,
       startedAt,
     }: {
-      votes: PostApiV1ConversationParticipantMappingVotesResponse;
+      persisted: ReadonlyMap<string, SavedVote>;
+      requested: ReadonlySet<string>;
       startedAt: number;
     }) {
-      const saved = new Map(votes.map((vote) => [vote.opinionSlugId, vote]));
-      for (const [slug, receipt] of receipts) {
-        if (startedAt <= receipt.recordedAt) continue;
-        const vote = saved.get(slug);
+      for (const slug of requested) {
+        const receipt = receipts.get(slug);
+        if (!receipt || startedAt <= receipt.recordedAt) continue;
+        const vote = persisted.get(slug);
         if (
           receipt.phase !== "confirmed" &&
           !matches({ receipt, saved: vote })

@@ -9,6 +9,7 @@ import { readableAnalysisConversationCondition } from "./closedAnalysisQueries.j
 import {
     getPrimaryDatabase,
     type PostgresTransaction,
+    type ReplicaDatabase,
 } from "@/shared-backend/db.js";
 import { getCommunityResultsRestriction } from "./communityResultsVisibility.js";
 import { siteModeratorViewerCondition } from "./moderationVisibility.js";
@@ -41,6 +42,7 @@ import {
     polisAnalysisCloseGenerationTable,
     polisAnalysisCloseTable,
     polisConversationConfigTable,
+    voteContentTable,
     voteTable,
 } from "@/shared-backend/schema.js";
 import type { RealtimeSSEManager } from "./realtimeSSE.js";
@@ -77,9 +79,11 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { PgSelect } from "drizzle-orm/pg-core";
 import {
     desc,
+    getColumns,
     asc,
     eq,
     exists,
+    notExists,
     sql,
     and,
     isNull,
@@ -95,6 +99,7 @@ import {
 import type {
     AnalysisOpinionItem,
     DisplayedOpinionItem,
+    VotingOption,
     ModerationReason,
     OpinionItem,
     OpinionModerationAction,
@@ -153,7 +158,12 @@ import type { OpinionContentSource } from "./contentTranslation.js";
 import { translationSourceMatchesCurrentSource } from "@/shared-backend/translate.js";
 import * as conversationContentService from "./conversationContent.js";
 import { configuredProjectLanguage } from "./projectTranslationTarget.js";
-import { fetchConversationLink } from "./projectLinks.js";
+import { conversationLinkSlugIdSchema } from "@/shared/types/project-links.js";
+import { toUnionUndefined } from "@/shared/shared.js";
+import {
+    activeProjectContent,
+    publishedConversation,
+} from "./participantConversationAccess.js";
 import {
     canManageOpinion,
     getOpinionManagementCapabilities,
@@ -163,14 +173,6 @@ interface LatestConversationOpinionCountSnapshot {
     participantCount: number;
     analysisSnapshotId: number | null;
     voteCountsVisible: boolean;
-}
-
-interface OpinionDisplayCounts {
-    numParticipants: number;
-    voteCountsVisible: boolean;
-    numAgrees: number;
-    numDisagrees: number;
-    numPasses: number;
 }
 
 interface OpinionDisplayContentPreferences {
@@ -217,7 +219,8 @@ interface OpinionContentTranslationRow {
     sourceLanguageCode: SupportedSpokenLanguageCodes | null;
 }
 
-type DisplayedOpinionItemPerSlugId = Map<string, DisplayedOpinionItem>;
+type ParticipantOpinion = GetOpinionBySlugIdListResponse[number]["opinion"];
+type DisplayedOpinionItemPerSlugId = Map<string, ParticipantOpinion>;
 
 function getSupportedDisplayLanguage(
     displayLanguage: string,
@@ -338,12 +341,11 @@ async function fetchLatestConversationOpinionCountSnapshot({
     db,
     conversationId,
 }: {
-    db: PostgresJsDatabase;
+    db: ReplicaDatabase;
     conversationId: number;
 }): Promise<LatestConversationOpinionCountSnapshot> {
-    const primary = getPrimaryDatabase(db);
-    const served = latestConversationDisplaySnapshot(primary);
-    const snapshotRows = await primary
+    const served = latestConversationDisplaySnapshot(db);
+    const snapshotRows = await db
         .select({
             visibility: conversationTable.communityResultsVisibility,
             isClosed: conversationTable.isClosed,
@@ -371,50 +373,6 @@ async function fetchLatestConversationOpinionCountSnapshot({
             ? snapshot.analysisSnapshotId
             : null,
     };
-}
-
-async function fetchOpinionDisplayCounts({
-    db,
-    conversationId,
-    opinionId,
-}: {
-    db: PostgresJsDatabase;
-    conversationId: number;
-    opinionId: number;
-}): Promise<OpinionDisplayCounts> {
-    const snapshot = await fetchLatestConversationOpinionCountSnapshot({
-        db,
-        conversationId,
-    });
-
-    const display = {
-        numParticipants: snapshot.participantCount,
-        voteCountsVisible: snapshot.voteCountsVisible,
-        numAgrees: 0,
-        numDisagrees: 0,
-        numPasses: 0,
-    };
-    if (snapshot.analysisSnapshotId === null) return display;
-
-    const countRows = await db
-        .select({
-            numAgrees: analysisSnapshotOpinionTable.numAgrees,
-            numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
-            numPasses: analysisSnapshotOpinionTable.numPasses,
-        })
-        .from(analysisSnapshotOpinionTable)
-        .where(
-            and(
-                eq(analysisSnapshotOpinionTable.opinionId, opinionId),
-                eq(
-                    analysisSnapshotOpinionTable.analysisSnapshotId,
-                    snapshot.analysisSnapshotId,
-                ),
-            ),
-        )
-        .limit(1);
-
-    return { ...display, ...countRows[0] };
 }
 
 interface GetCommentSlugIdLastCursorProps {
@@ -475,6 +433,7 @@ interface FetchOpinionsByPostIdProps extends Omit<
     "postSlugId"
 > {
     postId: number;
+    includeViewerVote?: boolean;
     includeMoved?: boolean;
     moderationSearch?: string | number[];
     reportedOnly?: import("drizzle-orm").SQL;
@@ -508,16 +467,60 @@ export function opinionSearchCondition({
     );
 }
 
+function currentViewerVote({
+    db,
+    userId,
+}: {
+    db: ReplicaDatabase;
+    userId: string;
+}) {
+    return db
+        .select({ vote: voteContentTable.vote })
+        .from(voteTable)
+        .innerJoin(
+            voteContentTable,
+            eq(voteContentTable.id, voteTable.currentContentId),
+        )
+        .where(
+            and(
+                eq(voteTable.opinionId, opinionTable.id),
+                eq(voteTable.authorId, userId),
+                eq(
+                    voteContentTable.opinionContentId,
+                    opinionTable.currentContentId,
+                ),
+            ),
+        );
+}
+
+function viewerVoteField({
+    db,
+    userId,
+}: {
+    db: ReplicaDatabase;
+    userId: string | undefined;
+}) {
+    return userId === undefined
+        ? sql<null>`null`
+        : sql<VotingOption | null>`${currentViewerVote({ db, userId })}`;
+}
+
 function getUnansweredOpinionFilter({
+    db,
     personalizationUserId,
     excludedOpinionSlugIds,
 }: {
+    db: ReplicaDatabase;
     personalizationUserId: string | undefined;
     excludedOpinionSlugIds: string[];
 }): SQL | undefined {
     return and(
         isNull(opinionModerationTable.id),
-        personalizationUserId === undefined ? undefined : isNull(voteTable.id),
+        personalizationUserId === undefined
+            ? undefined
+            : notExists(
+                  currentViewerVote({ db, userId: personalizationUserId }),
+              ),
         excludedOpinionSlugIds.length === 0
             ? undefined
             : notInArray(opinionTable.slugId, excludedOpinionSlugIds),
@@ -538,12 +541,13 @@ function getPersonalOpinionFilter({
         );
     return filter === "my_statements"
         ? eq(opinionTable.authorId, userId)
-        : isNotNull(voteTable.currentContentId);
+        : isNotNull(voteContentTable.id);
 }
 
 export async function fetchOpinionsByPostId({
     db,
     postId,
+    includeViewerVote = false,
     includeMoved = false,
     moderationSearch,
     reportedOnly,
@@ -634,11 +638,11 @@ export async function fetchOpinionsByPostId({
             whereClause = and(
                 whereClause,
                 getUnansweredOpinionFilter({
+                    db,
                     personalizationUserId,
                     excludedOpinionSlugIds,
                 }),
             );
-            shouldJoinVoteTable = personalizationUserId !== undefined;
             break;
         }
         case "unanswered_discover":
@@ -648,6 +652,7 @@ export async function fetchOpinionsByPostId({
                 filterTarget === "discover"
                     ? isNull(opinionModerationTable.id)
                     : getUnansweredOpinionFilter({
+                          db,
                           personalizationUserId,
                           excludedOpinionSlugIds,
                       }),
@@ -696,13 +701,10 @@ export async function fetchOpinionsByPostId({
                           desc(opinionTable.id),
                       ];
 
-            // For authenticated users, sort unvoted opinions first, then by routing priority.
-            if (personalizationUserId) {
+            if (personalizationUserId && filterTarget === "discover") {
                 shouldJoinVoteTable = true;
                 orderByClause = [
-                    ...(filterTarget === "discover"
-                        ? [asc(isNotNull(voteTable.id))]
-                        : []),
+                    asc(isNotNull(voteContentTable.id)),
                     ...discoverOrderClause,
                 ];
             } else {
@@ -712,8 +714,6 @@ export async function fetchOpinionsByPostId({
         }
         case "my_votes": {
             shouldJoinVoteTable = true;
-            // Show only visible voted opinions. Hidden opinions are moderator-only.
-            // Filter by currentContentId to exclude cancelled votes (currentContentId = NULL when cancelled)
             whereClause = and(
                 whereClause,
                 or(
@@ -721,7 +721,6 @@ export async function fetchOpinionsByPostId({
                     ne(opinionModerationTable.moderationAction, "hide"),
                 ),
             );
-            // Sort by most recent votes first
             orderByClause = [desc(voteTable.updatedAt), desc(voteTable.id)];
             break;
         }
@@ -750,7 +749,7 @@ export async function fetchOpinionsByPostId({
                 whereClause = and(whereClause, olderOpinion);
             } else {
                 const voteOrder = shouldJoinVoteTable
-                    ? sql<number>`case when ${voteTable.id} is null then 0 else 1 end`
+                    ? sql<number>`case when ${voteContentTable.id} is null then 0 else 1 end`
                     : sql<number>`0`;
                 const priority =
                     discoverAnalysisSnapshotId === undefined
@@ -790,14 +789,21 @@ export async function fetchOpinionsByPostId({
             );
         }
     }
-    // Build query with conditional vote table join
     let query = db
         .select({
-            // comment payload
+            viewerVote:
+                shouldJoinVoteTable && includeViewerVote
+                    ? voteContentTable.vote
+                    : viewerVoteField({
+                          db,
+                          userId: includeViewerVote
+                              ? personalizationUserId
+                              : undefined,
+                      }),
             commentSlugId: opinionTable.slugId,
             opinionId: opinionTable.id,
             wasVoted: shouldJoinVoteTable
-                ? sql<boolean>`${voteTable.id} is not null`
+                ? sql<boolean>`${voteContentTable.id} is not null`
                 : sql<boolean>`false`,
             voteId: shouldJoinVoteTable
                 ? voteTable.id
@@ -895,16 +901,26 @@ export async function fetchOpinionsByPostId({
             ),
         );
 
-    // Add vote table join for discover (authenticated) and my_votes filters
     if (shouldJoinVoteTable && personalizationUserId) {
-        query = query.leftJoin(
-            voteTable,
-            and(
-                eq(voteTable.opinionId, opinionTable.id),
-                eq(voteTable.authorId, personalizationUserId),
-                isNotNull(voteTable.currentContentId),
-            ),
-        );
+        query = query
+            .leftJoin(
+                voteTable,
+                and(
+                    eq(voteTable.opinionId, opinionTable.id),
+                    eq(voteTable.authorId, personalizationUserId),
+                    isNotNull(voteTable.currentContentId),
+                ),
+            )
+            .leftJoin(
+                voteContentTable,
+                and(
+                    eq(voteContentTable.id, voteTable.currentContentId),
+                    eq(
+                        voteContentTable.opinionContentId,
+                        opinionTable.currentContentId,
+                    ),
+                ),
+            );
     }
 
     if (discoverAnalysisSnapshotId !== undefined) {
@@ -941,10 +957,7 @@ export async function fetchOpinionsByPostId({
         )
         .limit(limit);
 
-    const opinionItemMap: DisplayedOpinionItemPerSlugId = new Map<
-        string,
-        DisplayedOpinionItem
-    >();
+    const opinionItemMap: DisplayedOpinionItemPerSlugId = new Map();
     const cursorsByOpinionSlugId = new Map<string, OpinionPageCursor>();
     const managementBySlugId = await getOpinionManagementCapabilities({
         db,
@@ -993,7 +1006,8 @@ export async function fetchOpinionsByPostId({
         );
         const moderationProperties = toModerationProperties(opinionResponse);
 
-        const item: DisplayedOpinionItem = {
+        const item: ParticipantOpinion = {
+            viewerVote: toUnionUndefined(opinionResponse.viewerVote),
             opinion: opinionResponse.comment,
             sourceLanguageCode: opinionResponse.sourceLanguageCode,
             opinionSlugId: opinionResponse.commentSlugId,
@@ -1075,9 +1089,13 @@ export async function fetchOpinionsByPostSlugId({
     items: DisplayedOpinionItemPerSlugId;
     cursorsByOpinionSlugId: Map<string, OpinionPageCursor>;
 }> {
-    const postId = await getPostIdFromPostSlugId(db, postSlugId);
+    const primary = getPrimaryDatabase(db);
+    const postId = await requirePolisConversation({
+        db: primary,
+        conversationSlugId: postSlugId,
+    });
     return await fetchOpinionsByPostId({
-        db,
+        db: primary,
         postId,
         personalizationUserId,
         filterTarget,
@@ -1114,16 +1132,6 @@ export async function countUnansweredOpinions({
                 isNull(opinionModerationTable.deletedAt),
             ),
         )
-        .leftJoin(
-            voteTable,
-            personalizationUserId === undefined
-                ? sql`false`
-                : and(
-                      eq(voteTable.opinionId, opinionTable.id),
-                      eq(voteTable.authorId, personalizationUserId),
-                      isNotNull(voteTable.currentContentId),
-                  ),
-        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
@@ -1133,6 +1141,7 @@ export async function countUnansweredOpinions({
                 isNotNull(opinionTable.currentContentId),
                 currentOpinionSourceCondition(),
                 getUnansweredOpinionFilter({
+                    db,
                     personalizationUserId,
                     excludedOpinionSlugIds,
                 }),
@@ -1142,6 +1151,54 @@ export async function countUnansweredOpinions({
     return result[0]?.remainingCount ?? 0;
 }
 
+export function publishedOpinionConversation({
+    db,
+    conversationSlugId,
+}: {
+    db: ReplicaDatabase;
+    conversationSlugId: string;
+}) {
+    if (!conversationLinkSlugIdSchema.safeParse(conversationSlugId).success)
+        throw httpErrors.notFound("Conversation not found");
+    return db
+        .select({
+            conversationId: conversationTable.id,
+            conversationType: conversationTable.conversationType,
+        })
+        .from(conversationTable)
+        .innerJoin(
+            projectTable,
+            eq(projectTable.id, conversationTable.projectId),
+        )
+        .innerJoin(projectContentTable, activeProjectContent)
+        .where(
+            and(
+                eq(conversationTable.slugId, conversationSlugId),
+                publishedConversation,
+            ),
+        )
+        .as("conversation");
+}
+
+export function requirePolisRow<
+    T extends {
+        conversation: Pick<
+            typeof conversationTable.$inferSelect,
+            "conversationType"
+        >;
+    },
+>(row: T | undefined): T {
+    if (row === undefined) {
+        throw httpErrors.notFound("Conversation not found");
+    }
+    if (row.conversation.conversationType !== "polis") {
+        throw httpErrors.badRequest(
+            "Opinion voting requires a Polis conversation",
+        );
+    }
+    return row;
+}
+
 export async function requirePolisConversation({
     db,
     conversationSlugId,
@@ -1149,19 +1206,15 @@ export async function requirePolisConversation({
     db: PostgresJsDatabase;
     conversationSlugId: string;
 }): Promise<number> {
-    const conversation = await fetchConversationLink({
-        db,
+    const primary = getPrimaryDatabase(db);
+    const conversation = publishedOpinionConversation({
+        db: primary,
         conversationSlugId,
     });
-    if (conversation === undefined) {
-        throw httpErrors.notFound("Conversation not found");
-    }
-    if (conversation.conversationType !== "polis") {
-        throw httpErrors.badRequest(
-            "Opinion voting requires a Polis conversation",
-        );
-    }
-    return conversation.conversationId;
+    const rows = await primary
+        .select({ conversation: getColumns(conversation) })
+        .from(conversation);
+    return requirePolisRow(rows.at(0)).conversation.conversationId;
 }
 
 export async function fetchCommentStatsByConversationSlugId({
@@ -1208,17 +1261,20 @@ export async function fetchCommentStatsByConversationSlugId({
 
 interface FetchOpinionsByOpinionSlugIdListProps {
     db: PostgresJsDatabase;
+    audience: "participant" | "editor";
     opinionSlugIdList: SlugId[];
     displayContentViewerPreferences: OpinionDisplayContentViewerPreferences;
 }
 
 export async function fetchOpinionsByOpinionSlugIdList({
     db,
+    audience,
     opinionSlugIdList,
     displayContentViewerPreferences,
 }: FetchOpinionsByOpinionSlugIdListProps): Promise<DisplayedOpinionItem[]> {
     const targets = await fetchOpinionTargetsBySlugIdList({
         db,
+        audience,
         opinionSlugIdList,
         displayContentViewerPreferences,
     });
@@ -1227,6 +1283,7 @@ export async function fetchOpinionsByOpinionSlugIdList({
 
 export async function fetchOpinionTargetsBySlugIdList({
     db,
+    audience,
     opinionSlugIdList,
     displayContentViewerPreferences,
 }: FetchOpinionsByOpinionSlugIdListProps): Promise<GetOpinionBySlugIdListResponse> {
@@ -1234,16 +1291,29 @@ export async function fetchOpinionTargetsBySlugIdList({
         return [];
     }
 
-    const results = await db
+    const primary = getPrimaryDatabase(db);
+    const served = latestConversationDisplaySnapshot(primary);
+    const results = await primary
         .select({
-            opinionId: opinionTable.id,
-            conversationId: opinionTable.conversationId,
+            viewerVote: viewerVoteField({
+                db: primary,
+                userId:
+                    audience === "participant"
+                        ? displayContentViewerPreferences.viewerUserId
+                        : undefined,
+            }),
+            visibility: conversationTable.communityResultsVisibility,
+            isClosed: conversationTable.isClosed,
+            participantCount: served.participantCount,
+            numAgrees: analysisSnapshotOpinionTable.numAgrees,
+            numDisagrees: analysisSnapshotOpinionTable.numDisagrees,
+            numPasses: analysisSnapshotOpinionTable.numPasses,
             conversationSlugId: conversationTable.slugId,
             translationAllowed: sql<boolean>`(${and(
                 eq(projectTable.dynamicTranslationEnabled, true),
-                isNull(projectContentTable.deletedAt),
+                isNotNull(projectContentTable.id),
                 configuredProjectLanguage({
-                    db,
+                    db: primary,
                     displayLanguage:
                         displayContentViewerPreferences.displayLanguage,
                 }),
@@ -1285,18 +1355,26 @@ export async function fetchOpinionTargetsBySlugIdList({
             conversationContentTable,
             eq(conversationContentTable.id, conversationTable.currentContentId),
         )
+        .innerJoinLateral(served, sql`true`)
+        .leftJoin(
+            analysisSnapshotOpinionTable,
+            and(
+                eq(analysisSnapshotOpinionTable.opinionId, opinionTable.id),
+                eq(
+                    analysisSnapshotOpinionTable.analysisSnapshotId,
+                    served.analysisSnapshotId,
+                ),
+            ),
+        )
         .innerJoin(
             opinionContentTable,
             eq(opinionContentTable.id, opinionTable.currentContentId),
         )
-        .leftJoin(
+        .innerJoin(
             projectTable,
             eq(projectTable.id, conversationTable.projectId),
         )
-        .leftJoin(
-            projectContentTable,
-            eq(projectContentTable.id, projectTable.currentContentId),
-        )
+        .leftJoin(projectContentTable, activeProjectContent)
         .leftJoin(
             opinionContentTranslationTable,
             and(
@@ -1336,9 +1414,10 @@ export async function fetchOpinionTargetsBySlugIdList({
         .where(
             and(
                 inArray(opinionTable.slugId, opinionSlugIdList),
-                isNull(projectTable.deletedAt),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
+                publishedConversation,
+                audience === "participant"
+                    ? isNotNull(projectContentTable.id)
+                    : undefined,
                 currentOpinionSourceCondition(),
                 or(
                     isNull(opinionModerationTable.id),
@@ -1349,26 +1428,30 @@ export async function fetchOpinionTargetsBySlugIdList({
 
     const targets: GetOpinionBySlugIdListResponse = [];
     const managementBySlugId = await getOpinionManagementCapabilities({
-        db,
+        db: primary,
         opinionSlugIds: results.map((opinion) => opinion.commentSlugId),
         userId: displayContentViewerPreferences.viewerUserId,
     });
     for (const commentResponse of results) {
-        const counts = await fetchOpinionDisplayCounts({
-            db,
-            conversationId: commentResponse.conversationId,
-            opinionId: commentResponse.opinionId,
-        });
+        const voteCountsVisible =
+            getCommunityResultsRestriction(commentResponse) === undefined;
         const moderationProperties = toModerationProperties(commentResponse);
         const { translationAllowed } = commentResponse;
 
-        const opinion: DisplayedOpinionItem = {
+        const opinion: ParticipantOpinion = {
+            viewerVote: toUnionUndefined(commentResponse.viewerVote),
             opinion: commentResponse.comment,
             sourceLanguageCode: commentResponse.sourceLanguageCode,
             opinionSlugId: commentResponse.commentSlugId,
             createdAt: commentResponse.createdAt,
             updatedAt: commentResponse.updatedAt,
-            ...counts,
+            numParticipants: commentResponse.participantCount,
+            voteCountsVisible,
+            numAgrees: voteCountsVisible ? (commentResponse.numAgrees ?? 0) : 0,
+            numDisagrees: voteCountsVisible
+                ? (commentResponse.numDisagrees ?? 0)
+                : 0,
+            numPasses: voteCountsVisible ? (commentResponse.numPasses ?? 0) : 0,
             username: commentResponse.username,
             moderation: moderationProperties,
             isSeed: commentResponse.isSeed,
@@ -2889,7 +2972,10 @@ async function fetchFrameLabels({
             aiLabel: row.label,
             aiSummary: row.summary,
             ...(fallback && includeFallbackLanguage
-                ? { isEnglishFallback: true, translationState: row.translationState }
+                ? {
+                      isEnglishFallback: true,
+                      translationState: row.translationState,
+                  }
                 : {}),
         };
     }
@@ -3342,20 +3428,13 @@ export async function hasUnansweredOpinions({
                 isNull(opinionModerationTable.deletedAt),
             ),
         )
-        .leftJoin(
-            voteTable,
-            and(
-                eq(voteTable.opinionId, opinionTable.id),
-                eq(voteTable.authorId, personalizationUserId),
-                isNotNull(voteTable.currentContentId),
-            ),
-        )
         .where(
             and(
                 eq(conversationTable.slugId, conversationSlugId),
                 eq(conversationTable.isClosed, false),
                 isNotNull(opinionTable.currentContentId),
                 getUnansweredOpinionFilter({
+                    db,
                     personalizationUserId,
                     excludedOpinionSlugIds: [],
                 }),
@@ -3365,32 +3444,6 @@ export async function hasUnansweredOpinions({
         .limit(1);
 
     return unvotedOpinions.length > 0;
-}
-
-async function getPostIdFromPostSlugId(
-    db: PostgresJsDatabase,
-    postSlugId: string,
-): Promise<number> {
-    const postTableResponse = await db
-        .select({
-            id: conversationTable.id,
-        })
-        .from(conversationTable)
-        .where(
-            and(
-                eq(conversationTable.slugId, postSlugId),
-                eq(conversationTable.isImporting, false),
-                isNotNull(conversationTable.currentContentId),
-            ),
-        );
-    if (postTableResponse.length != 1) {
-        throw httpErrors.notFound(
-            "Failed to locate post slug ID: " + postSlugId,
-        );
-    }
-
-    const postId = postTableResponse[0].id;
-    return postId;
 }
 
 type PostNewOpinionBaseProps = {

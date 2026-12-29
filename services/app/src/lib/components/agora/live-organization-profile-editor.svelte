@@ -8,7 +8,8 @@
   } from "#lib/api/api-request-error.js";
   import {
     denyOrganizationProfileAccess,
-    organizationRosterKey,
+    refreshOrganizationProfileReaders,
+    type SavedProfile,
   } from "#lib/api/organization-management-cache.js";
   import {
     isOrganizationProfileDenied,
@@ -22,7 +23,6 @@
     saveOrganizationProfile,
     stageOrganizationProfileImage,
   } from "#lib/api/organization-profile-edit.js";
-  import { refreshPublicProjectCredits } from "#lib/api/project-attributions.js";
   import { showReadRetry } from "#lib/api/safe-read-retry.js";
   import { SessionChangedError } from "#lib/api/session-changed-error.js";
   import { stageImages } from "#lib/api/stage-images.js";
@@ -48,9 +48,11 @@
   import { zodHttpsUrl } from "../../../../../shared/src/types/zod-url.js";
   import EditConflictDialog from "./edit-conflict-dialog.svelte";
   import EditorDecisionDialog from "./editor-decision-dialog.svelte";
+  import OrganizationCover from "./organization-cover.svelte";
   import OrganizationHandleEditor from "./organization-handle-editor.svelte";
   import OrganizationLogo from "./organization-logo.svelte";
   import {
+    type OrganizationImageReplacement,
     type OrganizationProfileDraft,
     type ProfileChoices,
     type ProfileReview,
@@ -87,7 +89,7 @@
   const profileFormId = `${saveButtonId}-profile`;
 
   let draft = $state<OrganizationProfileDraft>();
-  const stagedAssets = new WeakMap<File, string>();
+  const stagedAssets = new WeakMap<OrganizationImageReplacement, string>();
   let logoPending = $state(false);
   let coverPending = $state(false);
   let pickerRevision = $state(0);
@@ -251,16 +253,13 @@
     proceed?.();
   }
 
-  function refreshProfileReaders() {
-    refreshPublicProjectCredits(cache);
-    const roster = { queryKey: [organizationRosterKey, session.userId] };
-    void cache.cancelQueries(roster);
-    void cache.invalidateQueries(roster);
+  function refreshProfileReaders(saved?: SavedProfile) {
+    refreshOrganizationProfileReaders({ cache, userId: session.userId, saved });
   }
-  function confirmed() {
+  function confirmed(saved?: SavedProfile) {
+    refreshProfileReaders(saved);
     reset();
     status = "saved";
-    refreshProfileReaders();
   }
   function applyReview({
     current,
@@ -270,6 +269,7 @@
     choices?: ProfileChoices;
   }) {
     if (!draft) return false;
+    const previous = draft.base;
     const result = reviewOrganizationProfile({
       draft,
       current,
@@ -285,7 +285,10 @@
     draft = result.draft;
     if (!dirty) {
       if (choices) reset();
-      else confirmed();
+      else
+        confirmed(
+          submitted ? { previous, profile: current, submitted } : undefined,
+        );
       return false;
     }
     return true;
@@ -305,11 +308,11 @@
   }
   function reconcile(current: OrganizationProfileEdit) {
     if (!submitted || !draft) return;
-    submitted = undefined;
-    // Compare every intended outcome, including exact staged asset IDs.
-    // The API groups name and description in a single replacement object.
     if (applyReview({ current })) status = "not-saved";
-    if (status !== "saved") refreshProfileReaders();
+    if (status !== "saved") {
+      submitted = undefined;
+      refreshProfileReaders();
+    }
   }
   async function checkSave(rejected = false) {
     const userId = session.userId;
@@ -399,20 +402,21 @@
       ...textChanges,
     };
     const fields: OrganizationProfileImageField[] = ["logo", "cover"];
-    const files = fields.flatMap((field) => {
+    const replacements = fields.flatMap((field) => {
       const change = current.images[field];
-      return change?.kind === "replace" ? [change.file] : [];
+      return change?.kind === "replace" ? [change] : [];
     });
     status = "saving";
     let data: OrganizationProfileEdit;
     try {
       await stageImages({
-        files,
+        files: replacements,
         stagedAssets,
-        upload: (file) =>
+        upload: ({ file, purpose }) =>
           stageOrganizationProfileImage({
             client,
             organizationSlugId: body.organizationSlugId,
+            purpose,
             file,
             signal: lifecycle.signal,
           }),
@@ -428,7 +432,7 @@
           body[field] = { kind: "remove" };
           continue;
         }
-        const assetSlugId = stagedAssets.get(change.file);
+        const assetSlugId = stagedAssets.get(change);
         if (!assetSlugId) throw new Error("Missing staged image ID");
         body[field] = { kind: "replace", assetSlugId };
       }
@@ -460,10 +464,9 @@
       if (submitted && (isUncertainWrite(error) || hasHttpStatus(error, 409))) {
         await checkSave(hasHttpStatus(error, 409));
       } else {
-        // A 410 from Save invalidates the staged IDs, not the selected files.
-        // Otherwise an acknowledged upload can be reused on the next Save.
         if (submitted && hasHttpStatus(error, 410)) {
-          for (const file of files) stagedAssets.delete(file);
+          for (const replacement of replacements)
+            stagedAssets.delete(replacement);
         }
         submitted = undefined;
         status = "failed";
@@ -471,6 +474,7 @@
       return;
     }
     if (session.userId !== userId) return;
+    const saved = { previous: current.base, profile: data, submitted: body };
     await cache.cancelQueries(filter);
     if (session.userId !== userId) return;
     if (active()) {
@@ -485,10 +489,10 @@
             : data;
         },
       );
-      confirmed();
+      confirmed(saved);
     } else {
       void cache.invalidateQueries(filter);
-      refreshProfileReaders();
+      refreshProfileReaders(saved);
     }
   }
 </script>
@@ -888,7 +892,7 @@
     onValueChange={(file: File | undefined) => {
       if (file) {
         edit((value) => {
-          value.images[field] = { kind: "replace", file };
+          value.images[field] = { kind: "replace", file, purpose: field };
         });
       }
     }}
@@ -910,10 +914,9 @@
           class="aspect-3/1 w-full rounded-lg object-cover"
         />
       {:else if savedUrl}
-        <img
+        <OrganizationCover
           src={savedUrl}
           alt={m.image_picker_preview({ label })}
-          referrerpolicy="no-referrer"
           class="aspect-3/1 w-full rounded-lg object-cover"
         />
       {/if}
@@ -978,7 +981,12 @@
       class="h-20 rounded-lg object-contain"
     />
   {:else}
-    <img src={value.url} alt="" class="h-20 rounded-lg object-contain" />
+    <OrganizationCover
+      src={value.url}
+      sizes="240px"
+      alt=""
+      class="h-20 rounded-lg object-contain"
+    />
   {/if}
 {/snippet}
 

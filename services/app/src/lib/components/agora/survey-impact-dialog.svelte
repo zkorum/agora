@@ -11,7 +11,6 @@
     scope,
     pending = false,
     disabled = false,
-    error,
     oncancel,
     onconfirm,
   }: {
@@ -19,13 +18,14 @@
     scope: "project" | "activity" | "gathering";
     pending?: boolean;
     disabled?: boolean;
-    error?: string;
     oncancel: () => void;
     onconfirm: () => void;
   } = $props();
   const backId = $props.id();
   const required = $derived(!!impact?.required.length);
-  const retiring = $derived(!!impact?.removed.length);
+  const optionalOnly = $derived(
+    !required && !impact?.removed.length && !impact?.clearedWriteIns.length,
+  );
 </script>
 
 {#snippet questions(items: readonly string[], prominent = false)}
@@ -65,10 +65,10 @@
   closeLabel={m.workspace_dialog_close()}
   title={required
     ? m.survey_impact_title()
-    : retiring
-      ? m.project_survey_retirement_confirm_title()
-      : m.project_survey_review_confirm_title()}
-  description={!required && !retiring
+    : optionalOnly
+      ? m.project_survey_review_confirm_title()
+      : m.project_survey_retirement_confirm_title()}
+  description={optionalOnly
     ? m.project_survey_review_confirm_description()
     : undefined}
   contentProps={{
@@ -83,6 +83,16 @@
 >
   {#if impact}
     <div class="grid min-w-0 gap-4 text-sm/5 wrap-anywhere">
+      {#if impact.clearedWriteIns.length}
+        <div
+          class="
+            grid min-w-0 gap-2 rounded-xl bg-red-lightest p-3 text-red-darkest
+          "
+        >
+          <p class="font-semibold">{m.survey_impact_clear_write_ins()}</p>
+          {@render questions(impact.clearedWriteIns)}
+        </div>
+      {/if}
       {#if required}
         <div class="grid min-w-0 gap-3">
           <p class="flex items-start gap-2.5 text-ink-darkest">
@@ -111,7 +121,7 @@
       {/if}
       {#if impact.optional.length}
         <div class="grid min-w-0 gap-2">
-          {#if required || retiring}
+          {#if !optionalOnly}
             <p class="text-ink-light">
               {scope === "gathering"
                 ? m.activity_survey_recheck()
@@ -121,13 +131,12 @@
           {@render questions(impact.optional)}
         </div>
       {/if}
-      {#if retiring}
+      {#if impact.removed.length}
         <div class="grid min-w-0 gap-2">
           <p class="text-ink-light">{m.activity_survey_retiring()}</p>
           {@render questions(impact.removed)}
         </div>
       {/if}
-      {#if error}<p role="alert" class="text-red-darkest">{error}</p>{/if}
     </div>
   {/if}
   {#snippet footer()}
@@ -158,9 +167,9 @@
       >
         {required
           ? m.survey_impact_save()
-          : retiring
-            ? m.project_survey_outer_save()
-            : m.project_survey_review_confirm_save()}
+          : optionalOnly
+            ? m.project_survey_review_confirm_save()
+            : m.project_survey_outer_save()}
       </Button>
     </div>
   {/snippet}

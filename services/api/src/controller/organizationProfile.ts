@@ -1,5 +1,7 @@
 import type { FastifyRequest } from "fastify";
 import type { FastifyPluginCallbackZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { managedImageVariants } from "@/shared-backend/managedImageStorage.js";
 import { readManagedImageMultipart } from "@/service/managedImageMultipart.js";
 import type { createManagedMedia } from "@/service/managedMedia.js";
 import type { createOrganizationProfileEditor } from "@/service/organizationProfile.js";
@@ -85,31 +87,38 @@ export const organizationProfileRoutes: FastifyPluginCallbackZod<
             return await editor.upload({ ...request.body, userId });
         },
     );
-    // Browser image elements require GET; this serves only the image bytes.
-    api.get<{ Params: { assetSlugId: string } }>(
-        "/media/images/:assetSlugId",
+    const imageParams = z.object({
+        assetSlugId: dto.mediaAssetSlugId,
+        variant: z.enum(managedImageVariants).optional(),
+    });
+    api.get<{ Params: { assetSlugId: string; variant?: string } }>(
+        "/media/images/:assetSlugId/:variant?",
         {
             schema: { hide: true },
         },
         async (request, reply) => {
-            const id = dto.mediaAssetSlugId.safeParse(
-                request.params.assetSlugId,
-            );
-            const asset = id.success
-                ? await media.published(id.data)
-                : undefined;
-            if (!asset || !id.success) {
-                reply.header("Cache-Control", "no-store");
-                throw api.httpErrors.notFound();
-            }
-            const etag = `"${id.data}"`;
+            reply.header("Cache-Control", "no-store");
+            const params = imageParams.safeParse(request.params);
+            if (!params.success) throw api.httpErrors.notFound();
+            const { assetSlugId } = params.data;
+            const asset = await media.published(params.data);
+            if (!asset) throw api.httpErrors.notFound();
+            const { variant } = asset;
+            const etag = variant
+                ? `"${assetSlugId}.${variant}"`
+                : `"${assetSlugId}"`;
             reply.header("Cache-Control", "no-cache").header("ETag", etag);
             if (request.headers["if-none-match"] === etag)
                 return reply.code(304).send();
+            const image = await asset.load();
+            if (image.variant !== variant) {
+                reply.removeHeader("ETag");
+                reply.header("Cache-Control", "no-store");
+            }
             return reply
                 .type(asset.contentType)
                 .header("X-Content-Type-Options", "nosniff")
-                .send(await asset.load());
+                .send(image.buffer);
         },
     );
     done();

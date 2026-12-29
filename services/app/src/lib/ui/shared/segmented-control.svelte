@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="Value extends string">
   import { RadioGroup } from "bits-ui";
 
   import { formatAmount } from "$logic/shared/format-amount.js";
@@ -14,25 +14,36 @@
     rootProps = {},
     ref = $bindable(null),
     itemContent,
-  }: SegmentedControlProps = $props();
+  }: SegmentedControlProps<Value> = $props();
+
+  function select(next: string) {
+    if (disabled || rootProps.readonly || next === value) return;
+    const item = items.find((item) => item.value === next);
+    if (item && !item.disabled) onchange(item.value);
+  }
 </script>
 
 <RadioGroup.Root
-  orientation="horizontal"
+  orientation={appearance === "list" ? "vertical" : "horizontal"}
   {...rootProps}
   bind:ref
   {disabled}
-  bind:value={() => value, onchange}
+  bind:value={() => value, select}
   aria-label={label}
   class={[
     appearance !== "unstyled" &&
       appearance !== "stretch" &&
+      appearance !== "list" &&
       "flex w-fit max-w-full flex-wrap items-center",
+    appearance === "list" &&
+      `
+        flex w-full min-w-0 flex-col divide-y divide-sky-lighter overflow-hidden
+        rounded-xl border border-sky-light
+      `,
     appearance === "stretch" &&
       "flex w-full items-stretch rounded-full bg-sky-lighter p-0.5",
-    appearance === "underline" && "border-b border-sky-lighter",
-    (appearance === "filter" || appearance === "pill") && "gap-1",
-    appearance === "pill" && "rounded-full bg-sky-lighter p-0.75",
+    appearance === "underline" && "min-w-0 border-b border-sky-lighter",
+    appearance === "pill" && "gap-1 rounded-full bg-sky-lighter p-0.75",
     appearance === "icon" &&
       "gap-0.5 rounded-lg border border-sky-lighter bg-sky-white p-1",
     rootProps.class,
@@ -46,12 +57,25 @@
       aria-label={appearance === "icon" ? item.label : undefined}
       class={[
         `
-          inline-flex cursor-pointer items-center justify-center gap-1.75
-          text-sm text-ink-light
-          focus-visible:outline-3 focus-visible:outline-offset-2
-          focus-visible:outline-primary-light
+          inline-flex cursor-pointer items-center text-sm
+          focus-visible:outline-3 focus-visible:outline-primary-light
           disabled:cursor-not-allowed disabled:opacity-60
         `,
+        appearance === "list"
+          ? `
+            min-h-11 w-full justify-start gap-3 px-4 py-2.5 text-start
+            wrap-anywhere whitespace-normal text-ink-dark
+            before:size-4 before:shrink-0 before:rounded-full before:border-2
+            before:border-ink-light before:bg-clip-content before:p-0.5
+            focus-visible:-outline-offset-3
+            aria-checked:bg-ink-dark/5
+            aria-checked:before:border-ink-dark aria-checked:before:bg-ink-dark
+            enabled:aria-[checked=false]:hover:bg-sky-lightest
+          `
+          : `
+            justify-center gap-1.75 text-ink-light
+            focus-visible:outline-offset-2
+          `,
         appearance === "stretch" &&
           `
             min-h-9 flex-1 rounded-full px-2 text-base
@@ -67,14 +91,10 @@
           `,
         appearance === "underline" &&
           `
-            border-b-2 border-transparent bg-transparent px-3 py-2.25
-            aria-checked:border-primary-base aria-checked:text-ink-dark
-          `,
-        appearance === "filter" &&
-          `
-            rounded-full bg-sky-lighter px-3.5 py-1.5
-            aria-checked:bg-primary-base aria-checked:text-sky-white
-            aria-checked:shadow-[0_1px_3px_#33323808]
+            min-h-11 max-w-full flex-wrap border-b-2 border-transparent px-2.5
+            py-2 wrap-anywhere whitespace-normal
+            hover:text-ink-darker
+            aria-checked:border-current aria-checked:text-ink-darker
           `,
         appearance === "pill" &&
           `

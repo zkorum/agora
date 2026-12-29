@@ -1,12 +1,11 @@
 <script module lang="ts">
   import type { PrioritizationMethod } from "$logic/agora/prioritization-method.js";
 
-  // Keep the longer excerpt when text enlargement reflows BWS or QV rows.
   const ballotPreviews = {
     bws: {
       lines: 10,
       contentClass:
-        "text-statement-vote compact-ballot:text-[0.9375rem]/snug compact-ballot:@3xs/bws:[--preview-lines:2]",
+        "text-statement-vote @max-md/bws:text-[0.9375rem]/snug compact-ballot:text-[0.9375rem]/snug compact-ballot:@3xs/bws:[--preview-lines:2]",
     },
     pairwise: {
       lines: 5,

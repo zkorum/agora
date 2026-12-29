@@ -17269,7 +17269,12 @@ export const zPostApiV1ConversationParticipantFeedbackResponse = z.object({
                         }).nullable()
                     })
                 ]),
-                voteCountsVisible: z.boolean().optional()
+                voteCountsVisible: z.boolean().optional(),
+                viewerVote: z.enum([
+                    'agree',
+                    'disagree',
+                    'pass'
+                ]).optional()
             })
         }),
         z.object({
@@ -18077,7 +18082,12 @@ export const zPostApiV1OpinionFetchPageResponse = z.object({
                 }).nullable()
             })
         ]),
-        voteCountsVisible: z.boolean().optional()
+        voteCountsVisible: z.boolean().optional(),
+        viewerVote: z.enum([
+            'agree',
+            'disagree',
+            'pass'
+        ]).optional()
     })),
     nextCursor: z.union([
         z.object({
@@ -18240,7 +18250,12 @@ export const zPostApiV1OpinionFetchBySlugIdListResponse = z.array(z.object({
                 }).nullable()
             })
         ]),
-        voteCountsVisible: z.boolean().optional()
+        voteCountsVisible: z.boolean().optional(),
+        viewerVote: z.enum([
+            'agree',
+            'disagree',
+            'pass'
+        ]).optional()
     }),
     conversationSlugId: z.string().max(10),
     isOwn: z.boolean()
@@ -18366,7 +18381,12 @@ export const zPostApiV1OpinionFetchHiddenPageResponse = z.object({
                 }).nullable()
             })
         ]),
-        voteCountsVisible: z.boolean().optional()
+        voteCountsVisible: z.boolean().optional(),
+        viewerVote: z.enum([
+            'agree',
+            'disagree',
+            'pass'
+        ]).optional()
     })),
     nextCursor: z.union([
         z.object({
@@ -18391,6 +18411,153 @@ export const zPostApiV1OpinionFetchHiddenPageResponse = z.object({
             voteId: z.int().lte(9007199254740991)
         })
     ]).nullable()
+});
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationParticipantMappingTurnResponse = z.union([
+    z.object({
+        status: z.enum(['ready']),
+        opinion: z.object({
+            opinionSlugId: z.string().max(10),
+            createdAt: z.iso.datetime({ offset: true }),
+            updatedAt: z.iso.datetime({ offset: true }),
+            opinion: z.string().min(1),
+            sourceLanguageCode: z.string().nullable(),
+            numParticipants: z.int().gte(0).lte(9007199254740991),
+            numAgrees: z.int().gte(0).lte(9007199254740991),
+            numDisagrees: z.int().gte(0).lte(9007199254740991),
+            numPasses: z.int().gte(0).lte(9007199254740991),
+            username: z.string(),
+            moderation: z.union([
+                z.object({
+                    status: z.enum(['moderated']),
+                    action: z.enum(['move', 'hide']),
+                    reason: z.enum([
+                        'misleading',
+                        'antisocial',
+                        'illegal',
+                        'doxing',
+                        'sexual',
+                        'spam',
+                        'off_topic',
+                        'other'
+                    ]),
+                    explanation: z.string().max(1000),
+                    createdAt: z.iso.datetime({ offset: true }),
+                    updatedAt: z.iso.datetime({ offset: true })
+                }),
+                z.object({
+                    status: z.enum(['unmoderated'])
+                })
+            ]),
+            isSeed: z.boolean(),
+            isEdited: z.boolean().optional(),
+            management: z.object({
+                editing: z.union([
+                    z.object({
+                        allowed: z.literal(true)
+                    }),
+                    z.object({
+                        allowed: z.literal(false),
+                        reason: z.enum([
+                            'has_votes',
+                            'not_allowed',
+                            'conversation_locked',
+                            'import_in_progress'
+                        ])
+                    })
+                ]),
+                canDelete: z.boolean(),
+                canModerate: z.boolean()
+            }).optional(),
+            displayContent: z.union([
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['original']),
+                    content: z.object({
+                        content: z.string().min(1)
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum(['available']),
+                    mode: z.enum(['translated']),
+                    content: z.object({
+                        content: z.string()
+                    }),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                }),
+                z.object({
+                    sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+                    status: z.enum([
+                        'not_requested',
+                        'pending',
+                        'running',
+                        'failed'
+                    ]),
+                    translationControl: z.object({
+                        status: z.enum([
+                            'not_requested',
+                            'pending',
+                            'running',
+                            'failed',
+                            'completed'
+                        ]),
+                        sourceLanguageLabel: z.string().min(1).optional(),
+                        alternateMode: z.enum(['original', 'translated']),
+                        canRequestAlternate: z.boolean()
+                    }).nullable()
+                })
+            ]),
+            voteCountsVisible: z.boolean().optional()
+        })
+    }),
+    z.object({
+        status: z.enum(['caught_up'])
+    })
+]);
+
+/**
+ * Default Response
+ */
+export const zPostApiV1ConversationParticipantMappingBallotResponse = z.object({
+    totalCount: z.int().gte(0).lte(9007199254740991),
+    votedCount: z.int().gte(0).lte(9007199254740991),
+    votes: z.array(z.object({
+        opinionSlugId: z.string().max(10),
+        sourceVersion: z.uuid().regex(/^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/),
+        votingAction: z.enum([
+            'agree',
+            'disagree',
+            'pass'
+        ])
+    })).max(100)
 });
 
 /**

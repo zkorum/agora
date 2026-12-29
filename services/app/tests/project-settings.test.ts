@@ -1261,6 +1261,53 @@ test("a second project survey edit requires a fresh choice before overwriting a 
   ]);
 });
 
+test("clearing participant text requires confirmation even when the choices stay the same", async ({
+  page,
+}) => {
+  const { commit, save, writes } = await openSurvey(page);
+  const dialog = page.getByRole("dialog");
+  const toggle = dialog
+    .getByRole("checkbox", {
+      name: new RegExp(messages.survey_allow_option_text),
+    })
+    .first();
+  const apply = dialog.getByRole("button", {
+    name: messages.project_survey_apply,
+  });
+  await dialog
+    .getByRole("button", { name: messages.project_survey_age })
+    .click();
+  await toggle.check();
+  await apply.click();
+  await commit();
+  await page
+    .getByRole("button", { name: new RegExp(messages.survey_edit_questions) })
+    .click();
+  await toggle.uncheck();
+  await expect(
+    dialog.getByText(messages.survey_option_text_clear_warning),
+  ).toBeVisible();
+  await apply.click();
+  await save.click();
+  await expect(
+    dialog.getByText(messages.survey_impact_clear_write_ins),
+  ).toBeVisible();
+  await expect(dialog).toContainText(messages.project_survey_under_18);
+  await dialog
+    .getByRole("button", { name: messages.project_survey_back })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  await save.click();
+  await commit(
+    dialog.getByRole("button", {
+      name: messages.project_survey_outer_save,
+      exact: true,
+    }),
+  );
+  expect(writes[1].questions[0].options[0].allowsText).toBeFalsy();
+});
+
 test("project survey wording corrections save directly; invalidated answers require confirmation", async ({
   page,
 }) => {

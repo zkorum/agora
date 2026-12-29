@@ -469,6 +469,8 @@ CREATE TABLE "media_asset" (
 	"slug_id" varchar(22) NOT NULL UNIQUE,
 	"uploaded_by_user_id" uuid,
 	"uploader_purged" boolean DEFAULT false NOT NULL,
+	"imported_from_legacy" boolean DEFAULT false NOT NULL,
+	"display_variants" text[],
 	"organization_id" integer,
 	"project_id" integer,
 	"expires_at" timestamp with time zone NOT NULL,
@@ -477,7 +479,7 @@ CREATE TABLE "media_asset" (
 	"retired_at" timestamp with time zone,
 	"deleted_at" timestamp with time zone,
 	CONSTRAINT "media_asset_slug_id_format" CHECK ("slug_id" ~ '^[A-Za-z0-9_-]{22}$'),
-	CONSTRAINT "media_asset_uploader_check" CHECK ("uploader_purged" = (("uploaded_by_user_id" is null))),
+	CONSTRAINT "media_asset_uploader_check" CHECK ((((("imported_from_legacy" = false) and ("uploader_purged" = (("uploaded_by_user_id" is null))))) or ((("imported_from_legacy" = true) and (("uploaded_by_user_id" is null)) and ("uploader_purged" = false))))),
 	CONSTRAINT "media_asset_scope_xor" CHECK (num_nonnulls("organization_id", "project_id") = 1)
 );
 
@@ -700,6 +702,7 @@ CREATE TABLE "project_external_organization_localization" (
 	"description" varchar(280) NOT NULL,
 	"website_url" text,
 	"image_path" text,
+	"logo_media_asset_id" integer,
 	"is_full_image_path" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp(0) DEFAULT now() NOT NULL,
 	"updated_at" timestamp(0) DEFAULT now() NOT NULL,
@@ -970,6 +973,8 @@ CREATE INDEX "project_content_banner_media_asset_idx" ON "project_content" ("ban
 CREATE UNIQUE INDEX "project_content_translation_active_unique" ON "project_content_translation" ("project_content_id","display_language_code") WHERE ("deleted_at" is null);
 
 CREATE UNIQUE INDEX "project_external_org_loc_active_unique" ON "project_external_organization_localization" ("external_organization_id","language_code") WHERE ("deleted_at" is null);
+
+CREATE INDEX "project_external_org_loc_media_idx" ON "project_external_organization_localization" ("logo_media_asset_id") WHERE ("logo_media_asset_id" is not null);
 
 CREATE INDEX "project_external_organization_logo_media_asset_idx" ON "project_external_organization" ("logo_media_asset_id") WHERE ("logo_media_asset_id" is not null);
 

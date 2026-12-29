@@ -3,21 +3,18 @@
 
   import Button from "$ui/shared/button.svelte";
   import { desktopMediaQueries } from "$ui/shared/responsive.js";
-  import type { ButtonProps } from "$ui/shared/view-types.js";
 
   import { observeFloatingAction } from "./workspace-action-placement.js";
 
   interface Props {
     label: string;
-    mobile?: "icon" | { label: string; docked?: boolean };
+    mobile?: "icon" | { label: string };
     size?: "control" | "md";
-    icon?: "plus" | "pencil" | "mobile-only";
+    icon?: "plus" | "mobile-only";
     onclick: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     disabled?: boolean;
     loading?: boolean;
     ref?: HTMLElement | null;
-    class?: ButtonProps["class"];
-    [key: `data-${string}`]: string | undefined;
   }
 
   let {
@@ -29,13 +26,10 @@
     disabled = false,
     loading = false,
     ref = $bindable(null),
-    class: className,
-    ...attributes
   }: Props = $props();
 
   const desktop = new MediaQuery(desktopMediaQueries.md);
   const floating = $derived(desktop.current ? undefined : mobile);
-  const docked = $derived(floating !== "icon" && floating?.docked);
   const visibleLabel = $derived(
     floating === "icon" ? undefined : (floating?.label ?? label),
   );
@@ -49,6 +43,13 @@
       group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:pointer-events-none
       group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:translate-y-[calc(100%+var(--workspace-action-bottom)+8px)]
       group-data-scrolling-away/workspace:not-has-focus-visible:not-has-aria-busy:opacity-0
+      before:pointer-events-none before:absolute before:inset-e-[-15px]
+      before:-top-2 before:-bottom-(--workspace-action-bottom) before:-z-10
+      before:w-screen before:bg-linear-to-b before:from-transparent
+      before:via-(--app-shell-content-background,var(--sky-off-white))/75
+      before:via-65%
+      before:to-(--app-shell-content-background,var(--sky-off-white))
+      before:to-95%
       has-focus-visible:transition-none
       has-enabled:not-active:shadow-sm
       motion-safe:transition-[translate,opacity] motion-safe:duration-200
@@ -56,10 +57,8 @@
     : "contents"}
   {@attach floating && observeFloatingAction}
   data-workspace-floating-action={floating ? "" : undefined}
-  data-workspace-docked-action={docked ? "" : undefined}
 >
   <Button
-    {...attributes}
     variant="solid"
     size={floating ? "control" : size}
     bind:ref
@@ -70,17 +69,15 @@
     aria-label={visibleLabel !== label ? label : undefined}
     class={[
       "max-w-full min-w-0",
-      className,
       floating && "max-md:min-h-14 max-md:rounded-full",
       floating === "icon" && "max-md:size-14 max-md:p-0",
     ]}
   >
-    {#if !loading && (icon !== "mobile-only" || floating)}
+    {#if !loading && (icon === "plus" || floating)}
       <span
         class={[
-          "shrink-0",
+          "icon-[lucide--plus] shrink-0",
           floating === "icon" ? "size-5" : "size-[16px]",
-          icon === "pencil" ? "icon-[lucide--pencil]" : "icon-[lucide--plus]",
         ]}
         aria-hidden="true"
       ></span>

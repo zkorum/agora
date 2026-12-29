@@ -27,7 +27,7 @@ import type {
   PostApiV1GatheringResponsesListResponse,
   PostApiV1OpinionFetchCommentStatsByConversationResponse,
   PostApiV1OpinionFetchPageResponse,
-  PostApiV1OpinionNextUnansweredResponse,
+  PostApiV1ConversationParticipantMappingTurnResponse,
   PostApiV1ParticipantHistoryRecordResponse,
   PostApiV1ParticipantTranslationRequestResponse,
   PostApiV1PrioritizationQvSaveResponse,
@@ -1442,9 +1442,10 @@ test("Back cannot restore a redacted Mapping statement after leaving the activit
   const main = page.getByRole("main");
   const text = main.getByText(projectApi.mappingStatement, { exact: true });
   await expect(text).toBeVisible();
-  await expect.poll(() => projectApi.streams.size).toBe(1);
+  const topics = () => [...projectApi.streams.values()].flat();
+  await expect.poll(topics).toContain("conversation:activity");
   await openLink({ page, href: `/project/${listedAddress}` });
-  await expect.poll(() => projectApi.streams.size).toBe(0);
+  await expect.poll(topics).not.toContain("conversation:activity");
 
   projectApi.mappingStatement = "Current public statement";
   projectApi.holdStreamReady = true;
@@ -2037,10 +2038,25 @@ for (const closed of [false, true]) {
     projectApi.conversationClosed = closed;
     projectApi.allowSignedRead = true;
     if (!closed) projectApi.participationRestriction = "all";
+    const historyReads: string[] = [];
+    page.on("request", (request) => {
+      const { pathname } = new URL(request.url());
+      if (/\/participant\/mapping\/(ballot|votes)$/.test(pathname))
+        historyReads.push(pathname);
+    });
     await provisionSignedInDevice(page);
-    const items = [
-      mappingStatement({ opinionSlugId: "trees", text: "Plant more trees" }),
-      mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+    const items: PostApiV1OpinionFetchPageResponse["items"] = [
+      {
+        ...mappingStatement({
+          opinionSlugId: "trees",
+          text: "Plant more trees",
+        }),
+        viewerVote: "agree",
+      },
+      {
+        ...mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
+        viewerVote: "disagree",
+      },
     ];
     await page.route("**/opinion/fetch-page", (route) =>
       route.fulfill({ json: { items, nextCursor: null } }),
@@ -2049,27 +2065,12 @@ for (const closed of [false, true]) {
       route.fulfill({ status: 403 }),
     );
     const writes: unknown[] = [];
-    await page.route("**/participant/mapping/votes", (route) =>
-      route.fulfill({
-        json: [
-          {
-            opinionSlugId: "trees",
-            sourceVersion: firstVersion,
-            votingAction: "agree",
-          },
-          {
-            opinionSlugId: "buses",
-            sourceVersion: firstVersion,
-            votingAction: "disagree",
-          },
-        ].slice(writes.length),
-      }),
-    );
     await page.route("**/vote/withdraw/status", (route) =>
       route.fulfill({ json: { available: true, closeEpoch: firstVersion } }),
     );
     await page.route(closed ? "**/vote/withdraw" : "**/vote/cast", (route) => {
       writes.push(route.request().postDataJSON());
+      if (closed) delete items[0].viewerVote;
       return route.fulfill({ json: { success: true } });
     });
     await openInteractivePage({ page, path: "/activity/activity" });
@@ -2082,6 +2083,7 @@ for (const closed of [false, true]) {
     await expect(agree).toBeChecked();
     await expect(agree).toBeEnabled();
     await expect(disagree).toBeChecked();
+    expect(historyReads).toEqual([]);
     await expect(
       page.getByRole("button", {
         name: en.participant_qv_withdraw,
@@ -2138,7 +2140,12 @@ async function prepareMappingCards({
     mappingStatement({ opinionSlugId: "trees", text: "Plant more trees" }),
     mappingStatement({ opinionSlugId: "buses", text: "Run more buses" }),
   ];
-  await page.route("**/opinion/next-unanswered", (route) => {
+  await page.route("**/participant/mapping/ballot", (route) =>
+    route.fulfill({
+      json: { totalCount: statements.length, votedCount: 0, votes: [] },
+    }),
+  );
+  await page.route("**/participant/mapping/turn", (route) => {
     const { excludedOpinionSlugIds } = z
       .object({ excludedOpinionSlugIds: z.array(z.string()).optional() })
       .parse(route.request().postDataJSON());
@@ -2146,9 +2153,9 @@ async function prepareMappingCards({
       (item) => !excludedOpinionSlugIds?.includes(item.opinionSlugId),
     );
     const opinion = remaining.at(0);
-    const json: PostApiV1OpinionNextUnansweredResponse = opinion
-      ? { status: "ready", opinion, remainingCount: remaining.length }
-      : { status: "caught_up", remainingCount: 0 };
+    const json: PostApiV1ConversationParticipantMappingTurnResponse = opinion
+      ? { status: "ready", opinion }
+      : { status: "caught_up" };
     return route.fulfill({ json });
   });
   await page.route("**/participant/onboarding/status", (route) =>
@@ -2166,11 +2173,10 @@ if (process.env.PROFILE_READS === "1") {
     const checked = new Set<string>();
     await page.route("**/participant/mapping/votes", async (route) => {
       const { opinionSlugIds } = z
-        .object({ opinionSlugIds: z.array(z.string()).optional() })
+        .object({ opinionSlugIds: z.array(z.string()).min(1).max(100) })
         .parse(route.request().postDataJSON());
-      const saved = votes.filter(
-        (vote) =>
-          !opinionSlugIds || opinionSlugIds.includes(vote.opinionSlugId),
+      const saved = votes.filter((vote) =>
+        opinionSlugIds.includes(vote.opinionSlugId),
       );
       await route.fulfill({ json: saved });
       for (const vote of saved) checked.add(vote.opinionSlugId);
@@ -2200,7 +2206,6 @@ if (process.env.PROFILE_READS === "1") {
         await expect(page.getByText("Run more buses")).toBeVisible();
         await agree.click();
         await expect(page.getByText(en.mapping_preview_complete)).toBeVisible();
-        // The UI can advance before the last persistence check finishes.
         await expect.poll(() => checked.size).toBe(2);
       },
     });
@@ -2527,15 +2532,9 @@ test("older vote deliveries cannot roll back a selected statement's tally", asyn
   await provisionSignedInDevice(page);
   const opinionSlugId = "trees";
   const item = mappingStatement({ opinionSlugId, text: "Plant more trees" });
+  item.viewerVote = "agree";
   await page.route("**/opinion/fetch-page", (route) =>
     route.fulfill({ json: { items: [item], nextCursor: null } }),
-  );
-  await page.route("**/participant/mapping/votes", (route) =>
-    route.fulfill({
-      json: [
-        { opinionSlugId, sourceVersion: firstVersion, votingAction: "agree" },
-      ],
-    }),
   );
   await openInteractivePage({ page, path: "/activity/activity" });
   await expect(page.getByRole("img", { name: /Agree: 70%/ })).toBeVisible();
@@ -2763,10 +2762,12 @@ test("a one-at-a-time Mapping link leads the queue once and supports Previous", 
   const target = page.locator("[data-linked-opinion]");
   await expect(target).toContainText(opinion.opinion);
   await expect(target.getByRole("radio")).toHaveCount(3);
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
   await page
     .getByRole("button", { name: en.authoring_next, exact: true })
     .click();
   await expect(page.getByText("Plant more trees")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("value", "0");
   await page
     .getByRole("link", { name: en.draft_preview_analysis, exact: true })
     .click();
@@ -2777,6 +2778,63 @@ test("a one-at-a-time Mapping link leads the queue once and supports Previous", 
     .getByRole("button", { name: en.authoring_previous, exact: true })
     .click();
   await expect(target).toContainText(opinion.opinion);
+});
+
+test("Mapping progress changes only when a withdrawal is confirmed", async ({
+  page,
+  projectApi,
+}) => {
+  await prepareMappingCards({ page, projectApi });
+  await provisionSignedInDevice(page);
+  const opinion = mappingStatement({
+    opinionSlugId: "trees",
+    text: "Plant more trees",
+  });
+  await mockOpinionTarget({ page, opinion });
+  let writes = 0;
+  const votes = () =>
+    writes
+      ? []
+      : [
+          {
+            opinionSlugId: opinion.opinionSlugId,
+            sourceVersion: opinion.displayContent.sourceVersion,
+            votingAction: "agree",
+          },
+        ];
+  await page.route("**/participant/mapping/ballot", (route) =>
+    route.fulfill({
+      json: { totalCount: 2, votedCount: votes().length, votes: votes() },
+    }),
+  );
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: votes() }),
+  );
+  await page.route("**/vote/cast", (route) => {
+    expect(route.request().postDataJSON()).toMatchObject({
+      chosenOption: "cancel",
+    });
+    writes++;
+    return route.fulfill({ json: { success: true } });
+  });
+  await openInteractivePage({ page, path: "/activity/activity?opinion=trees" });
+  const progress = page.getByRole("progressbar");
+  const agree = page.getByRole("radio", {
+    name: en.authoring_agree,
+    exact: true,
+  });
+  await expect(agree).toBeChecked();
+  await agree.click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: en.project_create_cancel })
+    .click();
+  await expect(progress).toHaveAttribute("aria-valuetext", "1 of 2");
+  expect(writes).toBe(0);
+  await agree.click();
+  await confirmMappingVote(page);
+  await expect(progress).toHaveAttribute("aria-valuetext", "0 of 2");
+  await expect.poll(() => writes).toBe(1);
 });
 
 test("removing a linked statement announces it and keeps the current turn", async ({
@@ -2828,6 +2886,16 @@ test("Mapping allows quick corrections after a slow guest handoff and confirms o
   await prepareMappingCards({ page, projectApi });
   const choices: string[] = [];
   const history = Promise.withResolvers<undefined>();
+  const savedVotes = () => [
+    {
+      opinionSlugId: "trees",
+      sourceVersion: firstVersion,
+      votingAction: choices.at(-1),
+    },
+  ];
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: savedVotes() }),
+  );
   await page.route("**/auth/session", (route) =>
     route.fulfill({
       json: choices.length
@@ -2835,16 +2903,20 @@ test("Mapping allows quick corrections after a slow guest handoff and confirms o
         : { kind: "visitor" },
     }),
   );
-  await page.route("**/participant/mapping/votes", async (route) => {
+  await page.route("**/participant/mapping/ballot", async (route) => {
+    if (
+      !z
+        .object({ includeVotes: z.boolean() })
+        .parse(route.request().postDataJSON()).includeVotes
+    )
+      return route.fallback();
     await history.promise;
     await route.fulfill({
-      json: [
-        {
-          opinionSlugId: "trees",
-          sourceVersion: firstVersion,
-          votingAction: choices.at(-1),
-        },
-      ],
+      json: {
+        totalCount: 2,
+        votedCount: savedVotes().length,
+        votes: savedVotes(),
+      },
     });
   });
   await page.route("**/vote/cast", (route) => {
@@ -2871,7 +2943,7 @@ test("Mapping allows quick corrections after a slow guest handoff and confirms o
     new Date(await page.evaluate(() => Date.now() + 1000)),
   );
   try {
-    const reading = page.waitForRequest("**/participant/mapping/votes");
+    const reading = page.waitForRequest("**/participant/mapping/ballot");
     await agree.click();
     await reading;
     // A slow first history read must not consume the correction window.
@@ -2888,6 +2960,10 @@ test("Mapping allows quick corrections after a slow guest handoff and confirms o
   await page.clock.runFor(600);
   await disagree.click();
   await expect.poll(() => choices).toEqual(["agree", "disagree"]);
+  await expect(page.getByRole("progressbar")).toHaveAttribute(
+    "aria-valuetext",
+    "1 of 2",
+  );
   await page.clock.runFor(500);
   await expect(disagree).toBeChecked();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -2963,10 +3039,12 @@ async function openFirstVote({
   page,
   projectApi,
   afterCast,
+  signedPage,
 }: {
   page: Page;
   projectApi: ProjectApi;
   afterCast: "guest" | "signed-in";
+  signedPage?: Promise<undefined>;
 }) {
   projectApi.conversationType = "polis";
   projectApi.allowSignedRead = true;
@@ -2981,11 +3059,14 @@ async function openFirstVote({
         : { kind: "visitor" },
     }),
   );
-  await page.route("**/opinion/fetch-page", (route) => {
+  await page.route("**/opinion/fetch-page", async (route) => {
     const text = accepted ? "More trees" : "More trees (original)";
+    if (accepted) await signedPage;
+    const item = mappingStatement({ opinionSlugId: "trees", text });
+    if (accepted && afterCast === "guest") item.viewerVote = "agree";
     return route.fulfill({
       json: {
-        items: [mappingStatement({ opinionSlugId: "trees", text })],
+        items: [item],
         nextCursor: null,
       } satisfies PostApiV1OpinionFetchPageResponse,
     });
@@ -3024,7 +3105,8 @@ async function openFirstVote({
     admission.resolve(undefined);
     cast.resolve(undefined);
   }
-  await expect(page.getByText("More trees", { exact: true })).toBeVisible();
+  if (!signedPage)
+    await expect(page.getByText("More trees", { exact: true })).toBeVisible();
   return { agree, tally };
 }
 
@@ -3046,34 +3128,30 @@ test("a concurrent sign-in does not inherit a visitor's pending vote", async ({
   await expect(page.getByText(en.settings_change_unconfirmed)).toHaveCount(0);
 });
 
-test("the first guest vote keeps its breakdown through a slow history read and rolls back a rejected change", async ({
+test("the first guest vote keeps its breakdown through a slow signed page and rolls back a rejected change", async ({
   page,
   projectApi,
 }) => {
-  const history = Promise.withResolvers<undefined>();
-  await page.route("**/participant/mapping/votes", async (route) => {
-    await history.promise;
-    await route.fulfill({
-      json: [
-        {
-          opinionSlugId: "trees",
-          sourceVersion: firstVersion,
-          votingAction: "agree",
-        },
-      ],
-    });
-  });
+  const signedPage = Promise.withResolvers<undefined>();
+  const signedRead = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/opinion/fetch-page") &&
+      !!request.headers().authorization,
+  );
   const { agree, tally } = await openFirstVote({
     page,
     projectApi,
     afterCast: "guest",
+    signedPage: signedPage.promise,
   });
   try {
+    await signedRead;
     await expect(agree).toBeChecked();
     await expect(tally).toBeVisible();
   } finally {
-    history.resolve(undefined);
+    signedPage.resolve(undefined);
   }
+  await expect(page.getByText("More trees", { exact: true })).toBeVisible();
   await expect(page.getByRole("radiogroup")).not.toHaveAttribute(
     "aria-readonly",
     "true",
@@ -3241,10 +3319,25 @@ test("Mapping onboarding casts the original vote once after login and a slow his
   const writes: unknown[] = [];
   const vote = { opinionSlugId: "trees", sourceVersion: firstVersion };
   await page.setViewportSize({ width: 360, height: 740 });
-  await page.route("**/participant/mapping/votes", async (route) => {
+  const savedVotes = () =>
+    writes.length ? [{ ...vote, votingAction: "agree" }] : [];
+  await page.route("**/participant/mapping/votes", (route) =>
+    route.fulfill({ json: savedVotes() }),
+  );
+  await page.route("**/participant/mapping/ballot", async (route) => {
+    if (
+      !z
+        .object({ includeVotes: z.boolean() })
+        .parse(route.request().postDataJSON()).includeVotes
+    )
+      return route.fallback();
     await history.promise;
     await route.fulfill({
-      json: writes.length ? [{ ...vote, votingAction: "agree" }] : [],
+      json: {
+        totalCount: 2,
+        votedCount: savedVotes().length,
+        votes: savedVotes(),
+      },
     });
   });
   await page.route("**/vote/cast", (route) => {
@@ -3258,7 +3351,7 @@ test("Mapping onboarding casts the original vote once after login and a slow his
   });
   try {
     await agree.click();
-    const reading = page.waitForRequest("**/participant/mapping/votes");
+    const reading = page.waitForRequest("**/participant/mapping/ballot");
     await completeEmailLogin({ page, labels: ar });
     await reading;
     await expect(
@@ -3343,24 +3436,16 @@ test("onboarding preserves an account's existing vote until the participant choo
     opinionSlugId: "trees",
     text: "Plant more trees",
   });
-  await mockOpinionTarget({ page, opinion });
+  await mockOpinionTarget({
+    page,
+    opinion: { ...opinion, viewerVote: "disagree" },
+  });
   await page.route("**/opinion/fetch-page", (route) =>
     route.fulfill({
       json: {
         items: route.request().headers().authorization ? [] : [opinion],
         nextCursor: null,
       },
-    }),
-  );
-  await page.route("**/participant/mapping/votes", (route) =>
-    route.fulfill({
-      json: [
-        {
-          opinionSlugId: "trees",
-          sourceVersion: firstVersion,
-          votingAction: "disagree",
-        },
-      ],
     }),
   );
   let casts = 0;
@@ -3915,6 +4000,7 @@ test("a Mapping vote lets the same reader start writing, but submission checks a
   await prepareMappingCards({ page, projectApi });
   await provisionSignedInDevice(page);
   await mockParticipantWorkspace(page);
+  await page.clock.install();
   let checks = 0;
   let voted = false;
   await page.route("**/participant/onboarding/status", (route) =>
@@ -3946,6 +4032,9 @@ test("a Mapping vote lets the same reader start writing, but submission checks a
     return route.fulfill({ json: { success: true } });
   });
   await openInteractivePage({ page, path: "/activity/activity" });
+  await expect.poll(() => checks).toBe(1);
+  await expect(page.getByText("Plant more trees")).toBeVisible();
+  await page.clock.fastForward(120_000);
   await page
     .getByRole("radio", { name: en.authoring_agree, exact: true })
     .click();
@@ -6579,7 +6668,7 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
     .click();
   await expect(page.getByText("Trail option 0", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/view=statements/);
-  await page.getByRole("button", { name: en.mapping_list_filters }).click();
+  await page.getByRole("button", { name: en.collection_filters }).click();
   await page.getByRole("radio", { name: en.mapping_list_unvoted }).click();
   await expect(page.getByText(/^Trail option \d$/)).toHaveText([
     "Trail option 0",
@@ -6587,6 +6676,7 @@ test("Mapping shows overall votes and unvoted statements before groups form", as
   await page
     .getByRole("button", { name: en.selector_clear, exact: true })
     .click();
+  await page.keyboard.press("Escape");
   await expect(page.getByText(/^Trail option \d$/)).toHaveCount(6);
 
   // A full analysis can arrive while someone is browsing the statements.
@@ -7714,12 +7804,14 @@ test("opening Analysis deep in Statements reveals the first load and preserves b
   await main
     .getByText("Statement 15", { exact: true })
     .scrollIntoViewIfNeeded();
-  const { statementTop, height } = await main.evaluate((pane) => ({
-    statementTop: pane.scrollTop,
-    height: pane.scrollHeight,
-  }));
+  await expect(analysis).not.toBeInViewport();
+  const statementTop = await main.evaluate((pane) => {
+    pane.scrollTop -= 30;
+    return pane.scrollTop;
+  });
+  await expect(analysis).toBeInViewport({ ratio: 1 });
   expect(statementTop).toBeGreaterThan(1000);
-  // Keep the old scroll range so shrinking the list can't hide a missed scroll.
+  const height = await main.evaluate((pane) => pane.scrollHeight);
   const space = await page.addStyleTag({
     content: `main > div { min-height: ${String(height)}px; }`,
   });
@@ -7763,7 +7855,7 @@ test("opening Analysis deep in Statements reveals the first load and preserves b
   ).toBeVisible();
   await expect(main).toHaveJSProperty("scrollTop", loadingTop);
   const analysisTop = await main.evaluate((pane) => {
-    pane.scrollTop += 200;
+    pane.scrollTop += 80;
     return pane.scrollTop;
   });
   expect(analysisTop).toBeGreaterThan(loadingTop);
@@ -7791,7 +7883,8 @@ test("desktop Analysis aligns short reports and checkpoint changes without addin
       const bar = pane.querySelector("[data-participant-action-bar]");
       if (!bar) throw new Error("Missing activity tabs");
       return Math.abs(
-        bar.getBoundingClientRect().top - pane.getBoundingClientRect().top,
+        bar.getBoundingClientRect().top -
+          Math.max(0, pane.getBoundingClientRect().top),
       );
     });
   await expect(analysis).toBeVisible();

@@ -232,10 +232,9 @@ test("sidebar icons load locally with their exported dimensions", async ({
   await expect(
     page.getByRole("button", { name: messages.app_nav_toggle_projects }),
   ).toHaveAttribute("aria-expanded", "true");
-  await expect(page.locator("[data-workspace-sidebar]")).toHaveCSS(
-    "width",
-    "196px",
-  );
+  const sidebar = page.locator("[data-workspace-sidebar]");
+  await expect(sidebar).toHaveCSS("width", "200px");
+  await expect(sidebar).toHaveCSS("margin-inline-start", "-4px");
   const icons = page.locator("img[data-navigation-icon]");
   expect(await icons.count()).toBeGreaterThan(0);
   for (const icon of await icons.all()) {

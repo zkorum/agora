@@ -7,6 +7,7 @@ import {
     organizationInvitationTable,
     organizationLocalizationTable,
     organizationMembershipTable,
+    mediaAssetTable,
     organizationTable,
     projectOrganizationAttributionTable,
     projectContactTable,
@@ -19,7 +20,7 @@ import {
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { and, asc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { httpErrors } from "@fastify/sensible";
-import { log } from "@/app.js";
+import { config, log } from "@/app.js";
 import { logApiError } from "@/logging/privacy.js";
 import type {
     AdminOrganizationOption,
@@ -35,7 +36,7 @@ import type {
 } from "@/shared/types/dto.js";
 import type { OrganizationProperties } from "@/shared/types/zod.js";
 import type { SupportedDisplayLanguageCodes } from "@/shared/languages.js";
-import { imagePathToUrl } from "@/utils/organizationLogic.js";
+import { resolveOrganizationLogoUrl } from "@/utils/organizationLogic.js";
 import { optionalHttpsUrl } from "@/utils/url.js";
 import { setOrganizationMembershipRole } from "../projectAccess.js";
 import type { OrganizationRole } from "@/shared/organizationAccess.js";
@@ -48,6 +49,7 @@ const adminOrganizationOrder = [
 ];
 
 function buildOrganizationProperties({
+    logoSlugId,
     name,
     slug,
     description,
@@ -59,12 +61,16 @@ function buildOrganizationProperties({
     name: string;
     slug: string;
     description: string | null;
+    logoSlugId: string | null;
     imagePath: string | null;
     isFullImagePath: boolean;
     websiteUrl: string | null;
     baseImageServiceUrl: string;
 }): OrganizationProperties {
-    const imageUrl = imagePathToUrl({
+    const imageUrl = resolveOrganizationLogoUrl({
+        variant: "logo-v1",
+        logoSlugId,
+        mediaOrigin: config.serverUrl,
         imagePath,
         isFullImagePath,
         baseImageServiceUrl,
@@ -114,12 +120,17 @@ export async function getAllOrganizations({
             name: organizationTable.displayName,
             slug: organizationTable.slug,
             defaultLanguageCode: organizationTable.defaultLanguageCode,
+            logoSlugId: mediaAssetTable.slugId,
             description: organizationTable.description,
             imagePath: organizationTable.imagePath,
             isFullImagePath: organizationTable.isFullImagePath,
             websiteUrl: organizationTable.websiteUrl,
         })
         .from(organizationTable)
+        .leftJoin(
+            mediaAssetTable,
+            eq(mediaAssetTable.id, organizationTable.logoMediaAssetId),
+        )
         .where(
             and(
                 isNull(organizationTable.deletedAt),
@@ -189,6 +200,7 @@ export async function getAllOrganizations({
     for (const response of organizationTableResponse) {
         organizationList.push({
             ...buildOrganizationProperties({
+                logoSlugId: response.logoSlugId,
                 name: response.name,
                 slug: response.slug,
                 description: response.description,
@@ -396,6 +408,7 @@ export async function getOrganizationMembershipsByUserId({
     const organizationTableResponse = await db
         .select({
             organizationId: organizationTable.id,
+            logoSlugId: mediaAssetTable.slugId,
             name: organizationTable.displayName,
             slug: organizationTable.slug,
             description: organizationTable.description,
@@ -411,6 +424,10 @@ export async function getOrganizationMembershipsByUserId({
                 organizationMembershipTable.organizationId,
             ),
         )
+        .leftJoin(
+            mediaAssetTable,
+            eq(mediaAssetTable.id, organizationTable.logoMediaAssetId),
+        )
         .where(
             and(
                 eq(organizationMembershipTable.userId, userId),
@@ -423,6 +440,7 @@ export async function getOrganizationMembershipsByUserId({
     return organizationTableResponse.map((response) => ({
         organizationId: response.organizationId,
         organization: buildOrganizationProperties({
+            logoSlugId: response.logoSlugId,
             name: response.name,
             slug: response.slug,
             description: response.description,
@@ -480,7 +498,10 @@ export async function removeUserOrganizationMapping({
         }
 
         await endLockedMembership({
-            tx: transaction, organizationId, targetUserId, membershipId: membership.id,
+            tx: transaction,
+            organizationId,
+            targetUserId,
+            membershipId: membership.id,
         });
     });
 }
@@ -586,7 +607,10 @@ export async function createOrganization({
         logApiError({
             logger: log,
             level: "error",
-            event: { event: "application_error", failure: "organizationProfile" },
+            event: {
+                event: "application_error",
+                failure: "organizationProfile",
+            },
             error: err,
         });
         throw httpErrors.internalServerError(
@@ -747,7 +771,9 @@ export async function retireOrganization({
     await tx
         .update(organizationLocalizationTable)
         .set({ logoMediaAssetId: null, updatedAt: now })
-        .where(eq(organizationLocalizationTable.organizationId, organizationId));
+        .where(
+            eq(organizationLocalizationTable.organizationId, organizationId),
+        );
     await tx
         .update(projectOrganizationAttributionTable)
         .set({ deletedAt: now })

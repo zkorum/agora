@@ -10,17 +10,19 @@ export async function readManagedImageMultipart({
     scopeField: "organizationSlugId" | "projectSlugId";
 }) {
     const body: Record<string, unknown> = {};
+    const fields = [scopeField, "assetSlugId", "file"];
+    if (scopeField === "organizationSlugId") fields.push("purpose");
     for await (const part of request.parts({
         limits: {
             fileSize: organizationImageMaxBytes + 1,
             files: 1,
-            fields: 2,
+            fields: fields.length - 1,
             fieldSize: 64,
-            parts: 4,
+            parts: fields.length + 1,
         },
     })) {
         if (
-            ![scopeField, "assetSlugId", "file"].includes(part.fieldname) ||
+            !fields.includes(part.fieldname) ||
             (part.type === "field" && part.valueTruncated) ||
             Object.hasOwn(body, part.fieldname) ||
             (part.fieldname === "file") !== (part.type === "file")

@@ -11,8 +11,7 @@ import {
 } from "../browser-targets.js";
 import { createParaglidePlugin } from "../paraglide.js";
 
-export default defineConfig(({ command, isPreview }) => ({
-  define: command === "build" ? { __SVELTEKIT_PAYLOAD__: "{}" } : {},
+export default defineConfig(({ isPreview }) => ({
   build: browserBuildOptions,
   optimizeDeps: browserOptimizeDeps,
   server: {

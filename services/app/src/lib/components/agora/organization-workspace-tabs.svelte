@@ -17,6 +17,7 @@
   import { page } from "$app/state";
   import { getDisplayLocale } from "$components/shared/display-language-navigation.js";
   import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import { observeWorkspaceStickyRow } from "$ui/agora/workspace-action-placement.js";
   import Button from "$ui/shared/button.svelte";
   import { observePinnedHeight } from "$ui/shared/observe-pinned-height.js";
   import Skeleton from "$ui/shared/skeleton.svelte";
@@ -130,6 +131,8 @@
 >
   {#snippet layout(list: Snippet, panels: Snippet)}
     <div
+      data-workspace-sticky
+      {@attach pinnedHeight > 0 && observeWorkspaceStickyRow}
       {@attach observePinning}
       class={[
         `

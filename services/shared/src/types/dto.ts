@@ -1554,9 +1554,12 @@ export class Dto {
             })
             .strict(),
     ]);
+    static participantOpinion = zodDisplayedOpinionItem.extend({
+        viewerVote: zodVotingOption.optional(),
+    });
     static fetchOpinionPageResponse = z
         .object({
-            items: z.array(zodDisplayedOpinionItem),
+            items: z.array(Dto.participantOpinion),
             nextCursor: Dto.opinionPageCursor.nullable(),
         })
         .strict();
@@ -1611,6 +1614,13 @@ export class Dto {
             excludedOpinionSlugIds: z.array(zodSlugId).max(100).default([]),
         })
         .strict();
+    static mappingTurnResponse = z.discriminatedUnion("status", [
+        z.strictObject({
+            status: z.literal("ready"),
+            opinion: zodDisplayedOpinionItem,
+        }),
+        z.strictObject({ status: z.literal("caught_up") }),
+    ]);
     static fetchNextUnansweredOpinionResponse = z.discriminatedUnion("status", [
         z
             .object({
@@ -3904,7 +3914,7 @@ export class Dto {
                 }),
                 z.strictObject({
                     kind: z.literal("opinion"),
-                    opinion: zodDisplayedOpinionItem,
+                    opinion: Dto.participantOpinion,
                 }),
                 z.strictObject({
                     kind: z.literal("prioritizationItem"),
@@ -3972,6 +3982,16 @@ export class Dto {
             votingAction: zodVotingOption,
         }),
     );
+    static mappingBallotRequest = z.strictObject({
+        conversationSlugId: zodSlugId,
+        includeVotes: z.boolean(),
+        opinionSlugIds: z.array(zodSlugId).max(100),
+    });
+    static mappingBallotResponse = z.strictObject({
+        totalCount: z.int().nonnegative(),
+        votedCount: z.int().nonnegative(),
+        votes: Dto.mappingVotesResponse.max(100),
+    });
     static mappingOpinionPublicationRequest = z.strictObject({
         conversationSlugId: zodSlugId,
         newSourceVersion: z.uuidv4(),
@@ -4273,7 +4293,7 @@ export class Dto {
         .strict();
     static opinionTarget = z
         .object({
-            opinion: zodDisplayedOpinionItem,
+            opinion: Dto.participantOpinion,
             conversationSlugId: zodSlugId,
             isOwn: z.boolean(),
         })

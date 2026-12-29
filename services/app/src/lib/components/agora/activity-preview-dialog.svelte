@@ -23,6 +23,7 @@
     PreviewRetry,
   } from "./activity-preview-visit.svelte.js";
   import EditorDialog from "./editor-dialog.svelte";
+  import PreviewExitLabel from "./preview-exit-label.svelte";
 
   let {
     open = $bindable(),
@@ -143,7 +144,7 @@
 {/snippet}
 
 {#snippet exit()}
-  <Icon name="eye" /><span id={exitId}>{m.activity_preview_exit()}</span>
+  <PreviewExitLabel id={exitId} />
 {/snippet}
 
 <EditorDialog

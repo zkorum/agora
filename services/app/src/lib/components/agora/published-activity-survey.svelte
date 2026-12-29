@@ -21,7 +21,6 @@
   import { getLiveRefresh, subscribeToReport } from "./live-refresh.js";
   import { managementProjectSlugHref } from "./management-navigation.js";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import ProjectSurveyDialog from "./project-survey-dialog.svelte";
   import { changedSurvey } from "./published-activity-survey-review.js";
   import {
     getPublishedPreviewSettings,
@@ -32,6 +31,7 @@
     pinnedQuestion,
     surveyQuestionBookmark,
   } from "./ranking-source-navigation.js";
+  import SurveyEditorDialog from "./survey-editor-dialog.svelte";
 
   let {
     userId,
@@ -141,7 +141,7 @@
 {#if saved && field}
   <section class="grid min-w-0 gap-2" aria-label={m.project_survey_heading()}>
     <h3 class="font-semibold">{m.project_survey_heading()}</h3>
-    <ProjectSurveyDialog
+    <SurveyEditorDialog
       editor={{
         action: "link",
         scope: "project",
@@ -159,19 +159,24 @@
       <p role="status">{m.plural_source_unavailable()}</p>
     {/if}
     {#if lockMessage}<p role="status">{lockMessage}</p>{/if}
-    <ProjectSurveyDialog
+    <SurveyEditorDialog
       editor={readOnly
-        ? { action: "view", scope: "activity", survey: field.survey }
+        ? {
+            action: "view",
+            scope: "conversation",
+            survey: field.survey,
+            displays: field.displays,
+          }
         : {
             action: "edit",
-            scope: "activity",
+            scope: "conversation",
+            displays: field.displays,
+            saveLabel: m.project_survey_outer_save(),
             survey: field.survey,
             confirmedSurvey: field.confirmedSurvey,
             apply: field.apply,
           }}
       questionSlugIds={field.questionSlugIds}
-      displays={field.displays}
-      activitySaveLabel={m.project_survey_outer_save()}
       {lockMessage}
       initialQuestion={invalidPin ? undefined : pin}
       dir={getTextDirection()}
@@ -183,7 +188,7 @@
           message={m.conversation_settings_load_error()}
         />
       {/snippet}
-    </ProjectSurveyDialog>
+    </SurveyEditorDialog>
     {#if saved.counts}
       <p class="text-sm"
         >{m.activity_survey_counts({
@@ -197,9 +202,13 @@
     {#if edit && edit.version !== saved.version}
       <p role="alert">{m.activity_survey_conflict()}</p>
       {#if current?.survey}
-        <ProjectSurveyDialog
-          editor={{ action: "view", scope: "activity", survey: current.survey }}
-          displays={current.displays}
+        <SurveyEditorDialog
+          editor={{
+            action: "view",
+            scope: "conversation",
+            survey: current.survey,
+            displays: current.displays,
+          }}
           dir={getTextDirection()}
           disabled={opening.busy}
         />

@@ -32,15 +32,12 @@ import {
     conversationTable,
     contentTranslationWorkTable,
     mediaAssetTable,
-    organizationLocalizationTable,
-    organizationTable,
+    organizationHandleTable,
     projectContactTable,
     projectContentBannerLocalizationTable,
     projectContentTable,
     projectContentTranslationTable,
     projectConversationPositionTable,
-    projectExternalOrganizationLocalizationTable,
-    projectExternalOrganizationTable,
     projectTable,
     projectTranslationTargetLanguageTable,
     rankingConversationConfigTable,
@@ -86,7 +83,10 @@ import {
     resolveOrganizationLogoUrl,
     resolvePublicImageUrl,
 } from "@/utils/organizationLogic.js";
-import { publicOrganizationIdentities } from "./explore/organizations.js";
+import {
+    localizedOrganizations,
+    localizedExternalOrganizations,
+} from "./explore/organizations.js";
 import { projectCreditRows } from "./projectPublicCredits.js";
 import type { ProjectBannerGradient } from "@/shared/types/project.js";
 import { resolveProjectBannerGradient } from "./projectBannerGradient.js";
@@ -97,11 +97,7 @@ import {
     type DisplayedContentTranslationControl,
     toDisplayedContent,
 } from "./displayContent.js";
-import {
-    getImplicitDefaultDisplayLanguage,
-    resolveOrganizationLocalizationRow,
-    type OrganizationLocalizationRow,
-} from "./projectLanguage.js";
+import { getImplicitDefaultDisplayLanguage } from "./projectLanguage.js";
 import { resolvePreferredContentLanguage } from "./contentLanguagePreference.js";
 import {
     projectTranslationPolicyFromSource,
@@ -263,18 +259,6 @@ function getAttributionAccentColor({
     }
 }
 
-function toImageUrl({
-    imagePath,
-    isFullImagePath,
-    baseImageServiceUrl,
-}: {
-    imagePath: string | null;
-    isFullImagePath: boolean;
-    baseImageServiceUrl: string;
-}): string | undefined {
-    return imagePathToUrl({ imagePath, isFullImagePath, baseImageServiceUrl });
-}
-
 function languageOptionFor({
     languageCode,
     isProjectSupported,
@@ -305,21 +289,6 @@ function getProjectDefaultDisplayLanguage({
         sourceLanguageToDisplayLanguage({ sourceLanguageCode }) ??
         getImplicitDefaultDisplayLanguage()
     );
-}
-
-function getLanguageCandidateSet({
-    effectiveLanguageCode,
-    defaultLanguageCode,
-}: {
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
-    defaultLanguageCode: SupportedDisplayLanguageCodes;
-}): Set<SupportedDisplayLanguageCodes> {
-    return new Set([
-        ...getDisplayLanguageFallbackChain({
-            languageCode: effectiveLanguageCode,
-        }),
-        defaultLanguageCode,
-    ]);
 }
 
 async function fetchProjectBaseBySlug({
@@ -1117,7 +1086,7 @@ async function fetchProjectTranslationWorkStatus({
         : "not_requested";
 }
 
-export async function fetchResolvedBannerImageUrl({
+export async function fetchResolvedBannerImage({
     db,
     project,
     languageCodes,
@@ -1135,15 +1104,23 @@ export async function fetchResolvedBannerImageUrl({
     languageCodes: SupportedDisplayLanguageCodes[];
     baseImageServiceUrl: string;
     mediaOrigin?: string;
-}): Promise<string | undefined> {
+}): Promise<{ url: string | undefined; assetSlugId: string | null }> {
     const bannerRows = await db
         .select({
             languageCode: projectContentBannerLocalizationTable.languageCode,
             bannerPath: projectContentBannerLocalizationTable.bannerPath,
+            slugId: mediaAssetTable.slugId,
             bannerIsFullPath:
                 projectContentBannerLocalizationTable.bannerIsFullPath,
         })
         .from(projectContentBannerLocalizationTable)
+        .leftJoin(
+            mediaAssetTable,
+            eq(
+                mediaAssetTable.id,
+                projectContentBannerLocalizationTable.bannerMediaAssetId,
+            ),
+        )
         .where(
             and(
                 eq(
@@ -1163,25 +1140,39 @@ export async function fetchResolvedBannerImageUrl({
     for (const languageCode of languageCodes) {
         const row = rowsByLanguage.get(languageCode);
         if (!row) continue;
+        if (row.slugId && mediaOrigin)
+            return {
+                url: managedMediaUrl({
+                    origin: mediaOrigin,
+                    assetSlugId: row.slugId,
+                }),
+                assetSlugId: row.slugId,
+            };
         const url = resolvePublicImageUrl({
             imagePath: row.bannerPath,
             isFullImagePath: row.bannerIsFullPath,
             baseImageServiceUrl,
         });
-        if (url) return url;
+        if (url) return { url, assetSlugId: null };
     }
 
     if (mediaOrigin !== undefined && project.bannerAssetSlugId !== null)
-        return managedMediaUrl({
-            origin: mediaOrigin,
+        return {
+            url: managedMediaUrl({
+                origin: mediaOrigin,
+                assetSlugId: project.bannerAssetSlugId,
+            }),
             assetSlugId: project.bannerAssetSlugId,
-        });
+        };
 
-    return resolvePublicImageUrl({
-        imagePath: project.bannerPath,
-        isFullImagePath: project.bannerIsFullPath,
-        baseImageServiceUrl,
-    });
+    return {
+        url: resolvePublicImageUrl({
+            imagePath: project.bannerPath,
+            isFullImagePath: project.bannerIsFullPath,
+            baseImageServiceUrl,
+        }),
+        assetSlugId: null,
+    };
 }
 
 function rowToActivityCursor({
@@ -1643,532 +1634,185 @@ async function readProjectDisplayCounts({
     };
 }
 
-function resolveLocalizationRow({
-    defaultRow,
-    additionalRows,
-    effectiveLanguageCode,
-}: {
-    defaultRow: OrganizationLocalizationRow;
-    additionalRows: readonly OrganizationLocalizationRow[];
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
-}): OrganizationLocalizationRow {
-    return resolveOrganizationLocalizationRow({
-        defaultRow,
-        additionalRows,
-        effectiveLanguageCode,
-    });
-}
-
-export async function fetchProjectAttributions({
-    db,
-    projectId,
-    effectiveLanguageCode,
-    defaultLanguageCode,
-    baseImageServiceUrl,
-    publicIdentityOrigin,
-    source,
-}: {
+interface ProjectIdentityRead {
     db: PostgresJsDatabase;
     projectId: number;
     effectiveLanguageCode: SupportedDisplayLanguageCodes;
-    defaultLanguageCode: SupportedDisplayLanguageCodes;
     baseImageServiceUrl: string;
-    publicIdentityOrigin?: string;
-    source?: "public" | "explicit";
-}): Promise<
+    mediaOrigin?: string;
+}
+
+function projectIdentities({ db, effectiveLanguageCode }: ProjectIdentityRead) {
+    const reader = { db, displayLanguage: effectiveLanguageCode };
+    const org = localizedOrganizations({ ...reader, listedOnly: false });
+    const partner = localizedExternalOrganizations(reader);
+    const fields = {
+        displayName: sql<
+            string | null
+        >`coalesce(${org.displayName},${partner.displayName})`,
+        imagePath: sql<
+            string | null
+        >`coalesce(${org.imagePath},${partner.imagePath})`,
+        isFullImagePath: sql<
+            boolean | null
+        >`coalesce(${org.isFullImagePath},${partner.isFullImagePath})`,
+        logoSlugId: mediaAssetTable.slugId,
+    };
+    const logoMatch = eq(
+        mediaAssetTable.id,
+        sql`coalesce(${org.logoMediaAssetId},${partner.logoMediaAssetId})`,
+    );
+    return { org, partner, fields, logoMatch };
+}
+
+export async function fetchProjectAttributions(
+    input: ProjectIdentityRead & {
+        presentation: "participant" | "preview" | "legacy" | "email";
+    },
+): Promise<
     (ProjectPageAttribution & {
         organizationHandle?: string;
         organizationSlugId?: string;
     })[]
 > {
-    const languageCandidates = Array.from(
-        getLanguageCandidateSet({ effectiveLanguageCode, defaultLanguageCode }),
-    );
-    const identity =
-        publicIdentityOrigin === undefined
-            ? undefined
-            : publicOrganizationIdentities({
-                  db,
-                  displayLanguage: effectiveLanguageCode,
-              });
-    const credit = projectCreditRows({ db, source });
-    const credits = db
+    const { db, projectId, baseImageServiceUrl, mediaOrigin, presentation } =
+        input;
+    const { org, partner, fields, logoMatch } = projectIdentities(input);
+    const credit = projectCreditRows({
+        db,
+        source: presentation === "email" ? "explicit" : "public",
+    });
+    const links = presentation === "participant";
+    const details = links || presentation === "legacy";
+    const query = db
         .select({
+            ...fields,
             role: credit.role,
-            sortOrder: credit.sortOrder,
-            organizationId: organizationTable.id,
-            organizationHandle: identity?.organizationHandle ?? sql<null>`null`,
-            organizationSlugId: identity?.organizationSlugId ?? sql<null>`null`,
-            logoSlugId: identity?.logoSlugId ?? sql<null>`null`,
-            publicLogoPath: identity?.imagePath ?? sql<null>`null`,
-            publicLogoIsFullPath: identity?.isFullImagePath ?? sql<null>`null`,
-            organizationDefaultLanguageCode:
-                organizationTable.defaultLanguageCode,
-            organizationDisplayName: organizationTable.displayName,
-            organizationDescription: organizationTable.description,
-            organizationWebsiteUrl: organizationTable.websiteUrl,
-            organizationImagePath: organizationTable.imagePath,
-            organizationIsFullImagePath: organizationTable.isFullImagePath,
-            organizationLocalizationLanguageCode:
-                organizationLocalizationTable.languageCode,
-            organizationLocalizationDisplayName:
-                organizationLocalizationTable.displayName,
-            organizationLocalizationDescription:
-                organizationLocalizationTable.description,
-            organizationLocalizationWebsiteUrl:
-                organizationLocalizationTable.websiteUrl,
-            organizationLocalizationImagePath:
-                organizationLocalizationTable.imagePath,
-            organizationLocalizationIsFullImagePath:
-                organizationLocalizationTable.isFullImagePath,
-            externalOrganizationId: projectExternalOrganizationTable.id,
-            externalDefaultLanguageCode:
-                projectExternalOrganizationTable.defaultLanguageCode,
-            externalDisplayName: projectExternalOrganizationTable.displayName,
-            externalDescription: projectExternalOrganizationTable.description,
-            externalWebsiteUrl: projectExternalOrganizationTable.websiteUrl,
-            externalImagePath: projectExternalOrganizationTable.imagePath,
-            externalLogoSlugId: mediaAssetTable.slugId,
-            externalIsFullImagePath:
-                projectExternalOrganizationTable.isFullImagePath,
-            externalLocalizationLanguageCode:
-                projectExternalOrganizationLocalizationTable.languageCode,
-            externalLocalizationDisplayName:
-                projectExternalOrganizationLocalizationTable.displayName,
-            externalLocalizationDescription:
-                projectExternalOrganizationLocalizationTable.description,
-            externalLocalizationWebsiteUrl:
-                projectExternalOrganizationLocalizationTable.websiteUrl,
-            externalLocalizationImagePath:
-                projectExternalOrganizationLocalizationTable.imagePath,
-            externalLocalizationIsFullImagePath:
-                projectExternalOrganizationLocalizationTable.isFullImagePath,
+            ...(details && {
+                description: sql<
+                    string | null
+                >`coalesce(${org.description},${partner.description})`,
+                websiteUrl: links
+                    ? partner.websiteUrl
+                    : sql<
+                          string | null
+                      >`coalesce(${org.websiteUrl},${partner.websiteUrl})`,
+            }),
+            ...(links && {
+                organizationHandle: organizationHandleTable.handle,
+                organizationSlugId: org.slugId,
+            }),
         })
         .from(credit)
+        .leftJoin(org, eq(org.id, credit.organizationId))
         .leftJoin(
-            organizationTable,
-            eq(organizationTable.id, credit.organizationId),
-        )
-        .leftJoin(
-            organizationLocalizationTable,
+            partner,
             and(
-                eq(
-                    organizationLocalizationTable.organizationId,
-                    organizationTable.id,
-                ),
-                inArray(
-                    organizationLocalizationTable.languageCode,
-                    languageCandidates,
-                ),
+                eq(partner.id, credit.externalOrganizationId),
+                eq(partner.projectId, credit.projectId),
             ),
         )
-        .leftJoin(
-            projectExternalOrganizationTable,
-            eq(
-                projectExternalOrganizationTable.id,
-                credit.externalOrganizationId,
-            ),
-        )
-        .leftJoin(
-            mediaAssetTable,
-            eq(
-                mediaAssetTable.id,
-                projectExternalOrganizationTable.logoMediaAssetId,
-            ),
-        )
-        .leftJoin(
-            projectExternalOrganizationLocalizationTable,
-            and(
-                eq(
-                    projectExternalOrganizationLocalizationTable.externalOrganizationId,
-                    projectExternalOrganizationTable.id,
-                ),
-                inArray(
-                    projectExternalOrganizationLocalizationTable.languageCode,
-                    languageCandidates,
-                ),
-                isNull(projectExternalOrganizationLocalizationTable.deletedAt),
-            ),
-        );
+        .leftJoin(mediaAssetTable, logoMatch);
     const rows = await (
-        identity
-            ? credits.leftJoin(identity, eq(identity.id, organizationTable.id))
-            : credits
+        links
+            ? query.leftJoin(
+                  organizationHandleTable,
+                  and(
+                      eq(organizationHandleTable.organizationId, org.id),
+                      eq(organizationHandleTable.isCurrent, true),
+                  ),
+              )
+            : query
     )
-        .where(
-            and(
-                eq(credit.projectId, projectId),
-                publicIdentityOrigin === undefined
-                    ? undefined
-                    : and(
-                          isNull(organizationTable.deletedAt),
-                          isNull(projectExternalOrganizationTable.deletedAt),
-                      ),
-            ),
-        )
+        .where(eq(credit.projectId, projectId))
         .orderBy(credit.role, credit.sortOrder);
-
-    const grouped = new Map<string, (typeof rows)[number][]>();
-    for (const row of rows) {
-        const id = row.organizationId ?? row.externalOrganizationId;
-        if (id === null) {
-            continue;
-        }
-        const key = `${row.role}:${row.organizationId === null ? "external" : "organization"}:${String(id)}`;
-        grouped.set(key, [...(grouped.get(key) ?? []), row]);
-    }
-
-    const attributions: (ProjectPageAttribution & {
-        organizationHandle?: string;
-        organizationSlugId?: string;
-    })[] = [];
-    for (const groupRows of grouped.values()) {
-        const row = groupRows[0];
-        const defaultRow: OrganizationLocalizationRow =
-            row.organizationId !== null
-                ? {
-                      languageCode:
-                          row.organizationDefaultLanguageCode ??
-                          defaultLanguageCode,
-                      displayName: row.organizationDisplayName ?? "",
-                      description: row.organizationDescription ?? "",
-                      websiteUrl: row.organizationWebsiteUrl,
-                      imagePath: row.organizationImagePath,
-                      isFullImagePath: row.organizationIsFullImagePath ?? false,
-                  }
-                : {
-                      languageCode:
-                          row.externalDefaultLanguageCode ??
-                          defaultLanguageCode,
-                      displayName: row.externalDisplayName ?? "",
-                      description: row.externalDescription ?? "",
-                      websiteUrl: row.externalWebsiteUrl,
-                      imagePath: row.externalImagePath,
-                      isFullImagePath: row.externalIsFullImagePath ?? false,
-                  };
-        const additionalRows: OrganizationLocalizationRow[] = groupRows.flatMap(
-            (candidate) => {
-                if (row.organizationId !== null) {
-                    return candidate.organizationLocalizationLanguageCode ===
-                        null
-                        ? []
-                        : [
-                              {
-                                  languageCode:
-                                      candidate.organizationLocalizationLanguageCode,
-                                  displayName:
-                                      candidate.organizationLocalizationDisplayName ??
-                                      "",
-                                  description:
-                                      candidate.organizationLocalizationDescription ??
-                                      "",
-                                  websiteUrl:
-                                      candidate.organizationLocalizationWebsiteUrl,
-                                  imagePath:
-                                      candidate.organizationLocalizationImagePath,
-                                  isFullImagePath:
-                                      candidate.organizationLocalizationIsFullImagePath ??
-                                      false,
-                              },
-                          ];
-                }
-                return candidate.externalLocalizationLanguageCode === null
-                    ? []
-                    : [
-                          {
-                              languageCode:
-                                  candidate.externalLocalizationLanguageCode,
-                              displayName:
-                                  candidate.externalLocalizationDisplayName ??
-                                  "",
-                              description:
-                                  candidate.externalLocalizationDescription ??
-                                  "",
-                              websiteUrl:
-                                  candidate.externalLocalizationWebsiteUrl,
-                              imagePath:
-                                  candidate.externalLocalizationImagePath,
-                              isFullImagePath:
-                                  candidate.externalLocalizationIsFullImagePath ??
-                                  false,
-                          },
-                      ];
+    return rows.flatMap((row) => {
+        const { displayName, role, organizationHandle, organizationSlugId } =
+            row;
+        if (displayName === null) return [];
+        const image = {
+            imagePath: row.imagePath,
+            isFullImagePath: row.isFullImagePath ?? false,
+            baseImageServiceUrl,
+        };
+        return [
+            {
+                ...(organizationHandle && organizationSlugId
+                    ? { organizationHandle, organizationSlugId }
+                    : {}),
+                role,
+                displayName,
+                description: optionalText(row.description ?? null),
+                websiteUrl: optionalHttpsUrl(row.websiteUrl ?? null),
+                initials: getInitials(displayName),
+                accentColor: getAttributionAccentColor({ role }),
+                imageUrl: mediaOrigin
+                    ? resolveOrganizationLogoUrl({
+                          ...image,
+                          mediaOrigin,
+                          logoSlugId: row.logoSlugId,
+                          variant:
+                              presentation === "legacy" ? "logo-v1" : undefined,
+                      })
+                    : imagePathToUrl(image),
             },
-        );
-        const resolved = resolveLocalizationRow({
-            defaultRow,
-            additionalRows,
-            effectiveLanguageCode,
-        });
-        let imageUrl = toImageUrl({ ...resolved, baseImageServiceUrl });
-        let description = optionalText(resolved.description);
-        if (
-            publicIdentityOrigin !== undefined &&
-            row.organizationHandle !== null
-        ) {
-            imageUrl = resolveOrganizationLogoUrl({
-                mediaOrigin: publicIdentityOrigin,
-                logoSlugId: row.logoSlugId,
-                imagePath: row.publicLogoPath,
-                isFullImagePath: row.publicLogoIsFullPath ?? false,
-                baseImageServiceUrl,
-            });
-        } else if (
-            publicIdentityOrigin !== undefined &&
-            row.externalOrganizationId !== null
-        ) {
-            // Svelte authors a translated name only. Retain any older
-            // translated description or logo, falling back to the original.
-            description ??= optionalText(defaultRow.description);
-            const image = resolved.imagePath ? resolved : defaultRow;
-            const hasLocalizedLogo =
-                resolved.languageCode !== defaultRow.languageCode &&
-                !!resolved.imagePath;
-            imageUrl = resolveOrganizationLogoUrl({
-                ...image,
-                baseImageServiceUrl,
-                mediaOrigin: publicIdentityOrigin,
-                logoSlugId: hasLocalizedLogo ? null : row.externalLogoSlugId,
-            });
-        }
-        attributions.push({
-            ...(row.organizationHandle === null
-                ? {}
-                : {
-                      organizationHandle: row.organizationHandle,
-                      organizationSlugId: row.organizationSlugId ?? undefined,
-                  }),
-            role: row.role,
-            displayName: resolved.displayName,
-            description,
-            // A missing public handle must not turn an Agora credit into an external link.
-            websiteUrl:
-                publicIdentityOrigin !== undefined &&
-                row.organizationId !== null
-                    ? undefined
-                    : optionalHttpsUrl(resolved.websiteUrl),
-            initials: getInitials(resolved.displayName),
-            accentColor: getAttributionAccentColor({ role: row.role }),
-            imageUrl,
-        });
-    }
-    return attributions;
+        ];
+    });
 }
 
-async function fetchProjectContact({
-    db,
-    projectId,
-    baseImageServiceUrl,
-    effectiveLanguageCode,
-    defaultLanguageCode,
-}: {
-    db: PostgresJsDatabase;
-    projectId: number;
-    baseImageServiceUrl: string;
-    effectiveLanguageCode: SupportedDisplayLanguageCodes;
-    defaultLanguageCode: SupportedDisplayLanguageCodes;
-}): Promise<ProjectPageContact | undefined> {
-    const languageCandidates = Array.from(
-        getLanguageCandidateSet({ effectiveLanguageCode, defaultLanguageCode }),
-    );
+async function fetchProjectContact(
+    input: ProjectIdentityRead,
+): Promise<ProjectPageContact | undefined> {
+    const { db, projectId, mediaOrigin, baseImageServiceUrl } = input;
+    const { org, partner, fields, logoMatch } = projectIdentities(input);
+    const contact = projectContactTable;
     const rows = await db
         .select({
-            firstName: projectContactTable.firstName,
-            lastName: projectContactTable.lastName,
-            roleLabel: projectContactTable.roleLabel,
-            email: projectContactTable.email,
-            websiteUrl: projectContactTable.websiteUrl,
-            imagePath: projectContactTable.imagePath,
-            isFullImagePath: projectContactTable.isFullImagePath,
-            organizationDefaultLanguageCode:
-                organizationTable.defaultLanguageCode,
-            organizationName: organizationTable.displayName,
-            organizationDescription: organizationTable.description,
-            organizationWebsiteUrl: organizationTable.websiteUrl,
-            organizationImagePath: organizationTable.imagePath,
-            organizationIsFullImagePath: organizationTable.isFullImagePath,
-            organizationLocalizationLanguageCode:
-                organizationLocalizationTable.languageCode,
-            organizationLocalizationDisplayName:
-                organizationLocalizationTable.displayName,
-            organizationLocalizationDescription:
-                organizationLocalizationTable.description,
-            organizationLocalizationWebsiteUrl:
-                organizationLocalizationTable.websiteUrl,
-            organizationLocalizationImagePath:
-                organizationLocalizationTable.imagePath,
-            organizationLocalizationIsFullImagePath:
-                organizationLocalizationTable.isFullImagePath,
-            externalDefaultLanguageCode:
-                projectExternalOrganizationTable.defaultLanguageCode,
-            externalName: projectExternalOrganizationTable.displayName,
-            externalDescription: projectExternalOrganizationTable.description,
-            externalWebsiteUrl: projectExternalOrganizationTable.websiteUrl,
-            externalImagePath: projectExternalOrganizationTable.imagePath,
-            externalIsFullImagePath:
-                projectExternalOrganizationTable.isFullImagePath,
-            externalLocalizationLanguageCode:
-                projectExternalOrganizationLocalizationTable.languageCode,
-            externalLocalizationDisplayName:
-                projectExternalOrganizationLocalizationTable.displayName,
-            externalLocalizationDescription:
-                projectExternalOrganizationLocalizationTable.description,
-            externalLocalizationWebsiteUrl:
-                projectExternalOrganizationLocalizationTable.websiteUrl,
-            externalLocalizationImagePath:
-                projectExternalOrganizationLocalizationTable.imagePath,
-            externalLocalizationIsFullImagePath:
-                projectExternalOrganizationLocalizationTable.isFullImagePath,
+            ...fields,
+            firstName: contact.firstName,
+            lastName: contact.lastName,
+            roleLabel: contact.roleLabel,
+            email: contact.email,
+            websiteUrl: contact.websiteUrl,
+            contactImage: contact.imagePath,
+            contactIsFullPath: contact.isFullImagePath,
         })
-        .from(projectContactTable)
+        .from(contact)
+        .leftJoin(org, eq(org.id, contact.organizationId))
         .leftJoin(
-            organizationTable,
-            eq(organizationTable.id, projectContactTable.organizationId),
-        )
-        .leftJoin(
-            organizationLocalizationTable,
+            partner,
             and(
-                eq(
-                    organizationLocalizationTable.organizationId,
-                    organizationTable.id,
-                ),
-                inArray(
-                    organizationLocalizationTable.languageCode,
-                    languageCandidates,
-                ),
+                eq(partner.id, contact.externalOrganizationId),
+                eq(partner.projectId, contact.projectId),
             ),
         )
-        .leftJoin(
-            projectExternalOrganizationTable,
-            eq(
-                projectExternalOrganizationTable.id,
-                projectContactTable.externalOrganizationId,
-            ),
-        )
-        .leftJoin(
-            projectExternalOrganizationLocalizationTable,
-            and(
-                eq(
-                    projectExternalOrganizationLocalizationTable.externalOrganizationId,
-                    projectExternalOrganizationTable.id,
-                ),
-                inArray(
-                    projectExternalOrganizationLocalizationTable.languageCode,
-                    languageCandidates,
-                ),
-                isNull(projectExternalOrganizationLocalizationTable.deletedAt),
-            ),
-        )
-        .where(
-            and(
-                eq(projectContactTable.projectId, projectId),
-                isNull(projectContactTable.deletedAt),
-            ),
-        );
+        .leftJoin(mediaAssetTable, and(isNull(contact.imagePath), logoMatch))
+        .where(and(eq(contact.projectId, projectId), isNull(contact.deletedAt)))
+        .limit(1);
     const row = rows.at(0);
-    if (row === undefined) {
-        return undefined;
-    }
-    const affiliation = (() => {
-        if (row.organizationName !== null) {
-            const defaultRow: OrganizationLocalizationRow = {
-                languageCode:
-                    row.organizationDefaultLanguageCode ?? defaultLanguageCode,
-                displayName: row.organizationName,
-                description: row.organizationDescription ?? "",
-                websiteUrl: row.organizationWebsiteUrl,
-                imagePath: row.organizationImagePath,
-                isFullImagePath: row.organizationIsFullImagePath ?? false,
-            };
-            const additionalRows: OrganizationLocalizationRow[] = rows.flatMap(
-                (candidate) =>
-                    candidate.organizationLocalizationLanguageCode === null
-                        ? []
-                        : [
-                              {
-                                  languageCode:
-                                      candidate.organizationLocalizationLanguageCode,
-                                  displayName:
-                                      candidate.organizationLocalizationDisplayName ??
-                                      "",
-                                  description:
-                                      candidate.organizationLocalizationDescription ??
-                                      "",
-                                  websiteUrl:
-                                      candidate.organizationLocalizationWebsiteUrl,
-                                  imagePath:
-                                      candidate.organizationLocalizationImagePath,
-                                  isFullImagePath:
-                                      candidate.organizationLocalizationIsFullImagePath ??
-                                      false,
-                              },
-                          ],
-            );
-            return resolveLocalizationRow({
-                defaultRow,
-                additionalRows,
-                effectiveLanguageCode,
-            });
-        }
-
-        if (row.externalName !== null) {
-            const defaultRow: OrganizationLocalizationRow = {
-                languageCode:
-                    row.externalDefaultLanguageCode ?? defaultLanguageCode,
-                displayName: row.externalName,
-                description: row.externalDescription ?? "",
-                websiteUrl: row.externalWebsiteUrl,
-                imagePath: row.externalImagePath,
-                isFullImagePath: row.externalIsFullImagePath ?? false,
-            };
-            const additionalRows: OrganizationLocalizationRow[] = rows.flatMap(
-                (candidate) =>
-                    candidate.externalLocalizationLanguageCode === null
-                        ? []
-                        : [
-                              {
-                                  languageCode:
-                                      candidate.externalLocalizationLanguageCode,
-                                  displayName:
-                                      candidate.externalLocalizationDisplayName ??
-                                      "",
-                                  description:
-                                      candidate.externalLocalizationDescription ??
-                                      "",
-                                  websiteUrl:
-                                      candidate.externalLocalizationWebsiteUrl,
-                                  imagePath:
-                                      candidate.externalLocalizationImagePath,
-                                  isFullImagePath:
-                                      candidate.externalLocalizationIsFullImagePath ??
-                                      false,
-                              },
-                          ],
-            );
-            return resolveLocalizationRow({
-                defaultRow,
-                additionalRows,
-                effectiveLanguageCode,
-            });
-        }
-
-        return undefined;
-    })();
+    if (!row) return;
     return Dto.projectPageContact.parse({
         firstName: row.firstName ?? undefined,
         lastName: row.lastName ?? undefined,
         roleLabel: row.roleLabel ?? undefined,
-        affiliationName: affiliation?.displayName,
+        affiliationName: row.displayName ?? undefined,
         email: row.email ?? undefined,
         websiteUrl: row.websiteUrl ?? undefined,
-        imageUrl: toImageUrl({
-            imagePath: row.imagePath ?? affiliation?.imagePath ?? null,
-            isFullImagePath:
-                row.imagePath === null
-                    ? (affiliation?.isFullImagePath ?? false)
-                    : row.isFullImagePath,
-            baseImageServiceUrl,
-        }),
+        imageUrl:
+            mediaOrigin && row.logoSlugId
+                ? managedMediaUrl({
+                      origin: mediaOrigin,
+                      assetSlugId: row.logoSlugId,
+                      variant: "logo-v1",
+                  })
+                : imagePathToUrl({
+                      imagePath: row.contactImage ?? row.imagePath,
+                      isFullImagePath:
+                          row.contactImage === null
+                              ? (row.isFullImagePath ?? false)
+                              : row.contactIsFullPath,
+                      baseImageServiceUrl,
+                  }),
     });
 }
 
@@ -2199,7 +1843,7 @@ async function buildProjectShellPayload({
     });
     const [
         content,
-        bannerImageUrl,
+        { url: bannerImageUrl },
         { totals: aggregateCounts },
         documents,
         attributions,
@@ -2211,7 +1855,7 @@ async function buildProjectShellPayload({
             effectiveLanguageCode: currentDisplayLanguage,
             additionalLanguageCodes,
         }),
-        fetchResolvedBannerImageUrl({
+        fetchResolvedBannerImage({
             db,
             project,
             languageCodes: getDisplayLanguageFallbackChain({
@@ -2229,17 +1873,18 @@ async function buildProjectShellPayload({
         }),
         fetchProjectAttributions({
             db,
+            presentation: "legacy",
+            mediaOrigin,
             projectId: project.projectId,
             effectiveLanguageCode: preferredContentLanguage,
-            defaultLanguageCode,
             baseImageServiceUrl,
         }),
         fetchProjectContact({
             db,
+            mediaOrigin,
             projectId: project.projectId,
             baseImageServiceUrl,
             effectiveLanguageCode: preferredContentLanguage,
-            defaultLanguageCode,
         }),
     ]);
     const projectPayload: ProjectPageProject = {
@@ -2675,17 +2320,14 @@ export async function readProjectPracticePresentation({
         db,
         projectId,
     });
-    const defaultLanguageCode = getProjectDefaultDisplayLanguage({
-        sourceLanguageCode: project.sourceLanguageCode,
-    });
-    const [content, bannerImageUrl, attributions] = await Promise.all([
+    const [content, { url: bannerImageUrl }, attributions] = await Promise.all([
         fetchResolvedProjectContent({
             db,
             project,
             additionalLanguageCodes,
             effectiveLanguageCode: displayLanguage,
         }),
-        fetchResolvedBannerImageUrl({
+        fetchResolvedBannerImage({
             db,
             project,
             baseImageServiceUrl,
@@ -2697,9 +2339,9 @@ export async function readProjectPracticePresentation({
                   db,
                   projectId,
                   baseImageServiceUrl,
-                  publicIdentityOrigin: mediaOrigin,
+                  mediaOrigin,
+                  presentation: "preview",
                   effectiveLanguageCode: displayLanguage,
-                  defaultLanguageCode,
               })
             : [],
     ]);
@@ -2754,38 +2396,34 @@ export async function readParticipantProjectOverview({
         db: tx,
         projectAddress: request.projectAddress,
     });
-    const defaultLanguageCode = getProjectDefaultDisplayLanguage({
-        sourceLanguageCode: project.sourceLanguageCode,
-    });
-    const [content, bannerImageUrl, attributions, contact] = await Promise.all([
+    const [content, banner, attributions, contact] = await Promise.all([
         fetchResolvedProjectContent({
             db: tx,
             project,
             additionalLanguageCodes,
             effectiveLanguageCode: currentDisplayLanguage,
         }),
-        fetchResolvedBannerImageUrl({
+        fetchResolvedBannerImage({
             db: tx,
             project,
             baseImageServiceUrl,
             mediaOrigin,
-            // Legacy artwork is independent of the project's text translation targets.
             languageCodes: [currentDisplayLanguage],
         }),
         fetchProjectAttributions({
             db: tx,
-            publicIdentityOrigin: mediaOrigin,
+            mediaOrigin,
+            presentation: "participant",
             projectId: project.projectId,
             baseImageServiceUrl,
             effectiveLanguageCode: currentDisplayLanguage,
-            defaultLanguageCode,
         }),
         fetchProjectContact({
             db: tx,
+            mediaOrigin,
             projectId: project.projectId,
             baseImageServiceUrl,
             effectiveLanguageCode: currentDisplayLanguage,
-            defaultLanguageCode,
         }),
     ]);
     const display = toProjectDisplayContent({
@@ -2803,6 +2441,7 @@ export async function readParticipantProjectOverview({
             : undefined;
     return {
         projectId: project.projectId,
+        bannerAssetSlugId: banner.assetSlugId,
         publicSlug,
         projectTranslationPolicy,
         spokenLanguages,
@@ -2823,7 +2462,7 @@ export async function readParticipantProjectOverview({
             ...(display.status === "available"
                 ? display.content
                 : projectOriginalContent(project)),
-            bannerImageUrl,
+            bannerImageUrl: banner.url,
             bannerGradient: resolveProjectBannerGradient(project),
             contact,
             attributions: attributions.map(

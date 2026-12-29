@@ -34,6 +34,7 @@
     contentProps = {},
     contentRef = $bindable(null),
     variant,
+    previewExit,
     headingRole,
     closeLabel = m.workspace_dialog_close(),
     closeDisabled = false,
@@ -191,6 +192,9 @@
       get headingRole() {
         return headingRole;
       },
+      get previewExit() {
+        return previewExit;
+      },
       get narrowView() {
         return narrowView;
       },
@@ -311,15 +315,16 @@
   }
 
   const settings = $derived(variant === "settings");
-  const settingsConfirmation = $derived(
-    settings && active?.headingRole === "confirmation",
-  );
   const auth = $derived(variant === "auth");
   const help = $derived(variant === "help");
   const preview = $derived(variant === "preview");
   const frame = $derived(typeof variant === "object" ? variant : undefined);
   const composer = $derived(variant === "composer");
+  const surveyEditor = $derived(variant === "survey-editor");
   const survey = $derived(variant === "survey");
+  const exitLabel = $derived(
+    active ? active.previewExit : (frame?.exit ?? previewExit),
+  );
   const surveyQuestion = $derived(variant === "survey-question");
   const participantQuestion = $derived(
     surveyQuestion && !active ? questionHeading : undefined,
@@ -335,13 +340,17 @@
   };
   const effectiveHeadingRole = $derived(
     active?.headingRole ??
-      (active && headingRole === "hidden" ? undefined : headingRole) ??
+      (active && headingRole !== "compact" ? undefined : headingRole) ??
       (participantAction || composer || preview ? "compact" : "standard"),
   );
   const hiddenTitle = $derived(effectiveHeadingRole === "hidden");
-  // Settings and wide authoring forms need the whole phone screen. Wide help
-  // is still a sheet; the two preview variants own their frame.
-  const fullScreen = $derived(settings || variant === "editor");
+  const confirmation = $derived(effectiveHeadingRole === "confirmation");
+  const fullScreen = $derived(
+    settings ||
+      variant === "editor" ||
+      (surveyEditor && headingRole !== "confirmation"),
+  );
+  const expandedSurveyEditor = $derived(surveyEditor && !confirmation);
   const sheet = $derived(!fullScreen && !preview && !frame);
   const participantSheet = $derived(
     composer || survey || surveyQuestion || participantAction || menu,
@@ -370,11 +379,13 @@
       `,
     preview ? "gap-2 border-b border-sky-lighter pb-2" : "gap-x-3",
     sheet && "max-md:flex-wrap",
-    auth && !scrollTitle && "mb-6 border-b border-sky-lighter pb-4",
+    (expandedSurveyEditor || (auth && !scrollTitle)) &&
+      "border-b border-sky-lighter pb-4",
+    auth && !scrollTitle && "mb-6",
   ]);
   const actionFooter = $derived(
     Boolean(footer) &&
-      (!variant || help || variant === "editor") &&
+      (!variant || help || variant === "editor" || surveyEditor) &&
       footerInset === "action",
   );
   // A virtual keyboard can pan and shrink the visual viewport without
@@ -414,7 +425,7 @@
     class={hiddenTitle
       ? "contents"
       : scrollTitle
-        ? surveyQuestion
+        ? surveyQuestion || confirmation
           ? "mb-2 min-w-0"
           : "mb-4 min-w-0 border-b border-sky-lighter pb-3"
         : inlineQuestion
@@ -527,6 +538,7 @@
               max-md:pb-[max(1rem,env(safe-area-inset-bottom))]
             `,
           frame && "h-(--dialog-height) bg-sky-off-white",
+          confirmation && (survey || surveyQuestion) && "md:w-[594px]",
           preview &&
             `
               h-(--dialog-height) bg-sky-white
@@ -566,16 +578,24 @@
             !frame && [
               "md:max-w-[calc(100vw-32px)]",
               !reader && "md:max-h-[calc(var(--dialog-height)-32px)]",
-              (settings || wide) && !settingsConfirmation
+              (settings || surveyEditor || wide) && !confirmation
                 ? "md:w-5xl"
                 : "md:w-[594px]",
-              auth || reader ? "bg-sky-white" : "bg-sky-lightest",
-              settings && !settingsConfirmation
+              auth || reader || surveyEditor
+                ? "bg-sky-white"
+                : "bg-sky-lightest",
+              settings && !confirmation
                 ? "md:h-[800px] md:rounded-xl md:px-8 md:pt-8 md:pb-4"
                 : auth
                   ? "md:rounded-xl md:p-8"
                   : [
-                      "md:h-fit md:rounded-2xl md:px-7 md:pt-7",
+                      "md:pt-7",
+                      expandedSurveyEditor
+                        ? `
+                          md:h-[min(880px,calc(var(--viewport-height)-32px))]
+                          md:rounded-xl md:px-6
+                        `
+                        : "md:h-fit md:rounded-2xl md:px-7",
                       actionFooter ? "md:pb-4" : "md:pb-7",
                     ],
               settings && footer && "max-sm:pb-0",
@@ -587,20 +607,23 @@
            short viewport forces the whole dialog to scroll. -->
         <header class={mobileSheet ? "contents bg-inherit" : headerClasses}>
           {#if !scrollTitle && !inlineQuestion}{@render heading()}{/if}
-          {#if frame}
-            {@render frame.toolbar()}
-            <Dialog.Close disabled={closeDisabled}>
-              {#snippet child({ props })}
-                <Button
-                  {...props}
-                  variant="solid"
-                  size="control"
-                  class="
-                    ms-auto min-h-11 max-w-full wrap-anywhere whitespace-normal
-                  ">{@render frame.exit()}</Button
-                >
-              {/snippet}
-            </Dialog.Close>
+          {#if exitLabel}
+            {@render frame?.toolbar()}
+            <Button
+              variant="solid"
+              size="control"
+              disabled={locked}
+              onclick={() => {
+                if (hasBack) goBack();
+                else requestOpen(false);
+              }}
+              class={[
+                "ms-auto min-h-11 max-w-full wrap-anywhere whitespace-normal",
+                mobileSheet && "sticky top-0 z-10 mt-3 shrink-0",
+              ]}
+            >
+              {@render exitLabel()}
+            </Button>
           {:else}
             <!-- Keep the same focus target across rotation and breakpoint changes. -->
             <div
@@ -743,8 +766,7 @@
                   invisible absolute inset-0 h-(--editor-height) max-h-full
                   w-(--editor-width) max-w-full
                 `,
-              // Keep the measured editor outside the smaller confirmation's scroll area.
-              settingsConfirmation && "md:fixed",
+              active && confirmation && "md:fixed",
               // If header and actions alone fill the visible viewport, let the
               // dialog scroll too rather than collapsing its body to zero.
               "min-w-0",
@@ -762,6 +784,7 @@
                       not-empty:min-h-12
                     `,
               fullScreen && "max-md:flex-1",
+              expandedSurveyEditor && "flex-1",
               reader && "mt-3 scrollbar-gutter-stable overscroll-contain",
               // End spacing must scroll away, not lift the preview's sticky submit bar.
               preview &&
@@ -771,15 +794,16 @@
                 `,
               composer && "mt-2 overscroll-contain p-1",
               surveyQuestion && "overscroll-contain px-1 py-2",
-              (survey || participantAction) &&
-                !active &&
-                !description &&
-                "mt-2",
-              (survey || participantAction) &&
-                `
-                  overscroll-contain border-t border-sky-lighter px-1 py-4
-                  md:py-6
-                `,
+              (survey || participantAction) && [
+                "overscroll-contain px-1",
+                !description && "mt-2",
+                headingRole === "confirmation"
+                  ? "py-1"
+                  : `
+                    border-t border-sky-lighter py-4
+                    md:py-6
+                  `,
+              ],
               help &&
                 `
                   -me-2 mt-3 min-w-0 scrollbar-gutter-stable overscroll-contain
@@ -820,7 +844,7 @@
               !participantAction && "scrollbar-gutter-stable",
               view.narrowView && "*:mx-auto *:max-w-xl",
               active !== view && "invisible absolute inset-0",
-              settings && !settingsConfirmation && "flex-1",
+              (settings || surveyEditor) && !confirmation && "flex-1",
               fullScreen && "max-md:flex-1",
               sheet && "max-md:overscroll-y-auto",
             ]}
@@ -829,7 +853,9 @@
             {#if view.description}
               <!-- The editor can visually hide its description via contentProps.
                  A guide's introduction is part of the visible instructions. -->
-              <div class="mb-4 wrap-anywhere text-ink-light">
+              <div
+                class={["wrap-anywhere text-ink-light", view.body && "mb-4"]}
+              >
                 {#if active === view}
                   <Dialog.Description class="[&&&]:not-sr-only">
                     {view.description}
@@ -846,12 +872,13 @@
               hidden={active !== view}
               class={[
                 `
-                  mt-3 flex shrink-0 flex-wrap justify-end gap-2 border-t
-                  border-sky-lighter pt-3 pb-[env(safe-area-inset-bottom)]
+                  flex shrink-0 flex-wrap justify-end gap-2
+                  pb-[env(safe-area-inset-bottom)]
                   [&_button]:min-w-0 [&_button]:wrap-anywhere
                   [&_button]:whitespace-normal
                   max-md:[&_button]:min-h-11
                 `,
+                confirmation ? "mt-5" : "mt-3 border-t border-sky-lighter pt-3",
                 view.narrowView && "mx-auto w-full max-w-xl",
               ]}
             >
@@ -863,17 +890,19 @@
             hidden={!!active}
             class={[
               "flex shrink-0 flex-wrap justify-end",
-              settings
-                ? `
-                  gap-3 pt-4
-                  max-sm:-mx-4 max-sm:border-t max-sm:border-sky-lighter
-                  max-sm:bg-sky-white max-sm:px-4
-                  max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]
-                  max-sm:shadow-[0_-2px_2.5px_rgba(0,0,0,0.05)]
-                `
-                : participantSheet
-                  ? "mt-2 gap-2 border-t border-sky-lighter pt-3"
-                  : "mt-5 gap-2.5 border-t border-sky-lighter pt-5",
+              confirmation
+                ? "mt-6 gap-2.5"
+                : settings
+                  ? `
+                    gap-3 pt-4
+                    max-sm:-mx-4 max-sm:border-t max-sm:border-sky-lighter
+                    max-sm:bg-sky-white max-sm:px-4
+                    max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]
+                    max-sm:shadow-[0_-2px_2.5px_rgba(0,0,0,0.05)]
+                  `
+                  : participantSheet
+                    ? "mt-2 gap-2 border-t border-sky-lighter pt-3"
+                    : "mt-5 gap-2.5 border-t border-sky-lighter pt-5",
               actionFooter && "md:px-1",
               participantSheet && "[&_button]:min-h-11",
               help && "max-md:mt-2 max-md:pt-2",

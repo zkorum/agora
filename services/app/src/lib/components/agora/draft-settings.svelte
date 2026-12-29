@@ -34,7 +34,7 @@
   import ParticipationModeField from "./participation-mode-field.svelte";
   import PreModerationField from "./pre-moderation-field.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
-  import ProjectSurveyDialog from "./project-survey-dialog.svelte";
+  import SurveyEditorDialog from "./survey-editor-dialog.svelte";
 
   let {
     settingsKey: key,
@@ -307,14 +307,14 @@
       <h3 id={surveyHeading} class="font-semibold"
         >{m.activity_survey_title()}</h3
       >
-      <ProjectSurveyDialog
-        activitySaveLabel={m.participant_statement_draft_save()}
-        displays={mappedSurvey.displays}
+      <SurveyEditorDialog
         disabled={stale || locked}
         {dir}
         editor={{
           action: "edit",
-          scope: "activity",
+          scope: "conversation",
+          saveLabel: m.participant_statement_draft_save(),
+          displays: mappedSurvey.displays,
           survey: mappedSurvey.survey,
           confirmedSurvey: mappedSurvey.confirmedSurvey,
           apply: mappedSurvey.apply,
@@ -326,7 +326,7 @@
             message={m.conversation_settings_load_error()}
           />
         {/snippet}
-      </ProjectSurveyDialog>
+      </SurveyEditorDialog>
     </section>
     {#if isActive() && session.userId}
       <LiveDeletionSection

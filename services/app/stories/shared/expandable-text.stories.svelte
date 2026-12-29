@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { ComponentProps } from "svelte";
 
   import ExpandableText from "$ui/shared/expandable-text.svelte";

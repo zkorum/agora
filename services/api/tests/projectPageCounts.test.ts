@@ -419,13 +419,75 @@ describe("project published participation counts", () => {
             db,
             projectId: 1,
             baseImageServiceUrl: settings.baseImageServiceUrl,
-            publicIdentityOrigin: settings.mediaOrigin,
-            defaultLanguageCode: "en",
+            mediaOrigin: settings.mediaOrigin,
+            presentation: "participant",
             effectiveLanguageCode: "en",
         });
         expect(credit.displayName).toBe("Council");
         expect(credit.organizationHandle).toBeUndefined();
         expect(credit.websiteUrl).toBeUndefined();
+    });
+
+    it("selects one credit translation and inherits the original website and logo", async () => {
+        const [org] = await db
+            .insert(organizationTable)
+            .values({
+                slug: "council",
+                displayName: "Council",
+                defaultLanguageCode: "de",
+                directoryVisibility: "listed",
+                websiteUrl: "https://example.org/default",
+                imagePath: "logo.png",
+                isFullImagePath: false,
+            })
+            .returning();
+        await db
+            .insert(projectOrganizationAttributionTable)
+            .values({ projectId: 1, organizationId: org.id, role: "partner" });
+        await db.insert(organizationLocalizationTable).values([
+            {
+                organizationId: org.id,
+                languageCode: "zh-Hans",
+                displayName: "组织",
+                description: "说明",
+                inheritDefaultLogo: true,
+            },
+            {
+                organizationId: org.id,
+                languageCode: "ru",
+                displayName: "Организация",
+                description: "Описание",
+                websiteUrl: "https://example.org/ru",
+                imagePath: "ru.png",
+                isFullImagePath: false,
+            },
+        ]);
+        const read = async (effectiveLanguageCode: "ru" | "zh-Hant" | "fr") =>
+            await fetchProjectAttributions({
+                db,
+                projectId: 1,
+                effectiveLanguageCode,
+                baseImageServiceUrl: "https://images.example.org/",
+                mediaOrigin: settings.mediaOrigin,
+                presentation: "legacy",
+            });
+        expect(await read("zh-Hant")).toMatchObject([
+            {
+                displayName: "组织",
+                description: "说明",
+                websiteUrl: "https://example.org/default",
+                imageUrl: "https://images.example.org/logo.png",
+            },
+        ]);
+        expect(await read("ru")).toMatchObject([
+            {
+                displayName: "Организация",
+                description: "Описание",
+                websiteUrl: "https://example.org/ru",
+                imageUrl: "https://images.example.org/ru.png",
+            },
+        ]);
+        expect(await read("fr")).toMatchObject([{ displayName: "Council" }]);
     });
 
     it("counts a listed project once across multiple credits and only counts discoverable activities", async () => {

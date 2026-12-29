@@ -371,6 +371,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   const manager = {
     ...project,
     title: "Community garden",
+    directoryVisibility: "listed",
     projectSlugId: "tR4eeOT",
     managementOrganizationSlugIds: ["testOrg"],
     access: "managing",
@@ -447,13 +448,24 @@ test("a moderator can find closed activities but cannot open the project editor"
   const managed = main.getByRole("link", { name: manager.title, exact: true });
   await expect(moderated).toBeVisible();
   await expect(managed).toBeVisible();
-  await main
+  const filters = main.getByRole("button", {
+    name: messages.collection_filters,
+  });
+  await filters.click();
+  await page
     .getByRole("radio", { name: messages.project_list_managing })
     .click();
   await expect(moderated).toHaveCount(0);
-  await main
+  await expect(managed).toBeVisible();
+  await page.getByRole("radio", { name: messages.collection_unlisted }).click();
+  await expect(managed).toHaveCount(0);
+  await expect(moderated).toHaveCount(0);
+  await page
     .getByRole("radio", { name: messages.project_list_moderating })
     .click();
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  await expect(moderated).toBeVisible();
   await expect(managed).toHaveCount(0);
   await moderated.press("Enter");
   await expect(
@@ -465,7 +477,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   await expect(main.getByText(messages.project_detail_settings)).toHaveCount(0);
   await main.getByRole("link", { name: "Public transport" }).click();
   const retry = main.getByRole("button", { name: messages.auth_retry });
-  const pending = main.getByRole("button", {
+  const pending = main.getByRole("radio", {
     name: messages.submission_pending,
   });
   await expect(retry).toBeVisible();
@@ -481,7 +493,7 @@ test("a moderator can find closed activities but cannot open the project editor"
   }
   await expect(main.getByText(messages.submission_no_results)).toBeVisible();
   await expect(
-    main.getByRole("button", { name: messages.abuse_reported }),
+    main.getByRole("radio", { name: messages.abuse_reported }),
   ).toBeVisible();
   await expect(pending).toHaveCount(0);
   await expect(

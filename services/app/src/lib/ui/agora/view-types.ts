@@ -224,7 +224,7 @@ export interface AppShellProps extends WorkspaceNavigationProps {
   scroll?: ReturnType<typeof createWorkspaceScroll>;
   headerStart?: Snippet;
   headerCenter?: Snippet;
-  header?: Snippet | { actions: Snippet; edits: Snippet };
+  header?: Snippet;
   contentRef?: HTMLElement | null;
   children: Snippet;
   participant?: boolean;
@@ -245,13 +245,13 @@ export interface WorkspacePageIdentity {
     | { kind: "prioritizing"; method?: PrioritizationMethod };
 }
 
-export interface WorkspaceSidebarProps extends WorkspaceNavigationProps {
-  collapsed: boolean;
+export type WorkspaceSidebarProps = WorkspaceNavigationProps & {
   projectsExpanded?: boolean;
-  mobileClose?: Snippet;
-  ontoggle: () => void;
   onfollow: () => void;
-}
+} & (
+    | { mobileClose: Snippet; collapsed: false; ontoggle?: never }
+    | { mobileClose?: never; collapsed: boolean; ontoggle: () => void }
+  );
 
 export interface ChoiceItem {
   value: string;

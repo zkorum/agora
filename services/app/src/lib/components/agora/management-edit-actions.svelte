@@ -65,6 +65,7 @@
 </Button>
 <Button
   id={saveId}
+  data-keep-header-visible=""
   variant="solid"
   size="control"
   class="

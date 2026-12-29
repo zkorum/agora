@@ -369,12 +369,11 @@ test("a branded visit returns through its parent and keeps separate History link
   await expect(
     main.getByRole("link", { name: activityTitle, exact: true }),
   ).toBeVisible();
-  await main
-    .getByRole("combobox", { name: messages.collection_filter })
-    .click();
+  await main.getByRole("button", { name: messages.collection_filters }).click();
   await page
-    .getByRole("option", { name: messages.history_participated, exact: true })
+    .getByRole("radio", { name: messages.history_participated, exact: true })
     .click();
+  await page.keyboard.press("Escape");
   await expect(main.getByText(messages.history_no_activities)).toBeVisible();
   await main.getByRole("button", { name: messages.history_clear }).click();
   await main.getByRole("radio", { name: messages.collection_list }).click();

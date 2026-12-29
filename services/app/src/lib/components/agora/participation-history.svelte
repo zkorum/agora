@@ -33,6 +33,7 @@
   import DirectorySkeleton from "$ui/agora/directory-skeleton.svelte";
   import ProjectCollection from "$ui/agora/project-collection.svelte";
   import Button from "$ui/shared/button.svelte";
+  import { collectionFilter } from "$ui/shared/collection-filter.js";
   import CollectionToolbar from "$ui/shared/collection-toolbar.svelte";
   import CollectionToolbarSkeleton from "$ui/shared/collection-toolbar-skeleton.svelte";
   import EmptyState from "$ui/shared/empty-state.svelte";
@@ -273,12 +274,12 @@
         formatAmount(rows.projects.length) + (remote.hasNextPage ? "+" : ""),
     },
   ] as const);
-  const filters = $derived([
+  const participationItems = $derived([
     { value: "all", label: m.resources_filter_all() },
     { value: "visited", label: m.history_visited() },
     { value: "participated", label: m.history_participated() },
   ] as const);
-  let filter = $state<(typeof filters)[number]["value"]>("all");
+  let filter = $state<(typeof participationItems)[number]["value"]>("all");
   let viewKey: string | undefined;
   let restoring = $state.raw<ReturnType<typeof history.previousView>>();
   snapshot({
@@ -447,8 +448,16 @@
         }
       }
       bind:searchRef={searchInput}
-      bind:filter
-      {filters}
+      filters={[
+        collectionFilter({
+          label: m.project_detail_participation(),
+          items: participationItems,
+          value: filter,
+          onchange: (next) => {
+            filter = next;
+          },
+        }),
+      ]}
       layout={layout.value}
       onlayoutchange={layout.set}
     />

@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import type { Snippet } from "svelte";
   import ConversationMethodPanel from "$ui/agora/conversation-method-panel.svelte";
   import type { ConversationMethodPanelProps } from "$ui/agora/view-types.js";

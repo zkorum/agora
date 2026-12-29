@@ -191,14 +191,12 @@
         />
         <SegmentedControl
           label={m.opinion_feed_title()}
-          appearance="filter"
+          appearance="underline"
           items={filters}
           value={filter}
-          onchange={(value: string) => {
-            if (value === "review" || value === "history") {
-              if (onfilter) onfilter(value);
-              else previewFilter = value;
-            }
+          onchange={(value: ReviewFilter) => {
+            if (onfilter) onfilter(value);
+            else previewFilter = value;
           }}
           rootProps={{ dir }}
         />

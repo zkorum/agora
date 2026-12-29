@@ -11114,7 +11114,17 @@ export interface ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOn
     'management'?: ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagement;
     'displayContent': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent;
     'voteCountsVisible'?: boolean;
+    'viewerVote'?: ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionViewerVoteEnum;
 }
+
+export const ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionViewerVoteEnum = {
+    Agree: 'agree',
+    Disagree: 'disagree',
+    Pass: 'pass',
+} as const;
+
+export type ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionViewerVoteEnum = typeof ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionViewerVoteEnum[keyof typeof ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionViewerVoteEnum];
+
 export interface ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent {
     'sourceVersion': string;
     'status': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContentStatusEnum;
@@ -11388,6 +11398,30 @@ export const ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf1Act
 
 export type ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf1ActionEnum = typeof ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf1ActionEnum[keyof typeof ApiV1ConversationParticipantGatheringSavePostRequestChangeOneOf1ActionEnum];
 
+export interface ApiV1ConversationParticipantMappingBallotPost200Response {
+    'totalCount': number;
+    'votedCount': number;
+    'votes': Array<ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInner>;
+}
+export interface ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInner {
+    'opinionSlugId': string;
+    'sourceVersion': string;
+    'votingAction': ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInnerVotingActionEnum;
+}
+
+export const ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInnerVotingActionEnum = {
+    Agree: 'agree',
+    Disagree: 'disagree',
+    Pass: 'pass',
+} as const;
+
+export type ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInnerVotingActionEnum = typeof ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInnerVotingActionEnum[keyof typeof ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInnerVotingActionEnum];
+
+export interface ApiV1ConversationParticipantMappingBallotPostRequest {
+    'conversationSlugId': string;
+    'includeVotes': boolean;
+    'opinionSlugIds': Array<string>;
+}
 /**
  * @type ApiV1ConversationParticipantMappingOpinionOutcomePost200Response
  */
@@ -11867,19 +11901,31 @@ export const ApiV1ConversationParticipantMappingReportPostRequestAnalysisViewEnu
 
 export type ApiV1ConversationParticipantMappingReportPostRequestAnalysisViewEnum = typeof ApiV1ConversationParticipantMappingReportPostRequestAnalysisViewEnum[keyof typeof ApiV1ConversationParticipantMappingReportPostRequestAnalysisViewEnum];
 
-export interface ApiV1ConversationParticipantMappingVotesPost200ResponseInner {
-    'opinionSlugId': string;
-    'sourceVersion': string;
-    'votingAction': ApiV1ConversationParticipantMappingVotesPost200ResponseInnerVotingActionEnum;
+/**
+ * @type ApiV1ConversationParticipantMappingTurnPost200Response
+ */
+export type ApiV1ConversationParticipantMappingTurnPost200Response = ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf | ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1;
+
+export interface ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf {
+    'status': ApiV1ConversationParticipantMappingTurnPost200ResponseOneOfStatusEnum;
+    'opinion': ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem;
 }
 
-export const ApiV1ConversationParticipantMappingVotesPost200ResponseInnerVotingActionEnum = {
-    Agree: 'agree',
-    Disagree: 'disagree',
-    Pass: 'pass',
+export const ApiV1ConversationParticipantMappingTurnPost200ResponseOneOfStatusEnum = {
+    Ready: 'ready',
 } as const;
 
-export type ApiV1ConversationParticipantMappingVotesPost200ResponseInnerVotingActionEnum = typeof ApiV1ConversationParticipantMappingVotesPost200ResponseInnerVotingActionEnum[keyof typeof ApiV1ConversationParticipantMappingVotesPost200ResponseInnerVotingActionEnum];
+export type ApiV1ConversationParticipantMappingTurnPost200ResponseOneOfStatusEnum = typeof ApiV1ConversationParticipantMappingTurnPost200ResponseOneOfStatusEnum[keyof typeof ApiV1ConversationParticipantMappingTurnPost200ResponseOneOfStatusEnum];
+
+export interface ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1 {
+    'status': ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1StatusEnum;
+}
+
+export const ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1StatusEnum = {
+    CaughtUp: 'caught_up',
+} as const;
+
+export type ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1StatusEnum = typeof ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1StatusEnum[keyof typeof ApiV1ConversationParticipantMappingTurnPost200ResponseOneOf1StatusEnum];
 
 export interface ApiV1ConversationParticipantMappingVotesPostRequest {
     'conversationSlugId': string;
@@ -12602,8 +12648,8 @@ export interface ApiV1ConversationUpdatePost200ResponseOneOf {
     'success': boolean;
     'projectAssignment'?: ApiV1ConversationUpdatePost200ResponseOneOfProjectAssignment;
     'addedSeedOpinions'?: Array<ApiV1ConversationUpdatePost200ResponseOneOfAddedSeedOpinionsInner>;
-    'addedOpinions'?: Array<ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion>;
-    'updatedOpinions'?: Array<ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion>;
+    'addedOpinions'?: Array<ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem>;
+    'updatedOpinions'?: Array<ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem>;
     'qvStatements'?: ApiV1ConversationGetForEditPost200ResponseOneOfQvStatements;
     'conversationTypeConfig'?: ApiV1ConversationPageBrandedPost200ResponseConversationPresentation;
     'participantStatements': ApiV1ConversationPageBrandedPost200ResponseConversationParticipantStatements;
@@ -14449,7 +14495,7 @@ export interface ApiV1OpinionCreatePost200ResponseOneOf {
     'success': boolean;
     'opinionSlugId': string;
     'opinionItem': ApiV1UserOpinionFetchPost200ResponseInnerOpinionItem;
-    'displayedOpinionItem': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion;
+    'displayedOpinionItem': ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem;
     'loginStatus': ApiV1AuthCheckLoginStatusPost200ResponseLoggedInStatusOneOf1;
 }
 /**
@@ -14648,6 +14694,24 @@ export const ApiV1OpinionCreatePost200ResponseOneOf1OneOf2ReasonEnum = {
 
 export type ApiV1OpinionCreatePost200ResponseOneOf1OneOf2ReasonEnum = typeof ApiV1OpinionCreatePost200ResponseOneOf1OneOf2ReasonEnum[keyof typeof ApiV1OpinionCreatePost200ResponseOneOf1OneOf2ReasonEnum];
 
+export interface ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem {
+    'opinionSlugId': string;
+    'createdAt': string;
+    'updatedAt': string;
+    'opinion': string;
+    'sourceLanguageCode': string | null;
+    'numParticipants': number;
+    'numAgrees': number;
+    'numDisagrees': number;
+    'numPasses': number;
+    'username': string;
+    'moderation': ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemModeration;
+    'isSeed': boolean;
+    'isEdited'?: boolean;
+    'management'?: ApiV1UserOpinionFetchPost200ResponseInnerOpinionItemManagement;
+    'displayContent': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1OpinionDisplayContent;
+    'voteCountsVisible'?: boolean;
+}
 export interface ApiV1OpinionCreatePostRequest {
     'conversationSlugId': string;
     'opinionBody': string;
@@ -14662,7 +14726,7 @@ export type ApiV1OpinionEditPost200Response = ApiV1OpinionEditPost200ResponseOne
 
 export interface ApiV1OpinionEditPost200ResponseOneOf {
     'success': boolean;
-    'displayedOpinionItem': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion;
+    'displayedOpinionItem': ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem;
 }
 export interface ApiV1OpinionEditPost200ResponseOneOf1 {
     'success': boolean;
@@ -15447,7 +15511,7 @@ export type ApiV1OpinionNextUnansweredPost200Response = ApiV1OpinionNextUnanswer
 
 export interface ApiV1OpinionNextUnansweredPost200ResponseOneOf {
     'status': ApiV1OpinionNextUnansweredPost200ResponseOneOfStatusEnum;
-    'opinion': ApiV1ConversationParticipantFeedbackPost200ResponseItemsInnerOneOf1Opinion;
+    'opinion': ApiV1OpinionCreatePost200ResponseOneOfDisplayedOpinionItem;
     'remainingCount': number;
 }
 
@@ -29659,6 +29723,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantMappingBallotPostRequest} apiV1ConversationParticipantMappingBallotPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantMappingBallotPost: async (apiV1ConversationParticipantMappingBallotPostRequest: ApiV1ConversationParticipantMappingBallotPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1ConversationParticipantMappingBallotPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationParticipantMappingBallotPost', 'apiV1ConversationParticipantMappingBallotPostRequest', apiV1ConversationParticipantMappingBallotPostRequest)
+            const localVarPath = `/api/v1/conversation/participant/mapping/ballot`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationParticipantMappingBallotPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantMappingOpinionOutcomePostRequest} apiV1ConversationParticipantMappingOpinionOutcomePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -29803,6 +29905,44 @@ export const DefaultApiAxiosParamCreator = function (configuration?: Configurati
             let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
             localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
             localVarRequestOptions.data = serializeDataIfNeeded(apiV1ConversationParticipantMappingReportPostRequest, localVarRequestOptions, configuration)
+
+            return {
+                url: toPathString(localVarUrlObj),
+                options: localVarRequestOptions,
+            };
+        },
+        /**
+         * 
+         * @param {ApiV1OpinionNextUnansweredPostRequest} apiV1OpinionNextUnansweredPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantMappingTurnPost: async (apiV1OpinionNextUnansweredPostRequest: ApiV1OpinionNextUnansweredPostRequest, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+            // verify required parameter 'apiV1OpinionNextUnansweredPostRequest' is not null or undefined
+            assertParamExists('apiV1ConversationParticipantMappingTurnPost', 'apiV1OpinionNextUnansweredPostRequest', apiV1OpinionNextUnansweredPostRequest)
+            const localVarPath = `/api/v1/conversation/participant/mapping/turn`;
+            // use dummy base URL string because the URL constructor only accepts absolute URLs.
+            const localVarUrlObj = new URL(localVarPath, DUMMY_BASE_URL);
+            let baseOptions;
+            if (configuration) {
+                baseOptions = configuration.baseOptions;
+            }
+
+            const localVarRequestOptions = { method: 'POST', ...baseOptions, ...options};
+            const localVarHeaderParameter = {} as any;
+            const localVarQueryParameter = {} as any;
+
+            // authentication BearerAuth required
+            // http bearer authentication required
+            await setBearerAuthToObject(localVarHeaderParameter, configuration)
+
+            localVarHeaderParameter['Content-Type'] = 'application/json';
+            localVarHeaderParameter['Accept'] = 'application/json';
+
+            setSearchParams(localVarUrlObj, localVarQueryParameter);
+            let headersFromBaseOptions = baseOptions && baseOptions.headers ? baseOptions.headers : {};
+            localVarRequestOptions.headers = {...localVarHeaderParameter, ...headersFromBaseOptions, ...options.headers};
+            localVarRequestOptions.data = serializeDataIfNeeded(apiV1OpinionNextUnansweredPostRequest, localVarRequestOptions, configuration)
 
             return {
                 url: toPathString(localVarUrlObj),
@@ -37364,6 +37504,18 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantMappingBallotPostRequest} apiV1ConversationParticipantMappingBallotPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest: ApiV1ConversationParticipantMappingBallotPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantMappingBallotPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantMappingBallotPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantMappingOpinionOutcomePostRequest} apiV1ConversationParticipantMappingOpinionOutcomePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -37412,11 +37564,23 @@ export const DefaultApiFp = function(configuration?: Configuration) {
         },
         /**
          * 
+         * @param {ApiV1OpinionNextUnansweredPostRequest} apiV1OpinionNextUnansweredPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        async apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest: ApiV1OpinionNextUnansweredPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ConversationParticipantMappingTurnPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest, options);
+            const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
+            const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantMappingTurnPost']?.[localVarOperationServerIndex]?.url;
+            return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantMappingVotesPostRequest} apiV1ConversationParticipantMappingVotesPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest: ApiV1ConversationParticipantMappingVotesPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiV1ConversationParticipantMappingVotesPost200ResponseInner>>> {
+        async apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest: ApiV1ConversationParticipantMappingVotesPostRequest, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<Array<ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInner>>> {
             const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['DefaultApi.apiV1ConversationParticipantMappingVotesPost']?.[localVarOperationServerIndex]?.url;
@@ -40870,6 +41034,15 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1ConversationParticipantMappingBallotPostRequest} apiV1ConversationParticipantMappingBallotPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest: ApiV1ConversationParticipantMappingBallotPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantMappingBallotPost200Response> {
+            return localVarFp.apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantMappingOpinionOutcomePostRequest} apiV1ConversationParticipantMappingOpinionOutcomePostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
@@ -40906,11 +41079,20 @@ export const DefaultApiFactory = function (configuration?: Configuration, basePa
         },
         /**
          * 
+         * @param {ApiV1OpinionNextUnansweredPostRequest} apiV1OpinionNextUnansweredPostRequest 
+         * @param {*} [options] Override http request option.
+         * @throws {RequiredError}
+         */
+        apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest: ApiV1OpinionNextUnansweredPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ConversationParticipantMappingTurnPost200Response> {
+            return localVarFp.apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest, options).then((request) => request(axios, basePath));
+        },
+        /**
+         * 
          * @param {ApiV1ConversationParticipantMappingVotesPostRequest} apiV1ConversationParticipantMappingVotesPostRequest 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest: ApiV1ConversationParticipantMappingVotesPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiV1ConversationParticipantMappingVotesPost200ResponseInner>> {
+        apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest: ApiV1ConversationParticipantMappingVotesPostRequest, options?: RawAxiosRequestConfig): AxiosPromise<Array<ApiV1ConversationParticipantMappingBallotPost200ResponseVotesInner>> {
             return localVarFp.apiV1ConversationParticipantMappingVotesPost(apiV1ConversationParticipantMappingVotesPostRequest, options).then((request) => request(axios, basePath));
         },
         /**
@@ -44153,6 +44335,16 @@ export class DefaultApi extends BaseAPI {
 
     /**
      * 
+     * @param {ApiV1ConversationParticipantMappingBallotPostRequest} apiV1ConversationParticipantMappingBallotPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest: ApiV1ConversationParticipantMappingBallotPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationParticipantMappingBallotPost(apiV1ConversationParticipantMappingBallotPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
      * @param {ApiV1ConversationParticipantMappingOpinionOutcomePostRequest} apiV1ConversationParticipantMappingOpinionOutcomePostRequest 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
@@ -44189,6 +44381,16 @@ export class DefaultApi extends BaseAPI {
      */
     public apiV1ConversationParticipantMappingReportPost(apiV1ConversationParticipantMappingReportPostRequest: ApiV1ConversationParticipantMappingReportPostRequest, options?: RawAxiosRequestConfig) {
         return DefaultApiFp(this.configuration).apiV1ConversationParticipantMappingReportPost(apiV1ConversationParticipantMappingReportPostRequest, options).then((request) => request(this.axios, this.basePath));
+    }
+
+    /**
+     * 
+     * @param {ApiV1OpinionNextUnansweredPostRequest} apiV1OpinionNextUnansweredPostRequest 
+     * @param {*} [options] Override http request option.
+     * @throws {RequiredError}
+     */
+    public apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest: ApiV1OpinionNextUnansweredPostRequest, options?: RawAxiosRequestConfig) {
+        return DefaultApiFp(this.configuration).apiV1ConversationParticipantMappingTurnPost(apiV1OpinionNextUnansweredPostRequest, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -46609,10 +46811,11 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationProfileEditUploadPost: async (organizationSlugId: string, assetSlugId: string, file: File, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
+        apiV1OrganizationProfileEditUploadPost: async (organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options: RawAxiosRequestConfig = {}): Promise<RequestArgs> => {
             // verify required parameter 'organizationSlugId' is not null or undefined
             assertParamExists('apiV1OrganizationProfileEditUploadPost', 'organizationSlugId', organizationSlugId)
             // verify required parameter 'assetSlugId' is not null or undefined
@@ -46643,6 +46846,10 @@ export const OrganizationApiAxiosParamCreator = function (configuration?: Config
 
             if (assetSlugId !== undefined) { 
                 localVarFormParams.append('assetSlugId', assetSlugId as any);
+            }
+
+            if (purpose !== undefined) { 
+                localVarFormParams.append('purpose', purpose as any);
             }
 
             if (file !== undefined) { 
@@ -46985,11 +47192,12 @@ export const OrganizationApiFp = function(configuration?: Configuration) {
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        async apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
-            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options);
+        async apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig): Promise<(axios?: AxiosInstance, basePath?: string) => AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response>> {
+            const localVarAxiosArgs = await localVarAxiosParamCreator.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options);
             const localVarOperationServerIndex = configuration?.serverIndex ?? 0;
             const localVarOperationServerBasePath = operationServerMap['OrganizationApi.apiV1OrganizationProfileEditUploadPost']?.[localVarOperationServerIndex]?.url;
             return (axios, basePath) => createRequestFunction(localVarAxiosArgs, globalAxios, BASE_PATH, configuration)(axios, localVarOperationServerBasePath || basePath);
@@ -47227,11 +47435,12 @@ export const OrganizationApiFactory = function (configuration?: Configuration, b
          * @param {string} organizationSlugId 
          * @param {string} assetSlugId 
          * @param {File} file 
+         * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
          * @param {*} [options] Override http request option.
          * @throws {RequiredError}
          */
-        apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
-            return localVarFp.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options).then((request) => request(axios, basePath));
+        apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig): AxiosPromise<ApiV1ProjectManagementAttributionsUploadPost200Response> {
+            return localVarFp.apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options).then((request) => request(axios, basePath));
         },
         /**
          * 
@@ -47484,11 +47693,12 @@ export class OrganizationApi extends BaseAPI {
      * @param {string} organizationSlugId 
      * @param {string} assetSlugId 
      * @param {File} file 
+     * @param {ApiV1OrganizationProfileEditUploadPostPurposeEnum} [purpose] 
      * @param {*} [options] Override http request option.
      * @throws {RequiredError}
      */
-    public apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, options?: RawAxiosRequestConfig) {
-        return OrganizationApiFp(this.configuration).apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, options).then((request) => request(this.axios, this.basePath));
+    public apiV1OrganizationProfileEditUploadPost(organizationSlugId: string, assetSlugId: string, file: File, purpose?: ApiV1OrganizationProfileEditUploadPostPurposeEnum, options?: RawAxiosRequestConfig) {
+        return OrganizationApiFp(this.configuration).apiV1OrganizationProfileEditUploadPost(organizationSlugId, assetSlugId, file, purpose, options).then((request) => request(this.axios, this.basePath));
     }
 
     /**
@@ -47502,6 +47712,11 @@ export class OrganizationApi extends BaseAPI {
     }
 }
 
+export const ApiV1OrganizationProfileEditUploadPostPurposeEnum = {
+    Logo: 'logo',
+    Cover: 'cover',
+} as const;
+export type ApiV1OrganizationProfileEditUploadPostPurposeEnum = typeof ApiV1OrganizationProfileEditUploadPostPurposeEnum[keyof typeof ApiV1OrganizationProfileEditUploadPostPurposeEnum];
 
 
 /**

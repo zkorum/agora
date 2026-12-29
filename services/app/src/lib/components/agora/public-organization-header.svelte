@@ -12,7 +12,7 @@
   import RefreshButton from "$ui/shared/refresh-button.svelte";
 
   import AbuseMenu from "./abuse-menu.svelte";
-  import { organizationImageFallback } from "./organization-image.js";
+  import OrganizationCover from "./organization-cover.svelte";
   import { membershipHref } from "./organization-links.js";
   import OrganizationLogo from "./organization-logo.svelte";
   import { getProjectManagementSession } from "./project-management-session.js";
@@ -69,15 +69,12 @@
   "
 >
   {#if cover}
-    {#key cover}
-      <img
-        src={cover}
-        alt=""
-        referrerpolicy="no-referrer"
-        class="h-40 w-full rounded-lg object-cover"
-        {@attach organizationImageFallback(() => (cover = undefined))}
-      />
-    {/key}
+    <OrganizationCover
+      src={cover}
+      alt=""
+      class="h-40 w-full rounded-lg object-cover"
+      onFailure={() => (cover = undefined)}
+    />
   {/if}
   <div class="flex w-full flex-wrap items-start gap-2">
     <OrganizationLogo

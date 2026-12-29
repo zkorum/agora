@@ -2,11 +2,9 @@
   import type { Attachment } from "svelte/attachments";
 
   import { fileImagePreview } from "$logic/shared/file-image-preview.js";
+  import { isApiImage, managedLogoUrls } from "$logic/shared/managed-image.js";
 
-  import {
-    fitOrganizationLogo,
-    logoCrossOrigin,
-  } from "./fit-organization-logo.js";
+  import { fitOrganizationLogo } from "./fit-organization-logo.js";
   import { organizationImageFallback } from "./organization-image.js";
 
   const sizes = {
@@ -34,7 +32,23 @@
     size?: keyof typeof sizes;
   } = $props();
 
-  let source = $derived(image);
+  const logo = $derived(
+    typeof image === "string" ? managedLogoUrls(image) : undefined,
+  );
+  let source = $derived(logo?.normalized ?? image);
+  const normalized = $derived(logo !== undefined && source === logo.normalized);
+  const crossOrigin = $derived(
+    !normalized && typeof source === "string" && isApiImage(source)
+      ? "anonymous"
+      : undefined,
+  );
+  const fit: Attachment<HTMLImageElement> = (element) =>
+    fitOrganizationLogo({ image: element, normalized });
+
+  function onFailure() {
+    source = normalized ? logo?.master : undefined;
+  }
+
   const fallback = $derived(
     initials ??
       name
@@ -64,9 +78,7 @@
     {#key source}
       <img
         class="size-full object-contain"
-        crossorigin={typeof source === "string"
-          ? logoCrossOrigin(source)
-          : undefined}
+        crossorigin={crossOrigin}
         src={typeof source === "string" ? source : undefined}
         {alt}
         referrerpolicy="no-referrer"
@@ -75,8 +87,8 @@
           : typeof source === "function"
             ? source
             : fileImagePreview(source)}
-        {@attach organizationImageFallback(() => (source = undefined))}
-        {@attach fitOrganizationLogo}
+        {@attach organizationImageFallback(onFailure)}
+        {@attach fit}
       />
     {/key}
   {:else}

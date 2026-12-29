@@ -6,17 +6,19 @@
 
   let {
     add,
+    variant = "solid",
     composerTrigger = $bindable(null),
     class: className,
   }: {
     add: NonNullable<ParticipantStatementControls["add"]>;
+    variant?: "outline" | "solid";
     composerTrigger?: HTMLElement | null;
     class?: string;
   } = $props();
 </script>
 
 <Button
-  variant="solid"
+  {variant}
   size="control"
   aria-haspopup="dialog"
   aria-label={m.participant_statement_add()}

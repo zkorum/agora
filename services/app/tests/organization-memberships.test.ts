@@ -181,8 +181,9 @@ test("filtered memberships keep the saved default, batch, focus and scroll on Ba
   await page.goBack();
   await expect(search).toHaveValue("@RIVER_");
   await search.fill("TOWN");
-  await main.getByRole("combobox").click();
-  await page.getByRole("option", { name: messages.org_manager }).click();
+  await main.getByRole("button", { name: messages.collection_filters }).click();
+  await page.getByRole("radio", { name: messages.org_manager }).click();
+  await page.keyboard.press("Escape");
   await expect(badge).toHaveCount(0);
   await mine.press("ArrowRight");
   await expect(page).toHaveURL("/organizations?tab=invitations");

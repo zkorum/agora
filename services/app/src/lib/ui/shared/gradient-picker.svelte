@@ -24,11 +24,6 @@
   function option(key: string) {
     return items.find((item) => item.value === key);
   }
-
-  function select(key: string) {
-    const item = option(key);
-    if (item && !disabled) onValueChange(item.value);
-  }
 </script>
 
 <div class="@container grid min-w-0 gap-3">
@@ -74,7 +69,7 @@
     {items}
     {disabled}
     value={value === automatic?.value ? "" : (value ?? "")}
-    onchange={select}
+    onchange={onValueChange}
     appearance="unstyled"
     rootProps={{
       class:

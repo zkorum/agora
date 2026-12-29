@@ -15,5 +15,5 @@ export function scrollPort(element: HTMLElement): HTMLElement {
 export function portTop(port: HTMLElement) {
   return port === document.scrollingElement
     ? 0
-    : port.getBoundingClientRect().top + port.clientTop;
+    : Math.max(0, port.getBoundingClientRect().top + port.clientTop);
 }

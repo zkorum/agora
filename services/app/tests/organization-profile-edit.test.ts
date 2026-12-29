@@ -180,12 +180,14 @@ test("the live profile stages images only on Save and checks a lost response wit
       const file = form.get("file");
       if (!(file instanceof File)) throw new Error("Missing image file");
       if (file.name === logo.name) {
+        expect(form.get("purpose")).toBe("logo");
         logoId = id;
         await releaseUploads.promise;
         await route.fulfill({ json: { assetSlugId: id } });
         return;
       }
       expect(file.name).toBe(png.name);
+      expect(form.get("purpose")).toBe("cover");
       expect(Buffer.from(await file.arrayBuffer())).toEqual(png.buffer);
       uploadedId = id;
       await releaseUploads.promise;
@@ -521,6 +523,7 @@ test("an expired image stays in the draft and is restaged only on the next Save"
     async (route) => {
       const form = await imageUploadForm(route.request());
       const assetSlugId = form.get("assetSlugId");
+      expect(form.get("purpose")).toBe("cover");
       if (typeof assetSlugId !== "string") throw new Error("Missing asset ID");
       uploadedIds.push(assetSlugId);
       await route.fulfill({ json: { assetSlugId } });

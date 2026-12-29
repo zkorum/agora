@@ -1152,9 +1152,7 @@
                       ? dirty
                         ? m.participant_comparison_edit_hint()
                         : m.participant_comparison_saved_hint()
-                      : pairwise
-                        ? m.participant_comparison_pairwise_advance()
-                        : m.participant_comparison_bws_advance(),
+                      : undefined,
                 progressPercent: view.progress,
                 advanceMs: comparisonTiming.advanceMs,
                 beforeNext,

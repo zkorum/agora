@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from "@storybook/addon-svelte-csf";
+  import { defineMeta } from "@storybook/sveltekit";
   import * as m from "#lib/paraglide/messages.js";
   import type { Snippet } from "svelte";
   import {

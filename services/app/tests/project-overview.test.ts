@@ -206,6 +206,44 @@ async function setup(page: Page) {
   };
 }
 
+test("scrolling a project hides and restores the mobile header and create action", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await setup(page);
+  await page.goto(projectPath);
+  const main = page.getByRole("main");
+  const settings = page.getByRole("link", {
+    name: messages.project_detail_settings,
+    exact: true,
+  });
+  const create = main.getByRole("button", {
+    name: messages.project_detail_new_conversation,
+  });
+  await expect(main.getByRole("article").first()).toBeVisible();
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  expect(
+    await main.evaluate(
+      (pane) => window.innerHeight - pane.getBoundingClientRect().bottom,
+    ),
+  ).toBe(0);
+  await main.evaluate((pane) => {
+    pane.scrollBy(0, 420);
+  });
+  await expect(settings).not.toBeInViewport();
+  await expect(create).not.toBeInViewport();
+  await main.evaluate((pane) => {
+    pane.scrollBy(0, -60);
+  });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await create.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(create).toBeFocused();
+});
+
 test("list and grid retain the three creation shortcuts on a nonempty project", async ({
   page,
 }) => {

@@ -474,6 +474,7 @@ async function saveSurvey(): Promise<void> {
 
   const config = normalizedSurveyConfigResult.surveyConfig;
   const { required } = surveyImpact({
+    scope: "conversation",
     previous: originalSurveyConfig.value?.questions ?? [],
     next: config.questions,
   });

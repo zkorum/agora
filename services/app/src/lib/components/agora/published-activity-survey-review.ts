@@ -142,6 +142,7 @@ export function reviewPublishedSurvey({
     structure.after = display.mine.text ?? m.survey_empty();
   }
   const impact = surveyImpact({
+    scope: "conversation",
     previous: current.surveyConfig?.questions ?? [],
     next: surveyConfig?.questions ?? [],
   });

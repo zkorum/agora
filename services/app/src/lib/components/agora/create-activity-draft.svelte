@@ -474,7 +474,7 @@
   <WorkspaceCreateButton
     bind:ref={createButton}
     label={m.project_detail_new_conversation()}
-    mobile={{ label: m.project_detail_new_conversation_short(), docked: true }}
+    mobile={{ label: m.project_detail_new_conversation_short() }}
     icon="mobile-only"
     size="md"
     {disabled}

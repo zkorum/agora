@@ -24,14 +24,15 @@
   import {
     type BallotUpdate,
     createMappingBallot,
+    mappingProgress,
   } from "#lib/api/mapping-ballot.js";
   import {
     invalidateOpinionSources,
+    mappingBallotOptions,
     type MappingOpinion,
     mappingOpinionPageOptions,
     mappingOpinionPageQueryPrefix,
     mappingOpinionQueryPrefix,
-    mappingVotesOptions,
     MAX_MAPPING_OPINION_EXCLUSIONS,
     nextMappingOpinionOptions,
     type OpinionNotice,
@@ -219,18 +220,118 @@
         ? previous
         : undefined,
   }));
+  const includeProgress = $derived(
+    votingPresentation === "one_at_a_time" && !isClosed,
+  );
+  interface Card {
+    id: string;
+    slot: OpinionSlot;
+    spokenLanguageRevision: number;
+  }
+  function emptyHistory() {
+    return {
+      position: 0,
+      cards: new Array<Card>(),
+      positions: new SvelteMap<string, number>(),
+    };
+  }
+  function indexCards({
+    stack,
+    start,
+  }: {
+    stack: ReturnType<typeof emptyHistory>;
+    start: number;
+  }) {
+    for (let i = start; i < stack.cards.length; i++)
+      stack.positions.set(stack.cards[i].id, i);
+  }
+  function removeCard({
+    stack,
+    slug,
+  }: {
+    stack: ReturnType<typeof emptyHistory>;
+    slug: string;
+  }) {
+    const index = stack.positions.get(slug);
+    if (index === undefined) return;
+    if (index < stack.position) stack.position--;
+    stack.cards.splice(index, 1);
+    stack.positions.delete(slug);
+    indexCards({ stack, start: index });
+  }
+  let histories = $state({ discover: emptyHistory(), new: emptyHistory() });
+  const history = $derived(histories[order]);
+  const current = $derived(history.cards.at(history.position));
+  const changes = new SvelteMap<string, BallotUpdate>();
+  const priorChoices = new SvelteMap<string, OpinionVoteChoice | undefined>();
+  let observedViewer: string | undefined;
+  let guestCard = $state<string>();
+  let onboarding = $state.raw<{ request: VoteRequest; checking: boolean }>();
+  function opinionSlugIds() {
+    return untrack(() => {
+      if (observedViewer && observedViewer !== viewerId) return [];
+      const ids: string[] = [];
+      if (onboarding) ids.push(onboarding.request.item.opinionSlugId);
+      if (guestCard) ids.push(guestCard);
+      if (target.request?.slug) ids.push(target.request.slug);
+      if (current) ids.push(current.id);
+      for (const [slug, change] of changes)
+        if (change.phase === "unconfirmed") ids.push(slug);
+      for (const [slug, change] of changes)
+        if (change.phase !== "unconfirmed" && change.phase !== "confirmed")
+          ids.push(slug);
+      for (const [slug, change] of changes)
+        if (change.phase === "confirmed") ids.push(slug);
+      for (const stack of [
+        history,
+        histories[order === "new" ? "discover" : "new"],
+      ])
+        for (const card of stack.cards
+          .slice(-MAX_MAPPING_OPINION_EXCLUSIONS)
+          .reverse())
+          ids.push(card.id);
+      return ids;
+    });
+  }
   const votesOptions = $derived(
-    mappingVotesOptions({
-      client: session.client,
+    mappingBallotOptions({
+      client,
       conversationSlugId,
       viewerId,
-      active: enabled,
+      active: enabled && includeProgress,
+      opinionSlugIds,
     }),
   );
   const votes = createQuery(() => votesOptions);
+  const voteSnapshot = $derived(
+    includeProgress && votes.data === cache.getQueryData(votesOptions.queryKey)
+      ? votes.data
+      : undefined,
+  );
+  let wakeVotes: (() => void) | undefined;
+  function observeVoteReads() {
+    const options = votesOptions;
+    if (!options.enabled) return;
+    let requestedAt = 0;
+    const reads = createLiveRead(async () => {
+      const snapshot = votes.isFetching
+        ? (await votes.refetch({ cancelRefetch: false })).data
+        : votes.data;
+      if (destroyed || options !== votesOptions) return;
+      if (snapshot && snapshot.startedAt >= requestedAt) return;
+      await votes.refetch({ cancelRefetch: false });
+    });
+    wakeVotes = () => {
+      requestedAt = performance.now();
+      reads.wake();
+    };
+    return () => {
+      wakeVotes = undefined;
+      reads.dispose();
+    };
+  }
+  $effect(observeVoteReads);
   onMount(() => {
-    // Reload can discard the optimistic receipt after acceptance but before
-    // the vote buffer flushes. Recheck once without persisting private choices.
     const navigation = performance.getEntriesByType("navigation").at(0);
     if (
       !(navigation instanceof PerformanceNavigationTiming) ||
@@ -238,27 +339,41 @@
       navigation.name !== location.href
     )
       return;
+    const reader = viewerId;
     const timer = window.setTimeout(() => {
       if (
-        enabled &&
-        viewerId &&
-        !ballot &&
-        votes.isSuccess &&
-        votes.data &&
-        !votes.isFetching
+        !enabled ||
+        !viewerId ||
+        (reader && reader !== viewerId) ||
+        ballot ||
+        isClosed
       )
-        void votes.refetch();
+        return;
+      if (oneAtATime && voteSnapshot && !votes.isFetching)
+        void votes.refetch({ cancelRefetch: false });
+      if (
+        pages.isEnabled &&
+        pages.isSuccess &&
+        !pages.isPlaceholderData &&
+        !hasNewOpinions
+      )
+        void pages.refetch({ cancelRefetch: false });
     }, 2000);
     return () => {
       window.clearTimeout(timer);
     };
   });
-  const readable = $derived(
-    !viewerId ||
-      (!!votes.data && (!votes.isError || isTransientReadFailure(votes.error))),
-  );
+  let historyUnavailable = $state(false);
+  const readable = $derived.by(() => {
+    if (!viewerId) return true;
+    if (historyUnavailable || voteSnapshot === null) return false;
+    if (!includeProgress || !oneAtATime) return true;
+    return (
+      !!voteSnapshot && (!votes.isError || isTransientReadFailure(votes.error))
+    );
+  });
   const persisted = $derived(
-    new Map(votes.data?.votes.map((vote) => [vote.opinionSlugId, vote])),
+    new Map(voteSnapshot?.votes.map((vote) => [vote.opinionSlugId, vote])),
   );
   const opinions = $derived.by(() => {
     if (
@@ -278,33 +393,35 @@
     });
   });
 
-  interface Card {
-    id: string;
-    slot: OpinionSlot;
-    spokenLanguageRevision: number;
-  }
-  function createCard(slot: MappingOpinion): Card {
-    return {
+  function insertCard(slot: MappingOpinion) {
+    const index = history.positions.get(slot.opinionSlugId);
+    const card = {
       id: slot.opinionSlugId,
       slot,
       spokenLanguageRevision: translations.spokenLanguageRevision,
     };
+    if (index !== undefined) {
+      history.position = index;
+      history.cards[index] = card;
+    } else {
+      history.cards.splice(history.position, 0, card);
+      indexCards({ stack: history, start: history.position });
+    }
   }
-  function emptyHistory() {
-    return { position: 0, cards: new Array<Card>() };
-  }
-  let histories = $state({ discover: emptyHistory(), new: emptyHistory() });
-  const history = $derived(histories[order]);
-  const current = $derived(history.cards.at(history.position));
-  const changes = new SvelteMap<string, BallotUpdate>();
-  // The signed page and vote history can finish in either order. Keep the
-  // accepted choice visible but read-only through both parts of the handoff.
-  let guestCard = $state<string>();
   const handingOff = $derived(
-    (!oneAtATime && pages.isPlaceholderData) ||
+    (!oneAtATime && !feedbackView && pages.isPlaceholderData) ||
       (!!guestCard &&
         (!oneAtATime || current?.id === guestCard) &&
-        (!admitted || votes.isPending)),
+        (!admitted || (oneAtATime && includeProgress && votes.isPending))),
+  );
+  const progress = $derived(
+    includeProgress && enabled && readable && !handingOff
+      ? mappingProgress({
+          snapshot: voteSnapshot,
+          savedChoice,
+          changes,
+        })
+      : undefined,
   );
   // A page fetched alongside the lookup can still contain a removed statement.
   const unavailableSlug = $derived(
@@ -322,10 +439,11 @@
     ]),
   );
   function findReviewTarget(source: typeof order) {
-    const position = histories[source].cards.findIndex(
-      ({ id }) => id !== current?.id && feedbackSlugs.has(id),
-    );
-    if (position >= 0) return { source, position };
+    for (const slug of feedbackSlugs) {
+      const position = histories[source].positions.get(slug);
+      if (position !== undefined && slug !== current?.id)
+        return { source, position };
+    }
   }
   const reviewTarget = $derived(
     oneAtATime && current && feedbackSlugs.size
@@ -344,14 +462,21 @@
       document.getElementById(cardId(current.id))?.focus();
   }
   const exclusions = $derived.by(() => {
-    // Keep the target in the bounded exclusions even after a long session.
     const slug = target.request?.slug;
-    const ids = [
-      ...new Set([...history.cards.map((card) => card.id), ...changes.keys()]),
-    ];
-    if (!slug) return ids.slice(-MAX_MAPPING_OPINION_EXCLUSIONS);
-    const others = ids.filter((id) => id !== slug);
-    return [...others.slice(1 - MAX_MAPPING_OPINION_EXCLUSIONS), slug];
+    const ids = history.cards
+      .slice(-MAX_MAPPING_OPINION_EXCLUSIONS)
+      .map((card) => card.id)
+      .filter((id) => id !== slug);
+    const limit = MAX_MAPPING_OPINION_EXCLUSIONS - Number(!!slug);
+    if (ids.length > limit) ids.shift();
+    if (ids.length < limit) {
+      for (const id of changes.keys()) {
+        if (id !== slug && !history.positions.has(id)) ids.push(id);
+        if (ids.length === limit) break;
+      }
+    }
+    if (slug) ids.push(slug);
+    return ids;
   });
   const next = createQuery(() =>
     nextMappingOpinionOptions({
@@ -374,40 +499,32 @@
           next.data.status === "caught_up" &&
           !history.cards.length &&
           readable &&
-          !persisted.size &&
+          (!includeProgress || !viewerId || voteSnapshot?.votedCount === 0) &&
           !changes.size &&
           !failures.size
         : pages.isSuccess && !pages.hasNextPage && !opinions.size),
   );
-  // Insert the target once, preserving the unanswered turn immediately after
-  // it. Prefetches and the guest handoff must never rewind the reader.
   let presented: typeof target.request;
   function presentNext() {
     if (!enabled || !oneAtATime || target.pending) return;
-    if (
-      unavailableSlug &&
-      history.cards.some(
-        (card) => card.id === unavailableSlug && !("notice" in card.slot),
-      )
-    )
-      removeFromHistories(new Set([unavailableSlug]));
+    if (unavailableSlug) {
+      const index = history.positions.get(unavailableSlug);
+      const card = index === undefined ? undefined : history.cards[index];
+      if (card && !("notice" in card.slot))
+        for (const stack of [histories.discover, histories.new])
+          removeCard({ stack, slug: unavailableSlug });
+    }
     const opinion = target.opinion;
     if (opinion && target.request !== presented) {
       presented = target.request;
-      const id = opinion.opinionSlugId;
-      const index = history.cards.findIndex((card) => card.id === id);
-      if (index >= 0) history.position = index;
-      history.cards.splice(
-        history.position,
-        index >= 0 ? 1 : 0,
-        createCard(opinion),
-      );
+      insertCard(opinion);
       return;
     }
     if (current || next.isError || next.data?.status !== "ready") return;
     const item = next.data.opinion;
-    if (history.cards.some((card) => card.id === item.opinionSlugId)) return;
-    history.cards.push(createCard(item));
+    if (exclusions.includes(item.opinionSlugId)) return;
+    removeCard({ stack: history, slug: item.opinionSlugId });
+    insertCard(item);
   }
   $effect(presentNext);
 
@@ -468,6 +585,7 @@
     pageCount: number;
   }>();
   function resetBallot() {
+    historyUnavailable = false;
     liveCounts.clear();
     newOpinion = undefined;
     proposal = undefined;
@@ -477,6 +595,7 @@
     ballot?.stop();
     ballot = undefined;
     changes.clear();
+    priorChoices.clear();
     originalVotes.clear();
     failures.clear();
     checking = undefined;
@@ -512,7 +631,6 @@
       queryKey: ["contribution-submissions", viewerId, conversationSlugId],
     });
   }
-  let observedViewer: string | undefined;
   function removeViewerQueries(reader: string) {
     const slug = conversationSlugId;
     cache.removeQueries({
@@ -542,7 +660,6 @@
         if (reader) removeViewerQueries(reader);
       });
   }
-  $effect(observeViewer);
   onDestroy(() => {
     destroyed = true;
     ballot?.stop();
@@ -554,31 +671,27 @@
       if (closed && !destroyed) {
         resetBallot();
         resetSources();
-        void votes.refetch();
       }
     };
   }
   $effect(lifecycle);
-  function removeFromHistories(removed: ReadonlySet<string>) {
-    // Keep the visible card pinned when an earlier card disappears.
-    for (const stack of [histories.discover, histories.new]) {
-      stack.position -= stack.cards
-        .slice(0, stack.position)
-        .filter((card) => removed.has(card.id)).length;
-      stack.cards = stack.cards.filter((card) => !removed.has(card.id));
-    }
-  }
   type Redaction = SSEEventDataByType["opinion_redacted"]["opinions"][number];
   const edits = new SvelteMap<string, symbol>();
   function replaceSlots({
+    ids,
     replace,
     pinned,
   }: {
+    ids: Iterable<string>;
     replace: (slot: OpinionSlot) => OpinionSlot;
     pinned?: MappingOpinion;
   }) {
-    for (const stack of [histories.discover, histories.new]) {
-      for (const card of stack.cards) card.slot = replace(card.slot);
+    for (const id of ids) {
+      for (const stack of [histories.discover, histories.new]) {
+        const index = stack.positions.get(id);
+        const card = index === undefined ? undefined : stack.cards[index];
+        if (card) card.slot = replace(card.slot);
+      }
     }
     replaceOpinionSlots({
       cache,
@@ -597,6 +710,11 @@
     const affected = new Map(
       events.map((event) => [event.opinionSlugId, event.action]),
     );
+    if (
+      includeProgress &&
+      events.some(({ action }) => action !== "unlink_author")
+    )
+      wakeVotes?.();
     const pinned =
       target.opinion && affected.has(target.opinion.opinionSlugId)
         ? target.opinion
@@ -632,6 +750,7 @@
       });
     const reload = new SvelteSet<string>();
     replaceSlots({
+      ids: affected.keys(),
       pinned,
       replace(slot) {
         const slug = slot.opinionSlugId;
@@ -695,6 +814,7 @@
       return;
     edits.delete(slug);
     replaceSlots({
+      ids: [slug],
       replace(slot) {
         if (
           slot.opinionSlugId !== slug ||
@@ -799,16 +919,15 @@
       topic: buildRealtimeConversationTopic({ conversationSlugId }),
       conversationSlugId,
       onReconnect: () => {
-        if (enabled && viewerId) {
-          void votes.refetch();
-          if (pages.isEnabled && !hasNewOpinions)
-            void pages.refetch({ cancelRefetch: false });
-        }
+        wakeVotes?.();
+        if (enabled && viewerId && pages.isEnabled && !hasNewOpinions)
+          void pages.refetch({ cancelRefetch: false });
         refreshWithdrawal();
       },
       onNewOpinion({ opinionSlugId }) {
-        if (!enabled || isClosed || (filter !== "discover" && filter !== "new"))
-          return;
+        if (!enabled || isClosed) return;
+        if (includeProgress) wakeVotes?.();
+        if (filter !== "discover" && filter !== "new") return;
         if (oneAtATime || !opinions.size) arrivals.wake();
         else if (!opinions.has(opinionSlugId))
           newOpinion = { filter, receivedAt: performance.now() };
@@ -839,8 +958,10 @@
         if (event.changeKind !== "descriptions") refreshWithdrawal();
       },
       onSourceInvalidation: (change) => {
-        if (!change) resetSources();
-        else if ("opinions" in change) changeSources(change.opinions);
+        if (!change) {
+          resetSources();
+          if (includeProgress) wakeVotes?.();
+        } else if ("opinions" in change) changeSources(change.opinions);
         else if (
           displayed(change.opinionSlugId)?.displayContent.sourceVersion !==
           change.sourceVersion
@@ -856,26 +977,59 @@
   function historyDenied() {
     forgetParticipationStatus({ cache, conversationSlugId });
     resetBallot();
-    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
-    cache.setQueryData(votesOptions.queryKey, null);
+    if (includeProgress) {
+      void cache.cancelQueries({ queryKey: votesOptions.queryKey });
+      cache.setQueryData(votesOptions.queryKey, null);
+    } else historyUnavailable = true;
   }
-  function withdrawn(target: MappingWithdrawal | { kind: "comparison" }) {
-    if (target.kind !== "mapping") return;
-    const slug = target.opinionSlugId;
+  function refreshInlineVotes() {
+    historyUnavailable = false;
+    resetSources();
+    refresh();
+  }
+  function updateLinkedVote({
+    slug,
+    choice,
+    sourceVersion,
+  }: {
+    slug: string;
+    choice: OpinionVoteChoice | undefined;
+    sourceVersion?: string;
+  }) {
+    if (target.request?.slug !== slug || !viewerId) return;
+    const { queryKey } = linkedOpinionOptions({
+      client,
+      userId: viewerId,
+      locale,
+      conversationSlugId,
+      opinionSlugId: slug,
+    });
+    if (!sourceVersion) void cache.cancelQueries({ queryKey });
+    cache.setQueryData<MappingOpinion | null>(queryKey, (item) => {
+      if (
+        !item ||
+        item.viewerVote === choice ||
+        (sourceVersion && item.displayContent.sourceVersion !== sourceVersion)
+      )
+        return;
+      return { ...item, viewerVote: choice };
+    });
+  }
+  function withdrawn(selection: MappingWithdrawal | { kind: "comparison" }) {
+    if (selection.kind !== "mapping") return;
+    const slug = selection.opinionSlugId;
     ballot?.retire(slug);
     originalVotes.delete(slug);
     failures.delete(slug);
-    // Stop an older read from restoring this vote. Preserve the snapshot time
-    // so this local edit cannot settle receipts for unrelated statements.
-    void cache.cancelQueries({ queryKey: votesOptions.queryKey });
-    cache.setQueryData(
-      votesOptions.queryKey,
-      (snapshot) =>
-        snapshot && {
-          ...snapshot,
-          votes: snapshot.votes.filter((vote) => vote.opinionSlugId !== slug),
-        },
-    );
+    invalidateOpinionSources({ cache, conversationSlugId, viewerId });
+    replaceSlots({
+      ids: [slug],
+      replace: (slot) =>
+        slot.opinionSlugId === slug && !("notice" in slot)
+          ? { ...slot, viewerVote: undefined }
+          : slot,
+    });
+    updateLinkedVote({ slug, choice: undefined });
     void cache.invalidateQueries({
       queryKey: mappingOpinionPageQueryPrefix(conversationSlugId),
       refetchType: "none",
@@ -943,7 +1097,7 @@
     void cache.invalidateQueries({
       queryKey: ["contribution-submissions", viewerId, conversationSlugId],
     });
-    if (viewerId) void votes.refetch();
+    wakeVotes?.();
     refresh();
   }
   function update(slug: string, value: BallotUpdate | undefined) {
@@ -955,6 +1109,7 @@
       pendingAdvance = undefined;
     if (!value) {
       changes.delete(slug);
+      priorChoices.delete(slug);
       return;
     }
     changes.set(slug, value);
@@ -968,17 +1123,21 @@
     }
   }
   function observeSnapshot() {
-    const snapshot = votes.data;
+    if (!viewerId) return;
+    if (!includeProgress) {
+      if (admitted && !pages.isPlaceholderData && !pages.isPending)
+        guestCard = undefined;
+      return;
+    }
+    const snapshot = voteSnapshot;
     const updated = votes.dataUpdatedAt;
     if (!updated || snapshot === undefined) return;
     untrack(() => {
-      // Give a new guest the full correction window once voting unlocks.
       const request = pendingAdvance;
       if (request && request.item.opinionSlugId === guestCard) {
         pendingAdvance = undefined;
         if (
           snapshot &&
-          viewerId &&
           session.isGuest &&
           oneAtATime &&
           current?.id === guestCard &&
@@ -994,10 +1153,94 @@
       }
       guestCard = undefined;
       if (snapshot === null) resetBallot();
-      else ballot?.observeHistory(snapshot);
+      else {
+        const { startedAt, requested } = snapshot;
+        if (requested.size) {
+          replaceSlots({
+            ids: requested,
+            replace(slot) {
+              const slug = slot.opinionSlugId;
+              if (
+                !requested.has(slug) ||
+                "notice" in slot ||
+                (pageStartBySlot.get(slot) ?? 0) > startedAt
+              )
+                return slot;
+              const vote = persisted.get(slug);
+              if (
+                vote &&
+                vote.sourceVersion !== slot.displayContent.sourceVersion
+              )
+                return slot;
+              const viewerVote = vote?.votingAction;
+              return slot.viewerVote === viewerVote
+                ? slot
+                : { ...slot, viewerVote };
+            },
+          });
+          for (const slug of requested) {
+            const choice = persisted.get(slug)?.votingAction;
+            if (changes.has(slug)) priorChoices.set(slug, choice);
+            if (target.opinion?.opinionSlugId === slug)
+              updateLinkedVote({
+                slug,
+                choice,
+                sourceVersion:
+                  persisted.get(slug)?.sourceVersion ??
+                  target.opinion.displayContent.sourceVersion,
+              });
+          }
+        }
+        ballot?.observeHistory({ startedAt, persisted, requested });
+      }
     });
   }
   $effect(observeSnapshot);
+
+  function observeListVotes() {
+    if (
+      includeProgress ||
+      !viewerId ||
+      !pages.isEnabled ||
+      !pages.isSuccess ||
+      pages.isPlaceholderData
+    )
+      return;
+    const data = pages.data;
+    untrack(() => {
+      if (!ballot || !changes.size) return;
+      for (const { items, startedAt } of data.pages) {
+        const requested = new SvelteSet<string>();
+        const saved: typeof persisted = new SvelteMap();
+        for (const item of items) {
+          if ("notice" in item) continue;
+          const { opinionSlugId, viewerVote, displayContent } = item;
+          const change = changes.get(opinionSlugId);
+          if (
+            change?.sourceVersion !== displayContent.sourceVersion ||
+            !("recordedAt" in change) ||
+            change.recordedAt >= startedAt
+          )
+            continue;
+          updateLinkedVote({
+            slug: opinionSlugId,
+            choice: viewerVote,
+            sourceVersion: change.sourceVersion,
+          });
+          requested.add(opinionSlugId);
+          if (viewerVote)
+            saved.set(opinionSlugId, {
+              opinionSlugId,
+              sourceVersion: change.sourceVersion,
+              votingAction: viewerVote,
+            });
+        }
+        if (requested.size)
+          ballot.observeHistory({ startedAt, requested, persisted: saved });
+      }
+    });
+  }
+  $effect(observeListVotes);
 
   function cardId(slug: string) {
     return `${headingId}-ballot-${slug}`;
@@ -1055,8 +1298,22 @@
   }
   $effect(restoreFocus);
 
+  function savedChoice(slug: string) {
+    if (voteSnapshot?.requested.has(slug))
+      return persisted.get(slug)?.votingAction;
+    return priorChoices.has(slug)
+      ? priorChoices.get(slug)
+      : displayed(slug)?.viewerVote;
+  }
   function savedVote(item: MappingOpinion) {
-    const vote = persisted.get(item.opinionSlugId);
+    if (!viewerId || handingOff) return undefined;
+    const slug = item.opinionSlugId;
+    if (
+      !voteSnapshot?.requested.has(slug) ||
+      (pageStartBySlot.get(item) ?? 0) > voteSnapshot.startedAt
+    )
+      return item.viewerVote;
+    const vote = persisted.get(slug);
     return vote?.sourceVersion === item.displayContent.sourceVersion
       ? vote.votingAction
       : undefined;
@@ -1120,7 +1377,6 @@
   let pendingAdvance: VoteRequest | undefined;
   let correctionOpener: HTMLElement | undefined;
   let mountedAdvance: VoteSelection["advance"];
-  let onboarding = $state.raw<{ request: VoteRequest; checking: boolean }>();
   const checkingVote = $derived(
     onboarding?.checking ? onboarding.request.item.opinionSlugId : undefined,
   );
@@ -1138,6 +1394,7 @@
   }>();
   let confirmationTitle = $state("");
   let confirmationTrigger: HTMLElement | undefined;
+  $effect.pre(observeViewer);
 
   function choose({
     item,
@@ -1238,7 +1495,7 @@
       scope === votesOptions &&
       admission.viewerId === viewerId &&
       ballotActive() &&
-      votes.isSuccess &&
+      (!includeProgress || (votes.isSuccess && !!voteSnapshot)) &&
       (oneAtATime || (pages.isSuccess && !pages.isPlaceholderData)) &&
       !changes.has(slug);
     function unavailable() {
@@ -1247,22 +1504,25 @@
         message: m.participant_statement_unavailable(),
       });
     }
-    // Join the new viewer's reads. A public placeholder isn't a signed page,
-    // and an unanswered card alone doesn't establish an empty vote history.
     await Promise.all([
-      (votes.isPending || votes.isFetching) &&
+      includeProgress &&
+        (votes.isPending || votes.isFetching) &&
         votes.refetch({ cancelRefetch: false }),
-      target.pending && target.query.refetch({ cancelRefetch: false }),
+      (target.pending || target.query.isFetching) &&
+        target.query.refetch({ cancelRefetch: false }),
       oneAtATime
         ? !current && next.isPending && next.refetch({ cancelRefetch: false })
-        : (pages.isPending || pages.isPlaceholderData) &&
+        : (pages.isPending || pages.isPlaceholderData || pages.isFetching) &&
           pages.refetch({ cancelRefetch: false }),
     ]);
     await tick();
     if (!currentVisit()) return;
-    // Discovery order can change at sign-in. Restore the original turn, not
-    // whichever statement now occupies its position.
-    if (!displayed(slug)) {
+    if (
+      !displayed(slug) ||
+      (oneAtATime &&
+        !voteSnapshot?.requested.has(slug) &&
+        target.opinion?.opinionSlugId !== slug)
+    ) {
       const options = linkedOpinionOptions({
         client,
         userId: admission.viewerId,
@@ -1290,10 +1550,9 @@
         return;
       }
       if (oneAtATime) {
-        if (history.cards.some((card) => card.id === slug)) return;
-        history.cards.splice(history.position, 0, createCard(item));
+        insertCard(item);
       } else {
-        replaceSlots({ pinned: item, replace: (slot) => slot });
+        replaceSlots({ ids: [], pinned: item, replace: (slot) => slot });
       }
       await tick();
     }
@@ -1311,12 +1570,13 @@
       return;
     }
     const saved = persisted.get(slug);
-    if (saved) {
-      if (saved.sourceVersion !== version) {
-        unavailable();
-        return;
-      }
-      returnTo = { viewerId, item, choice: saved.votingAction, pageCount: 0 };
+    if (saved && saved.sourceVersion !== version) {
+      unavailable();
+      return;
+    }
+    const previous = item.viewerVote ?? saved?.votingAction;
+    if (previous) {
+      returnTo = { viewerId, item, choice: previous, pageCount: 0 };
       return;
     }
     cast({
@@ -1372,6 +1632,17 @@
         pass: counts.numPasses,
         choice: before,
       });
+    }
+    if (includeProgress) {
+      const previous = changes.get(slug);
+      if (!previous) priorChoices.set(slug, savedVote(item));
+      else if (
+        previous.phase === "confirmed" &&
+        voteSnapshot &&
+        previous.recordedAt <= voteSnapshot.startedAt &&
+        !voteSnapshot.requested.has(slug)
+      )
+        priorChoices.set(slug, previous.choice);
     }
     ballot.choose({
       opinionSlugId: slug,
@@ -1431,11 +1702,20 @@
             return false;
           }
           if (admission.viewerId !== viewerId) return false;
-          if (request.admission && persisted.has(slug)) return false;
+          if (
+            request.admission &&
+            (persisted.has(slug) || displayed(slug)?.viewerVote)
+          )
+            return false;
           if (admission.onboarded && !request.admission) {
             const resumed = { request, checking: true };
             onboarding = resumed;
-            if (reader && reader === viewerId && votes.isFetching) {
+            if (
+              includeProgress &&
+              reader &&
+              reader === viewerId &&
+              votes.isFetching
+            ) {
               const history = await votes.refetch({ cancelRefetch: false });
               if (!history.data || history.isError || reader !== viewerId)
                 return false;
@@ -1453,7 +1733,8 @@
                 await transferVote({ request, admission });
               return false;
             }
-            if (selected(item) !== before) return false;
+            const offered = displayed(slug);
+            if (!offered || selected(offered) !== before) return false;
             if (advance) pendingAdvance = request;
           }
         } finally {
@@ -1619,10 +1900,12 @@
 
 {#snippet feedback(slug: string)}
   {#if checkingVote === slug}
-    <LoadingStatus
-      label={m.participant_mapping_votes_checking()}
-      delayMs={200}
-    />
+    {#if !oneAtATime}
+      <LoadingStatus
+        label={m.participant_mapping_votes_checking()}
+        delayMs={200}
+      />
+    {/if}
   {:else if changes.get(slug)?.phase === "unconfirmed"}
     <div class="grid justify-items-start gap-2">
       <p role="status">{m.settings_change_unconfirmed()}</p>
@@ -1851,7 +2134,7 @@
         emptyMapping &&
         filters.length > 1 &&
         readable &&
-        !persisted.size,
+        !voteSnapshot?.votedCount,
     }}
     bind:filterOpen
     updates={pages.isEnabled && hasNewOpinions
@@ -1879,20 +2162,23 @@
         {:else if !admitted && !handingOff}
           <ActivitySkeleton view={oneAtATime ? "single" : "statements"} />
         {:else}
-          {#if checkingVote && !displayed(checkingVote)}
+          {#if checkingVote && (oneAtATime || !displayed(checkingVote))}
             <LoadingStatus
               label={m.participant_mapping_votes_checking()}
               delayMs={200}
             />
           {/if}
-          {#if viewerId && (votes.isError || votes.data === null)}
+          {#if viewerId && (historyUnavailable || (includeProgress && (votes.isError || voteSnapshot === null)))}
             <div class="grid justify-items-start gap-2">
               <p role="status">{m.participant_mapping_votes_load_error()}</p>
               <Button
                 variant="neutral"
                 size="control"
-                loading={votes.isFetching}
-                onclick={() => void votes.refetch()}>{m.auth_retry()}</Button
+                loading={includeProgress && votes.isFetching}
+                onclick={() => {
+                  if (historyUnavailable) refreshInlineVotes();
+                  else void votes.refetch({ cancelRefetch: false });
+                }}>{m.auth_retry()}</Button
               >
             </div>
           {/if}
@@ -1901,15 +2187,12 @@
               <ClosedVoteWithdrawal
                 bind:this={withdrawal}
                 method="mapping"
-                enabled={!!votes.data?.votes.length}
+                {enabled}
                 {activityTitle}
                 client={session.client}
                 {viewerId}
                 {conversationSlugId}
-                refresh={() => {
-                  void votes.refetch();
-                  refresh();
-                }}
+                refresh={refreshInlineVotes}
                 ondenied={historyDenied}
                 onwithdrawn={withdrawn}
               />
@@ -1967,6 +2250,7 @@
             {#key order}
               <OneAtATime
                 statements={history.cards}
+                mappingProgress={progress}
                 bind:requestedPosition={
                   () => history.position,
                   (position: number) => {
@@ -1999,9 +2283,9 @@
                       onclick={() => void next.refetch()}
                       >{m.auth_retry()}</Button
                     >
-                  {:else if next.isPending || next.data.status === "ready" || (!history.cards.length && viewerId && votes.isPending)}
+                  {:else if next.isPending || next.data.status === "ready" || (!history.cards.length && includeProgress && votes.isPending)}
                     <ActivitySkeleton view="single" />
-                  {:else if history.cards.length || persisted.size}
+                  {:else if history.cards.length || voteSnapshot?.votedCount}
                     <EmptyState
                       variant="completion"
                       title={m.mapping_preview_complete()}

@@ -10,6 +10,7 @@
 
   let {
     label,
+    hideLabel = false,
     labelSize,
     value = $bindable(""),
     placeholder = "",
@@ -23,6 +24,7 @@
     labelRef = $bindable(null),
   }: {
     label: string;
+    hideLabel?: boolean;
     labelSize?: "sm" | "base";
     value?: string;
     placeholder?: string;
@@ -56,7 +58,11 @@
 </script>
 
 <div class="flex min-w-0 flex-col gap-2 text-base text-ink-base">
-  <Label.Root for={controlId} bind:ref={labelRef}>
+  <Label.Root
+    for={controlId}
+    bind:ref={labelRef}
+    class={hideLabel ? "sr-only" : undefined}
+  >
     <FieldLabel
       text={label}
       size={labelSize}

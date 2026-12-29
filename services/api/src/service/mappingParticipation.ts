@@ -1,11 +1,14 @@
 import { httpErrors } from "@fastify/sensible";
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import type { z } from "zod";
 import { getPrimaryDatabase } from "@/shared-backend/db.js";
+import { currentOpinionSourceCondition } from "@/shared-backend/opinionEligibility.js";
 import {
     opinionContentTable,
+    opinionModerationTable,
     opinionTable,
+    userTable,
     voteContentTable,
     voteTable,
 } from "@/shared-backend/schema.js";
@@ -15,7 +18,9 @@ import {
     countUnansweredOpinions,
     fetchOpinionsByPostId,
     postNewOpinion,
+    publishedOpinionConversation,
     requirePolisConversation,
+    requirePolisRow,
     type ResolveOpinionDisplayContentPreferences,
 } from "./comment.js";
 import { editOpinion } from "./opinionEdit.js";
@@ -26,56 +31,204 @@ interface Reader {
     userId: string;
 }
 
-export async function readNextUnansweredOpinion({
-    db,
-    userId,
-    request,
-    resolveDisplayContentPreferences,
-}: {
+interface MappingTurnRequest {
     db: PostgresJsDatabase;
     userId: string | undefined;
     request: z.infer<typeof Dto.fetchNextUnansweredOpinionRequest>;
     resolveDisplayContentPreferences: ResolveOpinionDisplayContentPreferences;
-}): Promise<z.infer<typeof Dto.fetchNextUnansweredOpinionResponse>> {
-    const { conversationSlugId, order, excludedOpinionSlugIds } = request;
-    return await getPrimaryDatabase(db).transaction(
-        async (tx) => {
-            const postId = await requirePolisConversation({
-                db: tx,
-                conversationSlugId,
-            });
-            const remainingCount = await countUnansweredOpinions({
-                db: tx,
-                conversationSlugId,
-                personalizationUserId: userId,
-                excludedOpinionSlugIds,
-            });
-            if (remainingCount === 0)
-                return { status: "caught_up", remainingCount: 0 };
-            const { items } = await fetchOpinionsByPostId({
-                db: tx,
-                postId,
-                personalizationUserId: userId,
-                filterTarget:
-                    order === "discover"
-                        ? "unanswered_discover"
-                        : "unanswered_new",
-                limit: 1,
-                excludedOpinionSlugIds,
-                cursor: null,
-                displayContentPreferences: {
-                    ...(await resolveDisplayContentPreferences({ db: tx })),
-                    viewerUserId: userId,
-                },
-            });
-            const opinion = items.values().next().value;
-            return opinion === undefined
-                ? { status: "caught_up", remainingCount: 0 }
-                : { status: "ready", opinion, remainingCount };
-        },
-        { isolationLevel: "repeatable read", accessMode: "read only" },
-    );
 }
+
+async function selectMappingTurn({
+    db,
+    userId,
+    request,
+    resolveDisplayContentPreferences,
+    postId,
+}: MappingTurnRequest & { postId: number }): Promise<
+    z.infer<typeof Dto.mappingTurnResponse>
+> {
+    const { items } = await fetchOpinionsByPostId({
+        db,
+        postId,
+        personalizationUserId: userId,
+        filterTarget:
+            request.order === "discover"
+                ? "unanswered_discover"
+                : "unanswered_new",
+        limit: 1,
+        excludedOpinionSlugIds: request.excludedOpinionSlugIds,
+        cursor: null,
+        displayContentPreferences: {
+            ...(await resolveDisplayContentPreferences({ db })),
+            viewerUserId: userId,
+        },
+    });
+    const opinion = items.values().next().value;
+    return opinion === undefined
+        ? { status: "caught_up" }
+        : { status: "ready", opinion };
+}
+
+const ballotSnapshot = {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+} as const;
+
+export async function readMappingPage({
+    db,
+    userId,
+    request,
+    limit,
+    resolveDisplayContentPreferences,
+}: Omit<MappingTurnRequest, "request"> & {
+    request: z.infer<typeof Dto.fetchOpinionPageRequest>;
+    limit: number;
+}) {
+    return await getPrimaryDatabase(db).transaction(async (tx) => {
+        const postId = await requirePolisConversation({
+            db: tx,
+            conversationSlugId: request.conversationSlugId,
+        });
+        return await fetchOpinionsByPostId({
+            db: tx,
+            postId,
+            includeViewerVote: true,
+            filterTarget: request.filter,
+            personalizationUserId: userId,
+            limit,
+            excludedOpinionSlugIds: [],
+            cursor: request.cursor,
+            displayContentPreferences: {
+                ...(await resolveDisplayContentPreferences({ db: tx })),
+                viewerUserId: userId,
+            },
+        });
+    }, ballotSnapshot);
+}
+
+export async function readMappingTurn(input: MappingTurnRequest) {
+    return await getPrimaryDatabase(input.db).transaction(async (db) => {
+        const postId = await requirePolisConversation({
+            db,
+            conversationSlugId: input.request.conversationSlugId,
+        });
+        return await selectMappingTurn({ ...input, db, postId });
+    }, ballotSnapshot);
+}
+
+export async function readNextUnansweredOpinion(
+    input: MappingTurnRequest,
+): Promise<z.infer<typeof Dto.fetchNextUnansweredOpinionResponse>> {
+    const { conversationSlugId, excludedOpinionSlugIds } = input.request;
+    return await getPrimaryDatabase(input.db).transaction(async (db) => {
+        const postId = await requirePolisConversation({
+            db,
+            conversationSlugId,
+        });
+        const remainingCount = await countUnansweredOpinions({
+            db,
+            conversationSlugId,
+            personalizationUserId: input.userId,
+            excludedOpinionSlugIds,
+        });
+        if (!remainingCount) return { status: "caught_up", remainingCount: 0 };
+        const turn = await selectMappingTurn({ ...input, db, postId });
+        return turn.status === "ready"
+            ? { ...turn, remainingCount }
+            : { status: "caught_up", remainingCount: 0 };
+    }, ballotSnapshot);
+}
+
+export async function readMappingBallot({
+    db,
+    conversationSlugId,
+    userId,
+    opinionSlugIds,
+}: {
+    db: PostgresJsDatabase;
+    conversationSlugId: string;
+    userId: string | undefined;
+    opinionSlugIds: string[];
+}): Promise<z.infer<typeof Dto.mappingBallotResponse>> {
+    const primary = getPrimaryDatabase(db);
+    const conversation = publishedOpinionConversation({
+        db: primary,
+        conversationSlugId,
+    });
+    const eligible = and(
+        eq(opinionTable.conversationId, conversation.conversationId),
+        currentOpinionSourceCondition(),
+        isNull(opinionModerationTable.id),
+    );
+    const moderation = and(
+        eq(opinionModerationTable.opinionId, opinionTable.id),
+        isNull(opinionModerationTable.deletedAt),
+    );
+    const activeVote =
+        userId === undefined
+            ? undefined
+            : and(
+                  eq(voteTable.authorId, userId),
+                  eq(voteTable.opinionId, opinionTable.id),
+                  isNotNull(voteTable.currentContentId),
+              );
+    const currentChoice = and(
+        eq(voteContentTable.id, voteTable.currentContentId),
+        eq(voteContentTable.opinionContentId, opinionTable.currentContentId),
+    );
+    const totals = primary
+        .select({
+            totalCount: count().as("total_count"),
+            votedCount: (activeVote
+                ? count(voteContentTable.id)
+                : sql<number>`0`
+            ).as("voted_count"),
+        })
+        .from(opinionTable)
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
+        .leftJoin(opinionModerationTable, moderation)
+        .where(eligible);
+    const counts = (
+        activeVote
+            ? totals
+                  .leftJoin(voteTable, activeVote)
+                  .leftJoin(voteContentTable, currentChoice)
+            : totals
+    ).as("counts");
+    const summary = primary
+        .select()
+        .from(conversation)
+        .innerJoinLateral(counts, sql`true`);
+    if (!activeVote || !opinionSlugIds.length) {
+        const row = requirePolisRow((await summary).at(0));
+        return { ...row.counts, votes: [] };
+    }
+    const choices = primary
+        .select(mappingVoteFields)
+        .from(opinionTable)
+        .innerJoin(voteTable, activeVote)
+        .innerJoin(voteContentTable, currentChoice)
+        .innerJoin(
+            opinionContentTable,
+            eq(opinionContentTable.id, voteContentTable.opinionContentId),
+        )
+        .leftJoin(userTable, eq(userTable.id, opinionTable.authorId))
+        .leftJoin(opinionModerationTable, moderation)
+        .where(and(eligible, inArray(opinionTable.slugId, opinionSlugIds)))
+        .as("choices");
+    const rows = await summary.leftJoinLateral(choices, sql`true`);
+    const row = requirePolisRow(rows.at(0));
+    return {
+        ...row.counts,
+        votes: rows.flatMap(({ choices }) => (choices ? [choices] : [])),
+    };
+}
+
+const mappingVoteFields = {
+    opinionSlugId: opinionTable.slugId,
+    sourceVersion: opinionContentTable.publicId,
+    votingAction: voteContentTable.vote,
+};
 
 export async function readMappingVotes({
     db,
@@ -83,17 +236,12 @@ export async function readMappingVotes({
     request,
 }: Reader & { request: z.infer<typeof Dto.mappingVotesRequest> }) {
     const primary = getPrimaryDatabase(db);
-    const conversationId = await requirePolisConversation({
+    const conversation = publishedOpinionConversation({
         db: primary,
         conversationSlugId: request.conversationSlugId,
     });
-    // Join the wording that was voted on, not the latest edited version.
-    return await primary
-        .select({
-            opinionSlugId: opinionTable.slugId,
-            sourceVersion: opinionContentTable.publicId,
-            votingAction: voteContentTable.vote,
-        })
+    const choices = primary
+        .select(mappingVoteFields)
         .from(voteTable)
         .innerJoin(
             voteContentTable,
@@ -107,12 +255,19 @@ export async function readMappingVotes({
         .where(
             and(
                 eq(voteTable.authorId, userId),
-                eq(opinionTable.conversationId, conversationId),
+                eq(opinionTable.conversationId, conversation.conversationId),
                 isNotNull(opinionTable.currentContentId),
                 request.opinionSlugIds &&
                     inArray(opinionTable.slugId, request.opinionSlugIds),
             ),
-        );
+        )
+        .as("choices");
+    const rows = await primary
+        .select()
+        .from(conversation)
+        .leftJoinLateral(choices, sql`true`);
+    requirePolisRow(rows.at(0));
+    return rows.flatMap(({ choices }) => (choices ? [choices] : []));
 }
 
 export async function readMappingOpinionOutcome({

@@ -31,8 +31,6 @@ import { optionalHttpsUrl } from "@/utils/url.js";
 import { projectCreditRows } from "../projectPublicCredits.js";
 import type { ExploreReader } from "./directory.js";
 
-/** Match resolveOrganizationLocalizationRow: a default language earlier in the
- * fallback chain wins over a stored translation in a later language. */
 function localizationOrder({
     displayLanguage,
     localizedLanguage,
@@ -93,7 +91,11 @@ export function localizedOrganizations({
         .orderBy(...preference.order)
         .limit(1)
         .as("localized_organization");
-    // Resolve before search/pagination so they use the same name as the card.
+    const useDefaultLogo = or(
+        isNull(localized.id),
+        eq(localized.inheritDefaultLogo, true),
+        and(isNull(localized.imagePath), isNull(localized.logoMediaAssetId)),
+    );
     return db
         .select({
             id: organization.id,
@@ -114,31 +116,17 @@ export function localizedOrganizations({
                 "website_url",
             ),
             logoMediaAssetId: sql<number | null>`case
-                when ${localized.id} is null or ${localized.inheritDefaultLogo}
-                    then ${organization.logoMediaAssetId}
-                when ${localized.languageCode} = ${organization.defaultLanguageCode}
-                    then coalesce(${localized.logoMediaAssetId}, ${organization.logoMediaAssetId})
+                when ${useDefaultLogo} then ${organization.logoMediaAssetId}
                 else ${localized.logoMediaAssetId}
             end`.as("logo_media_asset_id"),
             coverMediaAssetId: organization.coverMediaAssetId,
-            defaultImagePath: sql<string | null>`${organization.imagePath}`.as(
-                "default_image_path",
-            ),
-            defaultIsFullImagePath:
-                sql<boolean>`${organization.isFullImagePath}`.as(
-                    "default_is_full_image_path",
-                ),
-            inheritsDefaultLogo:
-                sql<boolean>`coalesce(${localized.inheritDefaultLogo}, false)`.as(
-                    "inherits_default_logo",
-                ),
             imagePath: sql<
                 string | null
-            >`case when ${localized.id} is null then ${organization.imagePath} else ${localized.imagePath} end`.as(
+            >`case when ${useDefaultLogo} then ${organization.imagePath} else ${localized.imagePath} end`.as(
                 "image_path",
             ),
             isFullImagePath:
-                sql<boolean>`coalesce(${localized.isFullImagePath}, ${organization.isFullImagePath})`.as(
+                sql<boolean>`case when ${useDefaultLogo} then ${organization.isFullImagePath} else ${localized.isFullImagePath} end`.as(
                     "is_full_image_path",
                 ),
         })
@@ -172,15 +160,8 @@ export function organizationIdentityQuery(
             coverSlugId: sql<string | null>`${cover.slugId}`.as(
                 "cover_slug_id",
             ),
-            imagePath: sql<
-                string | null
-            >`case when ${org.inheritsDefaultLogo} then ${org.defaultImagePath} else ${org.imagePath} end`.as(
-                "image_path",
-            ),
-            isFullImagePath:
-                sql<boolean>`case when ${org.inheritsDefaultLogo} then ${org.defaultIsFullImagePath} else ${org.isFullImagePath} end`.as(
-                    "is_full_image_path",
-                ),
+            imagePath: org.imagePath,
+            isFullImagePath: org.isFullImagePath,
         })
         .from(org)
         .leftJoin(logo, eq(logo.id, org.logoMediaAssetId))
@@ -202,16 +183,10 @@ export function publicOrganizationIdentities(
         .as("public_organization_identity");
 }
 
-function publicCredits({
-    reader,
-    source,
-}: {
-    reader: ExploreReader;
-    source?: "public" | "explicit";
-}) {
-    const { db, displayLanguage } = reader;
-    const credit = projectCreditRows({ db, source });
-    const identity = publicOrganizationIdentities(reader);
+export function localizedExternalOrganizations({
+    db,
+    displayLanguage,
+}: Pick<ExploreReader, "db" | "displayLanguage">) {
     const preference = localizationOrder({
         displayLanguage,
         localizedLanguage: externalLocalization.languageCode,
@@ -219,10 +194,11 @@ function publicCredits({
     });
     const localized = db
         .select({
-            languageCode: externalLocalization.languageCode,
             name: externalLocalization.displayName,
+            description: externalLocalization.description,
             websiteUrl: externalLocalization.websiteUrl,
             imagePath: externalLocalization.imagePath,
+            logoMediaAssetId: externalLocalization.logoMediaAssetId,
             isFullImagePath: externalLocalization.isFullImagePath,
         })
         .from(externalLocalization)
@@ -236,6 +212,56 @@ function publicCredits({
         .orderBy(...preference.order)
         .limit(1)
         .as("external_localization");
+    return db
+        .select({
+            id: external.id,
+            projectId: external.projectId,
+            displayName:
+                sql<string>`coalesce(${localized.name},${external.displayName})`.as(
+                    "display_name",
+                ),
+            description: sql<
+                string | null
+            >`coalesce(nullif(${localized.description},''),${external.description})`.as(
+                "description",
+            ),
+            websiteUrl: sql<
+                string | null
+            >`coalesce(${localized.websiteUrl},${external.websiteUrl})`.as(
+                "website_url",
+            ),
+            imagePath: sql<
+                string | null
+            >`coalesce(${localized.imagePath},${external.imagePath})`.as(
+                "image_path",
+            ),
+            isFullImagePath:
+                sql<boolean>`case when ${localized.imagePath} is null then ${external.isFullImagePath} else ${localized.isFullImagePath} end`.as(
+                    "is_full_image_path",
+                ),
+            logoMediaAssetId: sql<
+                number | null
+            >`case when ${localized.imagePath} is null then ${external.logoMediaAssetId} else ${localized.logoMediaAssetId} end`.as(
+                "logo_media_asset_id",
+            ),
+        })
+        .from(external)
+        .leftJoinLateral(localized, sql`true`)
+        .where(isNull(external.deletedAt))
+        .as("localized_external");
+}
+
+function publicCredits({
+    reader,
+    source,
+}: {
+    reader: ExploreReader;
+    source?: "public" | "explicit";
+}) {
+    const { db } = reader;
+    const credit = projectCreditRows({ db, source });
+    const identity = publicOrganizationIdentities(reader);
+    const partner = localizedExternalOrganizations(reader);
     const fields = {
         projectId: credit.projectId,
         role: credit.role,
@@ -258,53 +284,34 @@ function publicCredits({
         })
         .from(credit)
         .innerJoin(identity, eq(identity.id, credit.organizationId));
-    // Name-only variants inherit the main logo, but localized paths take priority.
     const externalCredits = db
         .select({
             ...fields,
-            displayName:
-                sql<string>`coalesce(${localized.name}, ${external.displayName})`.as(
-                    "display_name",
-                ),
-            websiteUrl: sql<
-                string | null
-            >`coalesce(${localized.websiteUrl}, ${external.websiteUrl})`.as(
-                "website_url",
-            ),
-            imagePath: sql<
-                string | null
-            >`coalesce(${localized.imagePath}, ${external.imagePath})`.as(
-                "image_path",
-            ),
-            isFullImagePath:
-                sql<boolean>`case when ${localized.imagePath} is null then ${external.isFullImagePath} else ${localized.isFullImagePath} end`.as(
-                    "is_full_image_path",
-                ),
+            displayName: partner.displayName,
+            websiteUrl: partner.websiteUrl,
+            imagePath: partner.imagePath,
+            isFullImagePath: partner.isFullImagePath,
             organizationSlugId: sql<string | null>`null::text`.as(
                 "organization_slug_id",
             ),
             organizationHandle: sql<string | null>`null::text`.as(
                 "organization_handle",
             ),
-            logoSlugId: sql<
-                string | null
-            >`case when ${localized.languageCode} <> ${external.defaultLanguageCode} and ${localized.imagePath} is not null then null else ${mediaAssetTable.slugId} end`.as(
+            logoSlugId: sql<string | null>`${mediaAssetTable.slugId}`.as(
                 "logo_slug_id",
             ),
         })
         .from(credit)
         .innerJoin(
-            external,
+            partner,
             and(
-                eq(external.id, credit.externalOrganizationId),
-                eq(external.projectId, credit.projectId),
-                isNull(external.deletedAt),
+                eq(partner.id, credit.externalOrganizationId),
+                eq(partner.projectId, credit.projectId),
             ),
         )
-        .leftJoinLateral(localized, sql`true`)
         .leftJoin(
             mediaAssetTable,
-            eq(mediaAssetTable.id, external.logoMediaAssetId),
+            eq(mediaAssetTable.id, partner.logoMediaAssetId),
         );
     return registeredCredits.unionAll(externalCredits).as("public_credit");
 }

@@ -80,7 +80,7 @@ async function holdImage({
     asset,
 }: {
     tx: PostgresTransaction;
-    asset: string | number | null;
+    asset: string | null;
 }) {
     if (asset === null) return undefined;
     const row = (
@@ -89,9 +89,7 @@ async function holdImage({
             .from(media)
             .where(
                 and(
-                    typeof asset === "string"
-                        ? eq(media.slugId, asset)
-                        : eq(media.id, asset),
+                    eq(media.slugId, asset),
                     isNull(media.retiredAt),
                     isNull(media.deletedAt),
                 ),
@@ -211,7 +209,8 @@ export async function resolveReportTarget({
             evidence: { original: row, displayed: page.project },
             mediaAssetId: await holdImage({
                 tx,
-                asset: target.field === "banner" ? row.asset : null,
+                asset:
+                    target.field === "banner" ? page.bannerAssetSlugId : null,
             }),
         };
     }

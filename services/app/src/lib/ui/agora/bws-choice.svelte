@@ -47,10 +47,37 @@
   }
 </script>
 
-<!-- Named native radios keep each column a single keyboard group even though
-     its controls belong to separate semantic table rows. -->
-<div class="@container/bws">
-  <table class="w-full table-fixed text-start wrap-anywhere">
+{#snippet sign(most: boolean)}
+  <span
+    aria-hidden="true"
+    class={[
+      "text-lg/5 font-bold",
+      most ? "text-green-darkest" : "text-red-darkest",
+    ]}>{most ? "+" : "−"}</span
+  >
+{/snippet}
+
+<div class="@container/bws grid min-w-0 grid-cols-1 gap-1.5 wrap-anywhere">
+  <div
+    aria-hidden="true"
+    class="flex flex-wrap gap-x-3 gap-y-1 text-sm font-medium text-ink-dark"
+  >
+    {#each kinds as kind (kind)}
+      {@const most = kind === "best"}
+      <span class="flex min-w-0 items-baseline gap-1">
+        {@render sign(most)}
+        <span>{most ? m.authoring_most() : m.authoring_least()}</span>
+      </span>
+    {/each}
+  </div>
+  <table
+    class="
+      w-full table-fixed border-separate border-spacing-x-0 border-spacing-y-2
+      text-start
+      @max-3xs/bws:border-spacing-y-0
+      @3xs/bws:-my-2
+    "
+  >
     <caption class="sr-only">{m.participant_comparison_bws_prompt()}</caption>
     <colgroup
       class="
@@ -60,11 +87,15 @@
     >
       <col />
       <col
-        span={2}
+        class="
+          w-11
+          @md/bws:w-16
+        "
+      />
+      <col
         class="
           w-12
-          @md/bws:w-20
-          compact-ballot:w-11
+          @md/bws:w-17
         "
       />
     </colgroup>
@@ -74,42 +105,46 @@
         @3xs/bws:not-sr-only
       "
     >
-      <tr
-        class="
-          border-b border-sky-lighter text-sm text-ink-light
-          compact-ballot:[&>th]:py-1
-        "
-      >
-        <th scope="col" class="py-2 ps-1 pe-2 text-start font-normal"
+      <tr class="text-sm text-ink-light">
+        <th scope="col" class="ps-3 pe-2 text-start font-normal"
           >{m.authoring_statement()}</th
         >
-        <th
-          scope="col"
-          class="px-0.5 py-2 text-center font-medium text-green-darkest"
-          >{m.authoring_most()}</th
-        >
-        <th
-          scope="col"
-          class="px-0.5 py-2 text-center font-medium text-red-darkest"
-          >{m.authoring_least()}</th
-        >
+        {#each kinds as kind (kind)}
+          {@const most = kind === "best"}
+          <th
+            scope="col"
+            class="
+              text-center
+              last:pe-1
+            "
+          >
+            {@render sign(most)}
+            <span class="sr-only"
+              >{most ? m.authoring_most() : m.authoring_least()}</span
+            >
+          </th>
+        {/each}
       </tr>
     </thead>
-    <tbody>
+    <tbody
+      class="@max-3xs/bws:grid @max-3xs/bws:grid-cols-1 @max-3xs/bws:gap-2"
+    >
       {#each items as item (item.value)}
         {@const text = prioritizationItemText(item.content)}
         <tr
           class="
-            grid grid-cols-2 border-b border-sky-lighter
+            grid grid-cols-2
+            @max-3xs/bws:rounded-xl @max-3xs/bws:border
+            @max-3xs/bws:border-sky-lighter @max-3xs/bws:bg-sky-white
             @3xs/bws:table-row
+            @3xs/bws:[&>td]:border-y @3xs/bws:[&>td]:border-sky-lighter
+            @3xs/bws:[&>td]:bg-sky-white
           "
         >
           <td
             class="
-              col-span-2 py-2 text-start
-              @3xs/bws:ps-1 @3xs/bws:pe-2
-              compact-ballot:py-1
-              compact-ballot:@3xs/bws:pe-1
+              col-span-2 min-w-0 p-2.5 text-start
+              @3xs/bws:rounded-s-xl @3xs/bws:border-s @3xs/bws:pe-1
             "
           >
             {#snippet header()}{@render detailsHeader?.(item.value)}{/snippet}
@@ -126,8 +161,10 @@
             {@const inactive = disabled || (clearOnly && !checked)}
             <td
               class="
-                py-1 text-center align-middle
-                compact-ballot:py-0.5
+                p-1 text-center align-middle
+                @3xs/bws:px-0
+                @3xs/bws:last:rounded-e-xl @3xs/bws:last:border-e
+                @3xs/bws:last:pe-0.75
               "
             >
               <label
@@ -196,21 +233,16 @@
                     });
                   }}
                   class="
-                    size-5.5 cursor-[inherit]
+                    size-4.5 cursor-pointer
                     focus-visible:outline-2 focus-visible:outline-offset-2
                     focus-visible:outline-primary-base
+                    disabled:cursor-not-allowed
                     motion-safe:ballot-indicator-press
-                    compact-ballot:size-4.5
+                    @md/bws:size-5.5
                   "
                 />
-                <span
-                  aria-hidden="true"
-                  class="
-                    text-sm
-                    @3xs/bws:hidden
-                  "
-                >
-                  {most ? m.authoring_most() : m.authoring_least()}
+                <span class="@3xs/bws:hidden">
+                  {@render sign(most)}
                 </span>
               </label>
             </td>

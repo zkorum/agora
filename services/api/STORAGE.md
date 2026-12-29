@@ -36,5 +36,29 @@ sources: scripts can navigate their own frame.
 Grant the API `s3:PutObject` and `s3:GetObject` on `managed-images/*`.
 Keep current objects until the [cleanup job](../deletion-worker/README.md#managed-images)
 removes them. Use an unversioned bucket or configure deletion of older versions.
-Upgrade the cleanup job before enabling project banners. Older jobs can
-delete banners still in use.
+From `services/api`, follow the [Flyway upgrade instructions](database/flyway/README.md)
+through V0149. Verify that `database/flyway/flyway.conf` and the API's
+`CONNECTION_STRING` target the same primary. Replace the deletion worker
+before deploying the API and app. Stop older cleanup jobs before importing:
+they can delete live localized images.
+
+On the production Compose host, run the compiled command in the updated
+API container. It uses the running API's database and storage configuration.
+
+```sh
+docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js
+docker exec agora_api node --loader esm-module-alias/loader --no-warnings dist/cli/backfillManagedImages.js --apply
+```
+
+From a configured source checkout, the equivalent is `pnpm backfill:managed-images`
+in `services/api`, then repeat with `--apply`. Inspection counts candidates
+without downloading files. Check that `IMAGES_SERVICE_BASE_URL` points to
+trusted public artwork. Imports accept HTTPS images under that base and on
+`agora-org-logos.s3.eu-west-1.amazonaws.com`. Other origins are skipped.
+Redirects, invalid images and oversized files fail without replacing the source.
+
+Run one copy at a time. Applying incurs storage reads and writes, preserves
+originals and skips completed work. On failure the command exits nonzero;
+fix access or source files and rerun. Repeat inspection to check for remaining
+candidates. Add `--repair --apply` to regenerate even previously processed
+managed variants after storage loss.

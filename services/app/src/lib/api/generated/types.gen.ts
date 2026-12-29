@@ -5487,6 +5487,7 @@ export type PostApiV1ConversationParticipantFeedbackResponses = {
                     } | null;
                 };
                 voteCountsVisible?: boolean;
+                viewerVote?: 'agree' | 'disagree' | 'pass';
             };
         } | {
             kind: 'prioritizationItem';
@@ -6227,6 +6228,7 @@ export type PostApiV1OpinionFetchPageResponses = {
                 } | null;
             };
             voteCountsVisible?: boolean;
+            viewerVote?: 'agree' | 'disagree' | 'pass';
         }>;
         nextCursor: {
             kind: 'created';
@@ -6365,6 +6367,7 @@ export type PostApiV1OpinionFetchBySlugIdListResponses = {
                 } | null;
             };
             voteCountsVisible?: boolean;
+            viewerVote?: 'agree' | 'disagree' | 'pass';
         };
         conversationSlugId: string;
         isOwn: boolean;
@@ -6463,6 +6466,7 @@ export type PostApiV1OpinionFetchHiddenPageResponses = {
                 } | null;
             };
             voteCountsVisible?: boolean;
+            viewerVote?: 'agree' | 'disagree' | 'pass';
         }>;
         nextCursor: {
             kind: 'created';
@@ -6487,6 +6491,129 @@ export type PostApiV1OpinionFetchHiddenPageResponses = {
 };
 
 export type PostApiV1OpinionFetchHiddenPageResponse = PostApiV1OpinionFetchHiddenPageResponses[keyof PostApiV1OpinionFetchHiddenPageResponses];
+
+export type PostApiV1ConversationParticipantMappingTurnData = {
+    body: {
+        conversationSlugId: string;
+        order: 'discover' | 'new';
+        excludedOpinionSlugIds?: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/participant/mapping/turn';
+};
+
+export type PostApiV1ConversationParticipantMappingTurnResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        status: 'ready';
+        opinion: {
+            opinionSlugId: string;
+            createdAt: string;
+            updatedAt: string;
+            opinion: string;
+            sourceLanguageCode: string | null;
+            numParticipants: number;
+            numAgrees: number;
+            numDisagrees: number;
+            numPasses: number;
+            username: string;
+            moderation: {
+                status: 'moderated';
+                action: 'move' | 'hide';
+                reason: 'misleading' | 'antisocial' | 'illegal' | 'doxing' | 'sexual' | 'spam' | 'off_topic' | 'other';
+                explanation: string;
+                createdAt: string;
+                updatedAt: string;
+            } | {
+                status: 'unmoderated';
+            };
+            isSeed: boolean;
+            isEdited?: boolean;
+            management?: {
+                editing: {
+                    allowed: true;
+                } | {
+                    allowed: false;
+                    reason: 'has_votes' | 'not_allowed' | 'conversation_locked' | 'import_in_progress';
+                };
+                canDelete: boolean;
+                canModerate: boolean;
+            };
+            displayContent: {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'original';
+                content: {
+                    content: string;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'available';
+                mode: 'translated';
+                content: {
+                    content: string;
+                };
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            } | {
+                sourceVersion: string;
+                status: 'not_requested' | 'pending' | 'running' | 'failed';
+                translationControl: {
+                    status: 'not_requested' | 'pending' | 'running' | 'failed' | 'completed';
+                    sourceLanguageLabel?: string;
+                    alternateMode: 'original' | 'translated';
+                    canRequestAlternate: boolean;
+                } | null;
+            };
+            voteCountsVisible?: boolean;
+        };
+    } | {
+        status: 'caught_up';
+    };
+};
+
+export type PostApiV1ConversationParticipantMappingTurnResponse = PostApiV1ConversationParticipantMappingTurnResponses[keyof PostApiV1ConversationParticipantMappingTurnResponses];
+
+export type PostApiV1ConversationParticipantMappingBallotData = {
+    body: {
+        conversationSlugId: string;
+        includeVotes: boolean;
+        opinionSlugIds: Array<string>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/conversation/participant/mapping/ballot';
+};
+
+export type PostApiV1ConversationParticipantMappingBallotResponses = {
+    /**
+     * Default Response
+     */
+    200: {
+        totalCount: number;
+        votedCount: number;
+        votes: Array<{
+            opinionSlugId: string;
+            sourceVersion: string;
+            votingAction: 'agree' | 'disagree' | 'pass';
+        }>;
+    };
+};
+
+export type PostApiV1ConversationParticipantMappingBallotResponse = PostApiV1ConversationParticipantMappingBallotResponses[keyof PostApiV1ConversationParticipantMappingBallotResponses];
 
 export type PostApiV1ConversationParticipantMappingVotesData = {
     body: {
@@ -23553,6 +23680,7 @@ export type PostApiV1OrganizationProfileEditUploadData = {
     body: {
         organizationSlugId: string;
         assetSlugId: string;
+        purpose?: 'logo' | 'cover';
         file: Blob | File;
     };
     path?: never;
