@@ -3,14 +3,15 @@
 
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale, localizeHref } from "#lib/paraglide/runtime.js";
-  import { afterNavigate, snapshot } from "$app/navigation";
-  import { navigating } from "$app/state";
+  import { afterNavigate, goto, snapshot } from "$app/navigation";
+  import { navigating, page } from "$app/state";
   import FaqDisclosure from "$ui/landing/faq-disclosure.svelte";
   import ConversationGuidanceBadge from "$ui/shared/conversation-guidance-badge.svelte";
   import {
     conversationKinds,
     type ConversationViewKind,
   } from "$ui/shared/conversation-kinds.js";
+  import CopyLinkButton from "$ui/shared/copy-link-button.svelte";
   import ExternalTextLink from "$ui/shared/external-text-link.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
@@ -34,11 +35,19 @@
     { name: comparison.policyLabel, href: "https://pol.is/privacy" },
   ]);
 
+  let sectionOrder: string[] = [];
+
+  function rememberSection(id: string) {
+    sectionOrder = sectionOrder.filter((section) => section !== id);
+    sectionOrder.push(id);
+  }
+
   function openSection(hash: string) {
     const id = hash.slice(1);
     if (!id) return;
     const target = document.getElementById(id);
     if (!target?.hasAttribute("data-comparison-section")) return;
+    rememberSection(id);
     let disclosure = target.closest("details");
     while (disclosure) {
       disclosure.open = true;
@@ -47,15 +56,42 @@
     return target;
   }
 
+  function toggleSection({
+    id,
+    details,
+  }: {
+    id: string;
+    details: HTMLDetailsElement;
+  }) {
+    if (details.open) {
+      rememberSection(id);
+    } else {
+      sectionOrder = sectionOrder.filter(
+        (section) => !details.contains(document.getElementById(section)),
+      );
+    }
+    const active = sectionOrder.at(-1);
+    const hash = active ? `#${active}` : "";
+    if (hash !== location.hash) {
+      void goto(`${location.pathname}${location.search}${hash}`, {
+        state: page.state,
+        shallow: true,
+        replace: true,
+      });
+    }
+  }
+
   let disclosures: HTMLCollectionOf<HTMLDetailsElement>;
   snapshot({
     id: "comparison-article",
     capture: () => ({
       open: Array.from(disclosures, (item) => item.open),
+      order: [...sectionOrder],
       top: window.scrollY,
     }),
-    restore: ({ open, top }) => {
+    restore: ({ open, order, top }) => {
       if (navigating.type !== "popstate") return;
+      sectionOrder = [...order];
       Array.from(disclosures).forEach((item, index) => {
         item.open = open[index] ?? false;
       });
@@ -65,7 +101,8 @@
 
   let resourcesHref = $state(localizeHref("/resources"));
   let canReturn = false;
-  afterNavigate(({ type, from }) => {
+  afterNavigate(({ type, from, shallow }) => {
+    if (shallow) return;
     canReturn = type === "link" && from?.route.id === "/resources";
     if (canReturn && from) {
       resourcesHref = `${from.url.pathname}${from.url.search}${from.url.hash}`;
@@ -91,6 +128,7 @@
 <svelte:window
   onhashchange={() => {
     canReturn = false;
+    openSection(location.hash);
   }}
 />
 
@@ -142,34 +180,78 @@
     />
   </div>
 
-  {#snippet chevron()}
-    <span
-      aria-hidden="true"
+  {#snippet disclosure(
+    id: string,
+    label: string,
+    title: Snippet,
+    content: Snippet,
+    initialOpen = false,
+  )}
+    <div
       class="
-        ms-auto icon-[lucide--chevron-down] size-5 shrink-0
-        text-muted-foreground
-        motion-safe:transition-transform
-        [[open]>summary>span>&]:rotate-180
+        grid grid-cols-1 border-t border-border
+        first:border-t-0
+        [&_summary]:items-center
+        [&>details]:col-start-1 [&>details]:row-span-2 [&>details]:row-start-1
+        [&>details]:grid [&>details]:grid-cols-1 [&>details]:grid-rows-subgrid
       "
-    ></span>
+    >
+      <FaqDisclosure
+        level="question"
+        {label}
+        {initialOpen}
+        onManualToggle={(details: HTMLDetailsElement) => {
+          toggleSection({ id, details });
+        }}
+      >
+        {#snippet heading()}
+          <span class="flex min-w-0 flex-1 items-center gap-3 pe-11">
+            {@render title()}
+            <span
+              aria-hidden="true"
+              class="
+                ms-auto icon-[lucide--chevron-down] size-5 shrink-0
+                text-muted-foreground
+                motion-safe:transition-transform
+                [[open]>summary>span>&]:rotate-180
+              "
+            ></span>
+          </span>
+        {/snippet}
+        <div {id} data-comparison-section class="scroll-mt-44 pt-4">
+          {@render content()}
+        </div>
+      </FaqDisclosure>
+      <div
+        class="
+          relative col-start-1 row-start-1 self-center justify-self-end
+          pointer-fine:pointer-events-none pointer-fine:opacity-0
+          noscript:hidden
+          [:focus-within>&]:pointer-events-auto [:focus-within>&]:opacity-100
+          [:hover>&]:pointer-events-auto [:hover>&]:opacity-100
+          [details[open]+&]:pointer-events-auto [details[open]+&]:mt-5
+          [details[open]+&]:opacity-100
+        "
+      >
+        <CopyLinkButton
+          url={`${page.url.origin}${page.url.pathname}#${id}`}
+          label={`${m.project_workspace_copy_link()} · ${label}`}
+        />
+      </div>
+    </div>
   {/snippet}
 
   {#snippet activity(kind: ConversationViewKind, id: string, content: Snippet)}
-    <FaqDisclosure
-      level="question"
-      label={conversationKinds[kind].label()}
-      initialOpen={kind === "polis"}
-    >
-      {#snippet heading()}
-        <span class="flex min-w-0 flex-1 items-center gap-3">
-          <ConversationGuidanceBadge {kind} />
-          {@render chevron()}
-        </span>
-      {/snippet}
-      <div {id} data-comparison-section class="scroll-mt-44 pt-4">
-        {@render content()}
-      </div>
-    </FaqDisclosure>
+    {#snippet heading()}
+      <ConversationGuidanceBadge {kind} />
+    {/snippet}
+    {@render disclosure(
+      id,
+      conversationKinds[kind].label(),
+      heading,
+      content,
+      kind === "polis",
+    )}
   {/snippet}
 
   {#snippet checklist(items: readonly string[])}
@@ -188,34 +270,32 @@
 
   {#snippet sections(items: readonly ComparisonSection[])}
     {#each items as section (section.id)}
-      <FaqDisclosure level="question" label={section.title}>
-        {#snippet heading()}
-          <span class="flex flex-1 items-center gap-3 font-semibold">
-            <span
-              aria-hidden="true"
-              class={[section.icon, "size-5 shrink-0 text-brand-purple"]}
-            ></span>
-            {section.title}
-            {@render chevron()}
-          </span>
-        {/snippet}
-        <div id={section.id} data-comparison-section class="scroll-mt-44 pt-4">
-          {#if section.note}
-            <p
-              class="
-                mb-4 border-s-2 border-brand-purple/30 ps-3 text-sm/6
-                text-secondary-foreground
-              "
-            >
-              <strong class="font-semibold text-foreground">
-                {section.note.heading}
-              </strong>
-              {section.note.detail}
-            </p>
-          {/if}
-          <ComparisonTable table={section.table} caption={section.title} />
-        </div>
-      </FaqDisclosure>
+      {#snippet heading()}
+        <span class="flex min-w-0 items-center gap-3 font-semibold">
+          <span
+            aria-hidden="true"
+            class={[section.icon, "size-5 shrink-0 text-brand-purple"]}
+          ></span>
+          {section.title}
+        </span>
+      {/snippet}
+      {#snippet content()}
+        {#if section.note}
+          <p
+            class="
+              mb-4 border-s-2 border-brand-purple/30 ps-3 text-sm/6
+              text-secondary-foreground
+            "
+          >
+            <strong class="font-semibold text-foreground">
+              {section.note.heading}
+            </strong>
+            {section.note.detail}
+          </p>
+        {/if}
+        <ComparisonTable table={section.table} caption={section.title} />
+      {/snippet}
+      {@render disclosure(section.id, section.title, heading, content)}
     {/each}
   {/snippet}
 

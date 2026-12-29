@@ -97,8 +97,17 @@
   {/if}
 {/snippet}
 
-<div class="overflow-hidden rounded-2xl border border-border bg-background">
-  <table class="w-full table-fixed text-start text-sm wrap-anywhere">
+<div
+  class="
+    @container overflow-hidden rounded-2xl border border-border bg-background
+  "
+>
+  <table
+    class="
+      w-full table-fixed text-start text-sm wrap-anywhere
+      @max-[12rem]:[&_:is(th,td)]:px-0.5
+    "
+  >
     <caption class="sr-only">{caption}</caption>
     <thead>
       <tr>

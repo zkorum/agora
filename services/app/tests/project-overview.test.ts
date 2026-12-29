@@ -8,6 +8,7 @@ import type { PostApiV1ProjectManagementOverviewResponse } from "../src/lib/api/
 import {
   expectBearerToken,
   mockAutomaticProjectBanner,
+  mockQuietWorkspace,
   provisionSignedInDevice,
 } from "./scenarios/workspace-session.js";
 
@@ -15,6 +16,46 @@ const projectSlugId = "qB-lWum";
 const projectPath = `/manage/project/${projectSlugId}`;
 const title = "Community garden";
 const original = "Jardin partagé";
+
+test("a long project list keeps sidebar destinations in view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.route("**/api/v1/**", (route) => route.abort());
+  await provisionSignedInDevice(page);
+  await mockQuietWorkspace(page);
+  const projects = Array.from({ length: 30 }, (_, index) => ({
+    title: `Town project ${String(index)}`,
+    projectSlugId: `TownP${String(index).padStart(2, "0")}`,
+    access: "managing",
+    directoryVisibility: "unlisted",
+    managingOrganizationNames: ["Town council"],
+    managementOrganizationSlugIds: ["testOrg"],
+    conversationCount: 0,
+  }));
+  await page.route("**/api/v1/project/management/list", (route) =>
+    route.fulfill({ json: { projects } }),
+  );
+  await page.goto("/manage");
+  const sidebar = page.getByRole("complementary");
+  const last = sidebar.getByText("Town project 29", { exact: true });
+  async function expectDestinationsInView() {
+    for (const name of [
+      messages.app_nav_history,
+      messages.app_nav_explore,
+      messages.app_nav_notifications,
+    ])
+      await expect(sidebar.getByRole("link", { name })).toBeInViewport({
+        ratio: 1,
+      });
+  }
+  await expect(last).toBeAttached();
+  await expect(last).not.toBeInViewport();
+  await expectDestinationsInView();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+  await expectDestinationsInView();
+});
 
 async function setup(page: Page) {
   await provisionSignedInDevice(page);

@@ -6,12 +6,14 @@
     level,
     label,
     initialOpen = false,
+    onManualToggle,
     heading,
     children,
   }: {
     level: "group" | "question";
     label: string;
     initialOpen?: boolean;
+    onManualToggle?: (element: HTMLDetailsElement) => void;
     heading: Snippet;
     children: Snippet;
   } = $props();
@@ -31,6 +33,7 @@
     () => open,
     (next) => {
       element.open = next;
+      onManualToggle?.(element);
     }
   }
   aria-label={label}

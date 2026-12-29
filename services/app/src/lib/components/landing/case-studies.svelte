@@ -113,7 +113,14 @@
     </div>
 
     <div class="flex justify-center">
-      <GradientButton href={localizeHref("/resources")} variant="primary">
+      <GradientButton
+        href={localizeHref("/resources")}
+        variant="primary"
+        class="
+          min-h-10 max-w-full py-2 text-center wrap-anywhere
+          [&&]:h-auto [&&]:whitespace-normal
+        "
+      >
         {m.casestudies_cta()}
       </GradientButton>
     </div>

@@ -28,7 +28,7 @@
 
     <div
       class="
-        grid gap-5
+        @container grid gap-5
         lg:grid-cols-2
       "
     >
@@ -44,6 +44,7 @@
             focus-visible:outline-primary-base
             motion-safe:transition-colors
             sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-6
+            @max-2xs:grid-cols-1
           "
         >
           <img
