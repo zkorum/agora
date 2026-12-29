@@ -33,7 +33,7 @@
     toggleRef?: HTMLButtonElement | HTMLAnchorElement | null;
   } = $props();
 
-  const pinNavigation = $derived(!mobileClose && !collapsed);
+  const expandedDesktop = $derived(!mobileClose && !collapsed);
   const updates = $derived(
     navigation.filter((item) => item.group === "updates"),
   );
@@ -88,8 +88,8 @@
         border-e border-sky-lighter pe-4 pt-4
         [@media(max-height:700px)]:pt-2
       `,
-    !mobileClose && collapsed && "w-[69px]",
-    pinNavigation && "-ms-1 w-50 overflow-y-auto overscroll-y-contain ps-1",
+    collapsed && "w-[69px]",
+    expandedDesktop && "-ms-1 w-50 overflow-y-auto overscroll-y-contain ps-1",
   ]}
   {dir}
 >
@@ -147,17 +147,14 @@
       [@media(max-height:700px)]:my-2
     "
   ></div>
-  <nav
-    class={["flex flex-1 flex-col", !pinNavigation && "min-h-0"]}
-    aria-label={m.app_nav_main()}
-  >
+  <nav class="flex min-h-0 flex-1 flex-col" aria-label={m.app_nav_main()}>
     <div
       class={[
-        "-m-1 flex flex-1 flex-col p-1",
-        !pinNavigation &&
-          "min-h-0 scroll-py-1 overflow-y-auto overscroll-y-contain",
+        `
+          -m-1 flex min-h-0 flex-1 scroll-py-1 flex-col overflow-y-auto
+          overscroll-y-contain p-1
+        `,
         mobileClose &&
-          !collapsed &&
           `
             gap-3
             [@media(max-height:700px)]:gap-2
@@ -168,14 +165,11 @@
         {#if group.items.length > 0}
           <section
             class={[
-              "flex shrink-0 flex-col",
-              pinNavigation &&
-                group.id === "facilitate" &&
-                `
-                  -m-1 min-h-36 grow scroll-py-1 overflow-y-auto p-1
-                  contain-size
-                `,
-              pinNavigation &&
+              "flex flex-col",
+              expandedDesktop && group.id === "facilitate" && projectsExpanded
+                ? "-m-1 min-h-32 scroll-py-1 overflow-y-auto p-1"
+                : "shrink-0",
+              expandedDesktop &&
                 group.id === "participate" &&
                 `
                   mt-3 border-t border-sky-lighter pt-3
@@ -183,7 +177,6 @@
                   [@media(max-height:700px)]:pt-2
                 `,
               mobileClose &&
-                !collapsed &&
                 `
                   not-first:border-t not-first:border-sky-lighter not-first:pt-3
                   [@media(max-height:700px)]:not-first:pt-2

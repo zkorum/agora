@@ -245,13 +245,13 @@ export interface WorkspacePageIdentity {
     | { kind: "prioritizing"; method?: PrioritizationMethod };
 }
 
-export interface WorkspaceSidebarProps extends WorkspaceNavigationProps {
-  collapsed: boolean;
+export type WorkspaceSidebarProps = WorkspaceNavigationProps & {
   projectsExpanded?: boolean;
-  mobileClose?: Snippet;
-  ontoggle: () => void;
   onfollow: () => void;
-}
+} & (
+    | { mobileClose: Snippet; collapsed: false; ontoggle?: never }
+    | { mobileClose?: never; collapsed: boolean; ontoggle: () => void }
+  );
 
 export interface ChoiceItem {
   value: string;

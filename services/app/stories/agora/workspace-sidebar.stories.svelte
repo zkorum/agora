@@ -26,7 +26,6 @@
       account: workspaceUser,
       dir: "ltr",
       collapsed: false,
-      ontoggle: () => undefined,
       onfollow: () => undefined,
       projects: workspaceProjects,
     },
