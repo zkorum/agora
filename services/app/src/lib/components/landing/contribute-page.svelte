@@ -41,7 +41,7 @@
     },
     {
       name: "Christophe Bruchansky",
-      label: m.contribute_people_ai_integration,
+      label: m.contribute_people_development,
       href: "https://github.com/bruchansky",
     },
     {
@@ -70,6 +70,11 @@
       href: "https://github.com/zkorum/agora/commit/57eb7b960b109d43c76490ed9a5c0e7338a71953",
     },
     jeanLou,
+    {
+      name: "Lê Nguyên Hoang",
+      label: m.contribute_people_prioritization_research,
+      href: "https://arxiv.org/abs/2211.01179",
+    },
     {
       name: "Michael Bäcklund",
       label: m.contribute_people_community,
@@ -183,15 +188,15 @@
           <li
             id={person.id}
             class="
-              flex scroll-mt-28 flex-col gap-4
-              sm:flex-row sm:items-start
+              flex min-w-0 scroll-mt-28 flex-col gap-4
+              sm:flex-row sm:flex-wrap sm:items-start
             "
           >
             {#if "photo" in person}
               <div
                 class="
-                  size-40 shrink-0 overflow-hidden rounded-2xl
-                  bg-primary-lightest
+                  aspect-square w-40 max-w-full shrink-0 overflow-hidden
+                  rounded-2xl bg-primary-lightest
                 "
               >
                 <enhanced:img
@@ -206,14 +211,20 @@
               <div
                 aria-hidden="true"
                 class="
-                  grid size-40 shrink-0 place-items-center rounded-2xl
-                  bg-primary-lightest text-3xl font-medium text-primary-dark
+                  grid aspect-square w-40 max-w-full shrink-0 place-items-center
+                  rounded-2xl bg-primary-lightest text-3xl font-medium
+                  text-primary-dark
                 "
               >
                 <bdi>{person.initials}</bdi>
               </div>
             {/if}
-            <div>
+            <div
+              class="
+                min-w-0 wrap-anywhere
+                sm:grow sm:basis-48
+              "
+            >
               <h3 class="text-lg font-semibold text-ink-darkest">
                 <bdi>{person.name}</bdi>
               </h3>
