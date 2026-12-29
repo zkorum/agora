@@ -20,7 +20,11 @@ export interface FaqItem {
   prioritizationGuide?: "examples" | "picker";
 }
 
+export type FaqComparisonAvailability =
+  "planned" | "comingSoon" | "previouslyAvailable" | "onRequest";
+
 export interface FaqComparison {
+  availability: Readonly<Record<FaqComparisonAvailability, string>>;
   paidPlan: string;
   notApplicable: string;
   limitation: string;
@@ -29,14 +33,22 @@ export interface FaqComparison {
   rows: readonly FaqComparisonRow[];
 }
 
+export type FaqComparisonValue =
+  | { kind: "yes"; text?: string }
+  | { kind: "no" | "notApplicable" }
+  | { kind: "paid" | "caveat" | "text"; text: string }
+  | { kind: "availability"; status: FaqComparisonAvailability; detail?: string }
+  | { kind: "count"; count: number };
+
 export interface FaqComparisonRow {
+  agoraFootnote?: string;
   target?: string;
   groupHeading?: string;
   label?: string;
   icon?: string;
   kind?: ConversationViewKind;
   feature: string;
-  values: readonly [string, string];
+  values: readonly [FaqComparisonValue, FaqComparisonValue];
 }
 
 export interface FaqGroup {

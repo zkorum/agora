@@ -10,9 +10,35 @@ export const fr = {
   analysisTitle: "Analyse et restitution",
   verification: "Vérification",
   verificationSummary: "Vérifier qui peut participer",
-  verificationMethods: "Adresse e-mail ou son domaine, téléphone ou passeport",
+  design: "Design et expérience mobile",
+  interfaceAssessment: "Interface",
+  agoraDesign: "Moderne, intuitive et adaptée au mobile",
+  polisDesign: "Interface vieillissante",
+  participantMobile: "Écran de vote des participants adapté aux petits écrans",
+  facilitatorMobile:
+    "Paramètres de l’activité adaptés aux petits écrans pour les facilitateurs",
+  mobileResults: "Explorer les résultats sur un téléphone",
+  agoraMobileResults: "La synthèse de l’analyse s’adapte à l’écran",
+  polisMobileResults: "Certains graphiques du rapport défilent horizontalement",
+  nativeApps: "Applications officielles pour iOS et Android",
+  uninterruptedVoting:
+    "La carte en cours reste en place à l’arrivée de nouvelles propositions",
+  listUpdates:
+    "Choisir quand afficher les nouvelles propositions dans la liste",
+  liveAnalysis: "Mise à jour de la carte des opinions pour les participants",
+  agoraLiveAnalysis: "En direct, avec pause et reprise",
+  polisLiveAnalysis: "Vérification après chaque vote ou publication",
+  statementDrafts:
+    "Les participants peuvent enregistrer et reprendre leurs brouillons de propositions",
+  facilitatorDrafts:
+    "Les facilitateurs peuvent prévisualiser leurs brouillons d’activités",
+  saveDetails: "Enregistrement du titre et de la description",
+  manualSave: "Manuellement",
+  saveOnBlur: "Automatiquement quand vous quittez chaque champ",
+  verificationMethods: "Compte Agora ou adresse e-mail vérifiée",
+  comingSoon: "Bientôt disponible",
   paidPlan: "Offre payante",
-  proSignIn: "Connexion sur mesure (Pro)",
+  proSignIn: "Codes d’invitation (expérimentaux), connexion sur mesure (Pro)",
   emailDomains: "Limiter la participation selon le domaine de l’adresse e-mail",
   allowlist: "Limiter la participation à une liste de personnes autorisées",
   externalSignIn: "Se connecter via un fournisseur d’identité externe (SSO)",
@@ -105,7 +131,7 @@ export const fr = {
   onRequest: "Sur mesure à la demande",
   integrated: "Inclus dans Pol.is Pro",
   localAnalysis:
-    "En projet : des outils pour créer des rapports en local avec votre propre IA",
+    "Bientôt disponibles : des outils pour créer des rapports en local avec votre propre IA",
   conversion: "Via un fichier CSV au format attendu par l’outil",
   preselect:
     "Présélectionner les propositions qui font consensus pour les soumettre au classement",
@@ -172,11 +198,21 @@ export const fr = {
   toggle: "Visualisation activée ou désactivée",
   facilitation: "Ouverture et modération",
   email: "Exiger la vérification de l’adresse e-mail pour chaque activité",
+  withAccount: "Participer avec un compte",
   privateEmail:
-    "Vérification confidentielle : confirmer le domaine de votre adresse e-mail sans révéler l’adresse à Agora",
-  phone: "Vérification du numéro de téléphone",
+    "Grâce à une preuve à divulgation nulle de connaissance, les participants pourront prouver que leur adresse e-mail appartient à un domaine autorisé sans la révéler à Agora.",
+  phone: "Se connecter par téléphone",
+  linkedPhones: "Numéros déjà associés à un compte uniquement",
+  phoneNote:
+    "Cette limite s’applique au service hébergé par Agora. Si vous hébergez vous-même Agora, vous pouvez aussi activer l’inscription par téléphone.",
+  previouslyAvailable: "Disponible auparavant",
+  passportNote:
+    "Avec Rarimo, Agora recevait votre nationalité, votre sexe et un identifiant pseudonyme. Votre nom, votre photo, votre numéro de passeport et l’image de votre passeport restaient confidentiels. Nous prévoyons de réexaminer cette option pour les applications mobiles natives.",
+  inviteCode: "Exiger un code d’invitation pour participer",
+  experimental: "Expérimental",
+  planned: "En projet",
   passport:
-    "Confirmer votre droit de participer sans révéler votre nom grâce à une preuve à divulgation nulle de connaissance fondée sur votre passeport",
+    "Confirmer votre droit de participer grâce à une preuve à divulgation nulle de connaissance fondée sur votre passeport",
   votes: "Retirer vos votes dans l’application",
   contributions: "Supprimer vos propositions dans l’application",
   responses: "Retirer vos réponses au questionnaire",
@@ -199,8 +235,7 @@ export const fr = {
   importItems: "Importer les propositions d’une activité précédente",
   exports: "Exports et transparence",
   formats: "Export des résultats",
-  workbook:
-    "Classeur Excel complet pour les facilitateurs ou Apache Parquet (standard en data science et ML)",
+  workbook: "Classeur Excel ou Apache Parquet",
   csv: "Fichiers CSV séparés",
   statistics: "Exporter les statistiques des groupes",
   configurations:
@@ -214,6 +249,9 @@ export const fr = {
   list: "Parcourir les propositions dans une liste de type forum",
   personal: "Filtrer selon vos votes et vos propositions",
   languages: "Langues de l’interface des participants",
+  rtlLayout: "Interface adaptée à la lecture de droite à gauche",
+  agoraRtl: "Participants et facilitateurs (arabe, persan et hébreu)",
+  polisRtl: "Participants uniquement, dans certaines langues",
   translations: "Traduction automatique des propositions",
   projectTranslation:
     "Traduire les titres, sous-titres et descriptions des projets",
