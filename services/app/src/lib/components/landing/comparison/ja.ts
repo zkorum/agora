@@ -58,13 +58,11 @@ export const ja = {
   ownership: "複数の組織でプロジェクトを共同所有",
   communication: "参加者へのお知らせ",
   message: "購読者向けのお知らせメールを作成",
-  returnTitle: "直接やり取り。",
-  returnDetail:
-    "Agoraの購読者はファシリテーターから直接届くメールに返信できます。Pol.isではリマインダーメールがわずか2時間の間隔で届いた後、新しい意見が出ても届かなくなることがあります。",
   optIn: "メールでのお知らせを購読",
-  sending: "メールの送信時期を決めるのは誰ですか？",
-  facilitator: "ファシリテーター",
-  reminders: "参加状況に応じてリマインダーを自動送信",
+  sending: "メールはいつ送信されますか？",
+  facilitator: "ファシリテーターが決めたタイミングで送信",
+  reminders:
+    "自動送信のリマインダーがわずか2時間の間隔で届いた後、新しい意見が出ても届かなくなることがあります。",
   reply: "お知らせメールに返信して主催者に連絡",
   audience: "複数のアクティビティの購読者にメールを一斉送信",
   unsubscribe: "お知らせの購読を解除",
@@ -135,7 +133,7 @@ export const ja = {
   rates:
     "一部のレポート表示ではそうです。元のスコアの計算では、どちらも同じ扱いです。",
   notApplicable: "該当なし",
-  limitation: "制限事項",
+  limitation: "注意点",
   moderation: "モデレーション・意見の削除・投票の取り消し後の分析",
   consistency: "Agoraはどのように分析結果の整合性を保ちますか？",
   moderationImpact:

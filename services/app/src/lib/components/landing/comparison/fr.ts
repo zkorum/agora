@@ -63,13 +63,11 @@ export const fr = {
   ownership: "Partager la propriété d’un projet entre plusieurs organisations",
   communication: "Communication et mobilisation",
   message: "Écrire aux abonnés par e-mail",
-  returnTitle: "Un échange direct.",
-  returnDetail:
-    "Sur Agora, les facilitateurs écrivent par e-mail aux abonnés, qui peuvent leur répondre. Sur Pol.is, les e-mails de rappel peuvent arriver à seulement deux heures d’intervalle puis cesser malgré de nouvelles propositions.",
   optIn: "S’abonner aux actualités par e-mail",
   sending: "Quand les e-mails sont-ils envoyés ?",
   facilitator: "Au moment choisi par le facilitateur",
-  reminders: "Rappels automatiques selon la participation",
+  reminders:
+    "Les rappels automatiques peuvent arriver à deux heures d’intervalle, puis cesser malgré de nouvelles propositions.",
   reply: "Contacter les organisateurs en répondant à l’e-mail",
   audience: "Écrire aux abonnés de plusieurs activités en un seul envoi",
   unsubscribe: "Se désabonner des actualités",
@@ -150,7 +148,7 @@ export const fr = {
   rates:
     "Oui, dans certaines vues du rapport. Dans le calcul de base, les deux votes ont le même effet.",
   notApplicable: "Sans objet",
-  limitation: "Limite",
+  limitation: "Point de vigilance",
   moderation: "Analyse après modération, suppression ou retrait",
   consistency: "Comment garantir la cohérence des résultats ?",
   moderationImpact:
