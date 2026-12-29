@@ -30,7 +30,7 @@
 
   let mounted = $state(false);
   let topicIndex = $state(0);
-  let paused = $state(false);
+  const nextTopicIndex = $derived((topicIndex + 1) % topics.length);
   let hovered = $state(false);
   let keyboardFocused = $state(false);
 
@@ -38,34 +38,20 @@
     mounted = true;
   });
 
-  function advanceTopic() {
-    topicIndex = (topicIndex + 1) % topics.length;
-  }
-
-  function showNextTopic(event: MouseEvent) {
-    if (!hovered || event.detail === 0) paused = true;
-    advanceTopic();
-  }
-
-  function trackPointer(event: PointerEvent) {
-    hovered = event.pointerType !== "touch";
-  }
-
-  function toggleRotation() {
-    paused = !paused;
-    if (!paused) {
-      hovered = false;
-      keyboardFocused = false;
-    }
+  function trackFocus(event: FocusEvent) {
+    keyboardFocused =
+      event.target instanceof Element && event.target.matches(":focus-visible");
   }
 
   function rotateTopics() {
-    if (prefersReducedMotion.current || paused || hovered || keyboardFocused)
-      return;
+    if (prefersReducedMotion.current || hovered || keyboardFocused) return;
 
-    const timer = window.setInterval(advanceTopic, 3000);
+    const next = nextTopicIndex;
+    const timer = window.setTimeout(() => {
+      topicIndex = next;
+    }, 3000);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
   }
 </script>
@@ -112,103 +98,59 @@
           {#if !mounted}
             <span class="sr-only">{m.landing_hero_description()}</span>
           {/if}
-          <span aria-hidden={!mounted}>
+          <span aria-hidden={!mounted} {@attach rotateTopics}>
             {#each m.landing_hero_intro.parts() as part (part)}
               {#if part.type === "text"}
                 {part.value}
               {:else if part.type === "markup-standalone" && part.name === "topic"}
-                <span
-                  role="group"
-                  {@attach rotateTopics}
-                  onpointerenter={trackPointer}
-                  onpointerdown={trackPointer}
-                  onpointerleave={() => (hovered = false)}
-                  onfocusin={(event) => {
-                    keyboardFocused =
-                      event.target instanceof Element &&
-                      event.target.matches(":focus-visible");
-                  }}
-                  onfocusout={() => (keyboardFocused = false)}
+                <Button
+                  variant="unstyled"
+                  type="button"
+                  disabled={!mounted}
                   class={[
-                    "group/examples w-fit max-w-full items-baseline",
-                    isChinese ? "inline-flex" : "flex",
-                  ]}
-                >
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    disabled={!mounted}
-                    class="
-                      group grid min-w-0 cursor-pointer rounded-sm text-start
+                    `
+                      group w-fit max-w-full cursor-pointer rounded-sm
+                      text-start
                       focus-visible:outline-2 focus-visible:outline-offset-2
                       focus-visible:outline-brand-purple
                       disabled:cursor-default
-                    "
-                    onclick={showNextTopic}
-                  >
-                    <span class="sr-only">{m.landing_hero_next()}: </span>
-                    {#each topics as topic, index (topic)}
-                      <em
-                        aria-hidden={index !== topicIndex}
-                        class={[
-                          `
-                            col-start-1 row-start-1 select-none
-                            motion-safe:transition-opacity
-                            motion-safe:duration-300
-                          `,
-                          index !== topicIndex && "opacity-0",
-                        ]}
-                      >
-                        {topic()}&nbsp;<span
-                          aria-hidden="true"
-                          class="
-                            icon-[lucide--refresh-cw] size-4 align-middle
-                            text-brand-purple/60
-                            group-hover:text-brand-purple
-                            group-focus-visible:text-brand-purple
-                            group-disabled:invisible
-                          "
-                        ></span></em
-                      >
-                    {/each}
-                  </Button>
-                  <Button
-                    variant="unstyled"
-                    type="button"
-                    disabled={!mounted}
-                    class={[
-                      `
-                        grid size-7 shrink-0 cursor-pointer place-items-center
-                        self-start rounded-sm text-brand-purple/60
-                        hover:text-brand-purple
-                        focus-visible:outline-2
-                        focus-visible:outline-brand-purple
-                        disabled:invisible
-                        motion-reduce:hidden
-                      `,
-                      !paused &&
-                        `
-                          pointer-events-none opacity-0
-                          group-focus-within/examples:pointer-events-auto
-                          group-focus-within/examples:opacity-100
-                          group-hover/examples:pointer-events-auto
-                          group-hover/examples:opacity-100
-                        `,
-                    ]}
-                    aria-label={paused
-                      ? m.landing_hero_resume()
-                      : m.landing_hero_pause()}
-                    onclick={toggleRotation}
-                  >
-                    <span
-                      aria-hidden="true"
+                    `,
+                    isChinese ? "inline-grid" : "grid",
+                  ]}
+                  onpointerenter={(event: PointerEvent) =>
+                    (hovered = event.pointerType === "mouse")}
+                  onpointerleave={() => (hovered = false)}
+                  onpointerdown={() => (keyboardFocused = false)}
+                  onfocus={trackFocus}
+                  onblur={() => (keyboardFocused = false)}
+                  onclick={() => (topicIndex = nextTopicIndex)}
+                >
+                  <span class="sr-only">{m.landing_hero_next()}: </span>
+                  {#each topics as topic, index (topic)}
+                    <em
+                      aria-hidden={index !== topicIndex}
                       class={[
-                        "size-4",
-                        paused ? "icon-[lucide--play]" : "icon-[lucide--pause]",
+                        `
+                          col-start-1 row-start-1 select-none
+                          motion-safe:transition-opacity
+                          motion-safe:duration-300
+                        `,
+                        index !== topicIndex && "opacity-0",
                       ]}
-                    ></span>
-                  </Button>
-                </span>
+                    >
+                      {topic()}&nbsp;<span
+                        aria-hidden="true"
+                        class="
+                          icon-[lucide--refresh-cw] size-3.5 align-middle
+                          text-muted-foreground/80
+                          group-hover:text-brand-purple
+                          group-focus-visible:text-brand-purple
+                          group-disabled:invisible
+                        "
+                      ></span></em
+                    >
+                  {/each}
+                </Button>
               {/if}
             {/each}
           </span>
