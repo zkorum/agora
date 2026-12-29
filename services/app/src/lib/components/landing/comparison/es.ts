@@ -64,7 +64,7 @@ export const es = {
   message: "Redactar correos con novedades para los suscriptores",
   returnTitle: "Contacto directo.",
   returnDetail:
-    "En Agora, los facilitadores escriben por correo a los suscriptores, que pueden responder. En Pol.is, los correos de recordatorio pueden llegar con solo dos horas de diferencia y luego cesar aunque haya nuevas afirmaciones.",
+    "En Agora, los facilitadores escriben por correo a los suscriptores, que pueden responder. En Pol.is, los recordatorios automáticos por correo pueden llegar con solo dos horas de diferencia y luego cesar aunque haya nuevas afirmaciones.",
   optIn: "Suscribirse a las novedades por correo",
   sending: "¿Quién decide cuándo se envía un correo?",
   facilitator: "El facilitador",
@@ -146,7 +146,7 @@ export const es = {
   rates:
     "Sí, en algunas vistas del informe. En el cálculo de la puntuación base, ambos votos cuentan igual.",
   notApplicable: "No corresponde",
-  limitation: "Limitación",
+  limitation: "A tener en cuenta",
   moderation:
     "Análisis tras la moderación, la eliminación de afirmaciones o la retirada de votos",
   consistency: "¿Cómo mantiene Agora los resultados sincronizados?",

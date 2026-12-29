@@ -65,7 +65,7 @@ export const fr = {
   message: "Écrire aux abonnés par e-mail",
   returnTitle: "Un échange direct.",
   returnDetail:
-    "Sur Agora, les facilitateurs écrivent par e-mail aux abonnés, qui peuvent leur répondre. Sur Pol.is, les e-mails de rappel peuvent arriver à seulement deux heures d’intervalle puis cesser malgré de nouvelles propositions.",
+    "Sur Agora, les facilitateurs écrivent par e-mail aux abonnés, qui peuvent leur répondre. Sur Pol.is, les rappels automatiques par e-mail peuvent arriver à seulement deux heures d’intervalle puis cesser malgré de nouvelles propositions.",
   optIn: "S’abonner aux actualités par e-mail",
   sending: "Quand les e-mails sont-ils envoyés ?",
   facilitator: "Au moment choisi par le facilitateur",
@@ -150,7 +150,7 @@ export const fr = {
   rates:
     "Oui, dans certaines vues du rapport. Dans le calcul de base, les deux votes ont le même effet.",
   notApplicable: "Sans objet",
-  limitation: "Limite",
+  limitation: "Point de vigilance",
   moderation: "Analyse après modération, suppression ou retrait",
   consistency: "Comment garantir la cohérence des résultats ?",
   moderationImpact:

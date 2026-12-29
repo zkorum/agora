@@ -61,7 +61,7 @@ export const en = {
   message: "Write email updates to subscribers",
   returnTitle: "Direct contact.",
   returnDetail:
-    "Agora facilitators email subscribers, who can reply. Pol.is can send reminder emails just two hours apart, then stop even as new statements arrive.",
+    "Agora facilitators email subscribers, who can reply. Pol.is can send automated reminder emails just two hours apart, then stop even as new statements arrive.",
   optIn: "Opt in to email updates",
   sending: "When are emails sent?",
   facilitator: "When the facilitator chooses",
@@ -135,7 +135,7 @@ export const en = {
   rates:
     "Yes in some report views. In the underlying score, both count the same.",
   notApplicable: "Not applicable",
-  limitation: "Limitation",
+  limitation: "Caveat",
   moderation: "Analysis after moderation, deletion or withdrawal",
   consistency: "How does Agora keep results in sync?",
   moderationImpact:

@@ -61,7 +61,7 @@ export const de = {
   message: "E-Mail-Updates für Abonnenten schreiben",
   returnTitle: "Direkter Kontakt.",
   returnDetail:
-    "In Agora erhalten Abonnenten E-Mails direkt von den Moderierenden und können darauf antworten. Bei Pol.is können Erinnerungs-E-Mails im Abstand von nur zwei Stunden eintreffen und dann trotz neuer Aussagen ausbleiben.",
+    "In Agora erhalten Abonnenten E-Mails direkt von den Moderierenden und können darauf antworten. Bei Pol.is können automatische Erinnerungs-E-Mails im Abstand von nur zwei Stunden eintreffen und dann trotz neuer Aussagen ausbleiben.",
   optIn: "E-Mail-Updates abonnieren",
   sending: "Wer entscheidet, wann eine E-Mail verschickt wird?",
   facilitator: "Die Moderierenden",
@@ -138,7 +138,7 @@ export const de = {
   rates:
     "In manchen Berichtsansichten ja. Für den zugrunde liegenden Wert zählen beide Stimmen gleich.",
   notApplicable: "Nicht zutreffend",
-  limitation: "Einschränkung",
+  limitation: "Zu beachten",
   moderation: "Analyse nach Moderation, Löschung oder Rücknahme einer Stimme",
   consistency: "Wie sorgt Agora für konsistente Ergebnisse?",
   moderationImpact:
