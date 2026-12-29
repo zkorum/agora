@@ -14,6 +14,7 @@
   import TopBar from "$ui/shared/top-bar.svelte";
 
   import AppActions from "./app-actions.svelte";
+  import { featuredResources, resourceHref } from "./featured-resources.js";
   import { useCases } from "./use-case-content.js";
 
   interface Props {
@@ -28,35 +29,57 @@
   let menuButton = $state<HTMLElement | null>(null);
   let mobileMenuOpen = $state(false);
 
-  const navLinks = $derived([
-    {
-      label: m.landing_how_it_works(),
-      href: localizeHref("/#how-it-works"),
-    },
-    {
-      label: m.nav_usecases(),
-      submenu: useCases.map((useCase) => ({
-        label: useCase.label(),
-        href: localizeHref(`/use-cases/${useCase.slug}`),
-      })),
-    },
-    { label: m.nav_testimonials(), href: localizeHref("/#testimonials") },
-    { label: m.nav_team(), href: localizeHref("/#team") },
-    {
-      label: m.nav_casestudies(),
-      href: localizeHref(
-        variant === "resources" || page.route.id === "/use-cases/[slug]"
-          ? "/resources"
-          : "/#resources",
-      ),
-    },
-    { label: m.nav_faq(), href: localizeHref("/#faq") },
-    { label: m.nav_partners(), href: localizeHref("/#partners") },
-    { label: m.nav_contribute(), href: localizeHref("/contribute") },
-  ]);
+  function buildNavLinks(placement: "desktop" | "drawer") {
+    return [
+      {
+        label: m.landing_how_it_works(),
+        href: localizeHref("/#how-it-works"),
+      },
+      {
+        label: m.nav_usecases(),
+        scrollTargetId: "usecases",
+        submenu: useCases.map((useCase) => ({
+          label: useCase.label(),
+          href: localizeHref(`/use-cases/${useCase.slug}`),
+        })),
+      },
+      { label: m.nav_testimonials(), href: localizeHref("/#testimonials") },
+      { label: m.nav_team(), href: localizeHref("/#team") },
+      placement === "desktop" && page.route.id === "/"
+        ? {
+            label: m.nav_casestudies(),
+            scrollTargetId: "resources",
+            submenu: featuredResources.map(
+              ({ slug, menuLabel, thumbnail }) => ({
+                label: menuLabel(),
+                href: resourceHref(slug),
+                thumbnail,
+              }),
+            ),
+            footerLink: {
+              label: m.casestudies_cta(),
+              href: localizeHref("/resources"),
+            },
+          }
+        : {
+            label: m.nav_casestudies(),
+            href: localizeHref(
+              variant === "resources" || page.route.id === "/use-cases/[slug]"
+                ? "/resources"
+                : "/#resources",
+            ),
+          },
+      { label: m.nav_faq(), href: localizeHref("/#faq") },
+      { label: m.nav_partners(), href: localizeHref("/#partners") },
+      { label: m.nav_contribute(), href: localizeHref("/contribute") },
+    ];
+  }
+
+  const desktopLinks = $derived(buildNavLinks("desktop"));
+  const drawerLinks = $derived(buildNavLinks("drawer"));
 </script>
 
-<TopBar {hideOnScroll} links={navLinks}>
+<TopBar {hideOnScroll} links={desktopLinks}>
   {#snippet start()}
     <Button
       variant="unstyled"
@@ -114,7 +137,7 @@
           "
           aria-label={m.mobile_nav_label()}
         >
-          {#each navLinks as link, index (link.href ?? link.label)}
+          {#each drawerLinks as link, index (link.href ?? link.label)}
             {#if link.submenu}
               <div>
                 <Button

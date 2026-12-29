@@ -7,27 +7,7 @@
 
   import ExampleCounts from "./example-counts.svelte";
   import { caseStudySource } from "./example-source.js";
-
-  const caseStudies = [
-    {
-      slug: "bloquonstout",
-      title: m.casestudy_bloquonstout_title,
-      date: m.casestudy_date_september_2025,
-      month: "2025-09",
-    },
-    {
-      slug: "ai-charter-workshop",
-      title: m.casestudy_ai_charter_title,
-      date: m.casestudy_date_september_2026,
-      month: "2026-09",
-    },
-    {
-      slug: "unesco-mil-alliance",
-      title: m.casestudy_unesco_mil_title,
-      date: m.casestudy_date_october_2025,
-      month: "2025-10",
-    },
-  ];
+  import { featuredResources, resourceHref } from "./featured-resources.js";
 </script>
 
 <section id="resources" class="scroll-mt-24">
@@ -40,7 +20,7 @@
         md:grid-cols-3
       "
     >
-      {#each caseStudies as { slug, title, date, month } (slug)}
+      {#each featuredResources as { slug, title, date, month } (slug)}
         {@const source = caseStudySource(slug)}
         <article
           class="
@@ -106,13 +86,12 @@
                 lg:text-xl
               "
             >
-              <a
-                href={localizeHref(`/resources/${slug}`)}
-                class="after:absolute after:inset-0">{title()}</a
+              <a href={resourceHref(slug)} class="after:absolute after:inset-0"
+                >{title()}</a
               >
             </Text>
             {#if source}
-              <div class="text-white">
+              <div class="contents text-white">
                 <ExampleCounts {source} />
               </div>
             {/if}

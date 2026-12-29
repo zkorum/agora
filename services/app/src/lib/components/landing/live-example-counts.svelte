@@ -1,29 +1,22 @@
 <script lang="ts">
   import { createInfiniteQuery, createQuery } from "@tanstack/svelte-query";
-  import { type Snippet, untrack } from "svelte";
+  import { untrack } from "svelte";
 
   import { createPublicConversationPageClient } from "#lib/api/conversation-page-query.js";
   import { participantProjectPageOptions } from "#lib/api/participant-project-page.js";
   import { publicPolisCountsOptions } from "#lib/api/public-polis-counts.js";
-  import {
-    isTransientReadFailure,
-    showReadRetry,
-  } from "#lib/api/safe-read-retry.js";
+  import { isTransientReadFailure } from "#lib/api/safe-read-retry.js";
   import * as m from "#lib/paraglide/messages.js";
   import { getLocale } from "#lib/paraglide/runtime.js";
-  import { formatExactAmount } from "$logic/shared/format-amount.js";
+  import {
+    formatAmount,
+    formatExactAmount,
+  } from "$logic/shared/format-amount.js";
+  import Icon from "$ui/shared/icon.svelte";
 
   import type { ExampleSource } from "./example-source.js";
 
-  let {
-    source,
-    pending,
-    failure,
-  }: {
-    source: ExampleSource;
-    pending: Snippet;
-    failure: Snippet<[boolean, () => void]>;
-  } = $props();
+  let { source }: { source: ExampleSource } = $props();
 
   function observe(example: ExampleSource) {
     const client = createPublicConversationPageClient(globalThis.fetch);
@@ -52,6 +45,29 @@
   const observer = observe(untrack(() => source));
 </script>
 
+{#snippet metrics(count: number, label: string, votes: number)}
+  {@const voteLabel = m.participant_project_votes({
+    count: formatExactAmount(votes),
+  })}
+  <div
+    class="
+      flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-medium
+      tabular-nums
+    "
+  >
+    <span class="inline-flex items-center gap-1" title={label}>
+      <Icon name="participants" size={14} />
+      <span class="sr-only">{label}</span>
+      <span aria-hidden="true">{formatAmount(count)}</span>
+    </span>
+    <span class="inline-flex items-center gap-1" title={voteLabel}>
+      <Icon name="vote" size={14} />
+      <span class="sr-only">{voteLabel}</span>
+      <span aria-hidden="true">{formatAmount(votes)}</span>
+    </span>
+  </div>
+{/snippet}
+
 {#if observer}
   {@const query = observer.query}
   {@const page =
@@ -61,27 +77,21 @@
   {#if !query.isError || isTransientReadFailure(query.error)}
     {#if page?.kind === "overview" && page.data.project.directoryVisibility === "listed"}
       {@const project = page.data.project}
-      {m.participant_project_participations({
-        count: formatExactAmount(project.participationCount),
-      })} ·
-      {m.participant_project_votes({
-        count: formatExactAmount(project.voteCount),
-      })}
+      {@render metrics(
+        project.participationCount,
+        m.participant_project_participations({
+          count: formatExactAmount(project.participationCount),
+        }),
+        project.voteCount,
+      )}
     {:else if counts?.kind === "available"}
-      {m.comparison_checkpoint_participants({
-        count: formatExactAmount(counts.participantCount),
-      })} ·
-      {m.participant_project_votes({
-        count: formatExactAmount(counts.voteCount),
-      })}
+      {@render metrics(
+        counts.participantCount,
+        m.comparison_checkpoint_participants({
+          count: formatExactAmount(counts.participantCount),
+        }),
+        counts.voteCount,
+      )}
     {/if}
-  {/if}
-  {#if showReadRetry(query) || page?.kind === "initial-failure"}
-    {@render failure(
-      query.isFetching,
-      () => void query.refetch({ cancelRefetch: false }),
-    )}
-  {:else if query.isPending}
-    {@render pending()}
   {/if}
 {/if}

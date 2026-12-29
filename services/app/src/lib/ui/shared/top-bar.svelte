@@ -14,7 +14,13 @@
   }
   type NavigationLink =
     | (Link & { submenu?: never })
-    | { href?: never; label: string; submenu: readonly Link[] };
+    | {
+        href?: never;
+        label: string;
+        scrollTargetId?: string;
+        submenu: readonly (Link & { thumbnail?: string })[];
+        footerLink?: Link;
+      };
 
   interface Props {
     hideOnScroll?: boolean;
@@ -27,6 +33,7 @@
   let { hideOnScroll = false, start, end, menu, links }: Props = $props();
 
   const scrollVisibility = createScrollVisibility();
+  let openMenu = $state("");
   let availableWidth = $state(0);
   let rowWidth = $state(0);
   const overflowing = $derived(!!menu && rowWidth > availableWidth);
@@ -78,6 +85,7 @@
       >
         {@render start?.()}
         <NavigationMenu.Root
+          bind:value={openMenu}
           delayDuration={120}
           orientation="horizontal"
           dir={getTextDirection()}
@@ -103,12 +111,13 @@
                 {#if link.submenu}
                   <NavigationMenu.Trigger
                     onclick={(event) => {
-                      if (
-                        event.detail > 0 &&
-                        event.currentTarget.getAttribute("aria-expanded") ===
-                          "true"
-                      ) {
+                      if (event.detail > 0 && openMenu === link.label) {
                         event.preventDefault();
+                      }
+                      if (link.scrollTargetId) {
+                        document
+                          .getElementById(link.scrollTargetId)
+                          ?.scrollIntoView();
                       }
                     }}
                     class="
@@ -131,10 +140,15 @@
                     ></span>
                   </NavigationMenu.Trigger>
                   <NavigationMenu.Content
-                    class="
-                      absolute inset-s-0 top-full z-10 w-64 pt-1.5
-                      whitespace-normal
-                    "
+                    class={[
+                      "absolute top-full z-10 pt-1.5 whitespace-normal",
+                      link.footerLink
+                        ? `
+                          left-1/2 w-88 max-w-[calc(100vw-2rem)]
+                          -translate-x-1/2
+                        `
+                        : "inset-s-0 w-64",
+                    ]}
                   >
                     <ul
                       class="
@@ -160,10 +174,50 @@
                               motion-safe:active:scale-[0.98]
                             "
                           >
-                            {child.label}
+                            {#if child.thumbnail}
+                              <span class="flex items-center gap-3 font-medium">
+                                <img
+                                  src={child.thumbnail}
+                                  alt=""
+                                  width="64"
+                                  height="40"
+                                  class="
+                                    h-10 w-16 shrink-0 rounded-md object-cover
+                                  "
+                                />
+                                {child.label}
+                              </span>
+                            {:else}
+                              {child.label}
+                            {/if}
                           </NavigationMenu.Link>
                         </li>
                       {/each}
+                      {#if link.footerLink}
+                        <li class="mt-1 border-t border-primary-base/15 pt-1">
+                          <NavigationMenu.Link
+                            href={link.footerLink.href}
+                            class="
+                              flex items-center justify-between gap-3 rounded-lg
+                              px-3 py-2.5 text-sm/5 font-semibold wrap-anywhere
+                              text-primary-base
+                              hover:bg-primary-lightest hover:text-primary-dark
+                              focus-visible:bg-primary-lightest
+                              focus-visible:outline-2
+                              focus-visible:outline-primary-base
+                            "
+                          >
+                            {link.footerLink.label}
+                            <span
+                              class="
+                                icon-[lucide--arrow-right] size-4 shrink-0
+                                rtl:rotate-180
+                              "
+                              aria-hidden="true"
+                            ></span>
+                          </NavigationMenu.Link>
+                        </li>
+                      {/if}
                     </ul>
                   </NavigationMenu.Content>
                 {:else}
