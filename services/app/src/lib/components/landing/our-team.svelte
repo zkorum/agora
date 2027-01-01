@@ -2,8 +2,11 @@
   import photoNicolas from "#lib/assets/team/nicolas.png?enhanced";
   import photoYuting from "#lib/assets/team/yuting.png?enhanced";
   import * as m from "#lib/paraglide/messages.js";
+  import { localizeHref } from "#lib/paraglide/runtime.js";
+  import { snapshot } from "$app/navigation";
   import SectionHeading from "$ui/landing/section-heading.svelte";
   import ExternalTextLink from "$ui/shared/external-text-link.svelte";
+  import GradientLink from "$ui/shared/gradient-link.svelte";
   import GradientText from "$ui/shared/gradient-text.svelte";
   import Text from "$ui/shared/text.svelte";
 
@@ -23,6 +26,24 @@
       profileUrl: "https://bsky.app/profile/nicobao.dev",
     },
   ];
+
+  const contributorsHref = $derived(localizeHref("/contribute#people"));
+
+  function getContributorsLink() {
+    return document.querySelector<HTMLAnchorElement>(
+      `#team a[href="${contributorsHref}"]`,
+    );
+  }
+
+  snapshot({
+    id: "landing-team-contributors",
+    capture: () => getContributorsLink() === document.activeElement,
+    restore: (wasFocused) => {
+      if (wasFocused) {
+        getContributorsLink()?.focus({ preventScroll: true });
+      }
+    },
+  });
 </script>
 
 <section id="team" class="scroll-mt-24">
@@ -71,6 +92,14 @@
           </div>
         </div>
       {/each}
+    </div>
+    <div class="mx-auto mt-10 max-w-2xl text-center">
+      <Text size="base">{m.team_contributors_intro()}</Text>
+      <Text size="base" class="mt-2">
+        <GradientLink href={contributorsHref} class="font-medium" underline>
+          {m.team_contributors_link()}
+        </GradientLink>
+      </Text>
     </div>
   </div>
 </section>

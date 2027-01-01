@@ -4,6 +4,7 @@
   import LandingAction from "$ui/landing/landing-action.svelte";
   import OpinionMapFigure from "$ui/landing/opinion-map-figure.svelte";
   import PlanningSection from "$ui/landing/planning-section.svelte";
+  import GradientLink from "$ui/shared/gradient-link.svelte";
   import Text from "$ui/shared/text.svelte";
 
   import {
@@ -207,9 +208,33 @@
     <Text size="sm" weight="bold" class="mb-2 text-primary-dark uppercase">
       {m.landing_organizations_case_label()}
     </Text>
-    <Text element="h2" size="title-md" weight="bold" class="mb-5">
-      {m.casestudy_ai_charter_title()}
-    </Text>
+    <figure
+      id="testimonial"
+      class="mb-5 scroll-mt-28 border-s-2 border-primary-lighter ps-4"
+    >
+      <Text size="xs" weight="medium" class="mb-2 text-amber-900">
+        {m.landing_organizations_quote_draft()}
+      </Text>
+      <blockquote>
+        <Text size="lg" weight="medium">
+          {m.landing_organizations_quote()}
+        </Text>
+      </blockquote>
+      <figcaption class="mt-3">
+        <Text size="base" weight="bold"><bdi>Jean-Lou Fourquet</bdi></Text>
+        <Text size="sm" class="text-secondary-foreground">
+          {#each m.landing_organizations_quote_role.parts() as part (part)}
+            {#if part.type === "text"}
+              {part.value}
+            {:else if part.type === "markup-standalone" && part.name === "partner"}
+              <GradientLink href="https://lyfe-catalyst.org/" underline>
+                <bdi>Lyfe Catalyst</bdi>
+              </GradientLink>
+            {/if}
+          {/each}
+        </Text>
+      </figcaption>
+    </figure>
     <LandingAction
       href={localizeHref(resource)}
       label={m.landing_read_case_study()}

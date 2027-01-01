@@ -1,7 +1,11 @@
 <script lang="ts">
+  import jeanLouPhoto from "#lib/assets/team/lyfe-jean-lou.jpg?enhanced";
   import * as m from "#lib/paraglide/messages.js";
   import LandingAction from "$ui/landing/landing-action.svelte";
   import PageHeading from "$ui/landing/page-heading.svelte";
+  import GradientLink from "$ui/shared/gradient-link.svelte";
+  import GradientText from "$ui/shared/gradient-text.svelte";
+  import { newTabTarget } from "$ui/shared/link-target.js";
   import Text from "$ui/shared/text.svelte";
 
   interface ContributionOption {
@@ -11,6 +15,86 @@
     href: string;
     label: string;
   }
+
+  const jeanLou = {
+    name: "Jean-Lou Fourquet",
+    label: m.contribute_people_facilitation,
+    href: "https://www.linkedin.com/in/jean-lou-fourquet",
+  };
+  const nameCollator = new Intl.Collator("en", { sensitivity: "base" });
+  const people = [
+    {
+      name: "Bestian Tang",
+      label: m.contribute_people_translation,
+      href: "https://github.com/bestian",
+    },
+    {
+      name: "Christophe Bruchansky",
+      label: m.contribute_people_development,
+      href: "https://github.com/bruchansky",
+    },
+    {
+      name: "Christophe Gauthier",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/christophe1gauthier/",
+    },
+    {
+      name: "François Taddei",
+      label: m.contribute_people_community,
+      href: "https://www.learningplanetinstitute.org/en/bio/francois-taddei/",
+    },
+    {
+      name: "Gaëtan Séverac",
+      label: m.contribute_people_facilitation,
+      href: "https://www.linkedin.com/in/gaetansev",
+    },
+    {
+      name: "George Charnley",
+      label: m.contribute_people_design,
+      href: "https://www.georgecharnley.com/agora",
+    },
+    {
+      name: "hanaan",
+      label: m.contribute_people_ml,
+      href: "https://github.com/zkorum/agora/commit/57eb7b960b109d43c76490ed9a5c0e7338a71953",
+    },
+    jeanLou,
+    {
+      name: "Lê Nguyên Hoang",
+      label: m.contribute_people_prioritization_research,
+      href: "https://arxiv.org/abs/2211.01179",
+    },
+    {
+      name: "Michael Bäcklund",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/michael-b%C3%A4cklund/",
+    },
+    {
+      name: "patcon",
+      label: m.contribute_people_ml,
+      href: "https://github.com/patcon",
+    },
+    {
+      name: "Phoebe Choudy-Lartisant",
+      label: m.contribute_people_ml,
+      href: "https://github.com/veratek",
+    },
+    {
+      name: "Takeru Fukushima",
+      label: m.contribute_people_development_translation,
+      href: "https://github.com/takeruhukushima",
+    },
+    {
+      name: "Tony Elkington",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/tony-elkington/",
+    },
+    {
+      name: "Eugene Leventhal",
+      label: m.contribute_people_community,
+      href: "https://www.linkedin.com/in/eugene-leventhal/",
+    },
+  ].sort((a, b) => nameCollator.compare(a.name, b.name));
 </script>
 
 {#snippet contributionCard({
@@ -78,5 +162,94 @@
         label: m.contribute_research_contact(),
       })}
     </div>
+
+    <section
+      id="people"
+      aria-labelledby="contribute-people-heading"
+      class="mt-12 scroll-mt-24"
+    >
+      <h2 id="contribute-people-heading" class="text-title-sm font-bold">
+        <GradientText>{m.contribute_people_heading()}</GradientText>
+      </h2>
+      <article
+        id="jean-lou"
+        class="
+          mt-8 flex scroll-mt-28 flex-col gap-4
+          sm:flex-row sm:items-start
+        "
+      >
+        <div
+          class="
+            aspect-square w-40 max-w-full shrink-0 overflow-hidden rounded-2xl
+            bg-primary-lightest
+          "
+        >
+          <enhanced:img
+            src={jeanLouPhoto}
+            alt=""
+            sizes="160px"
+            loading="lazy"
+            class="size-full object-cover object-center"
+          />
+        </div>
+        <div class="min-w-0 max-w-prose">
+          <h3 class="text-lg font-semibold text-ink-darkest">
+            <bdi>{jeanLou.name}</bdi>
+          </h3>
+          <p class="text-sm text-primary-dark">{jeanLou.label()}</p>
+          <p class="mt-2 text-base text-secondary-foreground">
+            {m.contribute_people_jean_lou()}
+          </p>
+          <p class="mt-2 text-base text-secondary-foreground italic">
+            {m.contribute_people_prompt()}
+          </p>
+        </div>
+      </article>
+      <h2 class="mt-12 text-title-sm font-semibold text-ink-darkest">
+        {m.contribute_people_all()}
+      </h2>
+      <p class="mt-1 text-sm text-secondary-foreground">
+        {m.contribute_people_order()}
+      </p>
+      <ul
+        class="
+          mt-8 grid gap-x-8 gap-y-7
+          sm:grid-cols-2
+          lg:grid-cols-3
+        "
+      >
+        {#each people as person (person.name)}
+          <li class="text-lg font-medium text-ink-darkest">
+            <a
+              href={person.href}
+              target={newTabTarget()}
+              rel="noopener noreferrer"
+              class="
+                inline-flex items-center gap-1.5
+                hover:underline
+              "
+            >
+              <bdi>{person.name}</bdi>
+              <span
+                class="
+                  icon-[lucide--arrow-up-right] size-4 shrink-0
+                  text-secondary-foreground
+                "
+                aria-hidden="true"
+              ></span>
+            </a>
+            <p class="mt-1 text-base font-normal text-secondary-foreground">
+              {person.label()}
+            </p>
+          </li>
+        {/each}
+      </ul>
+      <p class="mt-10 text-center">
+        {m.contribute_people_invitation()}
+        <GradientLink href="#contribute-options" underline>
+          {m.contribute_people_link()}
+        </GradientLink>
+      </p>
+    </section>
   </div>
 </section>
